@@ -145,6 +145,14 @@ export class Kreise {
 
 Weitere Befehle: `anwalt {figur}`, `freikaufen {figur}`, `befreien {figur}`, `familieVersorgen {figur}`, `verzeihen {figur}`, `umdrehen {figur}`. Das Menü „Leute“ zeigt die Kreise als Ringe um den Spieler.
 
+## Bande, Name, Gedächtnis
+
+Kein neuer Knopf, nur Folgen dessen, was man ohnehin tut. Alles in `kreise.js`.
+
+- **Bande untereinander:** Eigene Leute mögen oder meiden sich (`bande(a, b)` -> -100..100), aus gemeinsamen Aufträgen, Kämpfen, Bezahlung und Charakter. Daraus werden Freunde, Paare, Rivalen (`verhaeltnis(a, b)` -> 'freunde'|'paar'|'rivalen'|null). Freunde arbeiten zusammen besser, decken einander, auch bei Verrat, und gehen oder trauern gemeinsam. Rivalen streiten, wenn man sie zusammen schickt. Im Menü steht es als halber Satz („arbeitet gern mit Mira“).
+- **Dein Name:** `leumund` = `{ furcht, fairness, wort }` (je 0..100), wächst aus Taten: Drohen und Gewalt, pünktlich zahlen und helfen, Versprechen halten. Furcht: Schulden kommen schneller, aber Leute reden aus Angst mit der Polizei und Verrat geschieht heimlicher. Fairness: mehr Warnungen, bessere Leute bewerben sich, aber manche nutzen es aus. Wort: bessere Preise bei Geschäften und Bündnissen. Beides zugleich ist schwer. Gezeigt wird nur, wie man über dich redet (`gerede()` -> Satz). Im Mehrspieler sieht jeder das Gerede über die anderen.
+- **Gedächtnis:** `erinnern(art, { figur, viertel, ... })` merkt sich höchstens 40 wichtige Momente (Zeuge, entlassen, betrogen, geholfen, verraten, umgekommen, Haus abgebrannt, Versprechen). Tage später kann daraus ein Ereignis werden: der Bruder, die alte Partnerin, der Zeuge, der heute Polizist ist, die Frau, der du einmal geholfen hast. `erinnerungFuer(bedingung)` liefert die passende Person. In `EREIGNISSE`: Bedingung `erinnerung: { art, nachTagen }`, Platzhalter `{person}` und `{damals}`.
+
 ## Markt und eigene Felder
 
 **Der große Bogen:** kaufen und weiterverkaufen -> mehrere Lieferanten, eigene Preise -> eigene Felder im Ausland -> eigene Verarbeitung, Landebahn, Lager, Laster, Straße. Jede Stufe, die man selbst besitzt, spart die Marge der anderen und schafft ein neues Ziel, das man schützen muss.
