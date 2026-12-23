@@ -141,6 +141,28 @@ Befehle: `lasterKaufen {stufe}`, `lasterVerkaufen {fahrzeug}`, `fahren {fahrzeug
 
 `szene.fahrzeuge` (Map wie oben) für die Bühne, `buehne.fahrzeugBei(clientX, clientY)`. Fahrzeugbilder gibt es in drei Ansichten: `<name>_s` (seitlich nach rechts, links gespiegelt), `<name>_u` (nach unten fahrend, Front sichtbar), `<name>_o` (nach oben, Heck): `lieferwagen, laster, tarnlaster` (Eiswagen), `bus, polizeiauto, auto`. Dazu `landebahn` (14x5) und `strassensperre` (2x1). Neue Zieltypen: `laster, geliefert, umgeleitet, lager, strassen, landebahn`.
 
+## Unterwegs: zu Fuß, Bus, Auto, Unfälle
+
+Schickt man jemanden weiter als etwa 25 Felder weg, wählt er selbst ein Verkehrsmittel (im Menü unter „Mehr“ festlegbar: `mittel: 'auto'|'bus'|'fuss'|'egal'`):
+
+| Mittel | Vorteil | Nachteil |
+| --- | --- | --- |
+| zu Fuß | unauffällig, kann ausweichen | langsam, leicht zu überfallen |
+| Bus | billig, kaum Kontrollen, Überfall unwahrscheinlich | nur wo Busse fahren (Straßenstufe 2), Wartezeit, nur kleine Taschen; bei einer Kontrolle kann man nicht fliehen |
+| Auto | schnell, viel Ladung | braucht ein Auto von dir (oder sein eigenes, klein), Kontrollen, Radar, Unfälle |
+
+**Unfälle** kommen aus nachvollziehbaren Ursachen: Tempo, schlechte Straße, Nacht, Müdigkeit (zu viele Fahrten ohne Pause), Fahrkönnen (`werte.tempo`, Erfahrung), Zustand des Autos, Verfolgung. Bei normaler Fahrt selten (etwa 1 von 60 Fahrten), im Schlechtfall 1 von 8. Gilt auch für Laster und, bei hartem Aufprall, für den Spieler selbst. Niemand Unbeteiligtes kommt dabei um.
+
+Danach steht der Wagen beschädigt auf der Straße, es staut sich, Leute schauen, und nach 15 bis 40 s kommt die Polizei zur Aufnahme und sieht in den Kofferraum (Chance hoch, nicht sicher). Bis dahin läuft die Uhr:
+
+- Der Fahrer entscheidet nach Charakter, wenn niemand eingreift: warten und reden, mit der Ware zu Fuß weg, Ware verstecken, alles liegen lassen und abhauen, oder zu viel erzählen.
+- Der Spieler kann eingreifen, wenn er davon erfährt (der Fahrer ruft an, falls er kann und sich traut): selbst hinfahren und umladen, jemanden schicken (`holen` am Wagen), den Beamten schmieren, Anweisung geben (`unfallAnweisung {fahrzeug, art: 'warten'|'fliehen'|'verstecken'|'liegenlassen'}`).
+- Findet die Polizei Ware: Ware weg, Fahrer festgenommen, Hitze und Fahndung steigen, und seine Loyalität entscheidet, ob er **dich** nennt. Ist das Auto auf dich angemeldet, wird nach dir gefragt; ein Auto ohne Papiere (teurer, bar) führt nicht zu dir.
+- Rivalen und Mitspieler können vor der Polizei da sein und den Kofferraum leeren.
+- Reparatur oder Abschleppen kostet, sonst ist der Wagen weg.
+
+Zuständig: `logistik.js` mit `reise(figur, ziel, mittel) -> { id } | null` (null = zu Fuß), Zustand `reisen`: Map id -> `{ figur, mittel, zustand: 'wartet'|'faehrt'|'unfall'|'da', fahrzeug }`. `imperium.js` ruft beim Weg zum Ziel `logistik.reise` auf und versteckt die Figur, solange sie im Fahrzeug sitzt. Unfall des Spielers in `fahren.js` mit derselben Folge. Ereignisse: Effekt `unfall`.
+
 ## Bank, Kredite, Beteiligungen
 
 **Womit bezahlt wird, gilt streng** (ersetzt die automatische Ergänzung von der Bank; `moeglich()` nennt dafür immer `zahlart: 'bar'|'bank'`):
