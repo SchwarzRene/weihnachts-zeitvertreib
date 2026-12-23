@@ -209,6 +209,14 @@ Das Spiel ist hart, und **Wissen ist eine Ware**. Ohne Quellen sieht der Spieler
 - Informanten können auffliegen (dann sind sie weg oder arbeiten gegen dich), von anderen überboten werden oder auch über **dich** reden. Mitspieler können deine Leute bezahlen und du ihre.
 - Bestechen ist riskant: Strenge lehnen ab, und einige melden es (Fahndung).
 
+**Radiosender:** Es gibt nur zwei, `welle` (Radio Welle, im `zentrum`, hört jeder) und `pirat` (Piratensender im `hafen`, hören weniger, weiß mehr über die Straße). Hören kann jeder kostenlos, aber die Meldungen sind allgemein und oft Unsinn.
+
+- `senderBieten {sender, betrag}` (bar, vor Ort): Das Höchstgebot gilt für einen Spieltag, danach wird neu geboten. Überbotenes Geld ist zum größten Teil weg (30 % zurück), denn der Moderator nimmt von allen.
+- **Wer am meisten zahlt**, hört die richtigen Meldungen und bestimmt, was die anderen hören: falsche Razzien, falsche Sperren, falsche Ruhe, ein Gerücht über einen Mitspieler oder eine Bande (`senderMeldung {sender, art, viertel|gegen}`, höchstens 3 am Tag, aus festen Vorlagen, kein freier Text).
+- Wer weniger gezahlt hat, bekommt **keinen Hinweis** darauf. Der Moderator bedankt sich bei jedem gleich freundlich. Merken kann man es nur daran, dass Meldungen nicht stimmen, oder durch einen Informanten beim Sender.
+- Falsche Meldungen sehen in `wissen` genauso aus wie richtige (Quelle: Sender). Rivalen bieten ebenfalls mit und fallen auch auf falsche Meldungen herein.
+- Mehrspieler: Gebote über `netzRaus/netzRein` (Ereignis `sender`), Stand über `gebietRaus/gebietRein` mit der ID `sender:<id>`. Gleichstand entscheidet der Name. Werte prüfen und begrenzen.
+
 ```js
 // spitzel.js (ohne DOM)
 export class Spitzel {
@@ -221,7 +229,7 @@ export class Spitzel {
 }
 ```
 
-Befehle: `fragen {figur, thema, betrag}`, `informant {figur, lohnProTag}`, `informantEntlassen {figur}`, `dienst {figur, art, ziel?}`. Zieltypen: `informanten`, `gefragt`.
+Befehle: `fragen {figur, thema, betrag}`, `informant {figur, lohnProTag}`, `informantEntlassen {figur}`, `dienst {figur, art, ziel?}`. Zieltypen: `informanten`, `gefragt`, `sender`. Orte in `welt.js`: `radio` (Bild `radio`, 4x3) und `pirat` (Bild `piratensender`, 3x2, Schuppen mit Antenne).
 
 Vorwarnung bei Kontrollen (4 bis 6 s) bleibt, denn da meldet sich der eigene Fahrer oder man sieht den Wagen selbst.
 
