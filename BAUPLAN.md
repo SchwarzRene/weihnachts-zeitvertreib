@@ -4,6 +4,18 @@ Ein Aufbau- und Straßenspiel im Browser, inspiriert von Serien wie Snowfall: Du
 
 Ton: Krimi-Drama mit trockenem Humor, comichafte Grafik. Erfundene Orte, Personen und Banden. Alle Figuren sind Erwachsene. Handelsware heißt „Schnee“ (Koks) und bleibt abstrakt: keine Herstellungsanleitungen, Mengen, Rezepte oder Chemie. Keine Konsum-Belohnung. Gewalt ohne Blut.
 
+## Aussehen (geht älteren Stilangaben vor)
+
+**Südkalifornien, 80er, später Nachmittag.** Ein Wohnviertel, in dem man aufgewachsen ist und in dem etwas nicht stimmt. Erwachsen, bewohnt, etwas verwittert. **Nicht**: Spielzeug, Bauernhofspiel, Bonbonfarben, dicke runde Kanten, glänzendes Plastik.
+
+- **Häuser:** eingeschossige Bungalows (Craftsman): breites, flach geneigtes Satteldach mit weitem Überstand und einzelnen grauen oder braunen Schindeln, Gaube mit Fensterband, tiefe überdachte Veranda mit kräftigen, nach oben schmaleren Pfeilern auf Ziegelsockeln, zwei, drei Stufen, Schiebefenster mit Vorhängen, Fliegengittertür, sichtbare Sparren. Holzverkleidung oder Putz in Salbei, Creme, Staubblau, Ocker, verblichenem Rosa. Jedes Haus hat Spuren: Sofa oder Gartenstühle auf der Veranda, Hantelbank, Kakteen, Bananenstauden, Schlauch, Satellitenschüssel, Fenstergitter, geflickte Schindeln.
+- **Grundstücke:** Rasen mit trockenen Stellen, Betonweg zur Tür, Einfahrt mit parkendem Auto, Briefkasten am Gehweg, niedrige Zäune: Bretter (auch verblichenes Orange), Maschendraht, Lochsteine.
+- **Straße:** warmer grauer Asphalt mit Teerfugen, helle Gehwege aus Betonplatten, abgesenkte Bordsteine, Strommasten mit Leitungen, sehr hohe dünne Palmen in Reihen, einzelne dunkle große Bäume, Mülltonnen, Einkaufswagen.
+- **Geschäftsstraßen:** flache Ziegel- und Putzbauten, Schnapsladen, Waschsalon, Autowerkstatt, Imbiss, Pfandhaus, Neonröhren, Wandbilder, Gitter. Reiche Gegend: spanischer Stil und Moderne auf dem Hügel mit Pool.
+- **Licht:** tiefe goldene Sonne von links, lange weiche Schatten nach rechts, warme Lichter, leicht bläuliche Schatten. Farben gedeckt mit wenigen kräftigen Akzenten.
+- **Dichte:** wie im dritten Vorbild: Natur und Kleinkram überall, nichts ist leer, aber jedes Teil gut lesbar.
+- **Figuren:** erwachsene Proportionen (etwa 5 Köpfe hoch), ernste Gesichter, Kleidung der 80er: Raglanshirt, Jeans, Trainingsjacke, Goldkette, Rucksack, Kappe, Sonnenbrille.
+
 ## Spielgefühl
 
 1. **Laufen und reden.** Man klickt Leute auf der Straße an, sieht ihre Werte (Sterne) und heuert sie an: Dealer, Kämpfer, Läufer, Arbeiter.
