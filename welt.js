@@ -29,7 +29,7 @@ export const STRASSENARTEN = {
 export const GEBAEUDE = {
   haus_a: [4, 3], haus_b: [4, 3], haus_c: [4, 3], wohnblock_a: [5, 4], wohnblock_b: [5, 4],
   laden_a: [4, 3], laden_b: [4, 3], eckladen: [4, 3], villa: [6, 4], klub: [5, 4], versteck: [4, 3], polizei: [6, 4],
-  rathaus: [7, 4], boerse: [6, 4], kasino: [6, 4], bankhaus: [5, 4], autohaus: [6, 4], kaserne: [6, 4], waffenladen: [4, 3],
+  rathaus: [7, 4], boerse: [6, 4], kasino: [6, 4], bankhaus: [5, 4], hotel: [5, 4], schule: [5, 4], bahnhof: [6, 3], gueterbahnhof: [6, 4], autohaus: [6, 4], kaserne: [6, 4], waffenladen: [4, 3],
   radio: [4, 3], piratensender: [3, 2], lagerhalle: [6, 4], fabrik: [6, 4], hangar: [6, 4], labor: [5, 3], huette_a: [3, 2], huette_b: [3, 2], kirche: [4, 4],
 };
 
@@ -40,13 +40,16 @@ const FEST = {
   baum_a: STAMM, baum_b: STAMM, palme_a: STAMM, palme_b: STAMM, kaktus: [-10, -12, 20, 12],
   busch_a: [-15, -14, 30, 13], busch_b: [-15, -14, 30, 13], fels: [-20, -20, 40, 20],
   laterne: [-6, -9, 12, 9], ampel: [-6, -9, 12, 9], bank: [-32, -18, 64, 17], muell: [-13, -16, 26, 16], hydrant: [-8, -10, 16, 10],
-  zaun_h: [-24, -8, 48, 8], zaun_v: [-5, -48, 10, 48], kiste: [-20, -28, 40, 28], kisten: [-38, -38, 76, 38],
+  zaun_h: [-24, -8, 48, 8], zaun_v: [-5, -48, 10, 48], kiste: [-20, -28, 40, 28],
+  strommast: [-7, -10, 14, 10], palme_hoch: [-8, -11, 16, 11], briefkasten: [-6, -8, 12, 8], muelltonne: [-13, -16, 26, 16], einkaufswagen: [-16, -18, 32, 18],
+  gartenstuhl: [-15, -18, 30, 18], sofa: [-38, -24, 76, 24], hantelbank: [-34, -22, 68, 22], zaun_brett: [-24, -8, 48, 8], zaun_draht: [-24, -7, 48, 7], zaun_stein: [-24, -9, 48, 9],
+  baum_gross: [-13, -16, 26, 16], yucca: [-10, -12, 20, 12], agave: [-12, -12, 24, 12], kisten: [-38, -38, 76, 38],
   fass: [-14, -18, 28, 18], stand_a: [-46, -46, 92, 44], stand_b: [-46, -46, 92, 44], brunnen: [-66, -100, 132, 98],
   schild: [-8, -8, 16, 8], liegestuhl: [-16, -40, 32, 38], telefonzelle: [-20, -34, 40, 34],
   container_a: [-70, -48, 140, 48], container_b: [-70, -48, 140, 48], kran: [-60, -72, 120, 72],
   auto_a: WAGEN, auto_b: WAGEN, auto_c: WAGEN, polizeiauto: WAGEN, auto_v: [-22, -84, 44, 82], flugzeug: [-90, -60, 180, 56],
 };
-const NIEDRIG = new Set(['bank', 'busch_a', 'busch_b', 'liegestuhl', 'hydrant', 'zaun_h', 'zaun_v', 'muell', 'schild', 'laterne', 'ampel',
+const NIEDRIG = new Set(['strommast', 'palme_hoch', 'briefkasten', 'muelltonne', 'einkaufswagen', 'gartenstuhl', 'sofa', 'hantelbank', 'zaun_brett', 'zaun_draht', 'zaun_stein', 'baum_gross', 'yucca', 'agave', 'bank', 'busch_a', 'busch_b', 'liegestuhl', 'hydrant', 'zaun_h', 'zaun_v', 'muell', 'schild', 'laterne', 'ampel',
   'kiste', 'fass', 'brunnen', 'kaktus', 'baum_a', 'baum_b', 'palme_a', 'palme_b', 'bauplatz']);
 
 export function stellflaeche(bild) {
@@ -96,7 +99,7 @@ function lot(x, y, a, b) {
 class Bauplatz {
   constructor(id, name, breite, hoehe, grund, saat, ox = 0, oy = 0) {
     this.karte = {
-      id, name, breite, hoehe, boden: [], objekte: [], viertel: [], orte: {}, bauplaetze: [], felder: [], strassen: null, ampeln: [], sperrgebiete: [],
+      id, name, breite, hoehe, boden: [], objekte: [], viertel: [], orte: {}, bauplaetze: [], felder: [], gleis: [], schranken: [], startplaetze: [], leitungen: [], einfahrten: [], strassen: null, ampeln: [], sperrgebiete: [],
       linien: [], kreuzungen: [], fahrbahn: [], buchten: [],
     };
     this.feld = Array.from({ length: hoehe }, () => Array(breite).fill(grund));
@@ -163,6 +166,24 @@ class Bauplatz {
     if (art === 'a' && gehweg) male(breite / 2 + gehweg, 'p', 'gdmfstekb');
     male(breite / 2, art, nur ?? (art === 'a' || strasse ? null : 'gdmfseb'));
     if (strasse) nahe(breite / 2, (x, y) => { if (this.feld[y][x] === art && strasse !== 'feld' | !this.bahn[y][x]) this.bahn[y][x] = strasse; });
+  }
+
+  // Gleis: Schotterbett, das frei bleibt, und eine Schranke, wo es eine Straße kreuzt
+  gleise(text) {
+    this.linie('e', 1.6, text);
+    const roh = this.kurve(text), gleis = [roh[0]];
+    for (const q of roh) if (abstand(q, gleis.at(-1)) > 20) gleis.push(q);
+    this.karte.gleis = gleis;
+    for (const q of gleis) this.merke(q.x, q.y, [-36, -36, 72, 72]);
+    for (const l of this.karte.linien) {
+      if (!l.strasse) continue;
+      let best = null;
+      for (let i = 1; i < l.punkte.length; i++) for (const q of gleis) {
+        const t = lot(q.x, q.y, l.punkte[i - 1], l.punkte[i]);
+        if (t.d < 14 && (!best || t.d < best.d)) best = { ...t, w: Math.atan2(l.punkte[i].y - l.punkte[i - 1].y, l.punkte[i].x - l.punkte[i - 1].x) };
+      }
+      if (best) this.karte.schranken.push({ x: Math.round(best.x), y: Math.round(best.y), winkel: best.w, breite: l.breite * FELD });
+    }
   }
 
   merke(x, y, s) {
@@ -252,6 +273,76 @@ class Bauplatz {
       while (n < 5 && 'gdse'.includes(this.art(g.x, g.y + (0.3 + n) * FELD))) n++;
       if (n && n < 5) this.linie(art, 1.15, `${x},${y - 0.3} ${x + 0.12},${y + n / 2} ${x},${y + n + 0.4}`);
     }
+  }
+
+  // Wohngrundstücke: Weg zur Tür, Einfahrt mit Wagen, Zaun zum Gehweg, Briefkasten, Kram auf dem Rasen
+  grundstuecke(passt, kram) {
+    for (const g of this.gebaeude.filter((g) => g.bild !== 'bauplatz' && passt(g))) {
+      const rasen = (x, y) => 'gd'.includes(this.art(x, y));
+      // Neben der Tür messen, dort liegt schon der Weg
+      let tief = 0;
+      while (tief < 5 * FELD && rasen(g.x + 50, g.y + 12 + tief)) tief += 6;
+      if (tief < 50 || !'pk'.includes(this.art(g.x + 50, g.y + 12 + tief))) continue;
+      const rand = g.y + 12 + tief - 6, halb = g.b / 2, x0 = g.x - halb - 34, x1 = g.x + halb + 34;
+      let auf = null;
+      for (const seite of this.zufall() < 0.5 ? [1, -1] : [-1, 1]) {
+        const x = g.x + seite * (halb + 40), frei = [];
+        for (let y = g.y - 60; y < rand; y += 24) for (const k of [-34, 0, 34]) frei.push(rasen(x + k, y) && this.platzFrei('blumen', x + k, y, 1));
+        if (frei.every(Boolean)) { auf = { x, seite }; break; }
+      }
+      if (auf) {
+        const f = (q, o) => (q / FELD - o).toFixed(3);
+        this.linie('k', 1.5, `${f(auf.x, this.ox)},${f(g.y - 40, this.oy)} ${f(auf.x, this.ox)},${f(rand + 10, this.oy)}`);
+        this.karte.einfahrten.push({ x: Math.round(auf.x), y: Math.round(rand + 6) });
+        if (this.zufall() < 0.75 && tief > 88) this.setze('auto_v', auf.x, g.y + 44); else this.merke(auf.x, g.y, [-36, -60, 72, tief + 80]);
+      }
+      if (this.zufall() < 0.85) {
+        const zaun = auswahl(['zaun_brett', 'zaun_draht', 'zaun_stein', 'zaun_draht', 'zaun_brett'], this.zufall());
+        for (let x = x0 + 24; x <= x1 - 20; x += 48) {
+          if (Math.abs(x - g.x) < 54 || (auf && Math.abs(x - auf.x) < 62) || ![-20, 0, 20].every((k) => rasen(x + k, rand - 4))) continue;
+          if (this.platzFrei(zaun, x, rand, -3)) this.setze(zaun, x, rand);
+        }
+      }
+      if (this.platzFrei('briefkasten', g.x + 46, rand - 12, 0)) this.setze('briefkasten', g.x + 46, rand - 12);
+      for (let n = 0, v = 0; n < 4 && v < 14; v++) {
+        const bild = auswahl(kram, this.zufall()), x = x0 + 24 + this.zufall() * (x1 - x0 - 48), y = g.y + 26 + this.zufall() * Math.max(6, tief - 66);
+        if (Math.abs(x - g.x) > 50 && this.platzFrei(bild, x, y, 12) && rasen(x, y)) { this.setze(bild, x, y); n++; }
+      }
+    }
+  }
+
+  // Reihen an der Straße entlang: ruft setze(x, y, weit) auf, das den Abstand zum nächsten Versuch nennt
+  entlang(s, seite, ab, start, setze) {
+    let weit = 0, naechster = start;
+    for (let i = 1; i < s.punkte.length; i++) {
+      const a = s.punkte[i - 1], b = s.punkte[i], l = abstand(a, b) || 1;
+      weit += l / FELD;
+      if (weit >= naechster) naechster = weit + setze(b.x - ((b.y - a.y) / l) * ab * seite, b.y + ((b.x - a.x) / l) * ab * seite);
+    }
+  }
+
+  // Strommasten an einer Straßenseite; zwischen Nachbarn hängen Leitungen
+  masten(strassen, schritt = 6.4) {
+    for (const s of strassen) {
+      let reihe = [];
+      const fertig = () => { if (reihe.length > 1) this.karte.leitungen.push(reihe); reihe = []; };
+      this.entlang(s, 1, (s.breite / 2 + 1) * FELD - 9, 1.6, (x, y) => {
+        if (!'pgdb'.includes(this.art(x, y)) || !this.platzFrei('strommast', x, y, 4)) return 0.5;
+        this.setze('strommast', x, y);
+        if (reihe.length && abstand(reihe.at(-1), { x, y }) > 12 * FELD) fertig();
+        reihe.push({ x: Math.round(x), y: Math.round(y) });
+        return schritt;
+      });
+      fertig();
+    }
+  }
+
+  palmenreihe(strassen, schritt = 3.1) {
+    for (const s of strassen) for (const w of [1, -1]) this.entlang(s, w, (s.breite / 2 + 1) * FELD - 10, 1.2, (x, y) => {
+      if (this.art(x, y) !== 'p' || !this.platzFrei('palme_hoch', x, y, 4) || this.gebaeude.some((g) => Math.abs(g.x - x) < 60 && y > g.y && y < g.y + 80)) return 0.6;
+      this.setze('palme_hoch', x, y);
+      return schritt;
+    });
   }
 
   ampelnSetzen(kreuzungen) {
@@ -428,67 +519,69 @@ class Bauplatz {
 
 function baueStadt() {
   // Die Innenstadt liegt bei 0..88 x 0..68, rundherum Umland, im Süden das Meer
-  const p = new Bauplatz('stadt', 'Puerto Blanco', 116, 88, 'g', 1984, 15, 16);
+  const p = new Bauplatz('stadt', 'Puerto Blanco', 116, 95, 'g', 1984, 15, 16);
   // Die Grenzen liegen neben den Straßen, damit jede Straße ganz zu einem Viertel gehört
   p.viertel(`villen|Villenhügel|0|0|44.5|23.2|3|krone
     siedlung|Siedlung|44.5|0|43.5|23.2|1|
-    altstadt|Altstadt|0|23.2|31.2|21|2|
-    zentrum|Zentrum|31.2|23.2|31|21|3|
+    altstadt|Altstadt|0|23.2|31.2|27.8|2|
+    zentrum|Zentrum|31.2|23.2|31|27.8|3|
     markt|Marktviertel|62.2|23.2|25.8|21|2|vipern
-    strand|Strand|0|44.2|32.4|27.8|3|krone
-    hafen|Hafen|32.4|44.2|27.6|27.8|1|
-    industrie|Industrie|60|44.2|28|27.8|1|vipern
-    umland|Umland|-15|-16|116|88|1|`);
-  p.orte(`versteck|Dein Versteck|47|17.75
-    laden|Eckladen|52.5|17.85
-    kontakt|Kontakt am Hafen|50.4|56
+    strand|Strand|0|51|31.2|28|3|krone
+    hafen|Hafen|31.2|51|31|28|1|
+    industrie|Industrie|62.2|44.2|25.8|34.8|1|vipern
+    umland|Umland|-15|-16|116|95|1|`);
+  p.orte(`versteck|Dein Versteck|47|16
+    laden|Eckladen|52.3|17.85
+    kontakt|Kontakt am Hafen|50.4|64.1
     waffen|Waffenladen|80.4|28.2
     polizei|Polizeiwache|35|28.4
     rathaus|Rathaus|43.2|28.2
     boerse|Börse|52.6|28.3
     bank|Banco del Sol|53.4|39.15
     radio|Radio Puerto Blanco|40.1|39.1
-    pirat|Piratensender|40.6|47.65
-    kasino|Kasino Miramar|23.8|49.75
-    autohaus|Autohaus Reyes|56.8|50
-    kaserne|Kaserne|62.9|59.7
-    flugplatz|Flugplatz|74.6|59.6
-    bootssteg|Bootssteg|37|62
-    klub|Klub Flamingo|10.4|49.3
+    pirat|Piratensender|41.2|54.65
+    kasino|Kasino Miramar|23.8|56.75
+    autohaus|Autohaus Reyes|56.8|57
+    kaserne|Kaserne|62.9|66.7
+    flugplatz|Flugplatz|74.6|66.6
+    bootssteg|Bootssteg|37|69
+    klub|Klub Flamingo|10.4|56.3
+    bahnhof|Bahnhof Central|39.4|48.45
+    gueterbahnhof|Güterbahnhof|68.6|48.45
     maut|Mautstelle|-9.5|30.5
     wald|Tiefer Wald|10|-5.2
     sumpf|Sumpf|-5.6|33
-    klippen|Klippen|92|58.6`);
+    klippen|Klippen|92|65.6`);
 
   // Küste: Sand, dann Meer
-  const kueste = (x) => (x < 31 ? 61.8 + Math.sin(x / 3.6) * 1.1 - Math.max(0, x - 27) * 0.5 : x < 60 ? 58 : x < 87 ? 67.3 : 61 + Math.sin(x / 1.7) * 0.8);
+  const kueste = (x) => (x < 31 ? 68.8 + Math.sin(x / 3.6) * 1.1 - Math.max(0, x - 27) * 0.5 : x < 60 ? 65 : x < 87 ? 74.3 : 68 + Math.sin(x / 1.7) * 0.8);
   const draussen = (x, y) => x < -0.5 || x > 88.5 || y < -0.3;
   p.flaeche('d', (x, y) => draussen(x, y) && rauschen(x / 6, y / 6, 21) + (y < 0 ? 0.28 : 0) > 0.42);
   p.flaeche('m', (x, y) => x < -1 && x > -8 && y > 23.5 && y < 39.5 + Math.sin(x) && rauschen(x / 3, y / 3, 4) > 0.22);
-  p.flaeche('f', (x, y) => x > 87.5 && y > 54.5 + Math.sin(x / 2) && y < 63);
-  p.flaeche('s', (x, y) => x < 31.5 && y > 55.4 + Math.sin(x / 4.5 + 1) * 0.6);
-  p.rechteck('b', 31, 43, 60, 58);
-  p.rechteck('b', 60, 43, 84, 64);
-  p.rechteck('g', 39, 43, 42.4, 46.4);
+  p.flaeche('f', (x, y) => x > 87.5 && y > 61.5 + Math.sin(x / 2) && y < 70);
+  p.flaeche('s', (x, y) => x < 31.5 && y > 62.4 + Math.sin(x / 4.5 + 1) * 0.6);
+  p.rechteck('b', 31, 50, 60, 65);
+  p.rechteck('b', 60, 43, 89, 71);
+  p.rechteck('g', 39.6, 51, 42.6, 53.6);
   p.flaeche('w', (x, y) => y > kueste(x));
   for (const e of [[-6.2, 26, 0.9, 1.6], [-6.2, 37.4, 0.9, 1.7], [-1.9, 29.6, 1, 1.5], [-2, 36, 0.9, 1.3]]) p.ellipse('w', ...e);
-  p.ellipse('e', 64, 12.7, 6, 1.3);
   p.ellipse('e', 48, 12.4, 3, 1.1);
 
   // Ringstraße außen, dazwischen Querverbindungen: Zu jedem Punkt führen mehrere Wege
   const strasse = (art, ...kurven) => kurven.forEach((k) => p.linie('a', art === 'schnell' ? 4 : 3, k, { strasse: art, gehweg: art === 'schnell' ? 0 : 1 }));
   p.linie('e', 2, '42.2,-4.4 30,-5 18,-3.4 6,-4.4 -2,0 -4.4,8 -4.2,20.4', { strasse: 'feld' });
-  p.linie('e', 2, '42.2,-4.4 56,-3.4 72,-5.2 85,-3.6 91,4 90.4,20.4', { strasse: 'feld' });
+  p.linie('e', 2, '42.2,-4.4 56,-3.4 72,-5.2 85,-3.6 91,4 91.4,20.4', { strasse: 'feld' });
   p.linie('e', 2, '-4.2,20.4 -4.6,30 -3.6,41.6', { strasse: 'feld' });
-  p.linie('e', 2, '90.4,20.4 91.4,30 90.4,41.6 92,50 91.4,57', { strasse: 'feld' });
-  p.linie('e', 2, '-3.6,41.6 -4.4,50 -1.6,56.4', { strasse: 'feld' });
-  strasse('schnell', '-16,52 -11,47.4 -9.5,41.6 -9.5,30 -9.6,12 -8.2,-3 -1,-9.4 20,-10.4 42.2,-9.8 70,-10.6 87,-9 95.4,-1 96.6,14 96.4,41.6 98,50 103,54');
+  p.linie('e', 2, '91.4,20.4 92.4,30 92.4,41.6 92.8,57 91.4,64', { strasse: 'feld' });
+  p.linie('e', 2, '-3.6,41.6 -4.4,57 -1.6,63.4', { strasse: 'feld' });
+  strasse('schnell', '-16,59 -11,54.4 -9.5,41.6 -9.5,30 -9.6,12 -8.2,-3 -1,-9.4 20,-10.4 42.2,-9.8 70,-10.6 87,-9 95.4,-1 96.6,14 96.4,41.6 98,57 103,61');
   strasse('neben', '3,20.4 2.8,14 5,9.8 12,8.1 28,8.5 42,8.1 58,8.5 74,8.2 82.6,9.4 85.4,13 85.2,20.4', '3,20.4 2.6,30 3.2,41.6', '85.2,20.4 85.6,30 85,41.6',
-    '42,20.6 41.8,14 42,8.1 42.4,0 42.2,-9.8', '3.2,41.6 3.4,47 6.6,51.2 14,52.3', '76,52.4 82.6,51.4 85.2,47.6 85,41.6',
-    '68.6,52.2 68.3,57 69.4,60.6 72.4,62 77.4,62 80.6,60 81,57 80.6,51.8');
+    '42,20.6 41.8,14 42,8.1 42.4,0 42.2,-9.8', '3.2,41.6 3.4,54 6.6,58.2 14,59.3', '76,59.4 82.6,58.4 85.2,54.6 85,41.6',
+    '68.6,59.2 68.3,64 69.4,67.6 72.4,69 77.4,69 80.6,67 81,64 80.6,58.8');
   strasse('haupt', '-9.6,20.4 3,20.4 14,20.4 29,20.7 42,20.6 56,20.4 70,20.7 85.2,20.4 96.6,20.4', '-9.5,41.6 3.2,41.6 15,41.9 29,41.6 45,41.5 59,41.7 73,41.5 85,41.6 96.4,41.6',
-    '29,20.7 28.4,30 29,41.6 29.4,46 29.8,52.3', '59.4,20.4 59.6,30 59.4,41.7', '45,41.5 45.4,46 45.2,52.2', '14,52.3 30,52.3 45,52.2 60,52.1 76,52.4');
-  p.rechteck('r', 60, 64, 87, 67);
+    '29,20.7 28.4,30 29,41.6 29.4,53 29.8,59.3', '59.4,20.4 59.6,30 59.4,41.7', '45,41.5 45.4,53 45.2,59.2', '14,59.3 30,59.3 45,59.2 60,59.1 76,59.4');
+  p.rechteck('r', 60, 71, 87, 74);
+  p.gleise('57,62.6 50,62.6 40,62.6 36.4,62.2 33.9,60.6 33.2,57.6 33.2,54.6 33.9,51.6 36.4,49.9 40,49.6 60,49.6 80,49.6 102,49.6');
   p.strassennetz();
   p.ampelnSetzen(p.karte.kreuzungen.filter((k) => k.arme > 2 && k.arten.filter((a) => a === 'haupt').length > 1 || (k.arten.includes('haupt') && k.arten.length > 2 && !k.arten.includes('feld'))));
 
@@ -498,50 +591,57 @@ function baueStadt() {
   for (const w of ['10.6,22.6 10.5,27 12,30', '18.4,22.6 18.2,27 17.6,30', '20,32 22.4,29.4 26.2,28.8', '10,32 6.5,29.4 5,29.2', '14.9,34 14.8,37 14.8,40',
     '39.2,22.6 39,25 39.2,28.6', '48.2,22.6 48.1,25 48.2,28.6', '37.4,32 37.4,36 37.3,39.8', '43,32 43,36 42.9,39.6', '50,32 50,36 49.9,39.8', '32.8,30.4 30.6,30.4', '55.6,30.4 57.4,30',
     '61.6,30.6 63,30.8', '66.1,22.6 66.1,25 66,29', '65.9,33 65.9,36 65.9,39.6', '73.2,33 72.9,36 73,39.6', '78,31 80,31.6 83.4,31.2',
-    '7.6,54.2 10,56.6 16,57.2 19.6,56.6 20.2,54.4', '12.2,57 12,59 12,60', '38.6,12.6 32,11.6 24,12 15,11.6 7.6,12.8', '14.3,18 14.2,14.6 15,11.6', '30.8,18.4 30.6,15 30,11.6']) p.linie('k', 1.5, w);
-  p.linie('e', 1.4, '44.6,12.6 52,12.2 58,12.4 66,12.6 74,12.3 82.6,13.4');
-  p.linie('e', 1.2, '50,18 50,15 49.6,12.4'); p.linie('e', 1.2, '61.7,18 61.6,15 62,12.4'); p.linie('e', 1.2, '72.6,18 72.6,15 72,12.4');
-  p.linie('e', 1.3, '10,-4 10,-6 6.6,-6.8'); p.linie('e', 1.3, '-4.4,33 -6.2,33.2'); p.linie('e', 1.6, '91.4,56 92,58.4 90,59.4');
+    '7.6,61.2 10,63.6 16,64.2 19.6,63.6 20.2,61.4', '12.2,64 12,66 12,67']) p.linie('k', 1.5, w);
+  p.linie('k', 1.6, '5.6,51 12,50.9 20,51 27,50.9');
+  p.linie('e', 1.3, '10,-4 10,-6 6.6,-6.8'); p.linie('e', 1.3, '-4.4,33 -6.2,33.2'); p.linie('e', 1.6, '91.4,63 92,65.4 90,66.4');
 
-  p.rechteck('h', 11, 60, 13, 67);
-  p.rechteck('h', 36, 58, 38, 64);
-  p.rechteck('h', 52, 58, 54, 65);
+  p.rechteck('h', 11, 67, 13, 74);
+  p.rechteck('h', 36, 65, 38, 71);
+  p.rechteck('h', 52, 65, 54, 72);
   for (const [x0, y0, x1, y1] of [[13, 1, 14, 4], [29, 1, 30, 4], [37, 1, 38, 4], [22, 14, 23, 16]]) {
     p.rechteck('t', x0 - 1, y0 - 1, x1 + 1, y1 + 1, 'gd');
     p.rechteck('q', x0, y0, x1, y1);
   }
 
-  p.plaetze(`b1,18,5 b2,26.6,17.3 b3,59.4,5.2 b4,58.4,17.2 b5,21.6,27.6 b6,23.2,38.4 b7,34.4,38.4 b8,46.4,38.2
-    b9,75.2,27.6 b10,69.4,38.4 b11,16.6,49.2 b12,25,59.8 b13,36.2,49.2 b14,50.6,49.2 b15,69.6,49.2 b16,76.4,49.2 b_flug,76.4,5,14,5`);
-  p.liste(`villa 9,4.9 25,5 33.4,4.9 10,17 18.4,17.3 35.2,17.6;
-    haus_a 47.6,5.1 75.2,17.4 7.9,27.4; haus_b 64.2,17.4 80.2,38.6 7.8,38.4; haus_c 65,5.2 80,17.4 7.8,34; haus_c 64,38.6 23.6,33.1; wohnblock_a 53.4,5.1; wohnblock_b 69.6,17.5;
-    versteck 47,17.1; eckladen 52.5,17.2; kirche 14.5,27.5; laden_a 12.4,38.8 64.2,27.5; radio 40.1,38.4; piratensender 40.6,47; laden_b 17.4,38.9 68.9,27.5 75.6,38.4;
-    rathaus 43.2,27.5; polizei 35,27.7; boerse 52.6,27.6; bankhaus 53.4,38.5; waffenladen 80.4,27.5; klub 10.4,48.6; kasino 23.8,49.1;
-    autohaus 56.8,49.3; fabrik 63.4,49.2; kaserne 62.9,59; hangar 74.6,58.9`);
+  p.plaetze(`b1,18,5 b2,26.6,17.3 b3,59.4,5.2 b4,57.6,17.2 b5,21.6,27.6 b6,23.2,38.4 b7,34.4,38.4 b8,46.4,38.2
+    b9,75.2,27.6 b10,69.4,38.4 b11,16.6,56.2 b12,25,66.8 b13,37.2,56.2 b14,50.6,56.2 b15,69.6,56.2 b16,76.4,56.2 b_flug,76.4,5,14,5`);
+  p.liste(`villa 9,3.4 25,3.4 33.4,3.4 10,15.6 18.4,15.6 35.2,15.6;
+    haus_a 47.4,3.2 74.6,15.3 7.9,27.4; haus_b 63.4,15.3 80.2,38.6 7.8,38.4; haus_c 65,3.2 80.6,15.3 7.8,34 64,38.6 23.6,33.1; wohnblock_a 53.4,3.6; wohnblock_b 69.8,15.8;
+    versteck 47,15.3; eckladen 52.3,17.2; kirche 14.5,27.5; laden_a 12.4,38.8 64.2,27.5; radio 40.1,38.4; piratensender 41.2,54; laden_b 17.4,38.9 68.9,27.5 75.6,38.4;
+    rathaus 43.2,27.5; polizei 35,27.7; boerse 52.6,27.6; bankhaus 53.4,38.5; waffenladen 80.4,27.5; klub 10.4,55.6; kasino 23.8,56.1;
+    autohaus 56.8,56.3; fabrik 63.4,56.2; kaserne 62.9,66; hangar 74.6,65.9;
+    bahnhof 39.4,48; schule 50.8,48; wohnblock_b 57.4,48; gueterbahnhof 68.6,48; lagerhalle 75.8,48;
+    haus_a 7.8,47.9; haus_b 13.9,47.9 25,47.9; haus_c 19.9,47.9; hotel 5.8,70.6`);
   p.tuerwege();
   p.liste('mautstelle -9.5,30');
+  const wohnen = (g) => /^haus|^wohnblock|villa|versteck/.test(g.bild), reich = (g) => g.bild === 'villa';
+  p.grundstuecke((g) => wohnen(g) && !reich(g), ['muelltonne', 'gartenstuhl', 'sofa', 'banane', 'yucca', 'kaktus', 'busch_a', 'hantelbank', 'busch_b', 'agave', 'einkaufswagen', 'banane']);
+  p.grundstuecke(reich, ['busch_a', 'busch_b', 'yucca', 'banane', 'agave', 'gartenstuhl']);
+  const strassen = p.karte.linien.filter((l) => l.art === 'a' && l.gehweg);
+  p.masten(strassen.filter((l) => l.punkte.length > 14));
 
-  p.liste(`brunnen 15.4,32.8 44.6,32.2; frachter 45,64.8; boot 34.4,63 39.6,61 50.4,63 14.6,65 27,66.6; flugzeug 84,63.6;
-    kran 41.2,57.7 57,57.7; container_a 33.8,55.8 40.9,49.3 47.4,56 47.6,57.5 58.4,55.8 73,56.6; container_b 33.9,57.3 40.5,44.7 78,46.4;
-    polizeiauto 33.4,29.7 36.8,29.7; telefonzelle 26.2,26 56.6,28 62.1,34.8 45,18 7.4,55; schild 32.4,45 62.2,45 9,55.4 62.6,35.6 -8.2,20.8;
-    bank 12.4,34 18.6,34 11.4,30.4 19,30.6 39.8,32.2 39.6,30 49.4,32.2 47,30 54.4,32.2 34,32.2 9.4,56 17.6,56.4 22,13.2 35,13;
-    stand_a 64,30.4 69,30.4 75.6,30.6 66.4,33 8,58 15.4,58.8; stand_b 66.4,30.3 72.4,30.3 63.8,33 70.4,33.2 75.6,33.4 18.4,58.4;
-    kisten 33,45.4 42.4,56 48.6,46.2 60.6,55.6 70.8,45.6 58.8,46 77.8,33.2 62.8,34.4 72.2,55.4; kiste 38.6,56.2 52.2,56.4 54.6,57.4 40.6,46.4 66,33.9 69.2,31.8 77.6,29.8 36.6,60 53.5,61 67.4,47 77,55.6;
-    fass 43.2,55.8 43.8,56.2 49.4,46.6 61.6,45 62,45.6 61.5,46.2 66.4,55.6 76.4,55 76.9,55.3 72.8,46 73.2,46.6 37.6,63.4 52.4,64.4;
+  p.liste(`brunnen 15.4,32.8 44.6,32.2; frachter 45,71.8 26.5,77.4 47,77.6; boot 34.4,70 39.6,68 50.4,70 14.6,72 27,73.6; flugzeug 84,70.6;
+    kran 42.4,64 57.6,64.2; container_a 34.2,64.7 47.2,64.7 59.4,64.6 81.6,46 81.6,47.6 63.9,47.8 79.2,63.6 89.9,53.4; container_b 40.6,64.7 44,64.7 56.2,64.7 81.6,53.4 81.6,54.8 73,63.6 89.9,55;
+    polizeiauto 33.4,29.7 36.8,29.7; telefonzelle 26.2,26 56.6,28 62.1,34.8 45,18 7.4,62; schild 32.4,52 62.2,52 9,62.4 62.6,35.6 -8.2,20.8;
+    bank 12.4,34 18.6,34 11.4,30.4 19,30.6 39.8,32.2 39.6,30 49.4,32.2 47,30 54.4,32.2 34,32.2 9.4,63 17.6,63.4 22,13.2 35,13;
+    stand_a 64,30.4 69,30.4 75.6,30.6 66.4,33 8,65 15.4,65.8; stand_b 66.4,30.3 72.4,30.3 63.8,33 70.4,33.2 75.6,33.4 18.4,65.4;
+    kisten 33,52.4 42.4,63 48.6,53.2 60.6,62.6 70.8,52.6 58.8,53 77.8,33.2 62.8,34.4 72.2,62.4; kiste 38.6,63.2 52.2,63.4 54.6,64.4 40.6,53.4 66,33.9 69.2,31.8 77.6,29.8 36.6,67 53.5,68 67.4,54 77,62.6;
+    fass 43.2,62.8 43.8,63.2 49.4,53.6 61.6,52 62,52.6 61.5,53.2 66.4,62.6 76.4,62 76.9,62.3 72.8,53 73.2,53.6 37.6,70.4 52.4,71.4;
     muell 45.2,5.6 50.4,5.4 49.4,17.4 55,17.6 62,17.6 66.6,17.8 72.5,17.8 26,38.8 50.4,38.9 37.4,38.8 78,38.8 61.8,38.9 62,28 31.4,28.8;
-    hydrant 32.2,23 62.6,43.9 13,17.8 62.3,39 45,10.8; kaktus 31.8,17.8 23.6,17.8 6.6,30.4 88.8,25 94,33 93.6,24 88.6,36;
+    hydrant 32.2,23 62.6,50.9 13,17.8 62.3,39 45,10.8; kaktus 31.8,17.8 23.6,17.8 6.6,30.4 88.8,25 94,33 93.6,24 88.6,36;
     baum_a 33.4,34.4 36.2,34.4 39.6,34.8 41.4,34.6 45,34.2 52,34.4 55,34.2 9.8,29.6 21.4,34.6 25.4,35; palme_a 38,31.4 50.6,31 55.4,30 33.4,30.4 10.2,34.6 20.8,30.2 48.6,34.6;
-    palme_b 19.6,59.6 22,61.6 28.6,59 3,58.6 6.4,59.6 14.6,60.4 1,57 29,56.6 27.9,56;
-    fels 89,60 90.6,60.3 93.6,59.8 95,60.6 97,60 99,60.4 88.4,57 94.6,57.4`, true);
-  p.liste('laterne 33,57.9 38.8,57.9 43.6,57.9 48,57.9 51.6,57.9 60,57.9 11.2,62 12.9,65.8 36.2,61 37.9,63.8 52.2,61 53.9,64.8 11.6,34.5 19.2,34.5 13,30.2 17.8,30.2 41.2,32.4 48,32.4 36,32.4 52.4,32.4 65,31.4 71,31.4 77,31.6 8.4,56.4 13,58 18.8,57.6 21,49.9 26.6,49.9 7.8,49.2 13,49.2 61,60.4 71.4,59.4 77.6,59.4 44.8,17.9 55.4,18.2 -7,28.4 -12,32', true);
+    palme_b 19.6,66.6 22,68.6 28.6,66 3,65.6 6.4,66.6 14.6,67.4 1,64 29,63.6 27.9,63;
+    fels 89,67 90.6,67.3 93.6,66.8 95,67.6 97,67 99,67.4 88.4,64 94.6,64.4`, true);
+  p.liste('laterne 33,64.9 38.8,64.9 43.6,64.9 48,64.9 51.6,64.9 60,64.9 11.2,69 12.9,72.8 36.2,68 37.9,70.8 52.2,68 53.9,71.8 11.6,34.5 19.2,34.5 13,30.2 17.8,30.2 41.2,32.4 48,32.4 36,32.4 52.4,32.4 65,31.4 71,31.4 77,31.6 8.4,63.4 13,65 18.8,64.6 21,56.9 26.6,56.9 7.8,56.2 13,56.2 61,67.4 71.4,66.4 77.6,66.4 44.8,17.9 55.4,18.2 -7,28.4 -12,32', true);
 
   // Zäune um die Villengärten
-  for (const [x0, x1, y] of [[5.6, 6, 5.1], [21, 21.4, 5.2], [36.6, 38, 5.1], [5.6, 7, 17.2], [21.6, 23.6, 17.5], [31.6, 32, 17.7], [38.4, 39, 17.6]]) {
+  for (const [x0, x1, y] of [[21.6, 23.6, 17.6]]) {
     for (let x = x0 + 0.5; x <= x1 + 0.5; x++) if (p.platzFrei('zaun_h', p.px(x), p.py(y), -4) && !'kpa'.includes(p.art(p.px(x), p.py(y - 0.1)))) p.setze('zaun_h', p.px(x), p.py(y));
   }
 
-  p.strassenmoebel({ autos: 0.75, baeume: ['palme_a', 'palme_b', 'baum_a', null, null] });
-  const arm = ['muell', 'fass', 'kiste', 'busch_a', 'blumen', null, null], gruen = ['busch_a', 'busch_b', 'blumen', 'blumen', 'blumen'];
+  p.palmenreihe(strassen);
+  p.strassenmoebel({ autos: 0.75, baeume: ['baum_gross', null, null] });
+  const arm = ['muelltonne', 'busch_a', 'yucca', 'banane', null, null], gruen = ['busch_a', 'busch_b', 'yucca', 'agave', 'blumen', null];
   p.vorgaerten((g) => {
     const x = g.x / FELD - 15, y = g.y / FELD - 16;
     if (/lager|fabrik|hangar|kaserne|autohaus/.test(g.bild)) return ['fass', 'kiste', null, null];
@@ -550,7 +650,7 @@ function baueStadt() {
   });
 
   // Strandleben in lockeren Reihen
-  p.streue(1.6, 0, (x, y, f, n) => (f === 's' && x > 0 && y < kueste(x) - 1.2 && y > 58.4 && n < 0.6 ? 'liegestuhl' : null));
+  p.streue(1.6, 0, (x, y, f, n) => (f === 's' && x > 0 && y < kueste(x) - 1.2 && y > 65.4 && n < 0.6 ? 'liegestuhl' : null));
   p.streue(1.5, 0.35, (x, y, f, n) => (f === 's' && y < kueste(x) - 0.5 ? (n < 0.3 ? auswahl(['palme_a', 'palme_b'], n / 0.3) : n > 0.93 ? 'fels' : null) : null));
   // Umland: dichter Wald, im Sumpf spärlicher
   p.streue(1.15, 0.75, (x, y, f, n) => {
@@ -564,7 +664,7 @@ function baueStadt() {
     if (f !== 'g') return null;
     const dichte = (draussen(x, y) ? 0.12 : 0.2) + 0.85 * Math.max(0, rauschen(x / 5, y / 5, 3) - 0.28);
     if (n > dichte) return null;
-    return auswahl(y > 41 || (x < 42 && y < 20) ? ['palme_a', 'baum_a', 'palme_b', 'baum_b'] : ['baum_a', 'baum_b', 'baum_a', 'baum_b', 'palme_a'], n / dichte);
+    return auswahl(y > 41 || (x < 42 && y < 20) ? ['palme_a', 'baum_a', 'palme_hoch', 'baum_gross', 'palme_b'] : ['baum_a', 'baum_gross', 'palme_hoch', 'baum_b', 'palme_a'], n / dichte);
   });
   p.streue(0.92, 0.3, (x, y, f, n) => {
     if (f === 's' || f === 'f') return n < 0.03 ? 'fels' : n > 0.965 ? 'busch_b' : null;
@@ -573,17 +673,17 @@ function baueStadt() {
     if (f === 'd') return n < 0.22 ? auswahl(['busch_a', 'busch_b'], n / 0.22) : n > 0.97 ? 'fels' : n > 0.86 ? 'blumen' : null;
     if (f !== 'g') return null;
     const bunt = rauschen(x / 3, y / 3, 9);
-    if (n < 0.08 + bunt * 0.26) return 'blumen';
-    if (n > 0.82) return n > 0.985 ? 'fels' : auswahl(['busch_a', 'busch_b'], (n - 0.82) / 0.165);
+    if (n < 0.02 + bunt * 0.09) return 'blumen';
+    if (n > 0.74) return n > 0.985 ? 'fels' : auswahl(['busch_a', 'busch_b', 'yucca', 'busch_a', 'banane', 'agave'], (n - 0.74) / 0.245);
     return null;
   });
-  p.gesperrt(`Militärgelände|59.9|55|65.9|61
+  p.gesperrt(`Militärgelände|59.9|62|65.9|68
     Polizeihof|32|23.6|38|30
     Fußgängerzone|38|28|56|33
     Kirchplatz|9.8|28.6|21|34.4
     Marktplatz|62.4|28.4|78.6|33.8
-    Strand|0|56.5|30|62
-    Rollfeld|60|64.5|87|67.5`);
+    Strand|0|63.5|30|69
+    Rollfeld|60|71.5|87|74.5`);
   return p.fertig();
 }
 
@@ -648,7 +748,7 @@ function baueHochland() {
     bergdorf|Bergdorf|28|0|32|24|1|
     nebeltal|Nebeltal|28|24|32|22|1|krone`);
   p.orte(`flugplatz|Bergpiste|8|35.3
-    labor|Berglabor|52.5|9.8
+    labor|Berglabor|52.5|10
     dorf|Alto Bruma|40.4|16.6
     versteck|Berghütte|19.5|27.3`);
   p.flaeche('d', (x, y) => rauschen(x / 7, y / 7, 61) > 0.5);
@@ -664,7 +764,7 @@ function baueHochland() {
   p.linie('e', 2, '13.25,20 20,20.2 26,20.5 33,20.5 40,20.2 46.75,20.6', piste);
   p.linie('e', 2, '46.75,20.6 46.75,30 46.75,42', piste);
   p.linie('e', 2, '14,37.5 20,37.5 24,38.6 31,39 35,41.4 40,42.2 46.75,42', piste);
-  p.linie('e', 2, '46.75,20.6 46.2,15.6 47.4,11.8 52.6,10.9', piste);
+  p.linie('e', 2, '46.75,20.6 46.2,15.6 47.4,11.8 52.6,11.6', piste);
   p.linie('e', 1.3, '40.4,16.4 40.4,20'); p.linie('e', 1.2, '19.5,27.6 14.4,27.4');
   p.rechteck('h', 26, 19, 33, 22, 'wgdef');
   p.rechteck('h', 24, 37, 31, 40, 'wgdef');
@@ -673,7 +773,7 @@ function baueHochland() {
   p.liste(`hangar 8,34.6; versteck 19.5,26.6; labor 52.5,9;
     huette_a 37,12.6 36.4,17.8 50.6,18.6; huette_b 42.4,12.4 54.6,17.6;
     flugzeug 8.4,41.6; brunnen 40.4,14.8; stand_a 43.4,16.4; boot 27.4,33.6;
-    kisten 12,34.4 55.8,10.2; kiste 22.2,27.4 49.4,9.4; fass 4.4,35 55.8,8.8 22.4,26.4 38.8,18; bank 38.6,18.4;
+    kisten 12,34.4 56.8,9.4; kiste 22.2,27.4 49,8.4; fass 4.4,35 55.8,8.8 22.4,26.4 38.8,18; bank 38.6,18.4;
     laterne 11.6,35.4 4,40 12,40 20,40 38,16 43,18.6 49.8,11.8 33.6,18.8 25.4,22.6 17,28; schild 15.2,23 45.2,18.8`);
   p.vorgaerten((g) => (/huette/.test(g.bild) ? ['blumen', 'busch_a', null] : ['fass', 'busch_b', null]));
   p.streue(1.2, 0.6, (x, y, f, n) => {
@@ -744,6 +844,26 @@ export function untergrund(karte, x, y) {
   const art = bodenBei(karte, x, y);
   if (!art) return 'wasser';
   return KARTEN[karte].fahrbahn[Math.floor(y / FELD)][Math.floor(x / FELD)] ?? BODEN[art].grund;
+}
+
+// Jeder Spieler beginnt an einem eigenen Fleck beim Versteck, aus der Kennung berechnet oder per Nummer
+export function startpunkt(karte, wer = 0) {
+  const p = plaetzeAmVersteck(karte), n = typeof wer === 'number' ? wer : [...String(wer)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
+  return { ...p[n % p.length] };
+}
+
+function plaetzeAmVersteck(id) {
+  const karte = KARTEN[id], o = karte.orte.versteck;
+  if (!karte.startplaetze.length) {
+    const alle = [];
+    for (let y = -4; y <= 5; y++) for (let x = -7; x <= 7; x++) {
+      const p = { x: o.x + x * 52 + (y & 1) * 26, y: o.y + y * 44 };
+      if (blockiert(id, p.x, p.y) || daten(id).karte.fahrbahn[Math.floor(p.y / FELD)]?.[Math.floor(p.x / FELD)] || !freieSicht(id, o, p) || Object.values(karte.orte).some((q) => q !== o && abstand(q, p) < 60)) continue;
+      alle.push(p);
+    }
+    karte.startplaetze = alle.sort((a, b) => abstand(a, o) - abstand(b, o)).slice(0, 20);
+  }
+  return karte.startplaetze;
 }
 
 export function ampelPhase(ampel, zeitSek) {

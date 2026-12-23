@@ -1,5 +1,5 @@
 // Arbeiten, Börse, Kasino, Versteigerungen. Hier entsteht nie ein Minus.
-import { AKTIEN, kurs, spanne } from './boerse.js';
+import { AKTIEN, hebelgebuehr, kurs, nachfuehren, spanne } from './boerse.js';
 import { automat, blackjackStart, blackjackZug, einsatzGueltig, roulette } from './kasino.js';
 import { aktuellesGeschaeft } from './geschaefte.js';
 import { AKTIEN_MAX, HEBEL, SCHICHT, WAFFEN, dollar, ganz, istObjekt, klemme, rund, wert, zahl } from './regeln-werte.js';
@@ -46,9 +46,11 @@ export function schichtTick(s, dt) {
 // --- Börse ---
 
 const kursJetzt = (s, id) => kurs(id, s.jetzt(), s.saat);
+// Aktien werden regelmäßig geteilt; erst danach passen Stückzahl und Kurs wieder zusammen.
+const nachgefuehrt = (s, id) => s.depot[id] && nachfuehren(s.depot[id], id, s.jetzt(), s.saat);
 /** Was die Position nach Abzug des Geliehenen wert ist, vor Gebühr. */
 export function positionswert(s, id) {
-  const p = s.depot[id];
+  const p = nachgefuehrt(s, id);
   if (!p) return 0;
   return Math.max(0, p.stueck * (kursJetzt(s, id) - p.einstand * (1 - 1 / p.hebel)));
 }
@@ -62,12 +64,12 @@ export function aktieKaufen(s, d) {
   if (betrag < 10) return nein('Mindestens 10 $.');
   if (betrag < HEBEL[hebel]) return nein(`Hebel ${hebel} gibt es ab ${dollar(HEBEL[hebel])}.`);
   if (s.konto.bank < betrag) return nein('So viel ist nicht auf der Bank.');
-  const alt = s.depot[a.id];
+  const alt = nachgefuehrt(s, a.id);
   if (alt && alt.hebel !== hebel) return nein(`Du hältst diese Aktie mit Hebel ${alt.hebel}. Verkauf sie erst.`);
   if (alt && positionswert(s, a.id) + betrag > AKTIEN_MAX) return nein('Mehr nimmt der Makler von dir nicht an.');
   const k = kursJetzt(s, a.id) * (1 + spanne(a.id)), stueck = (betrag * hebel) / k;
   s.konto.bank = rund(s.konto.bank - betrag, 2);
-  s.depot[a.id] = alt ? { stueck: alt.stueck + stueck, einstand: (alt.stueck * alt.einstand + stueck * k) / (alt.stueck + stueck), hebel, bezahlt: alt.bezahlt + betrag } : { stueck, einstand: k, hebel, bezahlt: betrag };
+  s.depot[a.id] = alt ? { stueck: alt.stueck + stueck, einstand: (alt.stueck * alt.einstand + stueck * k) / (alt.stueck + stueck), hebel, bezahlt: alt.bezahlt + betrag, stand: s.jetzt() } : { stueck, einstand: k, hebel, bezahlt: betrag, stand: s.jetzt() };
   return ja(`${a.name}: für ${dollar(betrag)} gekauft${hebel > 1 ? `, Hebel ${hebel}` : ''}.`);
 }
 
@@ -82,7 +84,7 @@ export function aktieVerkaufen(s, d) {
 }
 
 function aufloesen(s, id, anteil) {
-  const p = s.depot[id], gebuehr = p.stueck * kursJetzt(s, id) * spanne(id) * anteil;
+  const p = nachgefuehrt(s, id), gebuehr = p.stueck * kursJetzt(s, id) * spanne(id) * anteil;
   const erloes = Math.max(0, positionswert(s, id) * anteil - gebuehr), bezahlt = p.bezahlt * anteil;
   s.zaehlen('boerseGewinn', erloes - bezahlt);
   if (anteil > 0.999) delete s.depot[id]; else { p.stueck *= 1 - anteil; p.bezahlt -= bezahlt; }
@@ -94,11 +96,20 @@ export const depotAufloesen = (s) => Object.keys(s.depot).reduce((n, id) => n + 
 
 /** Hebelpositionen werden glattgestellt, bevor sie ins Minus rutschen. */
 export function depotSekunde(s) {
-  for (const [id, p] of Object.entries(s.depot)) {
+  for (const id of Object.keys(s.depot)) {
+    const p = nachgefuehrt(s, id);
     if (p.hebel === 1 || positionswert(s, id) > p.stueck * kursJetzt(s, id) * 0.1 / p.hebel) continue;
     const rest = Math.floor(aufloesen(s, id, 1));
     s.konto.bank += rest;
     s.melden(`${aktie(id).name}: Dein Hebelkauf wurde zwangsweise verkauft, ${dollar(rest)} sind übrig.`, 'schlecht');
+  }
+}
+
+/** Einmal je Spieltag: Zins für das Geliehene, abgezogen vom Wert der Position. */
+export function depotTag(s) {
+  for (const id of Object.keys(s.depot)) {
+    const w = positionswert(s, id), p = s.depot[id];
+    if (p.hebel > 1 && w > 0) p.stueck *= Math.max(0.01, 1 - hebelgebuehr(p, 1) / w);
   }
 }
 

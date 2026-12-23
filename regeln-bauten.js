@@ -130,7 +130,8 @@ export function bautenSekunde(s) {
     einnahme += (a.einnahme * lage(id) * wirkung * (1 - h / 400)) / s.tagDauer;
   }
   if (einnahme) { konto.bank = rund(konto.bank + einnahme, 4); s.sauber(einnahme); }
-  const rate = Math.min(konto.lagerGeld, waschgrenze(s) / (s.tagDauer * 0.85), Math.max(0, waschgrenze(s) - s.gewaschenHeute));
+  // Bargeld für Löhne und die nächste Lieferung bleibt liegen.
+  const rate = Math.min(konto.lagerGeld - 500 - s.wege.menge * 25, waschgrenze(s) / (s.tagDauer * 0.85), Math.max(0, waschgrenze(s) - s.gewaschenHeute));
   if (rate > 0) { konto.lagerGeld = Math.max(0, rund(konto.lagerGeld - rate, 4)); gewaschen(s, rate, WASCHVERLUST); }
   konto.ansehen = klemme(konto.ansehen + klemme(ansehen - konto.ansehen, -0.012, 0.03), 0, 100);
   const heiss = konto.geld + konto.lagerGeld - HEISS_AB;

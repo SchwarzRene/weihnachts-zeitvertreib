@@ -160,11 +160,21 @@ export class Spiel {
   aufRoute() {
     const { ich, fahren } = this.imperium;
     if (fahren.auto || ich.karte !== this.routenKarte) this.anhalten();
-    while (this.route.length && Math.hypot(this.route[0].x - ich.x, this.route[0].y - ich.y) < 14) this.route.shift();
+    while (this.route.length && Math.hypot(this.route[0].x - ich.x, this.route[0].y - ich.y) < 3) this.route.shift();
     const punkt = this.route[0];
     if (!punkt) { if (this.route.gestartet) this.anhalten(); return { dx: 0, dy: 0 }; }
-    const x = punkt.x - ich.x, y = punkt.y - ich.y, l = Math.hypot(x, y);
-    return { dx: x / l, dy: y / l };
+    // Kommt die Figur nicht voran, neu planen, nach dem dritten Mal aufgeben
+    const jetzt = performance.now(), r = this.route;
+    if (!r.seit || Math.hypot(ich.x - r.x, ich.y - r.y) > 8) Object.assign(r, { seit: jetzt, x: ich.x, y: ich.y });
+    else if (jetzt - r.seit > 700) {
+      const versuche = (r.versuche ?? 0) + 1;
+      if (versuche > 3 || !this.ziel) this.anhalten();
+      else { this.laufenZu(this.ziel); this.route.versuche = versuche; }
+      return { dx: 0, dy: 0 };
+    }
+    // Kurz vor dem Punkt langsamer, sonst schießt sie darüber hinaus
+    const x = punkt.x - ich.x, y = punkt.y - ich.y, l = Math.hypot(x, y), tempo = Math.min(1, l / 8);
+    return { dx: (x / l) * tempo, dy: (y / l) * tempo };
   }
 
   anhalten() {

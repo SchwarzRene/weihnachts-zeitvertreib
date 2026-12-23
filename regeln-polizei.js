@@ -68,7 +68,7 @@ export function hitzeRunde(s, dt) {
   for (const p of KARTEN.stadt.bauplaetze) { const b = s.bauten.get(p.id); if (b && (b.art === 'schule' || b.art === 'spielplatz') && b.fertigIn <= 0) schulen.set(p.viertel, (schulen.get(p.viertel) ?? 0) + b.stufe); }
   for (const id of s.hitze.keys()) {
     const h = s.hitze.get(id), st = s.stufen.get(id);
-    let ab = (0.004 + h * 0.00042) * dt * (1 + 0.15 * (schulen.get(id) ?? 0) + s.konto.ansehen / 250);
+    let ab = (0.01 + h * 0.00042) * dt * (1 + 0.15 * (schulen.get(id) ?? 0) + s.konto.ansehen / 250);
     if (geschmiert(s, id)) ab += 0.05 * dt;
     if (st.n === 4) ab *= 0.6 * (s.gunst.militaer > 0 ? 2.5 : 1) * (1 + s.gunst.politik * 0.12);
     hitzePlus(s, id, -ab + (s.istBande(s.gebiete.get(id)?.besitzer) ? 0.005 * dt : 0));

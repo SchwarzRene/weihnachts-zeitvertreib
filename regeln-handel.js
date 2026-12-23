@@ -200,6 +200,7 @@ export function launePruefen(s) {
     if (hat(f, 'verraeter') && f.stimmung < 42 && s.zufall() < 0.025) {
       s.fahndungPlus(18);
       if (f.auftrag.viertel) hitzePlus(s, f.auftrag.viertel, 10);
+      s.spitzel.ereignis?.('verrat', { figur: f.id });
       s.melden(`${f.name} ist untergetaucht. Man munkelt, bei der Polizei.`, 'schlecht');
       entfernen(s, f);
       if (s.zufall() < 0.5) razziaPlanen(s);

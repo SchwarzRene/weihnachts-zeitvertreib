@@ -15,7 +15,7 @@ import { raeuberTick, raubSekunde, rivaleTick, truppe, wachenPflegen } from './r
 import { einsatzDa, fahndungAbbauen, geplant, geschmiert, hitzePlus, hitzeRunde, laerm, polizeiSekunde, polizistTick, stufe, ueberfallSekunde } from './regeln-polizei.js';
 import { dealerSekunde, geschaefteSekunde, importeSekunde, launePruefen, markttag, plantageSekunde, produzierenTick, verkaufenTick, zahltag } from './regeln-handel.js';
 import { ausfuehren, listeTick, schrittPruefen, verfolgenTick } from './regeln-handlungen.js';
-import { bandeBietet, depotAufloesen, depotSekunde, depotwert, geschaeftSekunde, schichtTick, tischlimit } from './regeln-geld.js';
+import { bandeBietet, depotAufloesen, depotSekunde, depotTag, depotwert, geschaeftSekunde, schichtTick, tischlimit } from './regeln-geld.js';
 import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from './regeln-bauten.js';
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './regeln-geschichte.js';
 import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit } from './regeln-befehle.js';
@@ -92,7 +92,7 @@ export class Imperium {
     this.depot = {};
     for (const a of AKTIEN) {
       const p = istObjekt(g.depot) && Object.hasOwn(g.depot, a.id) ? g.depot[a.id] : null, stueck = zahl(p?.stueck, 0, 1e9, 0), einstand = zahl(p?.einstand, 0, 1e6, 0);
-      if (stueck > 0 && einstand > 0) this.depot[a.id] = { stueck, einstand, hebel: Object.hasOwn(HEBEL, p.hebel) ? Number(p.hebel) : 1, bezahlt: zahl(p.bezahlt, 0, 1e12, 0) };
+      if (stueck > 0 && einstand > 0) this.depot[a.id] = { stueck, einstand, hebel: Object.hasOwn(HEBEL, p.hebel) ? Number(p.hebel) : 1, bezahlt: zahl(p.bezahlt, 0, 1e12, 0), stand: zahl(p.stand, 0, this.jetzt(), this.jetzt()) };
     }
     const h = g.hand, karten = (l) => Array.isArray(l) && l.length < 22 && l.every((n) => Number.isInteger(n) && n >= 0 && n < 312);
     this.hand = istObjekt(h) && h.fertig === false && karten(h.spieler) && karten(h.haus) && Number.isInteger(h.verdeckt) ? { ...h, einsatz: ganz(h.einsatz, 1, 50000, 1), darfVerdoppeln: h.darfVerdoppeln === true } : null;
@@ -260,6 +260,7 @@ export class Imperium {
     this.sauberTage = [...this.sauberTage, Math.round(this.sauberHeute)].slice(-5);
     this.sauberHeute = 0;
     this.gewaschenHeute = 0;
+    depotTag(this);
     this.finanzen.neuerTag?.(); this.rivalen.neuerTag?.(); this.spitzel.neuerTag?.();
     this.kasseOffen = false;
     this.ansehenPlus(this._boni.ansehen ?? 0);
@@ -437,7 +438,7 @@ export class Imperium {
     const auftrag = (a) => { const { nachrichten, vorher, pauseBis, geschafft, ...rest } = a; return rest; };
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
-      version: 1, zeit: rund(zeit, 1), nummer: this.nummer, konto: runden(konto), umsatz: rund(this.umsatz), kapitel: this.kapitel, markt: this.markt, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
+      version: 1, zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), kapitel: this.kapitel, markt: this.markt, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
       filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug }, lieferung: runden(this.lieferung),
       klub: runden(this.klub), plantage: runden(this.plantage), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
       exklusiv: this.exklusiv && this.exklusiv.bis > zeit ? { viertel: this.exklusiv.viertel, rest: bis(this.exklusiv.bis), faktor: this.exklusiv.faktor } : null,

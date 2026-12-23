@@ -12,11 +12,11 @@
 //   zaehlen(typ, n)                                  Zielfortschritt: laster, geliefert, umgeleitet, lager, strassen
 //   darf fehlen: hitzePlus(viertel, n, grund), einsatzDa(x, y, streifeId), spitzel.dienstVerbraucht(dienst) -> bool,
 //           effekt({ typ: 'unfall', x, y }), festnehmen(figurId, grund), fahren.unfallAufnahme(autoId, streife)
-//   schreiben: konto.ware (lagerHolen, lagerBringen), bau.produktion, figur.auftrag, figur.imFahrzeug, x/y der Mitfahrer,
+//   schreiben: konto.ware (lagerHolen, lagerBringen), bau.produktion, figur.auftrag, figur.imFahrzeug (Fahrzeug-id oder 'zug', auch bei `ich`), x/y der Mitfahrer,
 //           figur.ware (nur Verluste unterwegs), auto.verliehen, x, y, zustand (geliehene Autos aus fahren.autos)
 //
 // Das ruft das Imperium auf: tick, befehl, moeglich, stand, ankunft, entnehmen, einlagern, kundschaft, einsatz,
-// reise, reiseAbbrechen. Von fahren.js: unfallMelden, unfallVorbei.
+// reise, reiseAbbrechen (ankunft kennt auch 'zug' und 'gueterbahnhof'). Von fahren.js: unfallMelden, unfallVorbei.
 import { KARTEN, ampelPhase, strassenpunkt, strassenweg, viertelBei } from './welt.js';
 
 export const FAHRZEUGE = {
@@ -49,7 +49,12 @@ const MAX_FAHRPLAENE = 12;
 const LADEZEIT = 3;
 const DURCHSUCHUNG_AB = 80;
 const KARTE = 'stadt';
-const ANKUNFTSORTE = ['bootssteg', 'flugplatz'];
+const ARTEN = new Map();
+const ANKUNFTSORTE = ['bootssteg', 'flugplatz', 'gueterbahnhof'];
+const FAHRKARTE = 5;
+const FRACHT_MAX = 300;
+// Wie sehr ein Laster im Viertel auffällt
+const AUFFALLEN = { industrie: 0.5, hafen: 0.6, umland: 0.8, zentrum: 1, markt: 1, strand: 1.1, siedlung: 1.3, altstadt: 1.6, villen: 1.8 };
 const RIVALEN = { vipern: 'Die Vipern haben', krone: 'Die Krone hat', docks: 'Die Docks haben' };
 const LAUNEN = {
   streng: { chance: 1.3, preis: 1.35 }, gemuetlich: { chance: 0.75, preis: 1 },
@@ -58,7 +63,7 @@ const LAUNEN = {
 
 const klemme = (n, min, max) => Math.min(max, Math.max(min, n));
 const zahl = (n, min, max, sonst = min) => (typeof n === 'number' && Number.isFinite(n) ? klemme(n, min, max) : sonst);
-const abstand = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const abstand = (a, b) => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);     // viel schneller als Math.hypot
 const objekt = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
 const liste = (l) => (Array.isArray(l) ? l : []);
 const ja = (text, mehr) => ({ ok: true, text, ...mehr });
@@ -79,7 +84,7 @@ function zurStrecke(p, a, b) {
 export function kontrollChance({ tempo, limit, fahndung, auffaellig, verdacht, laune, ansehen, gunst, vorladung, hitze } = {}) {
   const zuSchnell = limit > 0 ? Math.max(0, zahl(tempo, 0, 1e4, 0) / limit - 1) : 0;
   let chance = 0.04 + Math.min(0.85, zuSchnell * 1.2);
-  chance += 0.0028 * zahl(fahndung, 0, 100, 0) + 0.06 * zahl(auffaellig, 0, 1, 0) + 0.006 * zahl(verdacht, 0, 100, 0) + 0.002 * zahl(hitze, 0, 100, 0);
+  chance += 0.0028 * zahl(fahndung, 0, 100, 0) + 0.06 * zahl(auffaellig, 0, 1, 0) + 0.01 * zahl(verdacht, 0, 100, 0) + 0.002 * zahl(hitze, 0, 100, 0);
   if (vorladung) chance += 0.3;
   chance *= 1 - 0.0025 * zahl(ansehen, 0, 100, 0);
   if (gunst === true || gunst > 0) chance *= 0.4;
@@ -103,6 +108,127 @@ export function unfallChance({ strasse, nacht, muede, koennen, zustand, verfolgt
   return { chance, gruende: gruende.length ? gruende : ['einen Moment nicht aufgepasst'] };
 }
 
+// ---------- Gleis und Fahrplan (nur aus der Zeit, für alle gleich) ----------
+
+const UMLAUF = 360;                  // hin und zurück; jeder Bahnhof sieht also etwa alle 3 Minuten einen Zug
+const ZUGTEMPO = 260;
+const ZUGBREMSE = 60;
+const WAGENABSTAND = 92;
+const WAGEN = ['personenwagen', 'personenwagen', 'gueterwagen', 'gueterwagen', 'gueterwagen'];
+const ZUGLAENGE = WAGENABSTAND * (WAGEN.length + 1);
+// Solange welt.js kein Gleis hat: vom Hafen durch die Industrie am Zentrum vorbei nach Norden hinaus
+const ERSATZGLEIS = [{ x: 2300, y: 3960 }, { x: 3630, y: 3960 }, { x: 3710, y: 3880 }, { x: 3710, y: 60 }];
+const ERSATZORTE = { gueterbahnhof: { x: 3760, y: 3300, name: 'Güterbahnhof' }, bahnhof: { x: 3660, y: 2380, name: 'Bahnhof' } };
+const FRACHTORTE = ['bootssteg', 'gueterbahnhof'];
+
+export function punktAufGleis(gleis, s) {
+  for (let i = 1; i < gleis.length; i++) {
+    const a = gleis[i - 1];
+    const b = gleis[i];
+    const d = abstand(a, b);
+    if (s > d && i < gleis.length - 1) { s -= d; continue; }
+    const t = d ? klemme(s / d, 0, 1) : 0;
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, winkel: Math.atan2(b.y - a.y, b.x - a.x) };
+  }
+  return { x: gleis[0].x, y: gleis[0].y, winkel: 0 };
+}
+
+function aufGleis(gleis, p) {
+  let bestes = { d: Infinity, s: 0 };
+  let s = 0;
+  for (let i = 1; i < gleis.length; i++) {
+    const a = gleis[i - 1];
+    const b = gleis[i];
+    const l = abstand(a, b);
+    const t = l ? klemme(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (l * l), 0, 1) : 0;
+    const d = Math.hypot(a.x + (b.x - a.x) * t - p.x, a.y + (b.y - a.y) * t - p.y);
+    if (d < bestes.d) bestes = { d, s: s + l * t };
+    s += l;
+  }
+  return bestes.s;
+}
+
+const legezeit = (weg) => (weg > ZUGTEMPO ** 2 / ZUGBREMSE ? weg / ZUGTEMPO + ZUGTEMPO / ZUGBREMSE : 2 * Math.sqrt(weg / ZUGBREMSE));
+function legeweg(weg, t) {
+  const dauer = legezeit(weg);
+  const an = Math.min(ZUGTEMPO / ZUGBREMSE, dauer / 2);
+  if (t < an) return ZUGBREMSE * t * t / 2;
+  if (t > dauer - an) return weg - ZUGBREMSE * (dauer - t) ** 2 / 2;
+  return ZUGBREMSE * an * an / 2 + ZUGBREMSE * an * (t - an);
+}
+
+// Strecke mit Halten, Schranken und dem Plan eines Umlaufs. `s` ist immer die Lok, sie bleibt am äußeren Ende (Wendezug).
+export function bahnstrecke(karte) {
+  const gleis = [...(karte.gleis?.length > 1 ? karte.gleis : ERSATZGLEIS)];
+  const innen = laenge(gleis);
+  // Hinter dem letzten Punkt fährt der Zug aus dem Bild und wartet dort, statt eine Straße zu sperren.
+  const { x, y, winkel } = punktAufGleis(gleis, innen);
+  gleis.push({ x: x + Math.cos(winkel) * (ZUGLAENGE + 400), y: y + Math.sin(winkel) * (ZUGLAENGE + 400) });
+  const orte = { ...ERSATZORTE, ...karte.orte };
+  const schranken = (karte.schranken ?? kreuzungen(gleis, karte.strassen)).map((p) => {
+    const s = aufGleis(gleis, p);
+    return { x: p.x, y: p.y, s, winkel: punktAufGleis(gleis, s).winkel };
+  });
+  const ganz = laenge(gleis);
+  // Der stehende Zug soll möglichst keine Straße sperren: die nächste freie Stelle suchen
+  const versperrt = (s) => schranken.filter((b) => b.s > s - ZUGLAENGE - 20 && b.s < s + 70).length;
+  const halt = (id, name, ort, dauer) => {
+    const wunsch = klemme(aufGleis(gleis, ort) + ZUGLAENGE / 2, ZUGLAENGE, ganz);
+    let s = wunsch;
+    for (let d = 20; d <= 300 && versperrt(s); d += 20) for (const n of [wunsch - d, wunsch + d]) if (n >= ZUGLAENGE && n <= ganz && versperrt(n) < versperrt(s)) s = n;
+    return { id, name, x: ort.x, y: ort.y, s, dauer };
+  };
+  const halte = [
+    halt('hafenhalt', 'Hafenbahnhof', punktAufGleis(gleis, ZUGLAENGE / 2), 0), halt('gueterbahnhof', 'Güterbahnhof', orte.gueterbahnhof, 16),
+    halt('bahnhof', 'Bahnhof', orte.bahnhof, 14), halt('umlandhalt', 'Haltepunkt Umland', punktAufGleis(gleis, innen - ZUGLAENGE / 2), 12),
+  ].sort((a, b) => a.s - b.s);
+  const alle = [...halte, { id: 'draussen', s: ganz, dauer: 0 }];
+  const plan = [];
+  let ab = 0;
+  for (const [i, l] of [alle, [...alle].reverse()].entries()) {
+    const fahrt = l.slice(1).reduce((n, h, k) => n + legezeit(Math.abs(h.s - l[k].s)) + (h.dauer || 0), 0);
+    const pause = Math.max(10, UMLAUF / 2 - fahrt);
+    for (const [k, h] of l.slice(0, -1).entries()) {
+      const dauer = k ? h.dauer : pause;
+      plan.push({ ab, dauer, von: h, nach: null, richtung: i ? -1 : 1 });
+      ab += dauer;
+      const weg = legezeit(Math.abs(l[k + 1].s - h.s));
+      plan.push({ ab, dauer: weg, von: h, nach: l[k + 1], richtung: i ? -1 : 1 });
+      ab += weg;
+    }
+  }
+  return { gleis, halte, plan, umlauf: ab, schranken };
+}
+
+function kreuzungen(gleis, { knoten, kanten }) {
+  const ort = new Map(knoten.map((k) => [k.id, k]));
+  const punkte = [];
+  for (const k of kanten) {
+    const a = ort.get(k.von);
+    const b = ort.get(k.nach);
+    for (let i = 1; i < gleis.length; i++) {
+      const c = gleis[i - 1];
+      const d = gleis[i];
+      const n = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
+      if (!n) continue;
+      const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / n;
+      const u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / n;
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      if (!punkte.some((q) => abstand(p, q) < 80)) punkte.push(p);
+    }
+  }
+  return punkte;
+}
+
+// Wo der Zug zur Zeit t (Sekunden) steht: für alle Spieler dieselbe Antwort.
+export function zugLage(strecke, t) {
+  t = Number.isFinite(t) ? ((t % strecke.umlauf) + strecke.umlauf) % strecke.umlauf : 0;
+  const e = strecke.plan.findLast((p) => p.ab <= t) ?? strecke.plan[0];
+  if (!e.nach) return { s: e.von.s, haelt: e.von.id, richtung: e.richtung, rest: e.ab + e.dauer - t };
+  return { s: e.von.s + e.richtung * legeweg(Math.abs(e.nach.s - e.von.s), t - e.ab), haelt: null, richtung: e.richtung, rest: e.ab + e.dauer - t };
+}
+
 export class Logistik {
   constructor(imperium, stand = null) {
     this.imp = imperium;
@@ -121,6 +247,14 @@ export class Logistik {
     this.reisen = new Map();         // id -> { figur, mittel, zustand: 'wartet'|'faehrt'|'unfall'|'da', fahrzeug, ziel }
     this.unfaelle = new Map();       // id -> { x, y, rest, phase: 'offen'|'aufnahme'|'fertig', fahrzeug|auto, gruende, bekannt, verhalten }
     this.verstecke = new Map();      // vom Fahrer versteckte oder weggetragene Ware: id -> { x, y, ware, bis, nach, ab }
+    this.strecke = STRECKE;
+    this.zug = { x: 0, y: 0, winkel: 0, haelt: null, richtung: 1, wagen: WAGEN.map((art) => ({ art, x: 0, y: 0, winkel: 0 })) };
+    this.schranken = this.strecke.schranken.map((b) => ({ x: b.x, y: b.y, zu: false }));
+    this.fracht = [];                // [{ id, von, nach, menge, zustand: 'wartet'|'faehrt'|'pruefung', warnung }]
+    this.lademeisterBis = 0;
+    this.bahnraub = null;            // { bande, rest }
+    this.bahnraubAb = 60;
+    this.zugraubBis = 0;
     this.heimkehrer = [];            // nach dem Laden: wer beim Speichern noch im Wagen saß
     this.bilanz = { rein: 0, erzeugt: 0, raus: 0, verloren: 0, geliefert: 0, kontrollen: 0, erwischt: 0, durchsuchungen: 0, ueberfaelle: 0, kosten: 0 };
     this.zeit = 0;
@@ -129,7 +263,6 @@ export class Logistik {
     this.schmierpreis = 1;
     this.naechsteId = 1;
     this.langsam = 0.5;              // der erste Takt räumt gleich auf
-    this.reihe = 0;
     this.ueberfallAb = 60;
     this.durchsuchungAb = 0;
     this.warnungMilitaer = false;
@@ -211,6 +344,12 @@ export class Logistik {
 
   ankunft(ort, menge) {
     menge = Math.floor(zahl(menge, 0, 5000, 0));
+    if (ort === 'zug') {                       // aus dem Umland oder Hochland, kommt mit dem nächsten Zug an den Güterbahnhof
+      if (!this.#lagerIds().length) return false;
+      if (menge > 0) this.fracht.push({ id: `z${this.naechsteId++}`, von: 'umland', nach: 'gueterbahnhof', menge, zustand: 'wartet', warnung: null });
+      this.bilanz.rein += menge;
+      return true;
+    }
     const nachPlatz = ort === 'landebahn' ? 'b_flug' : ort;
     const landebahn = nachPlatz === 'b_flug';
     if (landebahn ? this.eigener('b_flug')?.art !== 'landebahn' : !ANKUNFTSORTE.includes(ort)) return false;
@@ -277,6 +416,7 @@ export class Logistik {
 
   name(ort) {
     if (Object.hasOwn(this.netz.orte, ort)) return this.netz.orte[ort].name ?? ort;
+    if (this.#halt(ort)) return this.#halt(ort).name;
     const platz = this.#punkt(ort);
     const viertel = platz && this.netz.viertel.find((v) => v.id === platz.viertel);
     const art = { lager: 'Lager', hotel: 'Hotel', laden: 'Laden', landebahn: 'Landebahn' }[this.imp.bauten?.get(ort)?.art] ?? 'Bauplatz';
@@ -306,6 +446,7 @@ export class Logistik {
       this.#langsamerTakt(this.langsam);
       this.langsam = 0;
     }
+    this.#zugTakt(dt);
     for (const f of [...this.fahrzeuge.values()]) {
       if (!this.fahrzeuge.has(f.id)) continue;
       if (staatlich(f)) this.#streifeTakt(f, dt);
@@ -336,8 +477,7 @@ export class Logistik {
     this.#produktion(dt);
     this.#landebahnWarnung();
     for (const plan of this.fahrplaene) this.#fahrplanTakt(plan, dt);
-    this.reihe = (this.reihe + 1) % 4;    // die Suche nach der Straßenart ist teuer, deshalb reihum
-    for (const f of this.fahrzeuge.values()) if (!f.strasse || f.nr % 4 === this.reihe) f.strasse = this.#strasse({ x: f.mx, y: f.my })?.art;
+    for (const f of this.fahrzeuge.values()) f.strasse = this.#strassenart(f.mx, f.my);
     this.#sperrenTakt();
     this.#sichtung();
     this.#verkehr(false);
@@ -455,6 +595,7 @@ export class Logistik {
   #punkt(ort) {
     if (typeof ort !== 'string') return null;
     if (Object.hasOwn(this.netz.orte, ort)) return this.netz.orte[ort];
+    if (ort === 'gueterbahnhof') return this.#halt(ort);
     return this.netz.bauplaetze.find((b) => b.id === ort) ?? null;
   }
 
@@ -502,9 +643,13 @@ export class Logistik {
         return true;
       }
     }
+    const halt = this.#vorSchranke(f);          // gilt auch für Blaulicht und Flucht
     let soll = tempo * (STRASSENTEMPO[f.strasse] ?? 1) * (1 + 0.12 * (this.strassen.get(f.viertel) ?? 0));
-    if (!frei) soll = this.#ruecksicht(f, soll, dt);
-    f.tempo = soll < f.tempo ? Math.max(soll, f.tempo - 320 * dt) : Math.min(soll, f.tempo + 130 * dt);
+    if (halt) {
+      soll = 0;
+      f.stau = 0;
+    } else if (!frei) soll = this.#ruecksicht(f, soll, dt);
+    f.tempo = soll < f.tempo ? Math.max(soll, f.tempo - (halt ? 700 : 320) * dt) : Math.min(soll, f.tempo + 130 * dt);
     let weit = f.tempo * dt;
     while (weit > 0 && f.route.length) {
       const p = f.route[0];
@@ -604,7 +749,7 @@ export class Logistik {
       if (dx > 170 || dx < -170 || dy > 170 || dy < -170) continue;
       const voraus = dx * f.zx + dy * f.zy;
       if (voraus < 118 || voraus > 160 || Math.abs(dx * f.zy - dy * f.zx) > 70) continue;
-      const phase = ampelPhase(a, (this.imp.jetzt?.() ?? this.zeit * 1000) / 1000);
+      const phase = ampelPhase(a, this.#uhr());
       if (phase[Math.abs(f.zx) > Math.abs(f.zy) ? 'waagrecht' : 'senkrecht'] !== 'gruen') return true;
     }
     return false;
@@ -784,7 +929,7 @@ export class Logistik {
   #fahrtVerdacht(f, platz, menge) {
     const art = FAHRZEUGE[f.art];
     const kurzHintereinander = this.haeufung.get(platz) ?? 0;
-    this.#verdaechtig(platz, (4 + 6 * kurzHintereinander) * (0.5 + 0.5 * menge / art.platz) * art.spuren);
+    this.#verdaechtig(platz, (4 + 6 * kurzHintereinander) * (0.5 + 0.5 * menge / art.platz) * art.spuren * (AUFFALLEN[this.#punkt(platz)?.viertel] ?? 1));
     this.haeufung.set(platz, kurzHintereinander + 1);
     this.imp.hitzePlus?.(this.#punkt(platz)?.viertel, 0.6 * art.spuren, 'Laster');
   }
@@ -1232,6 +1377,11 @@ export class Logistik {
     for (const r of this.reisen.values()) if (r.figur === p.id && r.zustand !== 'da') return null;
     const r = { figur: p.id, mittel: 'bus', zustand: 'wartet', fahrzeug: null, ziel: { x: ziel.x, y: ziel.y }, seit: this.zeit };
     const id = `r${this.naechsteId++}`;
+    if ((mittel === 'zug' || mittel === 'egal') && this.#zugReise(p, r, ziel)) {
+      this.reisen.set(id, r);
+      return { id };
+    }
+    if (mittel === 'zug') return null;
     const bus = mittel === 'auto' ? null : this.#busFuer(p, ziel);
     if (bus && this.#planen(bus, p)) Object.assign(bus, { holt: id, zustand: 'faehrt' });
     else if (mittel === 'bus' || !this.#wagenNehmen(p, r, id)) return null;
@@ -1264,7 +1414,7 @@ export class Logistik {
     for (const [id, r] of this.reisen) {
       if (r.figur !== figurId) continue;
       const f = this.fahrzeuge.get(r.fahrzeug);
-      if (f?.gefahr || f?.unfall) return false;
+      if (f?.gefahr || f?.unfall || (r.mittel === 'zug' && r.zustand === 'faehrt')) return false;
       if (f) this.#reiseEnde(f);
       this.#busFrei(id);
       this.reisen.delete(id);
@@ -1328,7 +1478,7 @@ export class Logistik {
         this._mitfahren({ fahrzeug: h.fahrzeug, figur: h.wache });
         continue;
       }
-      const p = this.imp.figuren.get(h.figur);
+      const p = this.#person(h.figur);
       if (p) Object.assign(p, { imFahrzeug: null, x: h.x, y: h.y });
       this.#autoZurueck(h.auto, h);
     }
@@ -1338,7 +1488,7 @@ export class Logistik {
       const f = this.fahrzeuge.get(r.fahrzeug);
       if (r.zustand === 'da') {
         if (this.zeit - r.seit > 5) this.reisen.delete(id);
-      } else if (f?.unfall) continue;
+      } else if (f?.unfall || r.mittel === 'zug') continue;
       else if (!(p?.leben > 0) || (r.zustand === 'wartet' && this.zeit - r.seit > 75)) {      // tot, oder der Bus kommt nicht
         if (f) this.#reiseEnde(f);
         this.#busFrei(id);
@@ -1357,6 +1507,244 @@ export class Logistik {
     p.imFahrzeug = null;
     if (this.imp.festnehmen) this.imp.festnehmen(p.id, grund);
     else p.auftrag = { typ: 'warten' };
+  }
+
+  // ---------- Zug ----------
+
+  #uhr() { return (this.imp.jetzt?.() ?? this.zeit * 1000) / 1000; }
+
+  #zugTakt(dt) {
+    const uhr = this.#uhr();
+    const lage = zugLage(this.strecke, uhr);
+    const gleis = this.strecke.gleis;
+    const zug = this.zug;
+    Object.assign(zug, punktAufGleis(gleis, lage.s), { haelt: lage.haelt === 'draussen' ? null : lage.haelt, richtung: lage.richtung });
+    zug.wagen.forEach((w, i) => Object.assign(w, punktAufGleis(gleis, lage.s - WAGENABSTAND * (i + 1))));
+    // Schranken zu, wenn der Zug darauf steht oder in 5 s kommt
+    const bald = zugLage(this.strecke, uhr + 5).s;
+    const vorn = Math.max(lage.s, bald) + 50;
+    const hinten = Math.min(lage.s, bald) - ZUGLAENGE;
+    this.strecke.schranken.forEach((b, i) => { this.schranken[i].zu = b.s > hinten && b.s < vorn; });
+    this.#fahrgaeste(lage);
+    this.#frachtTakt(lage, dt);
+  }
+
+  #vorSchranke(f) {
+    for (const [i, b] of this.strecke.schranken.entries()) {
+      if (!this.schranken[i].zu) continue;
+      const dx = b.x - f.mx;
+      const dy = b.y - f.my;
+      if (dx > 170 || dx < -170 || dy > 170 || dy < -170) continue;
+      const nx = -Math.sin(b.winkel);
+      const ny = Math.cos(b.winkel);
+      const quer = dx * nx + dy * ny;                // Abstand zum Gleis, mit Vorzeichen
+      const zu = f.zx * nx + f.zy * ny;
+      if (Math.abs(zu) < 0.3 || quer * zu <= 0) continue;
+      const weit = quer / zu;
+      const laengs = Math.abs((f.mx + f.zx * weit - b.x) * ny - (f.my + f.zy * weit - b.y) * nx);
+      if (weit > 62 && weit < 120 && laengs < 75) return true;
+    }
+    return false;
+  }
+
+  #halt(id) { return this.strecke.halte.find((h) => h.id === id) ?? null; }
+  #haltBei(p, weit = 450) { return this.strecke.halte.filter((h) => abstand(h, p) < weit).sort((a, b) => abstand(a, p) - abstand(b, p))[0] ?? null; }
+  #liegtVor(lage, nach) { return (nach.s - lage.s) * lage.richtung > 1; }
+
+  // Die nächsten Abfahrten je Bahnhof, für Anzeige und Planung: [{ halt, name, nach, richtung, in }]
+  get zuege() {
+    const { plan, umlauf, halte } = this.strecke;
+    const t = ((this.#uhr() % umlauf) + umlauf) % umlauf;
+    return plan.filter((e) => !e.nach && e.von.name).map((e) => ({
+      halt: e.von.id, name: e.von.name, nach: halte.at(e.richtung > 0 ? -1 : 0).name, richtung: e.richtung, in: Math.round((((e.ab + e.dauer - t) % umlauf) + umlauf) % umlauf),
+    })).sort((a, b) => a.in - b.in);
+  }
+
+  #person(id) { return id === 'ich' ? this.imp.ich : this.imp.figuren.get(id); }
+
+  #zugReise(p, r, ziel) {
+    const von = this.#haltBei(p);
+    if (!von || !(zahl(p.ware, 0, 1e6, 0) <= REISEBUS.platz)) return false;
+    const nach = [...this.strecke.halte].sort((a, b) => abstand(a, ziel) - abstand(b, ziel))[0];
+    if (nach === von || abstand(nach, ziel) > abstand(p, ziel) * 0.6) return false;
+    Object.assign(r, { mittel: 'zug', von: von.id, nach: nach.id });
+    return true;
+  }
+
+  #fahrgaeste(lage) {
+    for (const [id, r] of this.reisen) {
+      if (r.mittel !== 'zug' || r.zustand === 'da') continue;
+      const p = this.#person(r.figur);
+      if (!p || p.leben <= 0) {
+        if (p) p.imFahrzeug = null;
+        this.reisen.delete(id);
+        continue;
+      }
+      const von = this.#halt(r.von);
+      const nach = this.#halt(r.nach);
+      if (r.zustand === 'wartet') {
+        if (abstand(p, von) > 600 || p.imFahrzeug) this.reisen.delete(id);       // weggegangen
+        else if (lage.haelt === von.id && this.#liegtVor(lage, nach)) {
+          r.zustand = 'faehrt';
+          p.imFahrzeug = 'zug';
+        }
+      } else if (lage.haelt === nach.id) {
+        Object.assign(p, { imFahrzeug: null, x: nach.x, y: nach.y });
+        Object.assign(r, { zustand: 'da', seit: this.zeit });
+        if (r.figur === 'ich') this.imp.melden(`Angekommen: ${nach.name}.`, 'info');
+        continue;
+      }
+      if (r.zustand === 'faehrt') Object.assign(p, { x: this.zug.wagen[0].x, y: this.zug.wagen[0].y });
+    }
+  }
+
+  _zugFahren({ nach }) {
+    const ich = this.imp.ich;
+    const von = ich && inStadt(ich) ? this.#haltBei(ich) : null;
+    const ziel = this.#halt(nach);
+    if (!ziel) return nein('Dorthin fährt kein Zug.');
+    if (!von || ich.imFahrzeug || this.imp.fahren?.auto) return nein('Dafür musst du zu Fuß am Bahnhof sein.');
+    if (von === ziel) return nein('Da bist du schon.');
+    if (zahl(this.imp.konto.ware, 0, 1e6, 0) > REISEBUS.platz) return nein(`Im Zug fallen mehr als ${REISEBUS.platz} Ware auf.`);
+    for (const r of this.reisen.values()) if (r.figur === 'ich' && r.zustand !== 'da') return nein('Du hast schon eine Fahrkarte.');
+    if (!this.#kosten(FAHRKARTE, 'bar')) return nein(`Die Fahrkarte kostet ${dollar(FAHRKARTE)} in bar.`);
+    this.reisen.set(`r${this.naechsteId++}`, { figur: 'ich', mittel: 'zug', zustand: 'wartet', fahrzeug: null, ziel: { x: ziel.x, y: ziel.y }, seit: this.zeit, von: von.id, nach: ziel.id });
+    return ja(`Fahrkarte nach ${ziel.name} gekauft. Der nächste Zug nimmt dich mit, bleib in der Nähe.`);
+  }
+
+  // Fracht: Der Bootssteg wird am Hafenbahnhof verladen.
+  #frachthalt(ort) { return this.#halt(ort === 'bootssteg' ? 'hafenhalt' : ort === 'umland' ? 'umlandhalt' : ort); }
+  frachtpreis(menge) { return 60 + 2 * menge; }
+
+  _zugFracht({ von, nach, menge }) {
+    if (!FRACHTORTE.includes(von) || !FRACHTORTE.includes(nach) || von === nach) return nein('Der Güterzug fährt nur zwischen Bootssteg und Güterbahnhof.');
+    if (!this.#lagerIds().length) return nein('Ohne eigenes Lager lohnt sich keine Fracht.');
+    if (this.fracht.length >= 8) return nein('Mehr Wagen bekommst du nicht.');
+    const n = Math.min(this.vorrat(von), Math.floor(zahl(menge, 0, FRACHT_MAX, FRACHT_MAX)));
+    if (n < 1) return nein('Dort liegt nichts zum Verladen.');
+    const preis = this.frachtpreis(n);
+    if (!this.#kosten(preis, 'bank')) return nein(`Dafür brauchst du ${dollar(preis)} auf der Bank.`);
+    this.#lege(von, -n);
+    this.fracht.push({ id: `z${this.naechsteId++}`, von, nach, menge: n, zustand: 'wartet', warnung: null });
+    return ja(`${n} Ware für den nächsten Zug angemeldet.`);
+  }
+
+  _lademeisterSchmieren() {
+    if (this.lademeisterBis > this.zeit) return nein('Der Lademeister ist schon bezahlt.');
+    const preis = this.lademeisterpreis();
+    if (!this.#kosten(preis, 'bar')) return nein(`Er will ${dollar(preis)} in bar.`);
+    this.lademeisterBis = this.zeit + 600;
+    const f = this.fracht.find((e) => e.zustand === 'pruefung');
+    if (f) this.#frachtDa(f);
+    return ja('Der Lademeister sieht eine Weile nicht so genau hin.');
+  }
+
+  lademeisterpreis() { return Math.round((250 * (1 + this.#hitze('industrie') / 50) * (this.fracht.some((e) => e.zustand === 'pruefung') ? 2.5 : 1)) / 10) * 10; }
+
+  #frachtTakt(lage, dt) {
+    for (const f of [...this.fracht]) {
+      const nach = this.#frachthalt(f.nach);
+      if (f.zustand === 'wartet' && lage.haelt === this.#frachthalt(f.von).id && this.#liegtVor(lage, nach)) f.zustand = 'faehrt';
+      else if (f.zustand === 'faehrt' && lage.haelt === nach.id) this.#frachtAusladen(f);
+      else if (f.zustand === 'pruefung' && (f.warnung -= dt) <= 0) this.#frachtGeprueft(f);
+    }
+    this.zugraubBis = lage.haelt === 'gueterbahnhof' ? this.zugraubBis : 0;       // je Halt nur ein Überfall
+    this.#bahnraeuber(dt);
+  }
+
+  #frachtAusladen(f) {
+    const chance = this.lademeisterBis > this.zeit || f.nach !== 'gueterbahnhof' ? 0
+      : klemme(0.05 + this.#hitze('industrie') / 100 * 0.4 + zahl(this.imp.konto.fahndung, 0, 100, 0) / 100 * 0.1 + f.menge / FRACHT_MAX * 0.05, 0, 0.6);
+    if (this.imp.zufall() >= chance) {
+      this.#frachtDa(f);
+      return;
+    }
+    Object.assign(f, { zustand: 'pruefung', warnung: 6 });
+    this.imp.melden(`Am Güterbahnhof wird stichprobenweise geprüft, auch dein Wagen mit ${f.menge} Ware ist dran. Der Lademeister ließe noch mit sich reden.`, 'schlecht');
+  }
+
+  #frachtWeg(f) { this.fracht = this.fracht.filter((e) => e !== f); }
+
+  #frachtDa(f) {
+    this.#frachtWeg(f);
+    this.#lege(f.nach, f.menge);
+    this.bahnraubAb = Math.max(this.bahnraubAb, this.zeit + 25);
+    this.imp.melden(`Der Zug ist da: ${f.menge} Ware am Ort ${this.name(f.nach)}. Hol sie bald ab.`, 'gut');
+  }
+
+  #frachtGeprueft(f) {
+    this.bilanz.kontrollen++;
+    if (this.imp.zufall() >= 0.75) {
+      this.#frachtDa(f);
+      return;
+    }
+    this.#frachtWeg(f);
+    this.bilanz.verloren += f.menge;
+    this.bilanz.erwischt++;
+    this.imp.hitzePlus?.('industrie', 6, 'Ware im Güterwagen');
+    this.imp.fahndungPlus(4, 'Ware im Güterwagen');       // Fracht reist ohne Namen, deshalb wenig
+    this.imp.melden(`${f.menge} Ware am Güterbahnhof beschlagnahmt. Auf dem Frachtbrief stand ein falscher Name.`, 'schlecht');
+  }
+
+  // Liegt Ware lange am Güterbahnhof, spricht sich das herum.
+  #bahnraeuber(dt) {
+    const ort = this.#halt('gueterbahnhof');
+    const menge = this.vorrat('gueterbahnhof');
+    if (this.bahnraub) {
+      this.bahnraub.rest -= dt;
+      if (this.bahnraub.rest > 0) return;
+      const { bande } = this.bahnraub;
+      this.bahnraub = null;
+      this.bahnraubAb = this.zeit + 120;
+      if (!menge) return;
+      const wache = [...this.imp.figuren.values()].some((p) => p.besitzer === 'ich' && p.art === 'kaempfer' && p.leben > 0 && !p.imFahrzeug && inStadt(p) && abstand(p, ort) < 350);
+      if (wache) {
+        this.imp.melden('Deine Leute stehen am Güterbahnhof, die Räuber ziehen wieder ab.', 'gut');
+        return;
+      }
+      const weg = Math.ceil(menge * 0.6);
+      this.#lege('gueterbahnhof', -weg);
+      this.bilanz.verloren += weg;
+      this.bilanz.ueberfaelle++;
+      this.imp.melden(`${RIVALEN[bande]} am Güterbahnhof ${weg} Ware mitgenommen.`, 'schlecht');
+      return;
+    }
+    if (menge < 5 || this.zeit < this.bahnraubAb) return;
+    const besitzer = this.imp.gebiete?.get('industrie')?.besitzer;
+    const revier = typeof besitzer === 'string' && Object.hasOwn(RIVALEN, besitzer);
+    if (this.imp.zufall() >= dt * (revier ? 1 / 120 : 1 / 400) * (0.5 + Math.min(1.5, menge / 100))) return;
+    this.bahnraub = { bande: revier ? besitzer : 'docks', rest: 12 };
+    this.imp.melden('Fremde schleichen um deine Ware am Güterbahnhof. Schick einen Kämpfer oder hol sie schnell weg.', 'schlecht');
+  }
+
+  _zugUeberfallen() {
+    const { ich, konto } = this.imp;
+    if (!this.#nah('gueterbahnhof')) return nein('Dafür musst du am Güterbahnhof stehen.');
+    if (this.zug.haelt !== 'gueterbahnhof') return nein('Gerade steht kein Zug hier.');
+    if (this.zugraubBis) return nein('Hier ist jetzt alles alarmiert.');
+    if (!ich.waffe || ich.waffe === 'keine') return nein('Ohne Waffe lacht der Wachmann nur.');
+    const n = Math.floor(Math.min(15 + this.imp.zufall() * 45, Math.max(0, zahl(this.imp.maxWare, 0, 1e6, 1e6) - konto.ware)));
+    if (n < 1) return nein('Mehr kannst du nicht tragen.');
+    this.zugraubBis = 1;
+    konto.ware += n;
+    this.imp.fahndungPlus(12, 'Überfall am Güterbahnhof');
+    this.imp.hitzePlus?.('industrie', 12, 'Überfall am Güterbahnhof');
+    this.einsatz(ich.x, ich.y, 2, 8);
+    return ja(`${n} fremde Ware erbeutet. Der Wachmann telefoniert schon, verschwinde!`);
+  }
+
+  #moeglichBahnhof(id) {
+    const halt = this.#frachthalt(id);
+    if (!halt) return [];
+    const wahl = [];
+    const gesperrt = this.imp.ich && inStadt(this.imp.ich) && this.#haltBei(this.imp.ich) === halt ? undefined : 'Dafür musst du hingehen';
+    for (const z of this.strecke.halte) if (id !== 'bootssteg' && z !== halt) wahl.push({ befehl: 'zugFahren', daten: { nach: z.id }, text: `Mit dem Zug: ${z.name}`, preis: FAHRKARTE, zahlart: 'bar', gesperrt });
+    const n = Math.min(FRACHT_MAX, FRACHTORTE.includes(id) ? this.vorrat(id) : 0);
+    if (n) wahl.push(this.#angebot('zugFracht', { von: id, nach: FRACHTORTE.find((o) => o !== id), menge: n }, `${n} Ware mit dem Güterzug schicken`, this.frachtpreis(n)));
+    if (id !== 'gueterbahnhof') return wahl;
+    if (this.lademeisterBis <= this.zeit) wahl.push({ befehl: 'lademeisterSchmieren', daten: {}, text: 'Den Lademeister bezahlen', preis: this.lademeisterpreis(), zahlart: 'bar' });
+    if (this.zug.haelt === id) wahl.push({ befehl: 'zugUeberfallen', daten: {}, text: 'Fremde Fracht rauben', gesperrt: this.#nah(id) ? undefined : 'Dafür musst du hingehen' });
+    return wahl;
   }
 
   // ---------- Unfälle ----------
@@ -1754,6 +2142,13 @@ export class Logistik {
   #eins(l) { return l[Math.min(l.length - 1, Math.floor(this.imp.zufall() * l.length))]; }
   #strasse(p) { return strassenpunkt(KARTE, p.x, p.y); }
 
+  // Die Suche ist teuer und das Netz fest, deshalb je Kästchen von 24 px nur einmal
+  #strassenart(x, y) {
+    const k = Math.round(x / 24) * 1000 + Math.round(y / 24);
+    if (!ARTEN.has(k)) ARTEN.set(k, strassenpunkt(KARTE, x, y)?.art);
+    return ARTEN.get(k);
+  }
+
   #lagerIds() {
     const ids = [];
     for (const [id, bau] of this.imp.bauten ?? []) if (this.eigener(id) && bau.art !== 'landebahn') ids.push(id);
@@ -2075,8 +2470,10 @@ export class Logistik {
     }
     if (ANKUNFTSORTE.includes(id)) {
       const n = this.vorrat(id);
-      return n ? [{ befehl: 'lagerHolen', daten: { platz: id, menge: n }, text: `${n} Ware mitnehmen`, gesperrt: this.#nah(id) ? undefined : 'Dafür musst du hingehen' }] : [];
+      const holen = n ? [{ befehl: 'lagerHolen', daten: { platz: id, menge: n }, text: `${n} Ware mitnehmen`, gesperrt: this.#nah(id) ? undefined : 'Dafür musst du hingehen' }] : [];
+      return [...holen, ...(id === 'flugplatz' ? [] : this.#moeglichBahnhof(id))];
     }
+    if (this.#halt(id)) return this.#moeglichBahnhof(id);
     return this.eigener(id) ? this.#moeglichLager(id) : [];
   }
 
@@ -2170,7 +2567,8 @@ export class Logistik {
       zeit: Math.round(this.zeit), naechsteId: this.naechsteId, schmierpreis: Math.round(this.schmierpreis * 100) / 100,
       strassen: rund(this.strassen), verdacht: rund(this.verdacht), bestand: rund(this.bestand), wartend: rund(this.wartend),
       verstecke: [...this.verstecke.values()].slice(0, 20).map((v) => ({ ...v, bis: Math.round(v.bis), ab: Math.round(v.ab) })),
-      reisen: [...this.fahrzeuge.values()].filter((f) => f.reise).map((f) => ({ figur: this.reisen.get(f.reise)?.figur, auto: f.auto ?? null, x: Math.round(f.x), y: Math.round(f.y) })),
+      reisen: [...this.fahrzeuge.values()].filter((f) => f.reise).map((f) => ({ figur: this.reisen.get(f.reise)?.figur, auto: f.auto ?? null, x: Math.round(f.x), y: Math.round(f.y) })).concat([...this.reisen.values()].filter((e) => e.mittel === 'zug' && e.zustand === 'faehrt').map((e) => ({ figur: e.figur, auto: null, x: this.#halt(e.nach).x, y: this.#halt(e.nach).y }))),
+      fracht: this.fracht.slice(0, 20).map((f) => ({ ...f, warnung: null })), lademeisterBis: Math.round(this.lademeisterBis),
       sperren: this.sperren, bekannteSperren: this.bekannteSperren.slice(0, 20),
       fahrplaene: this.fahrplaene.map((p) => ({ ...p, rest: Math.round(p.rest) })),
       bilanz: { ...this.bilanz },
@@ -2207,6 +2605,13 @@ export class Logistik {
     for (const v of liste(s.verstecke).slice(0, 20).map(objekt)) {
       if (!Number.isFinite(v.x) || !Number.isFinite(v.y) || !(zahl(v.ware, 0, 1000, 0) >= 1)) continue;
       this.verstecke.set(`w${this.naechsteId++}`, { x: v.x, y: v.y, ware: Math.floor(zahl(v.ware, 1, 1000)), bis: zahl(v.bis, 0, this.zeit + 600, this.zeit + 600), nach: platz(v.nach) ? v.nach : null, ab: zahl(v.ab, 0, this.zeit + 45, 0) });
+    }
+    this.lademeisterBis = zahl(s.lademeisterBis, 0, this.zeit + 600, 0);
+    this.bahnraubAb = this.zeit + 60;
+    for (const f of liste(s.fracht).slice(0, 20).map(objekt)) {
+      const menge = Math.floor(zahl(f.menge, 0, 5000, 0));
+      if (menge < 1 || ![...FRACHTORTE, 'umland'].includes(f.von) || !FRACHTORTE.includes(f.nach) || f.von === f.nach) continue;
+      this.fracht.push({ id: `z${this.naechsteId++}`, von: f.von, nach: f.nach, menge, zustand: f.zustand === 'wartet' ? 'wartet' : 'faehrt', warnung: null });
     }
     // Die Leute lädt das Imperium erst nach uns, deshalb kommen sie im ersten Takt dran.
     this.heimkehrer = liste(s.reisen).slice(0, 20).map(objekt).filter((h) => typeof h.figur === 'string' && Number.isFinite(h.x) && Number.isFinite(h.y));
@@ -2248,5 +2653,7 @@ export class Logistik {
   }
 }
 
+const STRECKE = bahnstrecke(KARTEN[KARTE]);
+
 const BEFEHLE = Object.fromEntries(['lasterKaufen', 'lasterVerkaufen', 'fahren', 'umleiten', 'anhalten', 'weiterfahren', 'abwerfen', 'fliehen', 'schmieren',
-  'mitfahren', 'fahrplan', 'fahrplanLoeschen', 'strasseAusbauen', 'produzieren', 'lagerHolen', 'lagerBringen', 'unfallAnweisung', 'abschleppen'].map((n) => [n, `_${n}`]));
+  'mitfahren', 'fahrplan', 'fahrplanLoeschen', 'strasseAusbauen', 'produzieren', 'lagerHolen', 'lagerBringen', 'unfallAnweisung', 'abschleppen', 'zugFahren', 'zugFracht', 'lademeisterSchmieren', 'zugUeberfallen'].map((n) => [n, `_${n}`]));
