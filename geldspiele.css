@@ -140,6 +140,7 @@
 .gs-boerse .gs-knopf:disabled { background: #14180e; color: #a58a57; border-color: #5c4312; transform: none; }
 .gs-boerse .gs-kauf:not(:disabled) { background: #7dffa0; color: #06210f; border-color: #7dffa0; }
 .gs-boerse .gs-verkauf:not(:disabled) { border-color: #ff8f63; color: #ffb393; }
+.gs-boerse .gs-hebel button:disabled { color: #8f7646; background: #0a0f08; }
 .gs-hebelzeile { display: flex; align-items: center; justify-content: space-between; }
 .gs-klein-text { font-size: 13px; color: #e2b566; }
 .gs-warnt { color: #ffb393; }
@@ -271,7 +272,7 @@
 .gs-hoechst b { font: 700 clamp(26px, 3.4vw, 38px)/1.1 var(--gs-schildschrift); font-variant-numeric: tabular-nums; }
 .gs-wer { overflow-wrap: anywhere; }
 .gs-meins .gs-wer { justify-self: start; padding: 1px 10px; border-radius: 4px; background: #cfe0ad; color: #21370f; font-weight: 700; }
-.gs-gebote { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.gs-gebote { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 8px; }
 .gs-gebote .gs-knopf, .gs-eigenes .gs-knopf { color: var(--gs-tinte); }
 .gs-gebote .gs-haupt:not(:disabled) { color: #fff6df; }
 .gs-gebote .gs-knopf { min-height: 54px; padding-inline: 6px; font-size: 17px; font-variant-numeric: tabular-nums; }
@@ -355,7 +356,7 @@
   .gs-kurskopf h2 { font-size: 15px; }
   .gs-kursgross b { font-size: 21px; }
   .gs-zeiten { width: 100%; }
-  .gs-zeiten button { flex: 1; }
+  .gs-boerse .gs-zeiten button { flex: 1; padding-inline: 4px; white-space: nowrap; }
   .gs-lesung { font-size: 12px; padding-top: 5px; letter-spacing: -.3px; }
   .gs-order { border-left: 0; border-top: 1px solid #5c4312; }
 
@@ -435,7 +436,7 @@
   .gs-w { grid-area: 2 / 1; text-align: left; font-size: 12px; }
   .gs-kurskopf { padding: 3px 10px; align-items: center; }
   .gs-kurskopf h2 { font-size: 14px; }
-  .gs-kursgross { display: flex; gap: 8px; align-items: baseline; } .gs-kursgross b { font-size: 18px; } .gs-kursgross span { font-size: 12px; }
+  .gs-kursgross { display: flex; gap: 8px; align-items: baseline; } .gs-kursgross b { font-size: 18px; } .gs-kursgross span { display: none; }
   .gs-lesung { position: absolute; left: 14px; bottom: 100%; top: auto; font-size: 11.5px; letter-spacing: -.4px; }
   .gs-chartleiste { position: relative; }
   .gs-lesung { bottom: auto; top: 47px; z-index: 1; }
@@ -482,7 +483,8 @@
   .gs-deal { padding: 20px 16px 10px; gap: 6px; font-size: 15px; } .gs-deal h2 { font-size: 19px; } .gs-dealbild { width: 76px; }
   .gs-bieten { padding: 10px; gap: 8px; } .gs-uhr { width: 74px; height: 74px; } .gs-uhr b { font-size: 25px; } .gs-gebote .gs-knopf { min-height: 46px; }
   .gs-bank { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); }
-  .gs-rede { top: 8px; font-size: 14px; padding: 7px 10px; }
+  .gs-rede { display: block; top: 8px; font-size: 14px; padding: 7px 10px; max-height: 98px; overflow: auto; }
+  .gs-rede::before { display: none; }
   .gs-person { height: 62%; bottom: 10%; }
   .gs-akte { padding: 6px 8px 8px; } .gs-blatt { padding: 12px; }
 }

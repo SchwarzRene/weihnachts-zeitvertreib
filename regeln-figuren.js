@@ -132,9 +132,11 @@ export function ichBewegen(s, dt, dx, dy) {
   if (l < 0.05) { if (s.zeit > (ich.k.zieltBis ?? 0)) ich.animation = 'stehen'; return; }
   const weite = TEMPO_ICH * Math.min(1, l) * dt;
   const nx = ich.x + (dx / l) * weite, ny = ich.y + (dy / l) * weite;
-  // Achsen einzeln prüfen, dann rutscht man an Wänden entlang.
-  if (!blockiert(ich.karte, nx, ich.y)) ich.x = nx;
-  if (!blockiert(ich.karte, ich.x, ny)) ich.y = ny;
+  // Erst schräg, sonst die Achsen einzeln: So rutscht man an Wänden entlang und bleibt an Ecken nicht hängen.
+  if (!blockiert(ich.karte, nx, ny)) { ich.x = nx; ich.y = ny; } else {
+    if (!blockiert(ich.karte, nx, ich.y)) ich.x = nx;
+    if (!blockiert(ich.karte, ich.x, ny)) ich.y = ny;
+  }
   schaue(ich, dx, dy);
   ich.animation = 'gehen';
 }

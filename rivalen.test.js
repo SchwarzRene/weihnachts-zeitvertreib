@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { KARTEN } from './welt.js';
 import { Finanzen, wuerfel } from './bank.js';
 import { BANDEN, IDS, Rivalen, haltung, machtanteile, neuerStand, schritt } from './rivalen.js';
@@ -26,7 +27,7 @@ function welt({ name = 'Anna', saat = 's', geld = 1000, leute = 2, stand = null,
     truppStaerke(n) { this.figuren.clear(); for (let i = 0; i < n; i++) this.figuren.set(`f${i}`, { id: `f${i}`, art: 'kaempfer', besitzer: 'ich', leben: 100 }); },
     laufen(sekunden) { for (let i = 0; i < sekunden; i++) { this.zeit += 1000; this.rivalen.tick(1); this.finanzen.tick(1); } },
   };
-  for (const v of KARTEN.stadt.viertel) w.gebiete.set(v.id, { besitzer: v.rivale, einfluss: v.rivale ? 60 : 0 });
+  for (const v of KARTEN.stadt.viertel) if (v.id !== 'umland') w.gebiete.set(v.id, { besitzer: v.rivale, einfluss: v.rivale ? 60 : 0 });
   w.truppStaerke(leute);
   w.finanzen = new Finanzen(w);
   w.rivalen = new Rivalen(w, stand);
@@ -35,7 +36,7 @@ function welt({ name = 'Anna', saat = 's', geld = 1000, leute = 2, stand = null,
 const meine = w => [...w.gebiete].filter(([, g]) => g.besitzer === 'ich').map(([id]) => id);
 function starkMachen(w, geld = 200000) {
   w.truppStaerke(30); w.konto.geld = geld;
-  for (const v of [...KARTEN.stadt.viertel].slice(0, 5)) w.setze(v.id, 'ich');
+  for (const id of [...w.gebiete.keys()].slice(0, 5)) w.setze(id, 'ich');
 }
 
 test('Gleiche Saat, gleiche Lage: gleiches Ergebnis; Eingaben bleiben unverändert', () => {
@@ -81,7 +82,7 @@ test('60 Minuten: Schwache haben Ruhe, Starke bekommen ein Bündnis, mit Grenzen
     const zeiten = [...wellen.keys()].sort((x, y) => x - y);
     for (let i = 1; i < zeiten.length; i++) assert.ok(zeiten[i] - zeiten[i - 1] >= 60, 'Angriffe zu dicht');
     for (const { w } of [schwach, mittel, stark]) {
-      assert.ok([...w.gebiete.values()].filter(g => IDS.includes(g.besitzer)).length <= 8);
+      assert.ok([...w.gebiete.values()].filter(g => !g.besitzer).length + meine(w).length >= 1);
       for (const id of IDS) { const g = w.rivalen.st.g[id]; assert.ok(g.geld >= 0 && g.geld < 1e6 && g.leute >= 0 && g.leute <= 40, JSON.stringify(g)); }
       assert.ok(JSON.stringify(w.rivalen.stand()).length < 4000);
     }
@@ -126,7 +127,6 @@ test('Bündnis lässt sich mit Geld, Gebiet und Verrat sprengen', () => {
     x.laufen(130);
     if (!x.rivalen.buendnis) continue;
     versuche++;
-    x.rivalen.befehl('ausspaehen', { gruppe: 'docks' });
     if (x.rivalen.befehl('buendnisSprengen', { gruppe: 'docks', art: 'verrat' }).ok) geklappt++;
   }
   assert.ok(versuche > 20 && geklappt > 5 && geklappt < versuche, `${geklappt} von ${versuche}`);
@@ -147,32 +147,63 @@ test('Frieden hält, bis man ihn bricht', () => {
   assert.ok(r.gruppen.get('vipern').haltung < vorher - 40);
 });
 
-test('Pläne sind geheim, bis man bezahlt; Auskünfte stimmen, außer sie sind gelogen', () => {
-  const w = welt({ geld: 5000 }), r = w.rivalen;
-  w.laufen(60);
-  assert.ok([...r.gruppen.values()].every(g => g.plan === 'unbekannt'));
-  assert.ok(!w.texte.some(t => t.includes('Spitzel')));
-  assert.ok(r.befehl('ausspaehen', { gruppe: 'vipern' }).ok);
-  assert.notEqual(r.gruppen.get('vipern').plan, 'unbekannt');
-  let etwas = 0;
-  for (let i = 0; i < 100; i++) { w.laufen(10); const a = r.auskunft('passant'); if (a) { etwas++; assert.ok(a.text.includes(r.planSagen(a.gruppe))); } }
-  assert.ok(etwas > 20 && etwas < 80);
-  assert.match(r.auskunft('sicher', true).text, /greifen/);
-  assert.ok(w.texte.some(t => t.startsWith('Dein Spitzel')));
-  w.laufen(200);
-  assert.equal(r.gruppen.get('vipern').plan, 'unbekannt');
+test('Angriffe stehen zwei bis vier Minuten vorher fest, verraten wird nur, was Informanten wissen', () => {
+  const vorlauf = [];
+  for (const saat of ['a', 'b', 'c', 'd']) {
+    const w = welt({ saat }), r = w.rivalen, seit = {};
+    starkMachen(w);
+    for (let i = 0; i < 180; i++) {
+      w.laufen(10);
+      for (const id of IDS) if (r.st.g[id].plan?.typ === 'angriff') seit[id] ??= r.st.zug; else if (!w.truppen.some(t => t.gruppe === id && t.zeit > w.zeit / 1000 - BEGINN / 1000 - 10)) delete seit[id];
+      for (const t of w.truppen.splice(0)) { vorlauf.push((r.st.zug - seit[t.gruppe]) * 10); delete seit[t.gruppe]; }
+      assert.ok([...r.gruppen.values()].every(g => g.plan === 'unbekannt' && !g.bekannt));
+    }
+    w.spitzel = { wissen: [{ thema: 'angriff', gruppe: 'krone', text: 'Die Krone kommt zum Hafen.', bestaetigt: null, gilt: Infinity }] };
+    assert.equal(r.gruppen.get('krone').plan, 'Die Krone kommt zum Hafen.');
+  }
+  assert.ok(vorlauf.length > 8);
+  assert.ok(vorlauf.filter(v => v >= 110).length >= vorlauf.length * 0.8, vorlauf.join(' '));
+});
+
+test('Radio: Leichtgläubige Banden meiden Viertel oder verkrachen sich', () => {
+  const reich = welt();
+  starkMachen(reich);
+  reich.laufen(10);
+  const lage = reich.rivalen.lageHolen(), zahl = { vipern: 0, krone: 0 };
+  let raus = 0;
+  for (let i = 0; i < 200; i++) {
+    const st = neuerStand(9);
+    st.b = { gegen: 's:Anna', mit: ['vipern', 'krone', 'docks'], bis: 60 };
+    st.g.vipern.plan = { typ: 'angriff', viertel: 'hafen', n: 5, preis: 100, ab: 30 };
+    const n = schritt(st, { ...lage, radio: [{ art: 'razzia', viertel: 'hafen', ab: 10 }, { art: 'geruecht', gegen: 'krone', ab: 10 }, { art: 'geruecht', gegen: 's:Ben', ab: 10 }] }, `r${i}`).stand;
+    for (const id of ['vipern', 'krone']) { if (n.g[id].m.hafen) zahl[id]++; if (n.g[id].h['s:Ben']) assert.ok(n.g[id].h['s:Ben'] < 0); }
+    assert.ok(!n.g.krone.h.krone);
+    if (n.b && !n.b.mit.includes('vipern')) raus++;
+  }
+  assert.ok(zahl.vipern > zahl.krone * 1.8 && zahl.krone > 20, JSON.stringify(zahl));
+  assert.ok(raus > 20 && raus < 120, `${raus}`);
+
+  const w = welt();
+  w.rivalen.hoert({ sender: 'pirat', art: 'sperre', viertel: 'hafen' });
+  w.rivalen.hoert({ sender: 'pirat', art: 'sperre', viertel: 'hafen' });
+  assert.equal(w.rivalen.radio.length, 1);
+  let gemieden = false;
+  for (let i = 0; i < 6; i++) { w.laufen(10); gemieden ||= IDS.some(id => w.rivalen.st.g[id].m.hafen); }
+  assert.ok(gemieden);
+  w.laufen(300);
+  assert.ok(IDS.every(id => !w.rivalen.st.g[id].m.hafen) && !w.rivalen.radio.length);
 });
 
 test('Mehrspieler: Trotz Verzögerung derselbe Stand, Angriffe treffen nur den Besitzer', () => {
   const a = welt({ name: 'Anna', geld: 60000, leute: 12 }), b = welt({ name: 'Ben', geld: 3000, leute: 6 }), leitung = [];
   let gleich = 0, geprueft = 0;
-  a.setze('hafen', 'ich'); b.setze('umland', 'ich');
+  a.setze('hafen', 'ich'); b.setze('siedlung', 'ich');
   for (let s = 0; s < 2400; s++) {
     a.laufen(1); b.zeit = a.zeit + 700; b.rivalen.tick(1); b.finanzen.tick(1);
     if (s === 600) assert.ok(a.rivalen.befehl('friedenAnbieten', { gruppe: 'vipern', betrag: 5000 }).ok);
     for (const [von, an] of [[a, b], [b, a]]) for (const p of von.post.splice(0)) leitung.push({ an, p, da: s + 1 + Math.floor(wuerfel(`${s}${p.id}`) * 3) });
     for (let i = 0; i < leitung.length; i++) if (leitung[i].da <= s) { leitung[i].an.rein(leitung[i].p); leitung.splice(i--, 1); }
-    if (s % 120 === 60 && s > 200) { geprueft++; if (JSON.stringify(a.rivalen.st) === JSON.stringify(b.rivalen.st)) gleich++; }
+    if (s % 120 === 60 && s > 200) { geprueft++; if (isDeepStrictEqual(a.rivalen.st, b.rivalen.st)) gleich++; }
     if (s === 660) assert.ok(b.rivalen.st.g.vipern.f['s:Anna'] > b.rivalen.st.zug);
   }
   assert.ok(gleich >= geprueft * 0.8, `${gleich} von ${geprueft} gleich`);
@@ -189,7 +220,7 @@ test('Mehr als zwei Spieler: Docks machen Pause; Schwächere dürfen ins Bündni
   const eintrag = (geld, leute) => ({ t: w.zeit + 3e6, geld, leute, wut: {}, z: [] });
   r.gebietRein('bande:s:Ben', eintrag(500000, 30));
   r.gebietRein('bande:s:Cleo', eintrag(500, 2));
-  for (const v of KARTEN.stadt.viertel.slice(0, 6)) w.setze(v.id, 'Ben');
+  for (const id of [...w.gebiete.keys()].slice(0, 6)) w.setze(id, 'Ben');
   w.laufen(130);
   assert.equal(r.gruppen.get('docks').aktiv, false);
   assert.equal(r.buendnis.gegen, 'Ben');
@@ -237,7 +268,7 @@ test('Macht ergibt zusammen 1, Wut senkt die Haltung', () => {
 test('Unsinn schadet nicht', () => {
   const muell = [null, undefined, 0, -5, NaN, 1e300, '', 'x', '__proto__', [], [null], {}, { gruppe: '__proto__' }, { gruppe: 'vipern', betrag: NaN }, { gruppe: 'vipern', betrag: -1e9 }, { gruppe: 'vipern', art: '__proto__' }, { gruppe: ['vipern'] }];
   const w = welt({ geld: 3000 }), r = w.rivalen;
-  for (const typ of ['ausspaehen', 'friedenAnbieten', 'buendnisSprengen', 'buendnisBeitreten', 'buendnisVerlassen']) for (const d of muell) assert.equal(typeof r.befehl(typ, d).text, 'string');
+  for (const typ of ['friedenAnbieten', 'buendnisSprengen', 'buendnisBeitreten', 'buendnisVerlassen']) for (const d of muell) assert.equal(typeof r.befehl(typ, d).text, 'string');
   const gut = JSON.parse(JSON.stringify(r.stand()));
   for (const m of muell) {
     assert.equal(r.befehl(m, {}), null);
@@ -246,11 +277,26 @@ test('Unsinn schadet nicht', () => {
     r.gebietRein('bande:s:Ben', { t: w.zeit, geld: m, leute: m, wut: m, z: [m, { nr: 1, ab: 1, art: m, g: 'vipern' }, { nr: 2, ab: 1, art: 'kasse', g: 'vipern', b: m }] });
     const zug = r.jetztZug;
     for (const g of [m, { vipern: m }, { vipern: { geld: m, leute: m, waffen: m, h: m, f: m, an: m, weg: { n: m }, plan: { typ: 'angriff', n: m, viertel: m, ab: m } } }, { krone: { plan: { typ: 'bauen', art: m, ab: 1 }, an: { zeitung: 1e9 } } }]) r.gebietRein('bande:stand', { zug, g, b: { gegen: m, mit: m }, druck: m, v: m, p: m, z: m });
-    r.auskunft(m); r.gruppen.get('vipern').geld = m;
+    r.hoert(m); r.hoert({ sender: 'welle', art: m, viertel: m, gegen: m }); r.hoert({ art: 'ruhe', viertel: m }); r.hoert({ art: 'geruecht', gegen: m }); w.spitzel = { wissen: m }; r.gruppen.get('vipern').geld = m;
     w.laufen(15);
     const neu = welt({ stand: m }); neu.laufen(12);
     const halb = welt({ stand: { ...gut, st: { ...gut.st, g: m, b: m }, ich: m, wissen: m, nr: m } }); halb.laufen(12);
   }
   for (const id of IDS) { const g = r.st.g[id]; for (const f of ['geld', 'leute', 'waffen', 'handel']) assert.ok(Number.isFinite(g[f]) && g[f] >= 0, `${id}.${f}`); }
   assert.ok(w.konto.geld >= 0);
+});
+
+test('Mit dem echten Imperium: Angriffe kommen an, Speichern und Laden ändert nichts', async () => {
+  const { Imperium } = await import('./imperium.js'), { neueFigur } = await import('./regeln-figuren.js');
+  let t = BEGINN, n = 0;
+  const i = new Imperium({ name: 'Anna', saat: 'q', zufall: () => wuerfel(`z${n++}`), jetzt: () => t }), trupps = [], truppe = i.truppe.bind(i);
+  i.truppe = (...a) => { const zahl = truppe(...a); trupps.push(zahl); return zahl; };
+  i.konto.lagerGeld = 150000;
+  for (const id of ['hafen', 'altstadt', 'siedlung', 'strand']) Object.assign(i.gebiete.get(id), { besitzer: 'ich', einfluss: 80 });
+  for (let k = 0; k < 6; k++) neueFigur(i, 'kaempfer', 'stadt', i.punktIn('hafen'), { besitzer: 'ich', waffe: 'pistole', auftrag: { typ: 'warten' }, stimmung: 90 });
+  for (let k = 0; k < 9000; k++) { t += 100; i.tick(0.1, { dx: 0, dy: 0 }); }
+  assert.ok(i.rivalen.st.zug * 10000 <= t && i.rivalen.st.zug * 10000 > t - 20000);
+  assert.ok(trupps.some(z => z > 0), 'kein Angriff kam an');
+  const neu = new Imperium({ name: 'Anna', saat: 'q', stand: JSON.parse(JSON.stringify(i.stand())), jetzt: () => t });
+  assert.deepEqual(neu.rivalen.st, i.rivalen.st);
 });

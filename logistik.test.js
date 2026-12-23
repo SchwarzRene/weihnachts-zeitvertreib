@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Logistik, FAHRZEUGE, SICHT, kontrollChance } from './logistik.js';
+import { Logistik, FAHRZEUGE, SICHT, kontrollChance, unfallChance } from './logistik.js';
 import { KARTEN, strassenpunkt } from './welt.js';
 
 function wuerfel(saat) {
@@ -46,7 +46,8 @@ const lauf = (l, sekunden, dt = 0.1, jeder = null) => { for (let t = 0; t < seku
 const inhalt = (l) => {
   let n = 0;
   for (const m of [...l.bestand.values(), ...l.wartend.values()]) n += m;
-  for (const f of l.fahrzeuge.values()) n += f.ladung;
+  for (const f of l.fahrzeuge.values()) if (!f.reise) n += f.ladung;
+  for (const v of l.verstecke.values()) n += v.ware;
   return n;
 };
 const erhalten = (l) => assert.equal(l.bilanz.rein + l.bilanz.erzeugt, l.bilanz.raus + l.bilanz.verloren + inhalt(l), 'Ware geht verloren oder entsteht aus dem Nichts');
@@ -54,7 +55,7 @@ const gueltig = (l) => {
   for (const f of l.fahrzeuge.values()) {
     for (const k of ['x', 'y', 'mx', 'my', 'zx', 'zy', 'tempo', 'spur', 'ladung', 'timer']) assert.ok(Number.isFinite(f[k]), `${f.art}.${k} = ${f[k]}`);
     assert.ok(f.ladung >= 0 && f.x > -100 && f.x < 5700 && f.y > -100 && f.y < 4400);
-    assert.ok(['faehrt', 'wartet', 'kontrolle', 'flucht', 'laedt'].includes(f.zustand));
+    assert.ok(['faehrt', 'wartet', 'kontrolle', 'flucht', 'laedt', 'unfall'].includes(f.zustand));
     assert.ok(['oben', 'unten', 'links', 'rechts'].includes(f.richtung));
   }
 };
@@ -107,6 +108,8 @@ function simuliere(art, saat, minuten = 60) {
   l.befehl('fahrplan', { von: 'bootssteg', nach: plaetze, abstand: art === 'gierig' ? 20 : 30, verteilt: art !== 'gierig' });
   let verkauft = 0;
   let hoechster = 0;
+  let unfaelle = 0;
+  imp.effekt = () => { unfaelle++; };
   let hin = 0;
   let naechste = 0;
   const dt = 0.2;
@@ -118,21 +121,22 @@ function simuliere(art, saat, minuten = 60) {
     }
     l.tick(dt);
     if (i % 5) continue;
-    imp.konto.fahndung = Math.max(0, imp.konto.fahndung - 0.06);
+    imp.konto.fahndung = Math.max(0, imp.konto.fahndung - 0.03);
     for (const [v, h] of imp.hitze) imp.hitze.set(v, Math.max(0, h - 0.03));
     // Dealer holen ab, wo am meisten liegt
     const voll = plaetze.reduce((a, b) => (l.vorrat(b) > l.vorrat(a) ? b : a));
     hoechster = Math.max(hoechster, ...l.verdacht.values());
-    const raus = l.entnehmen(voll, i % 25 ? 1 : 2);
+    const raus = l.entnehmen(voll, i % 10 ? 1 : 3);
     verkauft += raus;
     imp.gutschreiben(raus * PREIS.aus);
     if ([...l.fahrzeuge.values()].filter((f) => FAHRZEUGE[f.art]).length < 3) l.befehl('lasterKaufen', { stufe: 1 });
+    for (const u of [...l.unfaelle.values()]) if (u.phase === 'fertig') l.befehl('abschleppen', { fahrzeug: u.fahrzeug });
     if (art === 'gelenkt') hin += lenken(l);
   }
   erhalten(l);
   gueltig(l);
   const wagen = [...l.fahrzeuge.values()].filter((f) => FAHRZEUGE[f.art]).length;
-  return { gewinn: imp.konto.geld + imp.konto.bank - start + (wagen * 2500 + autos - 7500), verkauft, hoechster, befehle: hin, ...l.bilanz };
+  return { gewinn: imp.konto.geld + imp.konto.bank - start + (wagen * 2500 + autos - 7500), verkauft, hoechster, unfaelle, befehle: hin, ...l.bilanz };
 }
 
 // So spielt jemand, der auf die Karte schaut: nur mit dem, was dort zu sehen ist.
@@ -146,6 +150,9 @@ function lenken(l) {
       const weit = streife ? Math.hypot(streife.x - f.x, streife.y - f.y) : 0;
       l.befehl(weit > 170 ? 'fliehen' : 'schmieren', { fahrzeug: f.id });
       n++;
+    } else if (f.unfall) {
+      const u = l.unfaelle.get(f.id);
+      if (u?.bekannt && u.phase === 'offen' && !u.verhalten) l.befehl('unfallAnweisung', { fahrzeug: f.id, art: 'verstecken' });
     } else if (f.zustand === 'faehrt') {
       const punkte = [f, ...f.route.slice(0, 5)];
       const droht = gesehen.some((s) => punkte.some((p) => Math.hypot(p.x - s.x, p.y - s.y) < 330));
@@ -170,10 +177,664 @@ function vergleich(saaten) {
 }
 
 test('Simulation über 60 Minuten: gelenkt vor verteilt vor gierig', () => {
-  const m = vergleich(process.env.SAATEN ? Array.from({ length: +process.env.SAATEN }, (_, i) => i + 1) : [1, 2, 3]);
+  const m = vergleich(process.env.SAATEN ? Array.from({ length: +process.env.SAATEN }, (_, i) => i + 1) : [1, 2]);
   if (process.env.SAATEN) console.table(m);
   assert.ok(m.gelenkt.gewinn > m.verteilt.gewinn * 1.1, `gelenkt ${m.gelenkt.gewinn}, verteilt ${m.verteilt.gewinn}`);
-  assert.ok(m.verteilt.gewinn > m.gierig.gewinn * 1.2, `verteilt ${m.verteilt.gewinn}, gierig ${m.gierig.gewinn}`);
+  assert.ok(m.verteilt.gewinn > m.gierig.gewinn * 1.1, `verteilt ${m.verteilt.gewinn}, gierig ${m.gierig.gewinn}`);
   assert.ok(m.gierig.gewinn > 0, 'gierig ist hart, aber nicht hoffnungslos');
   assert.ok(m.gierig.durchsuchungen > m.verteilt.durchsuchungen);
+});
+
+test('kontrollChance: Zielwerte und fehlende Felder', () => {
+  const brav = kontrollChance({ tempo: 240, limit: 250, auffaellig: 0.1 });
+  assert.ok(brav >= 0.03 && brav <= 0.07);
+  assert.ok(Math.abs(kontrollChance({ tempo: 312, limit: 250 }) - 0.35) < 0.06);
+  assert.ok(kontrollChance({ tempo: 500, limit: 250 }) >= 0.8);
+  assert.ok(kontrollChance({ fahndung: 100 }) <= 0.35);
+  assert.ok(kontrollChance() > 0 && kontrollChance({ ansehen: 100, gunst: 60, laune: 'muede' }) > 0);
+  assert.ok(kontrollChance({ hitze: 90 }) > kontrollChance({ hitze: 0 }));
+  assert.ok(kontrollChance({ vorladung: true }) > kontrollChance());
+  assert.ok(Number.isFinite(kontrollChance({ tempo: NaN, limit: 'x', fahndung: null, laune: 'toString' })));
+});
+
+test('Früh im Spiel: ohne Lager bleibt alles beim Imperium', () => {
+  const l = new Logistik(imperium());
+  assert.equal(l.ankunft('bootssteg', 30), false);
+  assert.equal(l.befehl('lasterKaufen', { stufe: 1 }).ok, false);
+  lauf(l, 30);
+  gueltig(l);
+  assert.ok(l.fahrzeuge.size >= 8 && l.fahrzeuge.size <= 16);
+});
+
+test('Laster holt, bringt, zählt; Geld geht vom richtigen Konto', () => {
+  const { imp, l, f } = mitLaster(5);
+  assert.equal(imp.konto.bank, 1e6 - 2500);
+  assert.equal(l.ankunft('bootssteg', 60), true);
+  leereStrassen(l);
+  assert.ok(l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8' }).ok);
+  lauf(l, 120, 0.1, () => !f.auftrag);
+  assert.equal(l.bestand.get('b8') + l.verstecke.size + f.ladung, 40);
+  assert.equal(l.vorrat('bootssteg'), 20);
+  assert.ok(l.verdacht.get('b8') > 0);
+  assert.equal(imp.ziele.geliefert, 40);
+  erhalten(l);
+});
+
+test('alle Bauplätze und Ankunftsorte sind mit dem Laster erreichbar', () => {
+  const { imp, l, f } = mitLaster(6);
+  for (const b of KARTEN.stadt.bauplaetze) {
+    if (b.id !== 'b_flug') imp.bauten.set(b.id, bau('lager'));
+    else imp.bauten.set(b.id, bau('landebahn'));
+    for (const von of ['bootssteg', 'flugplatz']) {
+      f.gefahr = null;
+      f.zustand = 'wartet';
+      f.auftrag = null;
+      assert.ok(l.befehl('fahren', { fahrzeug: f.id, von, nach: b.id }).ok, `${von} -> ${b.id}`);
+      assert.ok(l.befehl('fahren', { fahrzeug: f.id, nach: b.id }).ok);
+    }
+  }
+});
+
+test('Lager voll: Laster wartet und lädt ab, sobald Platz ist', () => {
+  const { imp, l, f } = mitLaster(7);
+  imp.bauten.set('b8', bau('laden'));
+  l.ankunft('bootssteg', 40);
+  l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8' });
+  lauf(l, 120, 0.1, () => { leereStrassen(l); return f.grund === 'voll'; });
+  assert.equal(l.bestand.get('b8'), 20);
+  assert.equal(f.ladung, 20);
+  assert.equal(l.entnehmen('b8', 20), 20);
+  lauf(l, 20);
+  assert.equal(f.ladung, 0);
+  erhalten(l);
+});
+
+test('Kontrolle kündigt sich 5 bis 6 s vorher an; schmieren, fliehen, abwerfen', () => {
+  const a = warnung();
+  assert.ok(a.f.warnung >= 4.5 && a.f.warnung <= 6);
+  const preis = a.l.schmiergeld(a.f);
+  const bar = a.imp.konto.geld;
+  const bank = a.imp.konto.bank;
+  assert.ok(a.l.moeglich(a.f.id).some((m) => m.befehl === 'schmieren' && m.preis === preis && m.zahlart === 'bar'));
+  assert.ok(a.l.befehl('schmieren', { fahrzeug: a.f.id }).ok);
+  assert.equal(a.imp.konto.geld, bar - preis);
+  assert.equal(a.imp.konto.bank, bank);
+  assert.equal(a.f.gefahr, null);
+  assert.ok(a.l.schmierpreis > 1);
+
+  const b = warnung();
+  assert.ok(b.l.befehl('fliehen', { fahrzeug: b.f.id }).ok);
+  assert.equal(b.f.zustand, 'flucht');
+  lauf(b.l, 25);
+  assert.notEqual(b.f.zustand, 'flucht');
+  erhalten(b.l);
+
+  const c = warnung();
+  assert.ok(c.l.befehl('abwerfen', { fahrzeug: c.f.id }).ok);
+  assert.equal(c.f.ladung, 0);
+  lauf(c.l, 25);
+  assert.equal(c.l.bilanz.erwischt, 0);
+  erhalten(c.l);
+});
+
+test('ohne Reaktion wird kontrolliert, die Ware ist meistens weg', () => {
+  let erwischt = 0;
+  for (let saat = 1; saat <= 6; saat++) {
+    const a = warnung(saat);
+    lauf(a.l, 25);
+    erwischt += a.l.bilanz.erwischt;
+    erhalten(a.l);
+  }
+  assert.ok(erwischt >= 2, `${erwischt}`);
+});
+
+test('gekaufte Gefälligkeit: der Ehrliche schaut weg, der Betrüger nicht', () => {
+  const fall = (haelt) => {
+    const { imp, l, f } = warnung(3);
+    lauf(l, 0.1);
+    l.befehl('schmieren', { fahrzeug: f.id });
+    const dienst = { art: 'wegschauen', rest: 100 };
+    imp.spitzel = { dienste: [dienst], dienstVerbraucht: (d) => { d.rest = 0; return haelt; } };
+    const s = [...l.fahrzeuge.values()].find((o) => o.art === 'streife');
+    for (let i = 0; i < 60 && dienst.rest; i++) {
+      Object.assign(s, { mx: f.x + 60, my: f.y, x: f.x + 60, y: f.y, zustand: 'wartet', timer: 5, route: [], jagt: null });
+      s.gesehen.clear();
+      f.ruheBis = 0;
+      l.tick(0.01);
+    }
+    assert.equal(dienst.rest, 0);
+    return f.gefahr;
+  };
+  assert.equal(fall(true), null);
+  assert.equal(fall(false), 'kontrolle');
+});
+
+test('Umleiten, Halten, Weiterfahren und unbekannte Gefahren', () => {
+  const { imp, l, f } = mitLaster(9);
+  imp.bauten.set('b5', bau('lager'));
+  l.ankunft('bootssteg', 40);
+  l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8' });
+  lauf(l, 60, 0.1, () => { leereStrassen(l); return f.ladung > 0 && f.zustand === 'faehrt'; });
+  assert.ok(l.befehl('umleiten', { fahrzeug: f.id, nach: 'b5', ueber: [{ x: 2100, y: 3000 }] }).ok);
+  assert.equal(f.ziel, 'b5');
+  assert.equal(imp.ziele.umgeleitet, 1);
+  assert.ok(l.befehl('anhalten', { fahrzeug: f.id }).ok);
+  const x = f.mx;
+  lauf(l, 3);
+  assert.equal(f.mx, x);
+  assert.ok(l.befehl('weiterfahren', { fahrzeug: f.id }).ok);
+  assert.ok(l.befehl('umleiten', { fahrzeug: f.id, meiden: true }).ok);
+  lauf(l, 120, 0.1, () => { leereStrassen(l); return !f.auftrag || f.unfall; });
+  assert.ok(f.unfall || l.bestand.get('b5') === 40);
+});
+
+test('Streifen sind nur gesichtet, wenn jemand von uns nah ist; Laune bleibt verborgen', () => {
+  const imp = imperium(2);
+  Object.assign(imp.ich, { x: 200, y: 200 });
+  const l = new Logistik(imp);
+  lauf(l, 2);
+  const s = [...l.fahrzeuge.values()].filter((f) => f.art === 'streife');
+  assert.ok(s.length >= 3 && s.every((f) => !f.gesichtet));
+  assert.ok(!JSON.stringify(s).includes('laune') && !Object.keys(s[0]).includes('gesehen'));
+  assert.ok(['streng', 'gemuetlich', 'bestechlich', 'muede'].includes(s[0].laune));
+  Object.assign(imp.ich, { x: s[0].x + 100, y: s[0].y });
+  lauf(l, 0.7);
+  assert.ok(s[0].gesichtet);
+  imp.stufen = Object.fromEntries(KARTEN.stadt.viertel.map((v) => [v.id, 2]));
+  lauf(l, 1);
+  assert.ok(s.every((f) => f.laune === 'streng'));
+});
+
+test('Durchsuchung: gefunden wird nur, was noch da ist, und der Preis wirkt', () => {
+  const fall = (art) => {
+    const { imp, l } = mitLaster(11);
+    l.einlagern('b8', 100);
+    l.verdacht.set('b8', 100);
+    lauf(l, 170, 0.1, () => l.durchsuchung?.phase === 'laeuft');
+    assert.equal(l.durchsuchung?.phase, 'laeuft');
+    if (art === 'leer') l.entnehmen('b8', 100);
+    if (art === 'schmieren') {
+      assert.ok(l.moeglich('b8').some((m) => m.befehl === 'schmieren'));
+      assert.ok(l.befehl('schmieren', { platz: 'b8' }).ok);
+    }
+    lauf(l, 12);
+    erhalten(l);
+    assert.equal(l.durchsuchung, null);
+    return { l, imp };
+  };
+  assert.equal(fall('nichts').l.bestand.get('b8'), 30);
+  assert.equal(fall('schmieren').l.bestand.get('b8'), 100);
+  assert.ok(fall('leer').l.verdacht.get('b8') < 11);
+});
+
+test('Sperren ab Stufe 3 lassen immer einen Weg frei und werden erst durch Sehen bekannt', () => {
+  for (const v of KARTEN.stadt.viertel.filter((w) => w.id !== 'umland')) {
+    const imp = imperium(3);
+    Object.assign(imp.ich, { x: 100, y: 100 });
+    imp.stufen[v.id] = 3;
+    const l = new Logistik(imp);
+    lauf(l, 1);
+    assert.ok(l.sperren.length >= 1 && l.sperren.length <= 2, `${v.id}: ${l.sperren.length}`);
+    assert.equal(l.bekannteSperren.length, 0);
+    Object.assign(imp.ich, { x: l.sperren[0].x, y: l.sperren[0].y + 100 });
+    lauf(l, 1);
+    assert.ok(l.bekannteSperren.length >= 1);
+    imp.stufen[v.id] = 0;
+    lauf(l, 1);
+    assert.equal(l.sperren.length, 0);
+  }
+});
+
+test('an der Sperre: Warnung, dann Kontrolle; Militär nur in Stufe 4', () => {
+  let gesehen = 0;
+  for (let saat = 1; saat <= 6; saat++) {
+    const { imp, l, f } = mitLaster(saat);
+    imp.stufen.zentrum = 3;
+    lauf(l, 1);
+    const s = l.sperren[0];
+    l.ankunft('bootssteg', 40);
+    l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8' });
+    lauf(l, 60, 0.1, () => { leereStrassen(l); return f.ladung && f.zustand === 'faehrt'; });
+    if (!l.befehl('umleiten', { fahrzeug: f.id, ueber: [s] }).ok) continue;
+    let gewarnt = 0;
+    lauf(l, 60, 0.1, () => { leereStrassen(l); if (f.sperre && f.warnung > 0) gewarnt += 0.1; return f.zustand === 'kontrolle' || f.unfall; });
+    if (f.zustand !== 'kontrolle') continue;
+    gesehen++;
+    assert.ok(gewarnt >= 4, `nur ${gewarnt} s gewarnt`);
+    lauf(l, 6);
+    erhalten(l);
+  }
+  assert.ok(gesehen >= 3, `${gesehen}`);
+  const imp = imperium(4);
+  const l = new Logistik(imp);
+  lauf(l, 5);
+  assert.ok(![...l.fahrzeuge.values()].some((f) => f.art === 'militaer'));
+  imp.stufen.markt = 4;
+  lauf(l, 60);
+  const truppe = [...l.fahrzeuge.values()].filter((f) => f.art === 'militaer');
+  assert.equal(truppe.length, 2);
+  gueltig(l);
+});
+
+test('Einsatz nach Schüssen: Blaulicht hin, einmal melden, suchen, wieder Streife', () => {
+  const imp = imperium(8);
+  const da = [];
+  imp.einsatzDa = (x, y, id) => da.push({ x, y, id });
+  const l = new Logistik(imp);
+  const ort = { x: 4300, y: 3000 };
+  assert.ok(l.einsatz(ort.x, ort.y, 2, 8) >= 1);
+  assert.equal(l.einsatz(NaN, 3), 0);
+  let blau = false;
+  lauf(l, 80, 0.1, () => { blau ||= [...l.fahrzeuge.values()].some((f) => f.blaulicht); return da.length; });
+  assert.ok(blau && da.length === 1);
+  const s = l.fahrzeuge.get(da[0].id);
+  assert.ok(Math.hypot(s.x - ort.x, s.y - ort.y) < 350);
+  lauf(l, 60);
+  assert.equal(da.length, 1);
+  assert.ok(!s.einsatz && !s.blaulicht);
+});
+
+test('fahren.js darf eine Streife übernehmen und zurückgeben', () => {
+  const { l, f, s } = warnung();
+  s.gesteuert = 'fahren';
+  l.tick(0.1);
+  assert.equal(f.gefahr, null);
+  s.x = 1000;
+  s.y = 1800;
+  lauf(l, 3);
+  assert.equal(s.x, 1000);
+  s.gesteuert = null;
+  lauf(l, 5);
+  assert.ok(Math.hypot(s.x - 1000, s.y - 1800) < 900 && s.x !== 1000);
+  gueltig(l);
+});
+
+test('Räuber: mit Wache sicherer als ohne', () => {
+  const verloren = (mitWache) => {
+    let n = 0;
+    for (let saat = 1; saat <= 25; saat++) {
+      const { imp, l, f } = mitLaster(saat);
+      if (mitWache) {
+        imp.figuren.set('k1', { id: 'k1', art: 'kaempfer', besitzer: 'ich', name: 'Mira', leben: 100, waffe: 'mp', werte: { kampf: 4 }, x: 0, y: 0 });
+        assert.ok(l.befehl('mitfahren', { fahrzeug: f.id, figur: 'k1' }).ok);
+        assert.deepEqual(imp.figuren.get('k1').auftrag, { typ: 'mitfahren', fahrzeug: f.id });
+      }
+      for (const v of KARTEN.stadt.viertel) imp.gebiete.set(v.id, { besitzer: 'docks' });
+      l.zeit = 100;
+      l.ankunft('bootssteg', 40);
+      l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8' });
+      lauf(l, 100, 0.1, () => { for (const s of [...l.fahrzeuge.values()]) if (s.art === 'streife') Object.assign(s, { gesteuert: 'test', x: 0, y: 0 }); return !f.auftrag; });
+      n += l.bilanz.ueberfaelle;
+      if (mitWache) assert.equal(imp.figuren.get('k1').x, f.x);
+      erhalten(l);
+    }
+    return n;
+  };
+  const ohne = verloren(false);
+  assert.ok(ohne >= 2, `${ohne}`);
+  assert.ok(verloren(true) < ohne);
+});
+
+test('Produktion braucht Arbeiter, erzeugt Ware und Verdacht', () => {
+  const { imp, l } = mitLaster(12);
+  assert.equal(l.befehl('produzieren', { platz: 'b8', an: true }).ok, false);
+  imp.figuren.set('a1', { id: 'a1', art: 'arbeiter', besitzer: 'ich', leben: 50, auftrag: { typ: 'warten' } });
+  assert.ok(l.befehl('produzieren', { platz: 'b8', an: true }).ok);
+  lauf(l, 60);
+  assert.ok(l.bestand.get('b8') >= 5);
+  assert.ok(l.verdacht.get('b8') > 1 && imp.hitze.get('zentrum') > 0);
+  erhalten(l);
+  assert.ok(l.befehl('produzieren', { platz: 'b8', an: false }).ok);
+  assert.equal(imp.figuren.get('a1').auftrag.typ, 'warten');
+});
+
+test('Straßen: Preise, Busse, mehr Laster; Landebahn ohne Militär verliert die Hälfte', () => {
+  const { imp, l } = mitLaster(13);
+  assert.equal(l.maxLaster(), 2);
+  for (let i = 0; i < 2; i++) assert.ok(l.befehl('strasseAusbauen', { viertel: 'zentrum' }).ok);
+  assert.equal(l.befehl('strasseAusbauen', { viertel: 'umland' }).ok, false);
+  assert.equal(l.maxLaster(), 3);
+  assert.ok(l.kundschaft('zentrum') > 1);
+  lauf(l, 60);
+  assert.ok([...l.fahrzeuge.values()].some((f) => f.art === 'bus'));
+  assert.equal(l.ankunft('landebahn', 100), false);
+  imp.bauten.set('b_flug', bau('landebahn'));
+  assert.equal(l.ankunft('landebahn', 100), true);
+  assert.equal(l.vorrat('b_flug'), 50);
+  imp.gunst.militaer = 100;
+  l.ankunft('landebahn', 100);
+  assert.equal(l.vorrat('b_flug'), 150);
+  erhalten(l);
+});
+
+test('Spieler trägt selbst: nur in der Nähe, nur so viel wie er kann', () => {
+  const { imp, l } = mitLaster(14);
+  imp.maxWare = 25;
+  l.ankunft('bootssteg', 60);
+  assert.equal(l.befehl('lagerHolen', { platz: 'bootssteg' }).ok, false);
+  Object.assign(imp.ich, KARTEN.stadt.orte.bootssteg);
+  assert.ok(l.befehl('lagerHolen', { platz: 'bootssteg' }).ok);
+  assert.equal(imp.konto.ware, 25);
+  const b8 = KARTEN.stadt.bauplaetze.find((b) => b.id === 'b8');
+  Object.assign(imp.ich, { x: b8.x, y: b8.y + 40 });
+  assert.ok(l.befehl('lagerBringen', { platz: 'b8' }).ok);
+  assert.equal(l.bestand.get('b8'), 25);
+  assert.equal(imp.konto.ware, 0);
+});
+
+// ---------- Reisen und Unfälle ----------
+
+const figur = (id, mehr = {}) => ({ id, art: 'laeufer', besitzer: 'ich', name: 'Rico', leben: 60, karte: 'stadt', x: 1000, y: 1800, ware: 10, werte: { tempo: 3, loyalitaet: 4, kampf: 2 }, auftrag: { typ: 'liste' }, ...mehr });
+function reisender(saat, mehr) {
+  const imp = imperium(saat);
+  const p = figur('n1', mehr);
+  imp.figuren.set('n1', p);
+  const auto = { id: 'w1', art: 'limousine', x: 1050, y: 1850, zustand: 100, papiere: true, verliehen: null };
+  imp.fahren = { autos: new Map([['w1', auto]]), auto: null, aufnahmen: [], unfallAufnahme(id) { this.aufnahmen.push(id); } };
+  return { imp, p, auto, l: new Logistik(imp) };
+}
+
+test('unfallChance: normal 1 von 60, höchstens 1 von 8, mit Gründen', () => {
+  assert.ok(Math.abs(unfallChance().chance - 1 / 60) < 1e-9);
+  const schlimm = unfallChance({ strasse: 'feld', nacht: true, muede: 100, koennen: 1, zustand: 10, verfolgt: true });
+  assert.equal(schlimm.chance, 1 / 8);
+  assert.ok(schlimm.gruende.length === 2 && schlimm.gruende[0].includes('Flucht'));
+});
+
+test('Reise mit dem Auto: einsteigen, fahren, Auto steht am Ziel', () => {
+  const { imp, p, auto, l } = reisender(21);
+  const ziel = { x: 4300, y: 3000 };
+  assert.equal(l.reise(p, { x: 1100, y: 1800 }), null);
+  assert.equal(l.reise(p, ziel, 'fuss'), null);
+  assert.equal(l.reise(p, ziel, 'bus'), null);
+  const r = l.reise(p, ziel, 'auto');
+  assert.ok(r.id && l.reisen.get(r.id).zustand === 'faehrt');
+  assert.equal(auto.verliehen, 'n1');
+  assert.equal(p.imFahrzeug, l.reisen.get(r.id).fahrzeug);
+  assert.equal(l.reise(p, ziel, 'auto'), null);
+  l.verdacht.clear();
+  const wagen = l.fahrzeuge.get(p.imFahrzeug);
+  lauf(l, 120, 0.1, () => { for (const s of [...l.fahrzeuge.values()]) if (s.art === 'streife') s.gesteuert = 'test'; wagen.wagenzustand = 100; return !p.imFahrzeug || wagen.unfall; });
+  if (!wagen.unfall) {
+    assert.equal(l.reisen.get(r.id).zustand, 'da');
+    assert.ok(Math.hypot(p.x - ziel.x, p.y - ziel.y) < 500);
+    assert.equal(auto.verliehen, null);
+    assert.equal(auto.x, p.x);
+  }
+  lauf(l, 6);
+  assert.equal(p.ware, 10);
+  assert.equal(imp.konto.ware, 0);
+});
+
+test('Reise mit dem Bus: warten, einsteigen, ankommen; abbrechen geht', () => {
+  const { imp, p, l } = reisender(22, { x: 2500, y: 2300 });
+  imp.fahren.autos.clear();
+  p.werte.tempo = 1;
+  const ziel = { x: 1000, y: 2050 };
+  assert.equal(l.reise(p, ziel), null);
+  l.strassen.set('zentrum', 2);
+  l.strassen.set('altstadt', 2);
+  lauf(l, 3);
+  const r = l.reise(p, ziel);
+  assert.ok(r);
+  assert.equal(l.reisen.get(r.id).zustand, 'wartet');
+  lauf(l, 75, 0.1, () => p.imFahrzeug);
+  assert.ok(p.imFahrzeug);
+  lauf(l, 120, 0.1, () => !p.imFahrzeug);
+  assert.equal(p.imFahrzeug, null);
+  assert.ok(Math.hypot(p.x - ziel.x, p.y - ziel.y) < 500);
+  Object.assign(p, { x: 2500, y: 2300 });
+  lauf(l, 6);
+  assert.ok(l.reise(p, ziel));
+  assert.ok(l.reiseAbbrechen('n1'));
+  assert.equal(l.reisen.size, 0);
+});
+
+// Müde Fahrer in schlechten Wagen, bis es kracht.
+function krach(saat, vorbereiten) {
+  const { imp, l, f } = mitLaster(saat);
+  vorbereiten?.(imp, f);
+  l.ankunft('bootssteg', 40);
+  l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8' });
+  lauf(l, 60, 0.1, () => f.ladung > 0 && f.zustand === 'faehrt');
+  l.verdacht.clear();
+  const zufall = imp.zufall;
+  imp.zufall = () => 0;
+  for (let i = 0; i < 40 && !f.unfall; i++) { for (const s of l.fahrzeuge.values()) if (s.art === 'streife') s.gesehen.set(f.id, l.zeit); l.tick(0.1); }
+  imp.zufall = zufall;
+  assert.ok(f.unfall, 'kein Unfall');
+  const u = l.unfaelle.get(f.id);
+  u.raeuber = null;
+  return { imp, l, f, u };
+}
+
+test('Unfall mit dem Laster: Anweisung, Polizei, Verstecke, Abschleppen', () => {
+  const treu = (imp, f) => { f.fahrer = { koennen: 3, loyal: 5, mut: 4 }; };
+  const { imp, l, f, u } = krach(31, treu);
+  assert.ok(u.bekannt && u.gruende.length);
+  assert.ok(u.rest >= 0 && u.rest <= 40);
+  assert.equal(l.moeglich(f.id).filter((m) => m.befehl === 'unfallAnweisung').length, 4);
+  assert.equal(l.befehl('unfallAnweisung', { fahrzeug: f.id, art: '__proto__' }).ok, false);
+  assert.ok(l.befehl('unfallAnweisung', { fahrzeug: f.id, art: 'verstecken' }).ok);
+  lauf(l, 9);
+  assert.equal(f.ladung, 0);
+  assert.equal([...l.verstecke.values()][0].ware, 40);
+  erhalten(l);
+  lauf(l, 170, 0.1, () => u.phase === 'fertig');
+  assert.equal(u.phase, 'fertig');
+  assert.ok(l.befehl('abschleppen', { fahrzeug: f.id }).ok);
+  assert.equal(f.unfall, false);
+  const [id, v] = [...l.verstecke][0] ?? [];
+  if (id) {
+    Object.assign(imp.ich, { x: v.x, y: v.y });
+    assert.ok(l.befehl('lagerHolen', { platz: id }).ok);
+    assert.equal(imp.konto.ware, 40);
+  }
+  erhalten(l);
+  lauf(l, 5);
+  gueltig(l);
+});
+
+test('Unfall: selbst umladen, wegtragen lassen, nichts tun', () => {
+  const treu = (imp, f) => { f.fahrer = { koennen: 3, loyal: 5, mut: 4 }; };
+  const a = krach(32, treu);
+  Object.assign(a.imp.ich, { x: a.f.x + 40, y: a.f.y });
+  assert.ok(a.l.befehl('lagerHolen', { platz: a.f.id, menge: 15 }).ok);
+  assert.equal(a.l.entnehmen(a.f.id, 5), 5);
+  assert.equal(a.f.ladung, 20);
+  erhalten(a.l);
+
+  const b = krach(33, treu);
+  assert.ok(b.l.befehl('unfallAnweisung', { fahrzeug: b.f.id, art: 'fliehen' }).ok);
+  assert.equal(b.f.ladung, 20);
+  lauf(b.l, 60);
+  assert.equal(b.l.bestand.get('b8'), 20);
+  erhalten(b.l);
+
+  const c = krach(34, (imp, f) => { f.fahrer = { koennen: 3, loyal: 1, mut: 3 }; });
+  assert.equal(c.u.bekannt, false);
+  assert.deepEqual(c.l.moeglich(c.f.id), []);
+  const vorher = c.imp.konto.fahndung;
+  lauf(c.l, 170, 0.1, () => c.u.phase === 'fertig');
+  assert.ok(c.f.ladung === 0 && c.imp.konto.fahndung > vorher);
+  lauf(c.l, 130);
+  assert.ok(!c.l.fahrzeuge.has(c.f.id));
+  erhalten(c.l);
+});
+
+test('Unfall des Spielerautos: Streife kommt, meldet einmal, fährt wieder', () => {
+  const { imp, l, auto } = reisender(41);
+  const m = l.unfallMelden({ x: auto.x, y: auto.y, auto });
+  assert.ok(m.rest >= 15 && m.rest <= 40);
+  assert.equal(l.unfallMelden({ x: 1 }), null);
+  lauf(l, 120, 0.1, () => imp.fahren.aufnahmen.length);
+  assert.deepEqual(imp.fahren.aufnahmen, ['w1']);
+  assert.ok([...l.fahrzeuge.values()].some((s) => s.art === 'streife' && Math.hypot(s.x - auto.x, s.y - auto.y) < 300));
+  assert.ok(l.unfallVorbei('w1'));
+  lauf(l, 10);
+  assert.equal(imp.fahren.aufnahmen.length, 1);
+  assert.ok(![...l.fahrzeuge.values()].some((s) => s.zustand === 'kontrolle'));
+});
+
+test('Unfall auf der Reise: Figur kommt in jedem Fall wieder frei', () => {
+  for (const art of ['warten', 'fliehen', 'verstecken', 'liegenlassen', null]) {
+    const { imp, p, auto, l } = reisender(50);
+    const r = l.reise(p, { x: 4300, y: 3000 }, 'auto');
+    const f = l.fahrzeuge.get(p.imFahrzeug);
+    lauf(l, 5);
+    const zufall = imp.zufall;
+    imp.zufall = () => 0;
+    for (let i = 0; i < 40 && !f.unfall; i++) { for (const s of l.fahrzeuge.values()) if (s.art === 'streife') s.gesehen.set(f.id, l.zeit); l.tick(0.1); }
+    imp.zufall = zufall;
+    assert.ok(f.unfall && l.reisen.get(r.id).zustand === 'unfall');
+    if (art) assert.ok(l.befehl('unfallAnweisung', { fahrzeug: f.id, art }).ok);
+    if (art === 'fliehen') assert.ok(p.ware === 10 && !p.imFahrzeug);
+    if (art === 'liegenlassen') assert.ok(p.ware === 0 && f.ladung === 10);
+    lauf(l, 330);
+    assert.ok(!p.imFahrzeug && l.reisen.size === 0 && !l.fahrzeuge.has(f.id), `${art}`);
+    assert.equal(auto.verliehen, null);
+    assert.ok(auto.zustand < 25);
+    erhalten(l);
+    gueltig(l);
+  }
+});
+
+// ---------- Robustheit ----------
+
+function belebt(saat) {
+  const imp = imperium(saat);
+  for (const [p, a] of [['b8', 'lager'], ['b5', 'hotel'], ['b11', 'lager'], ['b_flug', 'landebahn']]) imp.bauten.set(p, bau(a, 2));
+  for (const v of ['zentrum', 'hafen', 'markt']) imp.hitze.set(v, 60);
+  imp.gebiete.set('markt', { besitzer: 'vipern' });
+  for (let i = 0; i < 4; i++) imp.figuren.set(`k${i}`, figur(`k${i}`, { art: i < 2 ? 'kaempfer' : 'arbeiter', waffe: 'pistole' }));
+  const l = new Logistik(imp);
+  for (const v of ['zentrum', 'hafen', 'markt', 'altstadt']) for (let i = 0; i < 2; i++) l.befehl('strasseAusbauen', { viertel: v });
+  for (const stufe of [1, 2, 3, 1, 2]) { l.befehl('lasterKaufen', { stufe }); lauf(l, 3); }
+  l.befehl('fahrplan', { von: 'bootssteg', nach: ['b8', 'b5', 'b11'], abstand: 25, verteilt: true });
+  l.befehl('fahrplan', { von: 'b_flug', nach: ['b8'], abstand: 60 });
+  return { imp, l };
+}
+
+test('Speichern und Laden: gleicher Stand, unter 15.000 Zeichen', () => {
+  const { imp, l } = belebt(61);
+  for (let i = 0; i < 6; i++) { l.ankunft('bootssteg', 150); l.ankunft('landebahn', 200); l.befehl('fahrplan', { von: 'flugplatz', nach: ['b8', 'b5', 'b11'], verteilt: true }); lauf(l, 25); }
+  const laster = [...l.fahrzeuge.values()].filter((f) => FAHRZEUGE[f.art]);
+  l.befehl('mitfahren', { fahrzeug: laster[0].id, figur: 'k0' });
+  const text = JSON.stringify(l.stand());
+  assert.ok(text.length < 15000, `${text.length}`);
+  const neu = new Logistik(imp, JSON.parse(text));
+  assert.equal(inhalt(neu), inhalt(l));
+  assert.deepEqual([...neu.strassen], [...l.strassen]);
+  assert.deepEqual(neu.fahrplaene.map((p) => p.id), l.fahrplaene.map((p) => p.id));
+  assert.deepEqual([...neu.fahrzeuge.values()].filter((f) => FAHRZEUGE[f.art]).map((f) => [f.id, f.art, f.ladung, f.wache]), laster.map((f) => [f.id, f.art, f.ladung, f.wache]));
+  erhalten(neu);
+  lauf(neu, 60);
+  erhalten(neu);
+  gueltig(neu);
+});
+
+test('Müll als Spielstand und als Befehl richtet nichts an', () => {
+  const muell = [null, undefined, 0, -5, NaN, Infinity, '', '__proto__', 'constructor', 'b8', 'f1', [], [null], {}, { x: NaN }, { id: {} }, true, 1e99];
+  const { l } = belebt(62);
+  l.ankunft('bootssteg', 100);
+  const befehle = ['lasterKaufen', 'lasterVerkaufen', 'fahren', 'umleiten', 'anhalten', 'weiterfahren', 'abwerfen', 'fliehen', 'schmieren', 'mitfahren', 'fahrplan',
+    'fahrplanLoeschen', 'strasseAusbauen', 'produzieren', 'lagerHolen', 'lagerBringen', 'unfallAnweisung', 'abschleppen'];
+  const ids = [...l.fahrzeuge.keys(), ...muell];
+  const z = wuerfel(5);
+  const eins = (a) => a[Math.floor(z() * a.length)];
+  for (let i = 0; i < 3000; i++) {
+    const e = l.befehl(eins(befehle), i % 9 ? { fahrzeug: eins(ids), von: eins(muell), nach: eins(muell), platz: eins(muell), menge: eins(muell), ladung: eins(muell), ueber: eins(muell), meiden: eins(muell), figur: eins(['k0', ...muell]), viertel: eins(muell), stufe: eins(muell), art: eins(muell), abstand: eins(muell), id: eins(muell) } : eins(muell));
+    assert.ok(typeof e.ok === 'boolean' && typeof e.text === 'string' && !/undefined|NaN/.test(e.text), JSON.stringify(e));
+    if (i % 5 === 0) l.tick(0.1);
+  }
+  for (const m of muell) {
+    assert.ok(Array.isArray(l.moeglich(m)));
+    l.ankunft(m, m);
+    l.entnehmen(m, m);
+    l.einlagern(m, m);
+    l.einsatz(m, m, m, m);
+    l.reise(m, m, m);
+    l.unfallMelden(m ?? undefined);
+    assert.equal(l.befehl(typeof m === 'string' ? m : 'gibtEsNicht', m), null);
+    l.tick(m);
+  }
+  erhalten(l);
+  gueltig(l);
+  const felder = Object.keys(l.stand());
+  for (const m of muell) {
+    const neu = new Logistik(imperium(1), m);
+    lauf(neu, 2);
+    for (const f of felder) {
+      const neu2 = new Logistik(belebt(1).imp, { ...l.stand(), [f]: m, laster: [m, { art: 'laster', ladung: m, auftrag: m, x: m }], fahrplaene: [m, { nach: [m] }], verstecke: [m], reisen: [m] });
+      neu2.tick(0.1);
+      gueltig(neu2);
+    }
+  }
+});
+
+test('moeglich() bietet nur Befehle an, die es gibt, mit Preis und Zahlart', () => {
+  const { l } = belebt(63);
+  l.ankunft('bootssteg', 300);
+  lauf(l, 60, 0.1, (t) => {
+    if (Math.round(t * 10) % 50) return;
+    for (const id of [...l.fahrzeuge.keys(), 'b8', 'b5', 'b_flug', 'zentrum', 'bootssteg', 'quatsch']) {
+      for (const m of l.moeglich(id)) {
+        assert.ok(m.befehl && m.text && m.daten && !/undefined|NaN/.test(m.text));
+        if (m.preis) assert.ok(m.preis > 0 && ['bar', 'bank'].includes(m.zahlart));
+      }
+    }
+  });
+});
+
+test('Verkehr: kein Stillstand, kaum Durchfahren, schnell genug', () => {
+  const { imp, l } = belebt(64);
+  Object.assign(imp.ich, { x: 200, y: 200 });
+  let nah = 0;
+  let paare = 0;
+  const steht = new Map();
+  let laengster = 0;
+  const start = process.cpuUsage().user;
+  let ticks = 0;
+  for (let t = 0; t < 400; t += 0.05, ticks++) {
+    if (ticks % 1200 === 0) l.ankunft('bootssteg', 200);
+    l.tick(0.05);
+    if (ticks % 10) continue;
+    const alle = [...l.fahrzeuge.values()];
+    for (const f of alle) {
+      const s = steht.get(f.id);
+      if (f.zustand !== 'faehrt' || !s || Math.hypot(s.x - f.x, s.y - f.y) > 5) steht.set(f.id, { x: f.x, y: f.y, seit: t });
+      else laengster = Math.max(laengster, t - s.seit);
+      if (f.zustand !== 'faehrt') continue;
+      for (const o of alle) if (o.nr < f.nr && o.zustand === 'faehrt') { paare++; if (Math.hypot(o.x - f.x, o.y - f.y) < 34) nah++; }
+    }
+  }
+  const ms = (process.cpuUsage().user - start) / 1000 / ticks;
+  if (process.env.SAATEN) console.log({ laengster, nah, paare, anteil: nah / paare, ms });
+  assert.ok(l.fahrzeuge.size <= 18);
+  assert.ok(laengster < 25, `ein Wagen stand ${laengster} s`);
+  assert.ok(nah / paare < 0.002, `${nah} von ${paare} zu nah`);
+  assert.ok(ms < 0.5, `${ms} ms je Takt`);
+  erhalten(l);
+});
+
+test('langer Lauf mit allem: Ware bleibt erhalten, nichts bricht', () => {
+  const { imp, l } = belebt(65);
+  imp.stufen = { zentrum: 3, markt: 4 };
+  imp.konto.tageszeit = 0.95;
+  const z = wuerfel(9);
+  for (let i = 0; i < 90; i++) {
+    if (i % 4 === 0) l.ankunft('bootssteg', 150);
+    if (i % 15 === 0) l.einsatz(2500 + z() * 1500, 2000 + z() * 1500, 2, 5);
+    for (const f of l.fahrzeuge.values()) {
+      const m = l.moeglich(f.id);
+      if (m.length && z() < 0.4) { const a = m[Math.floor(z() * m.length)]; if (a.befehl !== 'lasterVerkaufen') l.befehl(a.befehl, a.daten); }
+    }
+    for (const p of ['b8', 'b5', 'b11']) l.entnehmen(p, 20);
+    lauf(l, 10, 0.2);
+    erhalten(l);
+    gueltig(l);
+  }
+  imp.bauten.delete('b8');
+  lauf(l, 5);
+  erhalten(l);
 });

@@ -244,3 +244,24 @@ test('Unsinn schadet nicht', () => {
   for (const n of ['bank', 'geld', 'lagerGeld']) assert.ok(w.konto[n] >= 0 && Number.isFinite(w.konto[n]), n);
   assert.ok(w.konto.bank + w.konto.geld + w.konto.lagerGeld <= 1100);
 });
+
+test('Mit dem echten Imperium: Kredit, Anteile und Pfändung', async () => {
+  const { Imperium } = await import('./imperium.js');
+  const { KARTEN } = await import('./welt.js');
+  const i = new Imperium({ name: 'Anna', saat: 'q', zufall: () => 0.5, jetzt: () => 1.7e12 }), hin = ort => Object.assign(i.ich, { x: KARTEN.stadt.orte[ort].x, y: KARTEN.stadt.orte[ort].y });
+  i.konto.bank = 20000;
+  hin('hafen' in KARTEN.stadt.orte ? 'hafen' : 'klub');
+  assert.equal(i.befehl('kreditAnfragen', { betrag: 500, tage: 5 }).ok, false);
+  hin('bank');
+  const { angebot } = i.befehl('kreditAnfragen', { betrag: 500, tage: 5 });
+  assert.ok(i.befehl('kreditAnnehmen', { id: angebot.id }).ok);
+  assert.ok(i.moeglich('bank').some(m => m.befehl === 'kreditTilgen'));
+  hin('boerse');
+  assert.ok(i.befehl('anteilKaufen', { id: 'zeitung', anteil: 10 }).ok);
+  const platz = KARTEN.stadt.bauplaetze.find(p => p.id !== 'b_flug').id;
+  i.bauten.set(platz, { art: 'wohnhaus', stufe: 1, besitzer: 'ich', schaden: 0, fertigIn: 0 });
+  i.konto.bank = 0;
+  i.finanzen.beteiligungen = {};
+  for (let k = 0; k < 3; k++) i.finanzen.neuerTag();
+  assert.ok(!i.bauten.has(platz) && i.finanzen.schulden < 1);
+});

@@ -3,6 +3,8 @@ import { AKTIEN, kurs, kerzen, nachrichten, spanne } from './boerse.js';
 import { KESSEL, farbeVon, STREIFEN, GEWINNE, automatQuote, karteVon, blackjackWert } from './kasino.js';
 import { ABSTAND, DAUER, geschaeftImFenster } from './geschaefte.js';
 import * as Bankregeln from './bank.js';
+import { tischlimit } from './regeln-geld.js';
+import { HEBEL } from './regeln-werte.js';
 
 const ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const warte = ms => new Promise(r => setTimeout(r, ms));
@@ -224,8 +226,8 @@ class Laden {
     const s = imp.schicht;
     if (this.phase === 'bereit' && s) this.fortsetzen();
     if (this.phase !== 'arbeit') return;
-    if (!s) { this.phase = 'bereit'; this.kunde = null; this.zeigeZettel({ verdient: imp.letzteSchicht?.verdient ?? this.verdient ?? 0 }); return; }
-    this.verdient = s.verdient ?? 0;
+    if (!s) { this.phase = 'bereit'; this.kunde = null; this.zeigeZettel({ verdient: this.verdient ?? 0 }); return; }
+    this.verdient = Math.round((s.verdient ?? 0) + (s.trinkgeld ?? 0));
     setzeText(this.uhr, `${Math.max(0, Math.ceil(s.rest))} s`);
     setzeText(this.betrag, geld(this.verdient));
     const t = performance.now();
@@ -340,18 +342,21 @@ class Boerse {
     const bank = () => Math.max(0, Math.floor(this.imp.konto?.bank ?? 0));
     const feld = el('input', { klasse: 'gs-eingabe', type: 'number', inputmode: 'numeric', min: '1', step: '1', value: String(Math.max(1, Math.floor(bank() / 4))), 'aria-label': 'Betrag in Dollar', oninput: () => this.frisch() });
     const schnell = el('div', { klasse: 'gs-schnell' }, [[0.1, '10 %'], [0.25, '25 %'], [0.5, '50 %'], [1, 'Alles']].map(([t, n]) => knopf(n, () => { feld.value = String(Math.floor(bank() * t)); this.frisch(); }, 'gs-klein')));
-    const hebel = tafel('gs-hebel', (this.imp.hebelStufen ?? [1, 2, 5]).map(h => [h, h === 1 ? 'ohne' : `${h}x`]), h => { this.hebel = Number(h); markiere(hebel, h); this.frisch(); });
+    const hebel = tafel('gs-hebel', Object.keys(HEBEL).map(h => [h, h === '1' ? 'ohne' : `${h}x`]), h => { this.hebel = Number(h); markiere(hebel, h); this.frisch(); });
     markiere(hebel, this.hebel);
     const warnung = el('p', { klasse: 'gs-klein-text' });
     const kaufen = knopf('Kaufen', () => { if (this.r.befehl('aktieKaufen', { id: this.aktie, betrag: Math.floor(Number(feld.value)), hebel: this.hebel }).ok) this.nachHandel(); }, 'gs-kauf');
     const lage = el('div', { klasse: 'gs-lage' });
     const verkauf = el('div', { klasse: 'gs-schnell' }, [[0.25, '25 %'], [0.5, '50 %'], [1, 'Alles']].map(([t, n]) => knopf(n, () => { if (this.r.befehl('aktieVerkaufen', { id: this.aktie, anteil: t }).ok) this.nachHandel(); }, 'gs-klein gs-verkauf', { 'aria-label': `${n} verkaufen` })));
     this.frischePult = k => {
-      const b = Number(feld.value), p = this.position();
-      kaufen.disabled = !(b >= 1) || b > bank();
-      setzeText(kaufen, b > bank() ? 'So viel liegt nicht auf der Bank' : `Für ${geld(b || 0)} kaufen`);
+      const b = Math.floor(Number(feld.value)), p = this.position(), mindestens = Math.max(10, HEBEL[this.hebel]);
+      // Nachkaufen geht nur mit demselben Hebel
+      if (p && this.hebel !== p.hebel) { this.hebel = p.hebel; markiere(hebel, p.hebel); }
+      for (const h of hebel.children) h.disabled = !!p && Number(h.dataset.id) !== p.hebel;
+      kaufen.disabled = !(b >= mindestens) || b > bank();
+      setzeText(kaufen, b > bank() ? 'So viel liegt nicht auf der Bank' : b >= mindestens ? `Für ${geld(b)} kaufen` : `Mindestens ${geld(mindestens)}`);
       setzeText(warnung, this.hebel === 1 ? `Gebühr ${prozent(spanne(this.aktie), 2).slice(1)} je Kauf und Verkauf.`
-        : `Bewegt sich ${this.hebel}-mal so stark. Fällt der Kurs auf etwa ${kursText(k * (1 - 1 / this.hebel))} $, ist der Einsatz weg.`);
+        : `Bewegt sich ${this.hebel}-mal so stark. Fällt der Kurs auf etwa ${kursText(k * (1 - 0.9 / this.hebel))} $, wird verkauft und fast alles ist weg.`);
       warnung.classList.toggle('gs-warnt', this.hebel > 1);
       verkauf.hidden = !p;
       if (!p) { lage.replaceChildren(el('p', { klasse: 'gs-klein-text' }, 'Du hältst hier noch nichts.')); return; }
@@ -513,7 +518,7 @@ class Kasino {
     this.wurzel = el('div', { klasse: 'gs-kasino' }, this.leiste, this.raum);
   }
   start() { this.tisch(this.imp.hand && !this.imp.hand.fertig ? 'blackjack' : 'roulette'); }
-  get grenze() { const l = this.imp.tischlimit; return typeof l === 'number' ? l : l?.max ?? Infinity; }
+  get grenze() { return tischlimit(this.imp); }
   tisch(id) {
     if (this.laeuft) return;
     this.id = id; markiere(this.leiste, id); this.raum.className = `gs-tisch gs-tisch-${id}`;
@@ -811,16 +816,16 @@ class Versteigerung {
     setzeText(this.hoechst, g.hoechstgebot ? geld(g.hoechstgebot) : 'noch keins');
     setzeText(this.wer, g.hoechstgebot ? (meins ? 'von dir' : `von ${this.bieterName(g.hoechstbietender) ?? 'unbekannt'}`) : `Los geht es bei ${geld(g.mindestgebot)}`);
     this.pult.classList.toggle('gs-meins', meins);
-    const basis = g.hoechstgebot || 0, hat = this.r.verfuegbar(), schluessel = `${basis}|${hat}|${meins}`;
+    const zu = rest < 2, basis = g.hoechstgebot || 0, hat = this.r.verfuegbar(), schluessel = `${basis}|${hat}|${meins}|${zu}`;
     if (schluessel === this.stufen) return;
     this.stufen = schluessel;
     const rund = n => { const s = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return Math.ceil(n / s) * s; };
     const klein = basis ? Math.max(basis + 1, rund(basis * 1.05)) : g.mindestgebot;
     const gebote = [...new Set([klein, rund(Math.max(klein, basis || klein) * 1.15), rund(Math.max(klein, basis || klein) * 1.4)])];
-    this.schnell.replaceChildren(...gebote.map((b, i) => knopf(geld(b), () => this.biete(b), i ? '' : 'gs-haupt', { disabled: b > hat || meins, 'aria-label': `${geld(b)} bieten` })));
+    this.schnell.replaceChildren(...gebote.map((b, i) => knopf(geld(b), () => this.biete(b), i ? '' : 'gs-haupt', { disabled: b > hat || meins || zu, 'aria-label': `${geld(b)} bieten` })));
     if (document.activeElement !== this.feld) this.feld.value = String(gebote[0]);
-    this.feld.disabled = this.bietenKnopf.disabled = meins;
-    setzeText(this.bietenKnopf, meins ? 'Du führst' : 'Bieten');
+    this.feld.disabled = this.bietenKnopf.disabled = meins || zu;
+    setzeText(this.bietenKnopf, zu ? 'Zum Dritten!' : meins ? 'Du führst' : 'Bieten');
   }
   baueLeer(v) {
     const name = v && this.bieterName(v.hoechstbietender);

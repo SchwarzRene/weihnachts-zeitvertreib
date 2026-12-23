@@ -20,7 +20,7 @@ export function dealerSekunde(s, f, dichte) {
   if (f.auftrag.typ !== 'verkaufen' || f.karte !== 'stadt' || !k.amPlatz || k.flieht > s.zeit || f.ware < 1 || stufe(s, v) === 4) return;
   const g = s.gebiete.get(v), w = viertelDaten(v)?.wohlstand ?? 1, h = s.hitze.get(v) ?? 0;
   const lage = g?.besitzer === 'ich' ? 1.25 : g?.besitzer ? 0.8 : 1;
-  k.offen = (k.offen ?? 0) + 0.075 * (0.45 + 0.28 * f.werte.verkauf) * (0.85 + 0.15 * w) * lage * (0.6 + f.stimmung / 160) * (s.nacht ? 1.2 : 1)
+  k.offen = (k.offen ?? 0) + 0.115 * (0.45 + 0.28 * f.werte.verkauf) * (0.85 + 0.15 * w) * lage * (0.6 + f.stimmung / 160) * (s.nacht ? 1.2 : 1)
     * (s.logistik.kundschaft?.(v) || 1) * (1 - Math.max(0, h - 60) / 70) / (1 + 0.28 * (dichte - 1));
   if (k.offen < 1) return;
   const n = Math.min(Math.floor(k.offen), Math.floor(f.ware)), preis = strassenpreis(s, v) * (0.92 + s.zufall() * 0.16);

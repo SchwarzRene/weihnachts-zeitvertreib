@@ -1,6 +1,6 @@
 // Eine Handlung, zwei Wege: ausfuehren() gilt für den Spieler und für alle, die er schickt.
 // Bezahlt und getragen wird immer mit dem, was die handelnde Figur bei sich hat.
-import { BERUF, NAH, ORT_NAH, UEBERFALL, WAFFEN, abstand, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './regeln-werte.js';
+import { BERUF, NAH, ORT_NAH, UEBERFALL, WAFFEN, abstand, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text } from './regeln-werte.js';
 import { alsBeruf, entfernen, gehen, hat, imWagen, istEigen, kraft, mitBeruf, neueFigur, ort, sprich, tempoVon, viertelName, viertelVon, vorPlatz } from './regeln-figuren.js';
 import { wuetend } from './regeln-kampf.js';
 import { dealerMax, lohnFuer, naechstesLager, strassenpreis, traglast, verkauft } from './regeln-handel.js';
@@ -43,7 +43,10 @@ export function ausfuehren(s, f, schritt, test = false) {
   if (f === s.ich && s.schicht) return nein('Erst die Schicht beenden.');
   if (z.g && z.g !== s.ich && !lebt(z.g)) return nein(`${z.name} liegt am Boden.`);
   const fern = schritt.handlung === 'beschuetzen' || schritt.handlung === 'beobachten' || (schritt.handlung === 'angreifen' && !schritt.ziel.ort) || (schritt.handlung === 'verkaufen' && schritt.ziel.viertel);
-  if (!fern && z.punkt && !nah(f, z.punkt, z.weite)) return nein(f === s.ich ? 'Geh näher ran.' : `${f.name} ist zu weit weg.`, { zuWeit: true });
+  if (!fern && z.punkt && !nah(f, z.punkt, z.weite)) {
+    const { preis, zahlart } = test ? VERBEN[schritt.handlung](s, f, schritt, z, true) : {};
+    return nein(f === s.ich ? 'Geh näher ran.' : `${f.name} ist zu weit weg.`, { zuWeit: true, ...(preis && { preis, zahlart }) });
+  }
   return VERBEN[schritt.handlung](s, f, schritt, z, test);
 }
 
@@ -176,10 +179,9 @@ const VERBEN = {
       sprich(s, z.g, 'bezahlt');
       return ja(`${z.name} freut sich über ${dollar(betrag)}.`);
     }
-    const antwort = s.spitzel.zahlungErhalten?.(st.ziel.figur ?? st.ziel.ort, betrag, st.zweck ?? 'schmiergeld', f.id);
-    if (antwort === undefined || antwort === null || antwort === false) return nein('Das Geld wird abgelehnt.');
-    b.geld = rund(b.geld - betrag, 2);
-    return ja(typeof antwort === 'string' ? antwort : `${dollar(betrag)} übergeben.`);
+    // Fremde nehmen Geld nur über spitzel.js an; dort steht auch, ob sie ablehnen.
+    const d = st.ziel.ort ? ['senderBieten', { sender: st.ziel.ort === 'pirat' ? 'pirat' : 'welle', betrag }] : ['informant', { figur: st.ziel.figur, lohnProTag: betrag }];
+    return s.alsFigur(f, () => s.spitzel.befehl(...d)) ?? nein('Das Geld wird abgelehnt.');
   },
 
   reden(s, f, st, z, test) {
@@ -194,11 +196,8 @@ const VERBEN = {
     if (st.was === 'drohen') return drohen(s, f, st, z, test);
     if (st.was === 'fragen') {
       // spitzel.js entscheidet, was die Person weiß; es zahlt, wer fragt.
-      const b = beutel(s, f), betrag = st.betrag ?? 0;
-      if (b.geld < betrag) return nein(`Kostet ${dollar(betrag)} bar.`);
-      if (test) return ja('', betrag ? { preis: betrag, zahlart: 'bar' } : undefined);
-      const r = s.spitzel.frage?.(st.ziel.figur, st.thema, betrag, f.id) ?? nein('Die Person zuckt mit den Schultern.');
-      return istObjekt(r) ? { ok: Boolean(r.ok), text: String(r.text ?? '') } : nein('Keine Antwort.');
+      if (test) return ja('', { preis: st.betrag ?? 0, zahlart: 'bar' });
+      return s.alsFigur(f, () => s.spitzel.befehl('fragen', { figur: st.ziel.figur, thema: st.thema, betrag: st.betrag, viertel: st.viertel })) ?? nein('Keine Antwort.');
     }
     if (test) return ja();
     if (z.g && !z.g.netz) sprich(s, z.g, z.g.art);

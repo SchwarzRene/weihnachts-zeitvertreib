@@ -17,11 +17,11 @@ export const AUTOS = {
   lieferwagen: { name: 'Lieferwagen', preis: 9000, tempo: 500, zug: 200, lenkung: 2.5, halt: 7, platz: 90, auffaellig: 0.4, buendel: 3 },
 };
 // Anteil der Höchstgeschwindigkeit je Untergrund
-export const GELAENDE = { schnell: 1, haupt: 0.8, neben: 0.62, feld: 0.36, gehweg: 0.42, platz: 0.42, gras: 0.3, sand: 0.28, wald: 0.26, wasser: 0.2 };
-export const LIMITS = { schnell: 450, haupt: 250, neben: 200, feld: 150 };
+export const GELAENDE = { schnell: 1, haupt: 0.8, neben: 0.43, feld: 0.26, gehweg: 0.42, platz: 0.42, gras: 0.3, sand: 0.28, wald: 0.26, wasser: 0.2 };
+export const LIMITS = { schnell: 450, haupt: 250, neben: 150, feld: 100 };
 const VERSTECKE = ['wald', 'sumpf', 'klippen'];
 const BLECH = 24, SICHT = LogistikModul.SICHT ?? 260, SICHT_JAGD = 480, STREIFE_TEMPO = 502, MAX_AUTOS = 6, MAX_BUENDEL = 12;
-const HART = 190, UNFALL = 262;      // Aufprall in px/s: darunter harmlos, darüber Blechschaden, dann Unfall
+const HART = 200, UNFALL = 320;      // Aufprall in px/s: darunter harmlos, darüber Blechschaden, dann Unfall
 const LAUNE_SCHMIERT = { bestechlich: 0.95, muede: 0.8, gemuetlich: 0.75, streng: 0.35 };
 
 const klemm = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -69,7 +69,7 @@ export class Fahren {
     this.vollgas = false;       // sonst hält das Auto von selbst das Tempolimit
     this._nr = 1; this._begegnungen = new Map(); this._helfer = []; this._orteGenutzt = {};
     this._blitzer = 0; this._blitzerTag = 0; this._wacheRuhe = 0; this._blick = 0; this._sekunde = 0; this._verstoss = null;
-    this._strecke = 0; this._maut = { nah: false, bezahlt: false }; this._ampelIn = null; this._sperrGemeldet = null;
+    this._strecke = 0; this._maut = { nah: false, bezahlt: false }; this._ampelIn = null; this._sperrGemeldet = null; this._sperrRuhe = 0; this._ruhe = 0; this._sperreRuhe = 0; this._sperreFrei = null; this._posten = [];
     this._fallen = []; this._fallenTag = null; this._bekannt = new Set();
     this._limits = { ...LIMITS };
     for (const k of this._karte().strassen?.kanten || []) if (k.art && k.limit > 0) this._limits[k.art] = k.limit;
@@ -132,6 +132,7 @@ export class Fahren {
   }
 
   // ---------- Takt ----------
+  get limit() { return this.auto ? this._limitBei(this.auto) : 0; }
   get gesperrt() { return !!this.vorgang; }
 
   tick(dt, eingabe = null) {
@@ -139,7 +140,7 @@ export class Fahren {
     if (!dt) return;
     const ich = this.imperium.ich;
     if (this.auto) {
-      const a = this.auto, k = this.kontrolle, haltend = !!k && (k.phase === 'pruefung' || k.halten && (!k.posten || abstand(a, k.posten) < 190));
+      const a = this.auto, k = this.kontrolle, haltend = !!k && (k.phase === 'pruefung' || k.halten && (!k.fern || abstand(a, k.posten) < 190));
       let dx = klemm(zahl(eingabe?.dx), -1, 1), dy = klemm(zahl(eingabe?.dy), -1, 1);
       const l = Math.hypot(dx, dy);
       if (l > 1) { dx /= l; dy /= l; }
@@ -152,6 +153,7 @@ export class Fahren {
       ich.x = a.x; ich.y = a.y; ich.richtung = a.richtung; ich.animation = 'stehen';
       this._regeln(a, dt);
       this._mautstelle(a);
+      this._postenTick(a);
     }
     for (const a of this.autos.values()) {
       if (a.gesucht > 0) a.gesucht = Math.max(0, a.gesucht - dt);
@@ -188,7 +190,7 @@ export class Fahren {
     const maut = a.grund === 'schnell' && this._ort('maut'), erlaubt = maut && abstand(a, maut) < 260 ? 200 : limit * 0.98;
     const grenze = !vollgas && limit ? Math.min(spitze, erlaubt) : spitze;
     const druck = Math.min(1, Math.hypot(dx, dy)), c = Math.cos(a.winkel), s = Math.sin(a.winkel);
-    let vor = a.vx * c + a.vy * s, quer = -a.vx * s + a.vy * c, zielDreh = 0;
+    let vor = a.vx * c + a.vy * s, quer = -a.vx * s + a.vy * c, zielDreh = 0, laengs = null;
     a.bremst = false; a.wandZeit = Math.max(0, a.wandZeit - dt);
 
     if (druck < 0.12) {
@@ -200,21 +202,22 @@ export class Fahren {
       // An der Wand lenkt das Auto von selbst längs, statt sich hineinzubohren
       if (a.wandZeit > 0) {
         const hinein = dx * a.wandX + dy * a.wandY, lx = dx - hinein * a.wandX, ly = dy - hinein * a.wandY;
-        if (hinein < 0 && Math.hypot(lx, ly) > 0.14 * druck) wunsch = Math.atan2(ly, lx);
+        if (hinein < 0 && Math.hypot(lx, ly) > 0.1 * druck) { wunsch = Math.atan2(ly, lx); laengs = { x: Math.cos(wunsch), y: Math.sin(wunsch) }; }
       }
       const diff = drehung(a.winkel, wunsch), weit = Math.abs(diff), v = Math.abs(vor);
       const wendig = typ.lenkung * (v < 130 ? 0.45 + 0.55 * v / 130 : 1 - 0.42 * klemm((v - 130) / 450, 0, 1));
       if (weit > 2.1 && vor > 70 && !a.rueck) {
         vor -= 560 * dt; a.bremst = true;
         zielDreh = klemm(diff * 3, -wendig, wendig) * 0.5;
-      } else if (a.rueck || weit > 2.1) {
+      } else if ((a.rueck || weit > 2.1) && !laengs) {
         // Erst gerade zurück, um freizukommen; wer die Richtung hält, wendet dabei
         a.rueck += dt;
         zielDreh = a.rueck < 0.8 ? klemm(drehung(a.winkel + Math.PI, wunsch) * 4, -1.8, 1.8) : (diff >= 0 ? 1 : -1) * typ.lenkung;
         vor += klemm(-150 * druck - vor, -420 * dt, 420 * dt);
         if (weit < 1.5) a.rueck = 0;
       } else {
-        const ziel = grenze * druck * (1 - 0.45 * Math.min(1, weit / 1.6));
+        a.rueck = 0;
+        const ziel = grenze * druck * (laengs && weit > 0.8 ? 0.15 : 1 - 0.45 * Math.min(1, weit / 1.6));
         if (vor < ziel) vor = Math.min(ziel, vor + typ.zug * last * (vor < 0 ? 2.4 : 1.25 - 0.6 * vor / typ.tempo) * dt);
         else { a.bremst = vor - ziel > 40; vor = Math.max(ziel, vor - (vor > spitze ? 620 : 380) * dt); }
         zielDreh = klemm(diff * 7, -wendig, wendig);
@@ -228,14 +231,17 @@ export class Fahren {
     a.rutscht = Math.abs(quer) > 45;
     // Der Schwung bleibt in Weltrichtung, gedreht wird nur der Wagen
     a.vx = vor * c - quer * s; a.vy = vor * s + quer * c;
+    if (laengs) {
+      const fehlt = 140 - (a.vx * laengs.x + a.vy * laengs.y);
+      if (fehlt > 0) { const schub = Math.min(fehlt, 900 * dt); a.vx += laengs.x * schub; a.vy += laengs.y * schub; }
+    }
 
-    const x0 = a.x, y0 = a.y, vorher = Math.hypot(a.vx, a.vy);
-    a.aufprall = Math.max(0, a.aufprall - 1500 * dt);
+    const x0 = a.x, y0 = a.y, vx = a.vx, vy = a.vy;
+    a.aufprall = Math.max(0, a.aufprall - 600 * dt);
     if (this._schieben(a, a.vx * dt, a.vy * dt)) {
       a.vx = (a.x - x0) / dt * 0.99; a.vy = (a.y - y0) / dt * 0.99;
       const v = Math.hypot(a.vx, a.vy);
-      this._aufprall(a, vorher - v);
-      this._wandLage(a);
+      if (this._wandLage(a)) this._aufprall(a, -(vx * a.wandX + vy * a.wandY));
       if (v > 25 && vor > 0) a.winkel = drehung(0, a.winkel + klemm(drehung(a.winkel, Math.atan2(a.vy, a.vx)), -4 * dt, 4 * dt));
     }
     a.tempo = Math.hypot(a.vx, a.vy);
@@ -251,13 +257,14 @@ export class Fahren {
     }
     const l = Math.hypot(x, y);
     if (l > 0.5) { a.wandX = x / l; a.wandY = y / l; a.wandZeit = 0.3; }
+    return l > 0.5;
   }
 
   // Leichte Rempler sind harmlos, nur wer mit viel Tempo frontal auffährt, hat ein Problem
-  _aufprall(a, verlust) {
+  _aufprall(a, wucht) {
     const vorher = Math.max(HART, a.aufprall);
-    a.aufprall += Math.max(0, verlust);
-    if (a.aufprall <= vorher) return;
+    if (wucht <= vorher) return;
+    a.aufprall = wucht;
     a.zustand = Math.max(0, a.zustand - (a.aufprall - vorher) * 0.12);
     if (vorher === HART) this._effekt({ typ: 'staub', x: a.x, y: a.y });
     if (a.aufprall > UNFALL && !a.unfall && a.karte === 'stadt') this._unfall(a);
@@ -403,9 +410,9 @@ export class Fahren {
     const zone = (karte.sperrgebiete || []).find(z => inZone(a, z));
     if (zone) {
       this._verstoss = { grund: 'Sperrgebiet', chance: 0.8, rest: 2 };
-      if (this._sperrGemeldet !== zone) this._melden(`Hier darfst du nicht fahren: ${zone.grund}.`, 'schlecht');
-    }
-    this._sperrGemeldet = zone || null;
+      if (this._sperrGemeldet !== zone || this._sperrRuhe <= 0) this._melden(`Hier darfst du nicht fahren: ${zone.grund}.`, 'schlecht');
+      this._sperrGemeldet = zone; this._sperrRuhe = 20;
+    } else this._sperrRuhe -= dt;
     const schnell = limit && a.tempo > limit * 1.12 && (a.grund === 'haupt' || a.grund === 'schnell');
     for (const f of this._fallen) {
       if (f.ruhe > 0) { f.ruhe -= dt; continue; }
@@ -424,7 +431,7 @@ export class Fahren {
     const ruhig = !this.kontrolle && !this.verfolgung;
     if (d < 1100 && !s.nah) {
       s.nah = true;
-      if (ruhig && this._z() < 0.16 + this._chance(a, 0, null) * 0.9) this._kontrolleStart(null, 'Mautkontrolle', m);
+      if (ruhig && this._z() < 0.12 + this._chance(a, 0, null) * 0.9) this._kontrolleStart(null, 'Mautkontrolle', m);
       else this._melden('Mautstelle voraus: langsam durchfahren.');
     }
     if (d < 95 && !s.bezahlt) {
@@ -466,6 +473,7 @@ export class Fahren {
     for (const [id, b] of this._begegnungen) if ((b.weg += dt) > 8) this._begegnungen.delete(id);
     if (this.kontrolle || this.verfolgung || a.karte !== 'stadt') return;
     if (this._sperreRuhe > 0) this._sperreRuhe -= dt;
+    if (this._ruhe > 0) { this._ruhe -= dt; return; }
     this._sperren(a);
     if (this.kontrolle) return;
     const limit = this._limitBei(a), schnell = limit && a.tempo > limit * 1.12;
@@ -490,11 +498,29 @@ export class Fahren {
   }
 
   // ---------- Kontrolle ----------
+  // Gekaufte Gefälligkeit aus spitzel.js: true = hilft wirklich, false = Geld genommen und trotzdem hingeschaut, null = keine
+  _gefallen(art, viertel, ziel) {
+    const s = this.imperium.spitzel;
+    const d = s?.dienste?.find?.(x => x.art === art && x.rest > 0 && (!x.ziel || x.ziel === ziel || x.ziel === viertel));
+    return d ? s.dienstVerbraucht(d) === true : null;
+  }
+
   _kontrolleStart(streife, grund, ort) {
+    if (grund !== 'Unfall') {
+      const sperre = grund === 'Straßensperre' || grund === 'Militärkontrolle';
+      const hilft = this._gefallen(sperre ? 'durchfahrt' : 'wegschauen', this._viertel(ort), streife?.id ?? null);
+      if (hilft) {
+        if (ort.id != null) this._begegnungen.set(ort.id, { wurf: 1, weg: -60 });
+        this._ruhe = 12;
+        return this._melden(sperre ? 'An der Sperre winkt dich jemand durch. Gut investiertes Geld.' : 'Der Beamte erkennt dein Auto und schaut weg.', 'gut');
+      }
+      if (hilft === false) this._melden('Er kennt dich, hat dein Geld genommen und hält dich trotzdem an.', 'schlecht');
+    }
     const harmlos = grund.endsWith('kontrolle') || grund === 'Straßensperre';
     if (streife) this._uebernehmen(streife);
     this.kontrolle = {
-      phase: 'warnung', rest: 4 + this._z() * 2, grund, streife: streife?.id ?? null, posten: streife ? null : { x: ort.x, y: ort.y }, halten: false, unsichtbar: 0,
+      phase: 'warnung', rest: 4 + this._z() * 2, grund, wer: ort.id ?? null, streife: streife?.id ?? null, posten: streife ? null : { x: ort.x, y: ort.y }, halten: false, unsichtbar: 0,
+      fern: !streife && !!this.auto && abstand(ort, this.auto) > 380, // Posten, auf den man erst zufährt
       preis: Math.round((120 + zahl(this.imperium.konto.fahndung) * 7 + (harmlos ? 0 : 100)) * (1 + this._hitze() / 50) * (this._gunst() ? 0.05 : 0.1)) * 10,
       laune: streife?.laune || (grund === 'Militärkontrolle' ? 'streng' : 'gemuetlich'), anzeige: !harmlos,
     };
@@ -502,8 +528,10 @@ export class Fahren {
   }
 
   _kontrolleEnde() {
-    const s = this.kontrolle?.streife;
+    const k = this.kontrolle, s = k?.streife;
     this.kontrolle = null;
+    // Danach ist erst einmal Ruhe, und derselbe Beamte hält einen nicht gleich noch einmal an
+    if (k) { this._ruhe = 6; if (k.wer != null) this._begegnungen.set(k.wer, { wurf: 1, weg: -60 }); }
     if (s != null && !this.verfolgung) this._freigeben(s);
   }
 
@@ -515,7 +543,7 @@ export class Fahren {
     if (k.streife != null) this._streifeFahren(o, a, dt, Math.max(230, a.tempo * 0.98), 62);
     if (k.phase === 'pruefung') { if (k.rest <= 0) this._pruefen(); return; }
     const d = abstand(o, a);
-    if (k.posten) {
+    if (k.fern) {
       k.naechste = Math.min(k.naechste ?? d, d);
       if (d > k.naechste + 250) {
         // Vorbeigerauscht ist Flucht, vorher umgedreht nur auffällig
@@ -531,11 +559,12 @@ export class Fahren {
     // Wer außer Sicht kommt, bevor es ernst wird, hat Glück gehabt
     k.unsichtbar = d > 330 && !this._sicht('stadt', o, a) ? k.unsichtbar + dt : 0;
     if (k.unsichtbar > 1.5) {
-      this._melden('Die Streife hat dich verloren.', 'gut');
-      this._fahndung(2, 'ausgewichen');
+      if (k.posten) a.gesucht = Math.max(a.gesucht, 60);
+      this._melden(k.posten ? 'Du bist einfach weitergefahren. Er gibt dein Auto über Funk durch.' : 'Die Streife hat dich verloren.', k.posten ? 'schlecht' : 'gut');
+      this._fahndung(k.posten ? 5 : 2, 'ausgewichen');
       return this._kontrolleEnde();
     }
-    if (a.tempo < 12 && (k.halten || k.phase === 'anhalten') && (d < 130 || k.rest <= 0)) {
+    if (a.tempo < 12 && (k.halten || k.phase === 'anhalten') && (k.posten || d < 130 || k.rest <= 0)) {
       k.phase = 'pruefung'; k.rest = 2.5;
       return this._melden('Der Beamte schaut sich dein Auto an ...');
     }
@@ -551,8 +580,6 @@ export class Fahren {
 
   _pruefen(sicher = false) {
     const k = this.kontrolle, gefunden = sicher || this._z() < (k.sicher || this.suchChance());
-    // Dieselbe Streife hält einen nicht gleich noch einmal an
-    if (k.streife != null) this._begegnungen.set(k.streife, { wurf: 1, weg: -60 });
     if (k.anzeige) this._neueVorladung(90, k.grund);
     this._kontrolleEnde();
     if (!gefunden) return this._melden('Papiere in Ordnung, gute Fahrt.', 'gut');
@@ -609,9 +636,8 @@ export class Fahren {
     let id = k.streife;
     if (id == null) {
       // Am Posten steht ein Wagen bereit
-      const p = this._freierPlatz('stadt', k.posten.x, k.posten.y) || k.posten;
-      id = `jagd${this._nr++}`;
-      this._fahrzeuge().set(id, { id, art: 'streife', x: p.x, y: p.y, richtung: a.richtung, winkel: a.winkel, besitzer: 'polizei', ladung: 0, route: [], ziel: null, zustand: 'faehrt', warnung: null, wache: null, laune: 'streng', gesteuert: 'fahren', blaulicht: true, nurJagd: true, v: 0 });
+      const s = this._fahrzeuge().get(k.wagen) || this._wagenStellen(this._freierPlatz('stadt', k.posten.x, k.posten.y) || k.posten, a);
+      s.blaulicht = true; s.zustand = 'faehrt'; id = s.id;
     }
     this.kontrolle = null;
     this.verfolgung = { gesehen: true, ruhe: 0, streifen: [id], dauer: 0, spur: [{ x: a.x, y: a.y }], letzte: 0, unsichtbar: 0, nah: 0, verstaerkt: 0 };
@@ -713,7 +739,41 @@ export class Fahren {
       if (this._fallen.some(f => abstand(f, p) < 450) || maut && abstand(maut, p) < 400) continue;
       this._fallen.push(p);
     }
+    // Mobile Kontrollen auf der Schnellstraße, ebenfalls jeden Tag woanders und verborgen
+    for (const p of this._posten) this._postenWeg(p);
+    this._posten = [];
+    const schnelle = kanten.filter(k => k.art === 'schnell' && abstand(knoten.get(k.von), knoten.get(k.nach)) > 90);
+    for (let v = 0; v < 120 && schnelle.length && this._posten.length < 2; v++) {
+      const k = schnelle[Math.floor(r() * schnelle.length)], a = knoten.get(k.von), b = knoten.get(k.nach);
+      const p = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, wagen: null, gefragt: false };
+      if (this._posten.some(q => abstand(q, p) < 1500) || maut && abstand(maut, p) < 1500) continue;
+      const l = abstand(a, b), ab = [70, -70].map(d => ({ x: p.x - (b.y - a.y) / l * d, y: p.y + (b.x - a.x) / l * d })).find(q => this._frei('stadt', q.x, q.y));
+      this._posten.push({ ...p, ...(ab || {}) });
+    }
     this._radarZeigen();
+  }
+  _postenWeg(p) {
+    const s = p.wagen != null && this._fahrzeuge().get(p.wagen);
+    if (s && s.nurJagd && !this.verfolgung?.streifen.includes(p.wagen)) this._fahrzeuge().delete(p.wagen);
+    p.wagen = null;
+  }
+  // Der Wagen am Straßenrand ist zu sehen, sobald man in die Nähe kommt. Winkt er, bleibt Zeit zum Bremsen oder Wenden.
+  _postenTick(a) {
+    if (a.karte !== 'stadt') return;
+    for (const p of this._posten) {
+      const d = abstand(a, p);
+      if (d > 1500) { if (p.wagen != null) { this._postenWeg(p); p.gefragt = false; } continue; }
+      if (p.wagen == null && !p.gefragt) p.wagen = this._wagenStellen(p, a).id;
+      if (d > 1000 || p.gefragt || a.grund !== 'schnell' || (p.x - a.x) * a.vx + (p.y - a.y) * a.vy < 0.3 * d * a.tempo || a.tempo < 20) continue;
+      p.gefragt = true;
+      if (this.kontrolle || this.verfolgung) continue;
+      if (this._z() < 0.16 + this._chance(a, a.tempo, null)) { this._postenWeg(p); this._kontrolleStart(null, 'Zufallskontrolle', p); if (this.kontrolle) this.kontrolle.wagen = p.wagen = this._wagenStellen(p, a).id; }
+    }
+  }
+  _wagenStellen(p, a) {
+    const s = { id: `jagd${this._nr++}`, art: 'streife', x: p.x, y: p.y, richtung: a.richtung, winkel: a.winkel, besitzer: 'polizei', ladung: 0, route: [], ziel: null, zustand: 'wartet', warnung: null, wache: null, laune: 'streng', gesteuert: 'fahren', blaulicht: false, nurJagd: true, v: 0 };
+    this._fahrzeuge().set(s.id, s);
+    return s;
   }
   _radarZeigen() { this.radar = [...this._bekannt].filter(n => this._fallen[n]).map(n => ({ x: this._fallen[n].x, y: this._fallen[n].y, grund: 'Radarfalle' })); }
   // Für spitzel.js und Polizei-Gunst: markiert bis zu `anzahl` echte Fallen von heute

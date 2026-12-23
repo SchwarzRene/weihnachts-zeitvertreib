@@ -402,5 +402,63 @@ test('Ein Takt mit 60 Figuren und 25 Fahrzeugen bleibt unter 0,3 ms', () => {
   const t0 = performance.now(); let takte = 0;
   i.lauf(40, t => ({ dx: Math.cos(t), dy: Math.sin(t) }), () => { takte++; });
   const ms = (performance.now() - t0) / takte;
+  if (process.env.ZAHLEN) console.log(`Takt ${ms.toFixed(4)} ms`);
   assert.ok(ms < 0.3, `${ms.toFixed(3)} ms`);
+});
+
+test('Gekaufte Gefälligkeit: hilft oder ist rausgeworfenes Geld', () => {
+  for (const ehrlich of [true, false]) {
+    const i = spiel({ welt: ebene(), streifen: [{ x: 1300, y: 5060 }], zufall: () => 0 }), d = { art: 'wegschauen', rest: 100, ziel: null };
+    i.spitzel = { dienste: [d], dienstVerbraucht: x => { x.rest = 0; return ehrlich; } };
+    i.setzen(1200, 5000); i.lauf(1, { dx: 1, dy: 0 });
+    assert.equal(i.fahren.kontrolle === null, ehrlich); assert.equal(d.rest, 0);
+    if (ehrlich) assert.equal(i.logistik.fahrzeuge.get('s0').gesteuert, undefined);
+  }
+});
+
+test('Verliehenes Auto ist tabu, Sperre lässt Zeit zum Umdrehen', () => {
+  const i = spiel({ welt: ebene() }), a = [...i.fahren.autos.values()][0];
+  a.verliehen = 'l1'; i.ich.x = a.x; i.ich.y = a.y;
+  assert.ok(!i.fahren.befehl('einsteigen', { auto: a.id }).ok); assert.ok(!i.fahren.befehl('kofferraum', { auto: a.id, geld: 5 }).ok);
+  a.verliehen = null;
+  i.setzen(3000, 5000); i.logistik.sperren = [{ x: 3900, y: 5000, viertel: 'markt', richtung: 'rechts' }];
+  i.lauf(5, { dx: 1, dy: 0 }, () => !i.fahren.kontrolle);
+  assert.equal(i.fahren.kontrolle.grund, 'Straßensperre'); assert.ok(abstand(a, { x: 3900, y: 5000 }) > 400);
+  i.lauf(12, { dx: -1, dy: 0 });
+  assert.equal(i.fahren.kontrolle, null); assert.equal(i.fahren.verfolgung, null); assert.equal(i.konto.fahndung, 3);
+});
+
+test('Durch einen Posten durchfahren ist Flucht', () => {
+  const i = spiel({ welt: ebene() }), a = i.setzen(3000, 5000);
+  i.logistik.sperren = [{ x: 3900, y: 5000, viertel: 'markt' }];
+  i.lauf(12, { dx: 1, dy: 0 }, () => !i.fahren.verfolgung);
+  assert.ok(i.fahren.verfolgung); assert.ok(a.gesucht > 0); assert.equal(i.logistik.fahrzeuge.size, 1);
+});
+
+test('Mit der echten Logistik: Streifen, Unfall und Rückgabe der Wagen', async () => {
+  const { Logistik } = await import('./logistik.js');
+  const i = spiel({ zufall: saat(12) });
+  Object.assign(i, { bauten: new Map(), zahlen: () => true, gutschreiben() {}, fahndungPlus(n) { this.konto.fahndung = Math.min(100, Math.max(0, this.konto.fahndung + n)); } });
+  i.logistik = new Logistik(i);
+  const a = i.start(), z = saat(5); let e = { dx: 0, dy: 0 };
+  a.kofferraum.ware = 10;
+  i.lauf(240, t => { i.logistik.tick(DT); if (Math.floor(t * 0.7) !== Math.floor((t - DT) * 0.7)) { const w = z() * 7; e = { dx: Math.cos(w), dy: Math.sin(w), vollgas: true }; } return e; }, () => !!i.fahren.auto);
+  if (!i.fahren.auto) { i.ich.x = a.x; i.ich.y = a.y; i.fahren.befehl('einsteigen', { auto: a.id }); }
+  i.lauf(40, () => { i.logistik.tick(DT); return null; });
+  i.fahren._jagdEnde(); i.fahren._kontrolleEnde(); a.unfall = null;
+  i.fahren._unfall(a);
+  assert.ok(a.unfall && !a.unfall.eigen);
+  i.lauf(110, () => { i.logistik.tick(DT); return null; }, () => !!a.unfall);
+  assert.equal(a.unfall, null, 'die Polizei war da');
+  i.lauf(20, () => { i.logistik.tick(DT); return null; });
+  assert.ok([...i.logistik.fahrzeuge.values()].every(s => !s.gesteuert || s.nurJagd));
+  for (const s of i.logistik.fahrzeuge.values()) assert.ok(Number.isFinite(s.x + s.y));
+  JSON.stringify(i.logistik.stand());
+});
+
+test('Polizist zu Fuß: volle Vorwarnung, weiterfahren macht das Auto gesucht', () => {
+  const neu = () => { const i = spiel({ welt: ebene({ mauern: [{ x: 3300, y: 5040, b: 2500, h: 200 }] }), zufall: () => 0, figuren: [{ id: 'c', art: 'polizist', x: 3000, y: 5100 }] }); i.setzen(2850, 5000); i.lauf(0.4, { dx: 1, dy: 0 }); assert.ok(i.fahren.kontrolle); i.zufall = () => 0.99; return i; };
+  let i = neu(); i.lauf(3.5, { dx: 0.2, dy: 0 }); assert.equal(i.fahren.kontrolle?.phase, 'warnung');
+  i.fahren.befehl('kontrolleHalten'); i.lauf(6); assert.equal(i.fahren.kontrolle, null); assert.equal(i.konto.fahndung, 0);
+  i = neu(); i.lauf(6, { dx: 1, dy: 0 }); assert.equal(i.fahren.kontrolle, null); assert.equal(i.konto.fahndung, 5);
 });

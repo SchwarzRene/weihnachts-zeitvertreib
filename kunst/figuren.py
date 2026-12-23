@@ -14,6 +14,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -337,7 +338,7 @@ class Haltung:
             fuss = {1: (0.125, -0.14, 0, 0), -1: (-0.135, 0.13, 0, 0)}
             hoch, gier, kipp = -0.035, 10, 5
         elif art == "liegen":
-            fuss = {1: (0.17, -0.02, 0.05, 50), -1: (-0.12, -0.16, 0.17, 25)}
+            fuss = {1: (0.15, 0.02, 0.01, 42), -1: (-0.13, -0.06, 0.07, 30)}
             arme = {1: (10, 62, 40), -1: (-5, 38, 65)}
             rolle, gier = 4, 6
         self.becken = schieb(0, 0, hoch) @ schieb(0, 0, HUEFTE) @ dreh("Z", bgier) @ dreh("Y", rolle) @ schieb(0, 0, -HUEFTE)
@@ -423,7 +424,9 @@ class Koerper:
             def bein(s):
                 a, b, c = self.h.fuss[s][:3, 3], self.h.knie[s], self.h.huefte[s]
                 return np.interp(z, [a[2] - 0.001, max(b[2], a[2]), c[2] + 0.002], [a[1], b[1], c[1]])
-            if self.h.art != "liegen":
+            if self.h.art == "liegen":     # Stoff fällt flach auf die Beine
+                p[..., 1] = 0.03 + p[..., 1] * (1 - 0.42 * stufe(HUEFTE, HUEFTE - 0.14, z))
+            else:
                 m = 0.5 + 0.5 * np.clip(su * 1.4, -1, 1)
                 p[..., 1] += (bein(-1) * (1 - m) + bein(1) * m) * stufe(HUEFTE, HUEFTE - 0.12, z)
         t = stufe(0.72, 0.98, z)[..., None]
@@ -463,6 +466,10 @@ class Koerper:
             q = np.concatenate([q, np.stack([i * nu, (i + 1) * nu, o(i + 1) * nu, o(i) * nu], 1),
                                 np.stack([(i + 1) * nu, i * nu, o(i) * nu, o(i + 1) * nu], 1) + nu - 1])
         b.dazu(netz(P, q, art, c, 45))
+        if self.h.art == "liegen" and z0 < 0.5:        # dunkler Boden, man soll nicht in den Stoff schauen
+            r = innen[1:2]
+            mitte = r.mean((0, 1), keepdims=True)
+            b.flaeche(np.concatenate([mitte + (r - mitte) * x for x in (1, .6, .02)]), art, c.reshape(-1, 3)[:nu].mean(0) * 0.3, zu_u=zu)
 
     def punkt(self, u, z, ab):
         return self.S(np.array([u]), np.array([z]), ab)[0]
@@ -1231,11 +1238,11 @@ def rock(k, col, z0=0.42, weit=0.03, z1=0.80, falten=0.010, art="stoff", schwung
         k.schicht(z0, z1, lambda z: 0.012 + (weit + schwung) * stufe(z1 - 0.06, z0, z) ** 0.9, col, art, falten=falten * 0.5, nu=72, saat=2)
 
 
-def streifenbein(grund, streif, breite=0.33):
+def streifenbein(grund, streif, breite=0.80):
     """Seitliche Streifen außen (für Trainingsanzüge)."""
     def f(s):
         aussen = 0.0 if s > 0 else PI
-        return lambda t, w: misch(grund, streif, stufe(breite, breite * .8, np.abs(np.abs((w - aussen + PI) % (2 * PI) - PI) - 0.0)) * (1 - glocke(((w - aussen + PI) % (2 * PI)) - PI, .09)))
+        return lambda t, w: misch(grund, streif, stufe(breite, breite * .8, np.abs(np.abs((w - aussen + PI) % (2 * PI) - PI) - 0.0)) * (1 - glocke(((w - aussen + PI) % (2 * PI)) - PI, .16)))
     return f
 
 
@@ -1331,22 +1338,22 @@ class DealerA:
     def kopf(b, **a):
         kf = Kopf(b, hut=True, haut=a["haut"], blick=a["blick"], iris="#3a2010", braue="#0e0807", laecheln=1.0, schief=0.3, nase=1.15, lippenfuelle=1.25)
         kf.haar("#120b0a", 0.012, lumpen=0.004, lk=90, kotelette=-.05)
-        kf.bart("#120b0a", kinn=True, dicke=0.012)
+        kf.bart("#1c1110", kinn=True, dicke=0.012)
         r = .243
         kf.b.dreher([(r * .96, -.01), (r + .062, -.06), (r + .066, -.052), (r + .008, .03), (r + .004, .05), (r - .004, .12), (r - .035, .165), (r - .12, .185), (.001, .188)], "stoff",
-                    ["#f7f3ea"] * 4 + ["#d92a2a"] * 1 + ["#f7f3ea"] * 4, schieb(0, .012, .125) @ dreh("X", -5), sx=.98, sy=1.05, seg=52)
+                    ["#e8392e"] * 4 + ["#fff4e0"] * 1 + ["#e8392e"] * 4, schieb(0, .012, .125) @ dreh("X", -5), sx=.98, sy=1.05, seg=52)
 
     def kleid(k):
-        rot = "#d92a2a"
+        rot = "#26262f"
         grundkleid(k, rot, "#ffffff", ausschnitt=RUNDHALS)
-        sb = streifenbein(rot, "#ffffff")
+        sb = streifenbein(rot, "#f0402f")
         k.beine(lambda t, w: np.where((np.cos(w) > 0)[:, None], sb(1)(t, w), sb(-1)(t, w)), weite=1.05, saum=0.95)
-        k.schuhe("#fafafa", "#e4e0d6", streifen="#d92a2a")
+        k.schuhe("#fafafa", "#e8392e", streifen="#e8392e")
         a = lambda z: 0.012 + 0.5 * stufe(1.02, 1.24, z)
         k.schicht(0.66, 1.248, 0.026, rot, "glatt", a, lambda z: 2 * PI - a(z), falten=0.003)
-        k.schicht(0.65, 0.70, 0.03, "#ffffff", nv=6)
-        k.kragen("#ffffff", offen=0.5, hoehe=0.05, spitze=0.01)
-        k.arme(0.95, lambda t, w: np.where((np.cos(w) > 0)[:, None], sb(1)(t, w), sb(-1)(t, w)), "glatt", weit=0.02, buendchen="#ffffff")
+        k.schicht(0.65, 0.70, 0.03, "#17171d", nv=6)
+        k.kragen("#e8392e", offen=0.5, hoehe=0.05, spitze=0.01)
+        k.arme(0.95, lambda t, w: np.where((np.cos(w) > 0)[:, None], sb(1)(t, w), sb(-1)(t, w)), "glatt", weit=0.02, buendchen="#17171d")
         k.kette(0.13, 0.013, ab=0.034, anhaenger="#ffcf45")
 
 
@@ -2127,6 +2134,12 @@ def portrait_fertig(roh, name, ziel):
     Image.fromarray((voll * 255 + .5).astype(np.uint8)).save(ziel, quality=90, method=6)
 
 
+def fingerabdruck(name):
+    """Quelltext ohne die übrigen Figuren: Wer eine Figur ändert, muss nur diese neu rechnen."""
+    teile = re.split(r'(?m)^(?=@figur\(|def |REIHE = )', Path(__file__).read_text(encoding="utf-8"))
+    return hashlib.sha1("".join(x for x in teile if not x.startswith("@figur(") or x.startswith(f'@figur("{name}"')).encode()).hexdigest()
+
+
 def main():
     arg = sys.argv[1:]
     neu, nur_p, nur_b = "--neu" in arg, "--nur-portrait" in arg, "--nur-bogen" in arg
@@ -2135,8 +2148,8 @@ def main():
     if unbekannt:
         sys.exit(f"Unbekannt: {unbekannt}")
     ZWISCHEN.mkdir(parents=True, exist_ok=True)
-    stand = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()
     for n in namen:
+        stand = fingerabdruck(n)
         for teil, machen, fertig in (("bogen", bogen_rendern, lambda r: bogen_fertig(r, ORDNER / "figuren" / f"{n}.webp")),
                                      ("portrait", portrait_rendern, lambda r: portrait_fertig(r, n, ORDNER / "portraits" / f"{n}.webp"))):
             if (teil == "bogen" and nur_p) or (teil == "portrait" and nur_b):

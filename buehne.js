@@ -13,6 +13,13 @@ function leinwand(b, h) {
   return c;
 }
 
+// Aus <img> zu zeichnen kann jedes Mal neu dekodieren (gemessen: 23 statt 1 ms je Bild), deshalb eigene Leinwände
+function ausschnitt(bild, x, y, b, h) {
+  const c = leinwand(b, h);
+  c.getContext('2d').drawImage(bild, x, y, b, h, 0, 0, b, h);
+  return c;
+}
+
 function zufallsfolge(saat) {
   let i = 0;
   return () => streuwert(++i, saat, 91);
@@ -350,11 +357,14 @@ class Boden {
     // Unter Kai und Steg geht das Wasser weiter, damit an den Kanten nichts hervorblitzt
     const nebenan = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([i, j]) => art(klemme(x + i, 0, B - 1), klemme(y + j, 0, H - 1)) === 'w');
     const nass = (c, x, y) => 'wh'.includes(c) || ('br'.includes(c) && nebenan(Math.floor(x / F), Math.floor(y / F)));
+    const betoniert = (x, y) => art(x, y) === 'b' || ('pa'.includes(art(x, y)) && [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([i, j]) => art(klemme(x + i, 0, B - 1), klemme(y + j, 0, H - 1)) === 'b'));
     this.pfad = {
       d: weich('d', 30), m: weich('m', 24), f: weich('f', 20), s: weich('swh'), e: weich('e'), k: weich('k', 7), t: eckigerPfad(ringe('t'), 16),
-      b: eckigerPfad(ringe('b'), 6), r: eckigerPfad(ringe('r'), 3), h: eckigerPfad(ringe('h'), 2), q: eckigerPfad(ringe('q'), 14),
+      b: eckigerPfad(raender(B, H, FELD, betoniert), 6), r: eckigerPfad(ringe('r'), 3), h: eckigerPfad(ringe('h'), 2), q: eckigerPfad(ringe('q'), 14),
       w: pfadAus(feinringe(nass).map((r) => glaette(r, 13))),
     };
+    this.tuempel = feinringe(nass).filter((r) => r.length < 60).map((r) => glaette(r, 13));
+    this.pfad.tuempel = pfadAus(this.tuempel);
     this.ufer = feinringe((c) => 'wh'.includes(c)).map((r) => glaette(r, 13)).flatMap((r) => this.uferstuecke(r));
     this.hat = new Set(karte.boden.join(''));
     this.linien = karte.linien.filter((l) => l.art === 'a').map((l) => ({
@@ -379,7 +389,7 @@ class Boden {
   uferstuecke(ring) {
     const { karte } = this, stuecke = [];
     let jetzt = [];
-    const ende = () => { if (jetzt.length > 2) stuecke.push({ p: jetzt, klein: ring.length < 90, x: jetzt[jetzt.length >> 1][0], y: jetzt[jetzt.length >> 1][1] }); jetzt = []; };
+    const ende = () => { if (jetzt.length > 2) stuecke.push({ p: jetzt, klein: ring.length < 60, x: jetzt[jetzt.length >> 1][0], y: jetzt[jetzt.length >> 1][1] }); jetzt = []; };
     for (let i = 0; i <= ring.length; i++) {
       const a = ring[i % ring.length], b = ring[(i + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
@@ -513,6 +523,15 @@ class Boden {
       g.fillStyle = 'rgba(16,112,140,.5)'; g.fillRect(X, Y, K, K);
       for (const [b, a, f] of [[250, 0.2, '#25a8ae'], [170, 0.26, '#37bdb8'], [100, 0.3, '#5fd6c6'], [50, 0.42, '#a5ecd6'], [20, 0.5, '#e6f3cf']]) { g.globalAlpha = a; g.strokeStyle = f; g.lineWidth = b; g.stroke(pfad.w); }
       g.restore();
+      // Tümpel sind trüb und von Schilf gesäumt, kein Badewasser
+      g.save(); g.clip(pfad.tuempel);
+      g.globalAlpha = 0.82; g.fillStyle = '#3f5b45'; g.fill(pfad.tuempel);
+      for (const [b, a, f] of [[60, 0.35, '#5a7448'], [26, 0.45, '#7a8a50'], [8, 0.5, '#4d4a2c']]) { g.globalAlpha = a; g.strokeStyle = f; g.lineWidth = b; g.stroke(pfad.tuempel); }
+      g.restore(); g.globalAlpha = 1;
+      for (const ring of this.tuempel) ring.forEach(([x, y], i) => {
+        const n = streuwert(x | 0, y | 0, 63);
+        if (n < 0.55 && x > X - 40 && x < X + K + 40 && y > Y - 40 && y < Y + K + 60) stempel(klein.waldbueschel, x, y + 7, streuwert(i, x | 0), 1 + n);
+      });
       if (da.has('m')) streue(46, 230, (x, y, n, m) => { if (n < 0.35 && artBei(x, y) === 'w') stempel(klein.seerose, x, y, m); });
       yield;
     }
@@ -551,7 +570,7 @@ class Boden {
         g.globalAlpha = 0.55; g.fillStyle = '#3c6a3c'; g.fillRect(px, py + hoehe - 3, FELD, 3); g.globalAlpha = 0.8; g.fillStyle = '#eafcf2'; g.fillRect(px, py + hoehe, FELD, 1.8); g.globalAlpha = 1;
       }
     };
-    if (da.has('b')) {
+    if (da.has('b') || da.has('p')) {
       if (da.has('w')) mauer('b', 20, '#8b7d68', '#665a4a');
       g.save(); g.globalAlpha = 0.3; g.strokeStyle = '#4a4433'; g.lineWidth = 7; g.stroke(pfad.b); g.restore();
       g.fillStyle = stoff('beton'); g.fill(pfad.b);
@@ -627,6 +646,7 @@ class Boden {
             g.fillStyle = 'rgba(66,54,42,.75)'; g.beginPath(); g.ellipse(x, y, 7 + m * 13, 4 + m * 7, m, 0, TAU); g.fill();
             g.fillStyle = '#8d7350'; g.beginPath(); g.ellipse(x, y + 1.6, 5 + m * 11, 2.6 + m * 5.4, m, 0, TAU); g.fill();
           } else if (n < 0.06 + (st ? 0 : 0.3)) {
+            if ([[-34, -20], [44, -20], [-34, 30], [44, 30]].some(([i, j]) => artBei(x + i, y + j) !== 'a')) return;
             g.save(); g.translate(x, y); g.rotate((m - 0.5) * 0.3); g.globalAlpha = 0.5; g.fillStyle = st ? '#55545d' : '#6a635b'; g.beginPath(); g.roundRect(-17, -10, 30 + m * 20, 18 + m * 9, 3); g.fill(); g.strokeStyle = '#3f3e46'; g.lineWidth = 1.2; g.stroke(); g.restore();
           } else this.risse(g, x, y, m, st ? '#43424a' : '#5a5148');
         });
@@ -911,13 +931,15 @@ export class Buehne {
     const namen = figuren?.aussehen ?? [], gesamt = namen.length + 2;
     let fertig = 0;
     const schritt = () => fortschritt(Math.min(1, ++fertig / gesamt));
-    const atlas = bauten ? bild('bilder/bauten.webp').then((b) => {
-      schritt();
-      if (!b) return;
-      for (const [n, e] of Object.entries(bauten.bilder)) this.sprites.set(n, { bild: b, ...e, s: bauten.massstab ?? 2, flach: n === 'landebahn' });
-    }) : schritt();
+    // Passt nicht alles in einen Atlas, nennt der Eintrag seine `datei`
+    const blaetter = new Map();
+    const blatt = (n) => blaetter.get(n) ?? blaetter.set(n, bild(`bilder/${n}`)).get(n);
+    const atlas = Promise.all(Object.entries(bauten?.bilder ?? {}).map(async ([n, e]) => {
+      const b = await blatt(e.datei ?? 'bauten.webp');
+      if (b) this.sprites.set(n, { ...e, bild: ausschnitt(b, e.x, e.y, e.w, e.h), x: 0, y: 0, s: bauten.massstab ?? 2, flach: n === 'landebahn' });
+    })).then(schritt);
     this.bogen = figuren ?? { breite: 96, hoehe: 144, ankerX: 48, ankerY: 128, massstab: 2, animationen: { gehen: [0, 8], stehen: [8, 1], zielen: [9, 1], liegen: [10, 1] }, zeilen: ['unten', 'links', 'rechts', 'oben'] };
-    await Promise.all([atlas, ...namen.map((n) => bild(`bilder/figuren/${n}.webp`).then((b) => { schritt(); if (b) this.figurenbilder.set(n, b); }))]);
+    await Promise.all([atlas, ...namen.map((n) => bild(`bilder/figuren/${n}.webp`).then((b) => { schritt(); if (b) this.figurenbilder.set(n, ausschnitt(b, 0, 0, b.width, b.height)); }))]);
     if (!this.gemalt) {
       this.gemalt = baueMuster();
       await new Promise((ok) => setTimeout(ok));
@@ -1163,7 +1185,7 @@ export class Buehne {
       if (!this.sichtbar(s.x, s.y, 380)) continue;
       for (const [phase, breit] of s.klein ? [[0, 2]] : [[0, 3.2], [0.5, 2.2]]) {
         const u = (t * 0.16 + phase) % 1, weit = (s.klein ? 9 : 22) * (1 - u) - 1;
-        g.globalAlpha = Math.sin(u * Math.PI) * 0.75; g.lineWidth = breit;
+        g.globalAlpha = Math.sin(u * Math.PI) * (s.klein ? 0.2 : 0.75); g.lineWidth = breit;
         g.beginPath();
         s.p.forEach(([x, y, nx, ny], i) => {
           const w = weit + Math.sin(x * 0.05 + y * 0.043 + t * 1.3) * 3.2;
@@ -1645,20 +1667,22 @@ export class Buehne {
 
     if (szene.ziel) this.zielpfeil(g, X(szene.ziel.x), Y(szene.ziel.y), B, H);
 
+    let blitz = 0;
     for (const e of this.effekte) {
       const u = e.alter / e.dauer;
       if (e.typ === 'geld' || e.typ === 'text') {
         g.globalAlpha = klemme((1 - u) * 2.2, 0, 1);
         this.stelle(g, this.schild(e.text ?? '$', { farbe: e.typ === 'text' ? '#fff' : String(e.text).startsWith('-') ? '#ff9c8a' : '#9dff8f', groesse: 17 }), X(e.x), Y(e.y - 60) - (1 - (1 - u) ** 2) * 38, 1 + Math.max(0, 0.12 - u) * 3);
-      } else if (e.typ === 'blitz') { g.globalAlpha = (1 - u) * 0.85; g.fillStyle = '#fff'; g.fillRect(0, 0, B, H); }
+      } else if (e.typ === 'blitz') blitz = Math.max(blitz, (1 - u) * 0.6);
     }
+    if (blitz > 0) { g.globalAlpha = Math.min(1, blitz); g.fillStyle = '#fff'; g.fillRect(0, 0, B, H); }
     g.globalAlpha = 1;
 
     const v = viertelBei(szene.karte, szene.kamera?.x, szene.kamera?.y), n = this.viertelname;
     if (v && v.id !== n.id) { n.id = v.id; n.seit = 0; n.v = v; } else n.seit += this.dt;
     if (n.v && n.seit < 3.2) {
       g.globalAlpha = klemme(n.seit / 0.5, 0, 1) * klemme((3.2 - n.seit) / 0.8, 0, 1);
-      const besitzer = szene.gebiete?.get?.(v.id)?.besitzer;
+      const besitzer = szene.gebiete?.get?.(n.v.id)?.besitzer;
       this.stelle(g, this.schild(n.v.name, { groesse: this.handy ? 25 : 34, farbe: gruppenfarbe(besitzer) ?? '#fff3d6' }), B / 2, H * 0.24 - (1 - klemme(n.seit / 0.5, 0, 1)) * -10);
       g.globalAlpha = 1;
     }

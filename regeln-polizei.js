@@ -91,6 +91,8 @@ const benachbart = (a, b) => { const [v, w] = [a, b].map((id) => stadtviertel.fi
 function stufeSetzen(s, id, st, n) {
   // Ablösung: neue, strenge Beamte; alte Absprachen gelten nicht mehr.
   if (n === 2 && n > st.n) s.reviere.set(id, { mal: s.reviere.get(id)?.mal ?? 0, bis: 0, streng: s.zeit + 480 });
+  if (n === 2 && n > st.n) s.spitzel.ereignis?.('revier', { viertel: id });
+  if (n === 4) s.spitzel.ereignis?.('militaer', { viertel: id });
   st.n = n; st.seit = null;
 }
 
@@ -98,7 +100,8 @@ function stufeSetzen(s, id, st, n) {
 export const geplant = (s) => [
   ...(s.razzia && !s.razzia.bis ? [{ typ: 'razzia', viertel: s.razzia.viertel, ziel: s.razzia.ziel, wann: s.razzia.los }] : []),
   ...[...s.geplantesMilitaer].map(([viertel, wann]) => ({ typ: 'militaer', viertel, ziel: null, wann })),
-  ...s.einsaetze.map((e) => ({ typ: 'einsatz', viertel: e.viertel, ziel: { x: e.x, y: e.y }, wann: e.ab })),
+  ...[...s.stufen].filter(([id, st]) => st.n === 1 && st.seit !== null && s.hitze.get(id) >= 55).map(([viertel, st]) => ({ typ: 'revier', viertel, ziel: null, wann: st.seit + 45 })),
+  ...s.einsaetze.map((e) => ({ typ: 'notruf', viertel: e.viertel, ziel: { x: e.x, y: e.y }, wann: e.ab })),
 ];
 
 /** Einmal pro Sekunde: Notrufe, Streifen, Festnahmen, Razzien, Soldaten. */
@@ -116,7 +119,7 @@ export function polizeiSekunde(s) {
   for (const f of s.figuren.values()) {
     if (f.k.zivil) zivil++;
     if (f.besitzer !== 'polizei') continue;
-    if (f.karte !== ich.karte && f.auftrag.typ === 'streife') { entfernen(s, f); continue; }
+    if (f.karte !== ich.karte && f.auftrag.typ === 'streife' && !s.spitzel.informanten?.has(f.id)) { entfernen(s, f); continue; }
     if (f.art === 'soldat' && f.auftrag.viertel) {
       if (stufe(s, f.auftrag.viertel) < 4) f.auftrag.bis ??= s.zeit;
       else if (f.auftrag.viertel !== hier && !nah(f, ich, 1200)) entfernen(s, f);
@@ -149,7 +152,7 @@ export function verhaften(s, f) {
 }
 
 /** Plant eine Razzia; davon erfährt nur, wer Informanten hat. */
-export function razziaPlanen(s, ziel = null, wartezeit = 60 + s.zufall() * 90) {
+export function razziaPlanen(s, ziel = null, wartezeit = 90 + s.zufall() * 130) {
   if (s.razzia) return false;
   if (!ziel) {
     const h = (f) => s.hitze.get(f.auftrag.viertel) ?? 0;
@@ -174,6 +177,7 @@ function razziaSekunde(s) {
   if (!r.bis) {
     if (s.zeit < r.los) return;
     r.bis = s.zeit + 130;
+    s.spitzel.ereignis?.('razzia', { viertel: r.viertel });
     const n = Math.min(6, 3 + ganz(s.haerte / 2, 0, 3));
     for (let i = 0; i < n; i++) polizist(s, ort('stadt', 'polizei'), { typ: 'razzia', ziel: r.ziel });
   }
@@ -224,6 +228,7 @@ export function polizistTick(s, f, dt) {
     const g = k.gegner ? s.figur(k.gegner) : null;
     if (g && lebt(g)) return kaempfen(s, f, dt, g);
   }
+  if (a.bis && s.zeit > a.bis && s.spitzel.informanten?.has(f.id)) delete a.bis;
   if (a.bis && s.zeit > a.bis) {
     // Nicht vor den Augen des Spielers verschwinden, sondern zurückgehen.
     if (gehen(s, f, dt, ort(f.karte, soldat ? 'kaserne' : 'polizei') ?? f, 110, 40) || !nah(f, ich, 900) || s.zeit > a.bis + 90) entfernen(s, f);
@@ -254,12 +259,12 @@ export function polizistTick(s, f, dt) {
   if (s.zeit >= k.denken) {
     k.denken = s.zeit + 0.5;
     const verdaechtig = konto.ware > 0 || (besetzt && (ich.waffe !== 'keine' || s.nacht));
-    if (verdaechtig && s.angreifbar && s.zeit > s.kontrolleAb && sieht(f, ich, 210) && !(soldat ? s.gunst.militaer > 0 : s.gunst.polizei > 0 || geschmiert(s, viertelVon(f)))) {
+    if (verdaechtig && s.angreifbar && s.zeit > s.kontrolleAb && sieht(f, ich, 210) && !(soldat ? s.gunst.militaer > 0 : s.gunst.polizei > 0 || geschmiert(s, viertelVon(f)) || s.spitzel.dienstAktiv?.('wegschauen', { viertel: viertelVon(f) }))) {
       const chance = besetzt || f.karte !== 'stadt' ? 0.5 : 0.01 + konto.fahndung / 500 + hitzeBei(s, f) / 400 - konto.ansehen / 1500;
       if (s.zufall() < chance) {
         k.jagd = s.zeit + 9;
         s.kontrolleAb = s.zeit + 20;
-        sprich(s, f, soldat ? 'soldat' : 'polizist', 4);
+        sprich(s, f, 'kontrolle', 4);
         s.melden('Ein Beamter kommt auf dich zu. Lauf weg oder gib die Ware her!', 'schlecht');
         return;
       }

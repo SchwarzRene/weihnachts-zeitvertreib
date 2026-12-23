@@ -22,7 +22,7 @@ export const BODEN = {
 
 // limit in Weltpixeln je Sekunde, Anzeige in km/h = limit / 5. spur = Abstand der Fahrspur von der Mitte
 export const STRASSENARTEN = {
-  schnell: { limit: 450, spur: 48 }, haupt: { limit: 250, spur: 36 }, neben: { limit: 200, spur: 36 }, feld: { limit: 150, spur: 22 },
+  schnell: { limit: 450, spur: 48 }, haupt: { limit: 250, spur: 36 }, neben: { limit: 150, spur: 36 }, feld: { limit: 100, spur: 22 },
 };
 
 // Grundfläche der Gebäude in Feldern
@@ -204,7 +204,7 @@ class Bauplatz {
       const px = this.px(x), py = this.py(y);
       this.karte.bauplaetze.push({ id, x: px, y: py, viertel: this.karte.viertel.find((v) => drinnen(v, px, py)).id, felder: [b, h] });
       const s = hausflaeche([b, h]);
-      this.merke(px, py, [s[0] - 28, s[1] - 28, s[2] + 56, s[3] + 56]);
+      this.merke(px, py, [s[0] - 46, s[1] - 46, s[2] + 92, s[3] + 92]);
       this.gebaeude.push({ bild: 'bauplatz', x: px, y: py, b: b * FELD });
     }
   }
@@ -417,14 +417,15 @@ class Bauplatz {
 function baueStadt() {
   // Die Innenstadt liegt bei 0..88 x 0..68, rundherum Umland, im Süden das Meer
   const p = new Bauplatz('stadt', 'Puerto Blanco', 116, 88, 'g', 1984, 15, 16);
-  p.viertel(`villen|Villenhügel|0|0|42|20.5|3|krone
-    siedlung|Siedlung|42|0|46|20.5|1|
-    altstadt|Altstadt|0|20.5|28.5|21|2|
-    zentrum|Zentrum|28.5|20.5|31|21|3|
-    markt|Marktviertel|59.5|20.5|28.5|21|2|vipern
-    strand|Strand|0|41.5|30|30.5|3|krone
-    hafen|Hafen|30|41.5|30|30.5|1|
-    industrie|Industrie|60|41.5|28|30.5|1|vipern
+  // Die Grenzen liegen neben den Straßen, damit jede Straße ganz zu einem Viertel gehört
+  p.viertel(`villen|Villenhügel|0|0|44.5|23.2|3|krone
+    siedlung|Siedlung|44.5|0|43.5|23.2|1|
+    altstadt|Altstadt|0|23.2|31.2|21|2|
+    zentrum|Zentrum|31.2|23.2|31|21|3|
+    markt|Marktviertel|62.2|23.2|25.8|21|2|vipern
+    strand|Strand|0|44.2|32.4|27.8|3|krone
+    hafen|Hafen|32.4|44.2|27.6|27.8|1|
+    industrie|Industrie|60|44.2|28|27.8|1|vipern
     umland|Umland|-15|-16|116|88|1|`);
   p.orte(`versteck|Dein Versteck|47|17.75
     laden|Eckladen|52.5|17.85
@@ -458,7 +459,7 @@ function baueStadt() {
   p.rechteck('b', 60, 43, 84, 64);
   p.rechteck('g', 39, 43, 42.4, 46.4);
   p.flaeche('w', (x, y) => y > kueste(x));
-  for (const e of [[-6.6, 26, 1.7, 1.2], [-6.8, 36.8, 1.5, 1.3], [-1.9, 29.6, 1, 1.5], [-2, 36, 0.9, 1.3], [-7.4, 31, 0.9, 1.1]]) p.ellipse('w', ...e);
+  for (const e of [[-6.2, 26, 0.9, 1.6], [-6.2, 37.4, 0.9, 1.7], [-1.9, 29.6, 1, 1.5], [-2, 36, 0.9, 1.3]]) p.ellipse('w', ...e);
   p.ellipse('e', 64, 12.7, 6, 1.3);
   p.ellipse('e', 48, 12.4, 3, 1.1);
 
@@ -515,8 +516,8 @@ function baueStadt() {
     stand_a 64,30.4 69,30.4 75.6,30.6 66.4,33 8,58 15.4,58.8; stand_b 66.4,30.3 72.4,30.3 63.8,33 70.4,33.2 75.6,33.4 18.4,58.4;
     kisten 33,45.4 42.4,56 48.6,46.2 60.6,55.6 70.8,45.6 58.8,46 77.8,33.2 62.8,34.4 72.2,55.4; kiste 38.6,56.2 52.2,56.4 54.6,57.4 40.6,46.4 66,33.9 69.2,31.8 77.6,29.8 36.6,60 53.5,61 67.4,47 77,55.6;
     fass 43.2,55.8 43.8,56.2 49.4,46.6 61.6,45 62,45.6 61.5,46.2 66.4,55.6 76.4,55 76.9,55.3 72.8,46 73.2,46.6 37.6,63.4 52.4,64.4;
-    muell 45.2,5.6 50.4,5.4 56.4,5.4 49.4,17.4 55,17.6 62,17.6 66.6,17.8 72.5,17.8 26,38.8 50.4,38.9 37.4,38.8 78,38.8 61.8,38.9 62,28 31.4,28.8;
-    hydrant 32.2,23 62.6,43.9 13,17.8 62.3,39 45,10.8; kaktus 31.8,17.8 23.6,17.8 6.6,30.4 57.6,61 88.8,25 94,33 93.6,24 88.6,36;
+    muell 45.2,5.6 50.4,5.4 49.4,17.4 55,17.6 62,17.6 66.6,17.8 72.5,17.8 26,38.8 50.4,38.9 37.4,38.8 78,38.8 61.8,38.9 62,28 31.4,28.8;
+    hydrant 32.2,23 62.6,43.9 13,17.8 62.3,39 45,10.8; kaktus 31.8,17.8 23.6,17.8 6.6,30.4 88.8,25 94,33 93.6,24 88.6,36;
     baum_a 33.4,34.4 36.2,34.4 39.6,34.8 41.4,34.6 45,34.2 52,34.4 55,34.2 9.8,29.6 21.4,34.6 25.4,35; palme_a 38,31.4 50.6,31 55.4,30 33.4,30.4 10.2,34.6 20.8,30.2 48.6,34.6;
     palme_b 19.6,59.6 22,61.6 28.6,59 3,58.6 6.4,59.6 14.6,60.4 1,57 29,56.6 27.9,56;
     fels 89,60 90.6,60.3 93.6,59.8 95,60.6 97,60 99,60.4 88.4,57 94.6,57.4`, true);

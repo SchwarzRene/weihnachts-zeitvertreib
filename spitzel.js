@@ -286,7 +286,9 @@ export class Spitzel {
   }
   #gruppenname(g) { return BANDEN[g] ?? g; }
   #eigeneLeute() { return liste(this.imperium.figuren).filter((f) => f.besitzer === 'ich' && EIGENE.includes(f.art) && lebt(f)); }
-  #verraeter() { return this.#eigeneLeute().filter((f) => f.merkmale?.includes('verraeter')); }
+  #verraeter() { return this.#eigeneLeute().filter((f) => f.merkmale?.includes('verraeter') || this.#undicht(f.id)); }
+  /** Eigene Leute, die laut kreise.js für andere arbeiten. */
+  #undicht(id) { return this.imperium.kreise?.undicht?.(id) === true; }
 
   // --- Personen: Rolle, verborgene Eigenschaften, Beziehung ---
 
@@ -587,11 +589,11 @@ export class Spitzel {
     const z = this.zufall, r = ROLLEN[p.rolle], e = this.#eigenschaften(id), bez = this.beziehung(id), ehrlich = klemme(e.ehrlich + (bez - 30) / 250, 0.05, 0.98);
     const v = viertelOk(viertel) ?? p.viertel ?? nimm(VIERTEL, z);
     const lautstark = () => (z() < 0.35 + 0.4 * e.mut ? 3 : z() < 0.6 ? 2 : 1);
-    if (this.#gekauft(id) && z() < 0.8 - 0.55 * e.treue * (bez / 100)) {
+    if (this.#undicht(id) ? z() < 0.7 : this.#gekauft(id) && z() < 0.8 - 0.55 * e.treue * (bez / 100)) {
       const a = z() < 0.35 ? null : this.#luege(thema, v, z, ziel);
       return a ? { a, sicherheit: lautstark(), dick: 0.3 } : { satz: nimm(AUSWEICHEN, z) };
     }
-    const selbst = thema === 'verraeter' && this.#figur(id)?.besitzer === 'ich' && this.#figur(id)?.merkmale?.includes('verraeter');
+    const selbst = thema === 'verraeter' && this.#figur(id)?.besitzer === 'ich' && (this.#figur(id)?.merkmale?.includes('verraeter') || this.#undicht(id));
     if (selbst) { const andere = this.#eigeneLeute().filter((f) => f.id !== id); return { a: this.#aussage(thema, andere.length && z() < 0.6 ? { figur: nimm(andere, z).id } : { ja: false }), sicherheit: 3, dick: 0.4 }; }
     let kann = (thema === 'wer_zahlt' && ziel === id ? 1 : (r.kann[thema] ?? 0) * (0.35 + 0.9 * e.wissen) * (1 + 0.15 * mehr));
     if (r.lokal && v !== p.viertel) kann *= 0.4;
@@ -837,6 +839,23 @@ export class Spitzel {
       (gleich ? aus.dafuer : aus.dagegen).push({ quelle: w.quelle, unabhaengig: art(w.von) !== art(e.von) });
     }
     return aus;
+  }
+
+  /** Von kreise.js: Ein eigener Mann bringt etwas mit, wahr (Doppelspiel für dich) oder untergeschoben. */
+  zutragen(id, { falsch = false, gruppe } = {}) {
+    if (this.#rolle(id) !== 'eigene') return false;
+    const z = this.zufall, p = this.#person(id), thema = gruppe === 'polizei' || (!gruppe && z() < 0.5) ? 'razzia' : 'angriff', v = nimm(VIERTEL, z);
+    const a = falsch ? this.#luege(thema, v, z) : this.#wahrheit(thema, v, z);
+    return Boolean(a && this.#berichten(id, p, { a, sicherheit: 2 }));
+  }
+
+  /** Von kreise.js: Jemand hat verraten, wen du bezahlst. Weg, oder ab jetzt in der Hand der anderen. */
+  verpfiffen(id, an) {
+    const i = this.informanten.get(id);
+    if (!i) return;
+    const bande = Object.hasOwn(BANDEN, an) ? an : nimm(this.gruppen, this.zufall);
+    if (this.zufall() < 0.5) this.#verlieren(id, `${i.name} ist aufgeflogen und verschwunden.`);
+    else this.#topf(id).set(bande, { betrag: i.lohnProTag * 12, bez: 60, bis: this.ms + 6 * TAG_MS });
   }
 
   // --- Radio ---
@@ -1103,6 +1122,8 @@ export class Spitzel {
     if (!ROLLEN[rolle].lohn) return nein('Das geht nur mit einzelnen Fragen.');
     if (lohn < 1) return nein('Fürs Zuhören will jeder Geld.');
     const p = this.#person(id, rolle), alt = this.informanten.get(id);
+    // Wer den gleichen Betrag noch einmal bringt (auch ein Bote), zahlt den Lohn.
+    if (alt && lohn <= alt.lohnProTag) return this.#lohnen({ figur: id, betrag: lohn });
     if (!alt && this.informanten.size >= HOECHSTENS.informanten) return nein('So viele Umschläge kann sich keiner merken.');
     const abgelehnt = this.#abgelehnt(id, p);
     if (abgelehnt) return abgelehnt;

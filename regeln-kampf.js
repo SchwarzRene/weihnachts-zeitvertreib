@@ -4,7 +4,7 @@ import { EIGENE, SCHUTZ, WAFFEN, abstand, dollar, klemme, lebt, nah, rund, zahl 
 import { entfernen, freierPunkt, gehen, hat, imWagen, istEigen, ort, punktIn, schaue, sieht, sprich, tempoVon, viertelVon } from './regeln-figuren.js';
 import { einflussBewegen } from './regeln-gebiete.js';
 import { schussZeugen } from './regeln-passanten.js';
-import { laerm } from './regeln-polizei.js';
+import { hitzePlus, laerm } from './regeln-polizei.js';
 import { trefferSenden } from './regeln-netz.js';
 
 const imKrieg = (s, f) => (s.krieg.get(f.besitzer) ?? 0) > s.zeit && !s.imKlan(f.besitzer);
@@ -139,6 +139,8 @@ export function beuteNehmen(s, f, von) {
 /** Kämpfer, Räuber und Rivalen können sterben und bleiben als Bündel liegen. */
 function sterben(s, f, von) {
   entfernen(s, f);
+  if (von === 'ich') s.tote++;
+  hitzePlus(s, viertelVon(f), 5);
   if ((s.fahren.buendel?.size ?? 0) < 8) s.fahren.buendelNeu?.({ x: f.x, y: f.y, karte: f.karte, opfer: f.name, von });
 }
 
@@ -164,6 +166,7 @@ function umfallen(s, f, von, vonMir) {
   }
   if (!vonMir) return;
   s.zaehlen('kaempfe');
+  if (f.karte === 'stadt') { hitzePlus(s, viertelVon(f), 2); s.spitzel.ereignis?.('gewalt', { viertel: viertelVon(f) }); }
   const geld = Math.floor(f.geld), ware = Math.floor(f.ware);
   f.geld = f.ware = 0;
   if (von === s.ich || nah(f, s.ich, 220)) {
@@ -232,7 +235,7 @@ export function kaempferTick(s, f, dt) {
   if (anker.karte && anker.karte !== f.karte) { f.animation = 'stehen'; return; }
   if (s.zeit >= k.denken) {
     k.denken = s.zeit + 0.35 + s.zufall() * 0.2;
-    if (!g && f.leben > flieheAb(f) * 1.2) { g = naechsterFeind(s, f, 270); k.gegner = g?.id ?? null; }
+    if (!g && (f.art === 'kaempfer' || f.waffe !== 'keine') && f.leben > flieheAb(f) * 1.2) { g = naechsterFeind(s, f, 270); k.gegner = g?.id ?? null; }
   }
   if (g && f.leben < flieheAb(f)) {
     k.gegner = null;

@@ -2,16 +2,17 @@
 //
 // Vom Imperium gebraucht (fehlt etwas davon, läuft es ohne weiter):
 //   lesen:   name, saat, jetzt(), konto { geld }, vermoegen, gebiete, bauten, figuren, wut, geschaeft, finanzen, logistik
-//   rufen:   zahlen(betrag, 'bar'), melden(text, art), fahndungPlus(n), zaehlen('buendnis'), nahe('klub'), bauwert(platz), teilen(id, wert),
+//   rufen:   zahlen(betrag, 'bar'), melden(text, art), fahndungPlus(n), hitzePlus(viertel, n), zaehlen('buendnis'), nahe('klub'), bauwert(platz), teilen(id, wert),
 //            truppe(gruppe, { viertel } | { bau } | { fahrzeug }, n, { kampf, waffe }), gebietSetzen(id, gruppe, einfluss),
 //            bauSetzen(platz, { art, stufe, besitzer }), bandeBietet(gruppe, betrag), gebietAbtreten(viertel, gruppe)
-//   Das Imperium ruft: tick, neuerTag, befehl, moeglich, stand, gebietRein(id, wert); wer Leute für Auskünfte bezahlt: auskunft(art)
+//   Das Imperium ruft: tick, neuerTag, befehl, moeglich, stand, gebietRein(id, wert). spitzel.js ruft hoert({ sender, art, viertel, gegen })
+//   und liest st.g[..].plan: Was eine Bande vorhat, zeigt dieses Modul dem Spieler nie von sich aus
 //
 // Mehrspieler: Die Zeit ist in Züge zu 10 s geteilt (aus jetzt()). schritt() rechnet den nächsten Stand nur aus dem alten Stand,
 // der Saat und geteilten Daten, deshalb kommen alle zum selben Ergebnis. Abweichungen (Verzögerung im Netz) heilen alle 2 Minuten:
 // Unter 'bande:stand' liegt der gemeinsame Stand, bei zwei Fassungen desselben Zuges gilt die mit dem kleineren Text.
 // Jeder Spieler schreibt dazu nur 'bande:s:<Name>': Vermögen, Leute, Wut und seine letzten Abmachungen mit den Banden.
-// Nur lokal: was der Spieler über Pläne weiß, Friedensangebote an ihn, die Kämpfer auf seiner Straße, Gebote bei Versteigerungen
+// Nur lokal: Friedensangebote an ihn, die Kämpfer auf seiner Straße, Gebote bei Versteigerungen
 // (Banden bieten nur, wenn man allein spielt).
 
 import { KARTEN } from './welt.js';
@@ -20,15 +21,17 @@ import { FIRMEN, dollar, firmenname, firmenwert, uebernahmepreis, wuerfel } from
 export const ZUG = 10;                       // Sekunden
 const SICHERN = 12, NACHHOLEN = 3;           // Züge
 const SCHWELLE = 0.4, ENDE = 0.33;           // Machtanteil, ab dem ein Bündnis entsteht und unter dem es zerfällt
-const FRIEDEN = 30, VORLAUF = 4;
+const FRIEDEN = 30;
+const VORLAUF = 12, SPIELRAUM = 13;          // Angriffe stehen 120 bis 240 s vorher fest, damit Informanten rechtzeitig warnen können
+const GERUECHT = 18;                         // so viele Züge wirkt eine Radiomeldung
 const RUHE = 18, RUHE_BUENDNIS = 12;         // so viele Züge liegen mindestens zwischen zwei Angriffen auf denselben Spieler
 const WELLE = 12;                            // höchstens so viele Kämpfer aller Banden zusammen in einer Welle
 
-// angriff = wie stark man im Vergleich zum Ziel sein will; will = Vorlieben
+// angriff = wie stark man im Vergleich zum Ziel sein will; glaubt = Leichtgläubigkeit beim Radio; will = Vorlieben
 export const BANDEN = {
-  vipern: { name: 'Vipern', geld: 3000, leute: 8, waffen: 1, reserve: 600, gebiete: 3, angriff: 1, preis: 0.9, gier: 0.8, will: { anwerben: 0.8, waffen: 1, handel: 0.45, bauen: 0.35, angriff: 1.1 } },
-  krone: { name: 'Krone', geld: 8000, leute: 6, waffen: 0.5, reserve: 4000, gebiete: 3, angriff: 1.8, preis: 1.5, gier: 1, will: { anwerben: 0.5, waffen: 0.4, handel: 0.8, bauen: 0.9, anteil: 0.8, anzeige: 0.6, angriff: 0.7 } },
-  docks: { name: 'Docks', geld: 3500, leute: 6, waffen: 0.5, reserve: 1200, gebiete: 2, angriff: 1.4, preis: 0.8, gier: 0.7, will: { anwerben: 0.6, waffen: 0.5, handel: 0.9, bauen: 0.4, raub: 0.9, angriff: 0.7 } },
+  vipern: { name: 'Vipern', geld: 3000, leute: 8, waffen: 1, reserve: 600, gebiete: 3, angriff: 1, preis: 0.9, gier: 0.8, glaubt: 0.8, will: { anwerben: 0.8, waffen: 1, handel: 0.45, bauen: 0.35, angriff: 1.1 } },
+  krone: { name: 'Krone', geld: 8000, leute: 6, waffen: 0.5, reserve: 4000, gebiete: 3, angriff: 1.8, preis: 1.5, gier: 1, glaubt: 0.3, will: { anwerben: 0.5, waffen: 0.4, handel: 0.8, bauen: 0.9, anteil: 0.8, anzeige: 0.6, angriff: 0.7 } },
+  docks: { name: 'Docks', geld: 3500, leute: 6, waffen: 0.5, reserve: 1200, gebiete: 2, angriff: 1.4, preis: 0.8, gier: 0.7, glaubt: 0.6, will: { anwerben: 0.6, waffen: 0.5, handel: 0.9, bauen: 0.4, raub: 0.9, angriff: 0.7 } },
 };
 export const IDS = Object.keys(BANDEN);
 const LAGE = { 1: 1, 2: 1.4, 3: 1.9 };
@@ -42,16 +45,19 @@ const rund = n => Math.round(n * 100) / 100;
 const istBande = id => typeof id === 'string' && Object.hasOwn(BANDEN, id);
 const objekt = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
 const kopie = x => JSON.parse(JSON.stringify(x));
+// Gleicher Inhalt ergibt gleichen Text, egal in welcher Reihenfolge die Felder entstanden sind
+const alsText = x => JSON.stringify(x, (k, w) => w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => a < b ? -1 : 1)) : w);
 
 // --- Der gemeinsame Teil: reine Funktionen aus Stand, Lage, Zug und Saat. Spieler heißen hier 's:<Name>'. ---
 // lage = { viertel: [{ id, name, wohlstand, besitzer, einfluss, nachbarn }], bauten: [{ id, viertel, besitzer, art, stufe, wert }], frei: [{ id, viertel }],
-//          firmen: { id: { wert, frei } }, spieler: [{ id, geld, leute, wut: { bande }, zuege: [...] }] }
+//          firmen: { id: { wert, frei } }, spieler: [{ id, geld, leute, wut: { bande }, zuege: [...] }],
+//          radio: [{ art, viertel, gegen, ab }] }
 
 export function neuerStand(zug = 0) {
   const g = {};
   for (const id of IDS) {
     const { geld, leute, waffen } = BANDEN[id];
-    g[id] = { geld, leute, waffen, handel: 0, plan: null, h: {}, f: {}, an: {}, weg: null };
+    g[id] = { geld, leute, waffen, handel: 0, plan: null, h: {}, f: {}, an: {}, m: {}, weg: null };
   }
   return { zug, g, b: null, druck: { wer: '', n: 0 }, pause: 0, v: {}, p: {}, z: {} };
 }
@@ -98,11 +104,13 @@ function verteidigung(stand, lage, v) {
   return (lage.spieler.find(s => s.id === v.besitzer)?.leute ?? 0) / n * 1.3 + 1;
 }
 
-// Wer kaum Leute hat, bei dem lohnt es sich nicht, und nach einem Angriff ist erst einmal Ruhe
-function geschont(stand, lage, spieler) {
+// Wer kaum Leute hat, bei dem lohnt es sich nicht
+function geschont(lage, spieler) {
   const s = lage.spieler.find(x => x.id === spieler);
-  return !s || s.leute < 4 || stand.zug + VORLAUF - (stand.p[spieler] ?? -999) < (stand.b?.gegen === spieler ? RUHE_BUENDNIS : RUHE);
+  return !s || s.leute < 4;
 }
+const frueestens = (stand, spieler) => (stand.p[spieler] ?? -999) + (stand.b?.gegen === spieler ? RUHE_BUENDNIS : RUHE);
+const gehoert = (stand, id, viertel, was) => { const m = stand.g[id].m[viertel]; return !!m && m[0] === was && m[1] > stand.zug; };
 
 function angriffsziel(stand, lage, id, w) {
   const g = stand.g[id], art = BANDEN[id], meine = vonWem(lage, id), feind = imBuendnis(stand, id) ? stand.b.gegen : null;
@@ -111,31 +119,32 @@ function angriffsziel(stand, lage, id, w) {
   const nachbarn = new Set(meine.flatMap(v => v.nachbarn)), freie = lage.viertel.filter(v => !v.besitzer).length;
   let bestes = null;
   for (const v of lage.viertel) {
-    if (v.besitzer === id) continue;
+    if (v.besitzer === id || gehoert(stand, id, v.id, 'heiss')) continue;
     if (meine.length > art.gebiete || (feind ? v.besitzer !== feind : meine.length >= art.gebiete || (meine.length && !nachbarn.has(v.id)))) continue;
     if (!v.besitzer && freie <= 2) continue;       // zwei Viertel bleiben immer für Neulinge offen
     if (v.besitzer && (friedlich(stand, id, v.besitzer) || verbuendet(stand, id, v.besitzer))) continue;
-    if (v.besitzer && !istBande(v.besitzer) && geschont(stand, lage, v.besitzer)) continue;
-    const vorteil = n * (1 + 0.25 * g.waffen) / verteidigung(stand, lage, v);
+    if (v.besitzer && !istBande(v.besitzer) && geschont(lage, v.besitzer)) continue;
+    const leer = gehoert(stand, id, v.id, 'leer');
+    const vorteil = n * (1 + 0.25 * g.waffen) / (verteidigung(stand, lage, v) * (leer ? 0.6 : 1));
     if (vorteil < art.angriff * (feind ? 0.7 : 1)) continue;
     const groll = istSpieler(v.besitzer) ? -haltung(stand, lage, id, v.besitzer) / 200 : 0;
     if (groll < -0.15) continue;
-    const punkte = 0.4 + v.wohlstand * 0.1 + Math.min(0.4, vorteil * 0.1) + groll + 0.1 * w(v.id);
+    const punkte = 0.4 + v.wohlstand * 0.1 + Math.min(0.4, vorteil * 0.1) + groll + (leer ? 0.3 : 0) + 0.1 * w(v.id);
     if (!bestes || punkte > bestes.punkte) bestes = { punkte, viertel: v.id, n };
   }
   return bestes;
 }
 
-function entscheiden(stand, lage, id, w) {
+function entscheiden(stand, lage, id, w, nebenbei = false) {
   const g = stand.g[id], art = BANDEN[id], meine = vonWem(lage, id), uebrig = g.geld - art.reserve, zug = stand.zug;
-  const wahl = [], platz = Math.min(40, 6 + 5 * meine.length);
+  const wahl = [], platz = Math.min(40, 10 + 4 * meine.length);
   const dazu = (typ, wunsch, preis, mehr = {}, ab = 1) => { if (art.will[typ] && preis <= uebrig * 2) wahl.push({ punkte: art.will[typ] * wunsch * (0.85 + 0.3 * w(typ)), plan: { typ, preis, ab: zug + ab, ...mehr } }); };
 
   if (g.leute < platz) dazu('anwerben', 1.2 * (1 - g.leute / platz), 500, { n: 2 });
   if (g.waffen < 3) dazu('waffen', 1 - g.waffen / 3.5, Math.round((g.waffen + 1) * g.leute * 60));
   if (g.handel < 8) dazu('handel', 1 - g.handel / 12, Math.round(3000 * 1.9 ** g.handel));
   if (lage.frei.length > 6 && lage.bauten.filter(b => b.besitzer === id).length < 4) {
-    const plaetze = lage.frei.filter(p => meine.some(v => v.id === p.viertel));
+    const plaetze = lage.frei.filter(p => meine.some(v => v.id === p.viertel) && !gehoert(stand, id, p.viertel, 'heiss'));
     if (plaetze.length) {
       const p = plaetze[Math.floor(w('platz') * plaetze.length)], lagewert = LAGE[meine.find(v => v.id === p.viertel).wohlstand] ?? 1;
       const bau = uebrig > 45000 ? 'hotel' : 'laden';
@@ -153,10 +162,10 @@ function entscheiden(stand, lage, id, w) {
   if (feinde.length) {
     const s = feinde[0], gegner = stand.b?.gegen === s.id, zorn = grenze(-h(s) / 100, 0, 1);
     if ((gegner || zorn > 0.3) && zug - (g.anzeige ?? -999) > 12) dazu('anzeige', 0.5 + zorn, 1500, { spieler: s.id }, 3);
-    if (g.leute >= 4 && zug - (g.raub ?? -999) > 24) dazu('raub', 0.6 + zorn, 100, { spieler: s.id, n: Math.min(5, Math.floor(g.leute / 2)) }, 3);
+    if (!nebenbei && g.leute >= 4 && zug - (g.raub ?? -999) > 24) dazu('raub', 0.6 + zorn, 100, { spieler: s.id, n: Math.min(5, Math.floor(g.leute / 2)) }, 3);
   }
-  const ziel = angriffsziel(stand, lage, id, w);
-  if (ziel) dazu('angriff', ziel.punkte * (imBuendnis(stand, id) ? 1.6 : 1), 50 * ziel.n, { viertel: ziel.viertel, n: ziel.n }, VORLAUF);
+  const ziel = nebenbei ? null : angriffsziel(stand, lage, id, w);
+  if (ziel) dazu('angriff', ziel.punkte * (imBuendnis(stand, id) ? 1.6 : 1), 50 * ziel.n, { viertel: ziel.viertel, n: ziel.n }, VORLAUF + Math.floor(w('wann') * SPIELRAUM));
   wahl.sort((a, b) => b.punkte - a.punkte || (a.plan.typ < b.plan.typ ? -1 : 1));
   // Ist das Beste noch zu teuer, wird darauf gespart. Unter einer Mindestlust bleibt das Geld auch liegen.
   return wahl[0]?.punkte > 0.3 && wahl[0].plan.preis <= uebrig ? wahl[0].plan : null;
@@ -165,6 +174,8 @@ function entscheiden(stand, lage, id, w) {
 function ausfuehren(stand, lage, id, plan, raus, w) {
   const g = stand.g[id], zug = stand.zug;
   if (g.geld < plan.preis) return;
+  const bedroht = plan.typ === 'angriff' ? lage.viertel.find(x => x.id === plan.viertel)?.besitzer : null;
+  if (istSpieler(bedroht) && stand.p[bedroht] !== zug && zug < frueestens(stand, bedroht)) { g.plan = { ...plan, ab: frueestens(stand, bedroht) }; return; }
   const zahlen = () => { g.geld = rund(g.geld - plan.preis); };
   if (plan.typ === 'anwerben') { zahlen(); g.leute += plan.n; }
   else if (plan.typ === 'waffen') { zahlen(); g.waffen = Math.min(3, rund(g.waffen + 0.5)); }
@@ -227,6 +238,17 @@ const ZUEGE = {
   abkauf(st, g, s, z) { g.geld += z.b; g.an[z.f] = Math.max(0, (g.an[z.f] ?? 0) - z.n); if (!g.an[z.f]) delete g.an[z.f]; grollen(g, s, -10); },
 };
 
+const GEHOERT = {
+  razzia: (st, g, z) => { g.m[z.viertel] = ['heiss', st.zug + GERUECHT]; },
+  sperre: (st, g, z) => { g.m[z.viertel] = ['heiss', st.zug + GERUECHT]; },
+  ruhe: (st, g, z) => { g.m[z.viertel] = ['leer', st.zug + GERUECHT]; },
+  geruecht(st, g, z, id, zweifel) {
+    if (!istBande(z.gegen)) return grollen(g, z.gegen, -12);
+    delete g.f[z.gegen];
+    if (verbuendet(st, id, z.gegen) && zweifel < 0.4) st.b.mit = st.b.mit.filter(m => m !== id);
+  },
+};
+
 /** Ein Zug weiter. Liefert { stand, ereignisse }, verändert stand und lage der Aufrufer nicht. */
 export function schritt(alt, altLage, saat = '') {
   const stand = kopie(alt), lage = kopie(altLage), raus = [];
@@ -235,6 +257,10 @@ export function schritt(alt, altLage, saat = '') {
   for (const s of lage.spieler) for (const z of s.zuege ?? []) if (z.ab <= zug && z.nr > (stand.z[s.id] ?? 0)) {
     ZUEGE[z.art](stand, stand.g[z.g], s.id, z);
     stand.z[s.id] = z.nr;
+  }
+
+  for (const z of lage.radio ?? []) if (z.ab === zug) for (const id of IDS) {
+    if (z.gegen !== id && w(id)(`radio${z.art}${z.viertel ?? z.gegen}`) < BANDEN[id].glaubt) GEHOERT[z.art](stand, stand.g[id], z, id, w(id)('zweifel'));
   }
 
   for (const v of lage.viertel) {
@@ -262,6 +288,7 @@ export function schritt(alt, altLage, saat = '') {
     if (g.geld <= 0 && g.leute > 3) g.leute--;
     for (const s of Object.keys(g.h)) { g.h[s] = rund(g.h[s] - Math.sign(g.h[s]) * Math.min(0.25, Math.abs(g.h[s]))); if (!g.h[s]) delete g.h[s]; }
     for (const s of Object.keys(g.f)) if (g.f[s] <= zug) delete g.f[s];
+    for (const v of Object.keys(g.m)) if (g.m[v][1] <= zug) delete g.m[v];
     // Wer vom Angriff heimkommt, hängt davon ab, wem das Viertel jetzt gehört: So braucht es keine Meldung vom Kampf
     if (g.weg && g.weg.bis <= zug) { g.leute += Math.round(g.weg.n * (lage.viertel.find(v => v.id === g.weg.viertel)?.besitzer === id ? 0.7 : 0.3)); g.weg = null; }
   }
@@ -270,10 +297,15 @@ export function schritt(alt, altLage, saat = '') {
 
   for (const id of IDS) if (aktiv(lage, id)) {
     const g = stand.g[id];
-    if (g.plan) { if (g.plan.ab <= zug) { const plan = g.plan; g.plan = null; ausfuehren(stand, lage, id, plan, raus, w(id)); } }
-    else if ((zug + IDS.indexOf(id)) % 3 === 0) {
-      if (!stand.b || stand.b.ab <= zug || !imBuendnis(stand, id)) g.plan = entscheiden(stand, lage, id, w(id));
-      if (g.plan) raus.push({ typ: 'plan', gruppe: id, plan: g.plan });
+    const dran = (zug + IDS.indexOf(id)) % 3 === 0;
+    if (g.plan?.ab <= zug) { const plan = g.plan; g.plan = null; ausfuehren(stand, lage, id, plan, raus, w(id)); }
+    else if (dran && g.plan?.typ === 'angriff') {
+      umplanen(stand, lage, id, w(id));
+      // Das Geschäft läuft weiter, während ein Angriff vorbereitet wird
+      const plan = entscheiden(stand, lage, id, w(id), true);
+      if (plan) ausfuehren(stand, lage, id, plan, raus, w(id));
+    } else if (dran && !g.plan) {
+      g.plan = entscheiden(stand, lage, id, w(id));
       friedensangebot(stand, lage, id, w(id), raus);
     }
   }
@@ -281,13 +313,22 @@ export function schritt(alt, altLage, saat = '') {
   return { stand, ereignisse: raus };
 }
 
+// Bis kurz vor dem Angriff kann sich das Ziel noch ändern oder alles abgeblasen werden
+function umplanen(stand, lage, id, w) {
+  const g = stand.g[id], plan = g.plan;
+  if (plan.ab - stand.zug < 5) return;
+  const jetzt = lage.viertel.find(v => v.id === plan.viertel), neu = angriffsziel(stand, lage, id, w);
+  if (!neu || !jetzt || jetzt.besitzer === id || gehoert(stand, id, jetzt.id, 'heiss')) { g.plan = null; return; }
+  if (neu.viertel !== plan.viertel && w('umplanen') < 0.12) { plan.viertel = neu.viertel; plan.n = neu.n; }
+}
+
 // Verbündete schlagen gemeinsam zu: Wer als Zweiter plant, richtet sich nach dem Ersten
 function wellePlanen(stand) {
   if (!stand.b) return;
   const plaene = stand.b.mit.filter(istBande).map(id => stand.g[id].plan).filter(p => p?.typ === 'angriff');
   if (plaene.length < 2) return;
-  const spaet = Math.max(...plaene.map(p => p.ab)), ort = plaene[0].viertel;
-  for (const p of plaene) { p.ab = spaet; p.viertel = ort; }
+  const erster = plaene.reduce((a, b) => b.ab < a.ab ? b : a), ab = Math.max(erster.ab, Math.min(stand.zug + 5, ...plaene.filter(p => p !== erster).map(p => p.ab)));
+  for (const p of plaene) { p.ab = ab; p.viertel = erster.viertel; }
 }
 
 function friedensangebot(stand, lage, id, w, raus) {
@@ -313,7 +354,7 @@ function buendnisSchritt(stand, lage, raus) {
   // Mit wem Frieden gekauft ist oder wer dich mag, der macht nicht mit
   const mit = IDS.filter(id => id !== wer && aktiv(lage, id) && !friedlich(stand, id, wer) && (istBande(wer) || haltung(stand, lage, id, wer) < 40));
   if (mit.length < 2) return;
-  stand.b = { gegen: wer, mit, ab: zug + 6, bis: zug + 54 };
+  stand.b = { gegen: wer, mit, bis: zug + 54 };
   raus.push({ typ: 'buendnis', gegen: wer, mit: [...mit], schwache: lage.spieler.filter(s => s.id !== wer && macht.get(s.id) < anteil * 0.6).map(s => s.id) });
   for (const id of mit) stand.g[id].plan = null;
 }
@@ -330,8 +371,9 @@ function standPruefen(roh) {
     Object.assign(z, { geld: grenze(zahl(g.geld, z.geld), 0, 1e8), leute: grenze(Math.round(zahl(g.leute, z.leute)), 0, 60), waffen: grenze(zahl(g.waffen), 0, 3), handel: grenze(Math.floor(zahl(g.handel)), 0, 8),
       h: karte(g.h, x => grenze(zahl(x), -100, 100)), f: karte(g.f, marke), an: Object.fromEntries(Object.entries(karte(g.an, x => grenze(Math.floor(zahl(x)), 0, 30))).filter(([f, x]) => Object.hasOwn(FIRMEN, f) && x > 0)) });
     for (const f of ['raub', 'anzeige']) if (g[f] !== undefined) z[f] = marke(g[f]);
+    z.m = karte(g.m, x => [Array.isArray(x) && x[0] === 'leer' ? 'leer' : 'heiss', Math.min(marke(x?.[1]), r.zug + GERUECHT)]);
     if (g.weg) z.weg = { n: grenze(Math.floor(zahl(g.weg.n)), 0, 20), viertel: String(g.weg.viertel).slice(0, 30), bis: marke(g.weg.bis) };
-    if (typeof p.typ === 'string' && Object.hasOwn(PLANTEXT, p.typ)) {
+    if (PLAENE.includes(p.typ)) {
       z.plan = { typ: p.typ, preis: grenze(zahl(p.preis), 0, 1e7), ab: marke(p.ab) };
       if (p.n !== undefined) z.plan.n = grenze(Math.floor(zahl(p.n)), 0, 8);
       for (const f of ['platz', 'art', 'firma', 'spieler', 'viertel']) if (typeof p[f] === 'string') z.plan[f] = p[f].slice(0, 42);
@@ -339,7 +381,7 @@ function standPruefen(roh) {
     }
   }
   const b = objekt(r.b);
-  if (typeof b.gegen === 'string' && Array.isArray(b.mit)) neu.b = { gegen: b.gegen.slice(0, 42), mit: b.mit.filter(m => typeof m === 'string' && m.length <= 42).slice(0, 25), ab: marke(b.ab), bis: Math.min(marke(b.bis), r.zug + 60) };
+  if (typeof b.gegen === 'string' && Array.isArray(b.mit)) neu.b = { gegen: b.gegen.slice(0, 42), mit: b.mit.filter(m => typeof m === 'string' && m.length <= 42).slice(0, 25), bis: Math.min(marke(b.bis), r.zug + 60) };
   neu.druck = { wer: String(objekt(r.druck).wer ?? '').slice(0, 42), n: grenze(Math.floor(zahl(objekt(r.druck).n)), 0, 12) };
   neu.pause = Math.min(marke(r.pause), r.zug + 60);
   neu.v = karte(r.v, x => String(x).slice(0, 42));
@@ -365,26 +407,18 @@ function spielerPruefen(roh) {
 function verschieben(stand, d) {
   stand.zug += d;
   stand.pause += d;
-  if (stand.b) { stand.b.ab += d; stand.b.bis += d; }
+  if (stand.b) stand.b.bis += d;
   for (const g of Object.values(stand.g)) {
     if (g.plan) g.plan.ab += d;
     if (g.weg) g.weg.bis += d;
     for (const f of ['raub', 'anzeige']) if (g[f] !== undefined) g[f] += d;
     for (const s of Object.keys(g.f)) g.f[s] += d;
+    for (const v of Object.keys(g.m)) g.m[v][1] += d;
   }
   for (const s of Object.keys(stand.p)) stand.p[s] += d;
 }
 
-const PLANTEXT = {
-  anwerben: () => 'heuern neue Leute an',
-  waffen: () => 'kaufen bessere Waffen',
-  handel: () => 'bauen ihren Handel aus',
-  bauen: (p, r) => `wollen ${p.art === 'hotel' ? 'ein Hotel' : 'einen Laden'} bauen (${r.viertelname(r.viertelVonPlatz(p.platz))})`,
-  anteil: p => `kaufen Anteile (${firmenname(p.firma)})`,
-  anzeige: (p, r) => `geben der Polizei einen Hinweis auf ${r.wen(p.spieler)}`,
-  raub: (p, r) => `lauern den Lastern von ${r.wer(p.spieler)} auf`,
-  angriff: (p, r) => `greifen mit ${p.n} Leuten an (${r.viertelname(p.viertel)})`,
-};
+const PLAENE = ['anwerben', 'waffen', 'handel', 'bauen', 'anteil', 'anzeige', 'raub', 'angriff'];
 
 export class Rivalen {
   constructor(imperium, stand = null) {
@@ -399,10 +433,9 @@ export class Rivalen {
     this.zuege = spielerPruefen(s.ich).z;
     this.nr = Math.max(0, Math.floor(zahl(s.nr)), ...this.zuege.map(z => z.nr));
     this.kasseOffen = new Map();
-    this.wissen = new Map(IDS.map(id => [id, 0]));      // bis zu welchem Zug man die Pläne kennt
+    this.radio = [];                                    // gehörte Meldungen, wirken zum Zug `ab`
     this.schnappschuss = this.spaeterTeilen = null;
     this.sprung(zug);
-    for (const id of IDS) { const rest = zahl(objekt(s.wissen)[id]); if (rest > 0) this.wissen.set(id, zug + Math.min(30, Math.ceil(rest))); }
     this.friedensangebote = new Map();
     this.bietPause = 5;
     const r = this;
@@ -416,8 +449,9 @@ export class Rivalen {
       get macht() { return Math.round((machtanteile(r.st, r.lage).get(id) ?? 0) * 100); },
       get haltung() { return haltung(r.st, r.lage, id, r.ich); },
       get frieden() { return r.offenerFrieden(id) ? FRIEDEN * ZUG : Math.max(0, (r.st.g[id].f[r.ich] ?? 0) - r.st.zug) * ZUG; },
-      get bekannt() { return r.wissen.get(id) > r.st.zug; },
-      get plan() { return r.planText(id); },
+      get bekannt() { return !!r.geruechtUeber(id); },
+      /** Nur was der Spieler über Informanten erfahren hat, und das kann falsch sein. */
+      get plan() { return r.geruechtUeber(id)?.text ?? 'unbekannt'; },
     }]));
     this.lage = this.lageHolen();
   }
@@ -438,25 +472,24 @@ export class Rivalen {
     const b = this.st.b;
     return b && { gegen: b.gegen === this.ich ? 'ich' : istBande(b.gegen) ? b.gegen : this.wer(b.gegen), mitglieder: b.mit.map(m => m === this.ich ? 'ich' : istBande(m) ? m : this.wer(m)), bis: Math.max(0, b.bis - this.st.zug) * ZUG };
   }
-  planSagen(id) {
-    const p = this.st.g[id].plan;
-    return p ? `${PLANTEXT[p.typ](p, this)}, in ${Math.max(1, p.ab - this.st.zug) * ZUG} s` : 'sparen und warten ab';
+  geruechtUeber(id) {
+    const jetzt = zahl(this.imperium.zeit, Infinity);
+    return (Array.isArray(this.imperium.spitzel?.wissen) ? this.imperium.spitzel.wissen : []).findLast(e => e.gruppe === id && e.thema === 'angriff' && e.bestaetigt !== false && !(e.gilt < jetzt)) ?? null;
   }
-  planText(id) { return this.wissen.get(id) > this.st.zug ? this.planSagen(id) : 'unbekannt'; }
 
-  /** Auskunft gegen Geld: art 'passant' weiß oft nichts, 'polizist' mehr, 'sicher' immer etwas. falsch = erfundene Geschichte. */
-  auskunft(art = 'passant', falsch = false) {
-    const w = t => wuerfel(`${this.imperium.name}|auskunft|${this.st.zug}|${art}|${t}`), da = IDS.filter(id => aktiv(this.lage, id));
-    if (w('weiss') > ({ passant: 0.45, polizist: 0.8, sicher: 1 }[art] ?? 0.45)) return null;
-    const mitPlan = da.filter(id => this.st.g[id].plan), gefahr = mitPlan.filter(id => this.trifftMich(this.st.g[id].plan));
-    const wahl = gefahr.length ? gefahr : mitPlan.length ? mitPlan : da, id = wahl[Math.floor(w('wer') * wahl.length)];
-    if (falsch) {
-      const luege = da[(da.indexOf(id) + 1) % da.length], v = this.viertel[Math.floor(w('wo') * this.viertel.length)];
-      return { gruppe: luege, text: `${BANDEN[luege].name} ${PLANTEXT.angriff({ n: 3 + Math.floor(w('n') * 5), viertel: v.id }, this)}, in ${20 + Math.floor(w('zeit') * 4) * 10} s` };
-    }
-    return { gruppe: id, text: `${BANDEN[id].name} ${this.planSagen(id)}` };
+  /** Meldung im Radio, von spitzel.js. Alle Banden hören zu, manche glauben es. */
+  hoert(meldung) {
+    const { art, viertel, gegen } = objekt(meldung);
+    if (typeof art !== 'string' || !Object.hasOwn(GEHOERT, art) || this.radio.length > 20) return;
+    // Jeder im Raum hört es fast gleichzeitig: Auf 30 s gerundet landet es bei allen im selben Zug
+    const z = { art, ab: Math.ceil((this.st.zug + 2) / 3) * 3 };
+    if (art === 'geruecht') {
+      if (typeof gegen !== 'string' || !gegen || gegen.length > 40) return;
+      z.gegen = gegen.startsWith('s:') ? gegen : this.besitzer(gegen);
+    } else if (this.viertel.some(v => v.id === viertel)) z.viertel = viertel;
+    else return;
+    if (!this.radio.some(x => x.ab === z.ab && x.art === z.art && x.viertel === z.viertel && x.gegen === z.gegen)) this.radio.push(z);
   }
-  trifftMich(plan) { return plan.spieler === this.ich || (plan.typ === 'angriff' && this.lage.viertel.find(v => v.id === plan.viertel)?.besitzer === this.ich); }
 
   /** Anteile der Banden an einer Firma, für bank.js. */
   anteile(firma) {
@@ -476,14 +509,15 @@ export class Rivalen {
 
   lageHolen() {
     const imp = this.imperium, zeit = this.st.zug * ZUG * 1000, bauten = imp.bauten ?? new Map();
-    const viertel = this.viertel.map(v => { const g = imp.gebiete?.get(v.id); return { ...v, besitzer: this.besitzer(g?.besitzer), einfluss: grenze(Math.round(zahl(g?.einfluss)), 0, 100) }; });
+    // Das Umland gehört niemandem und kommt in `gebiete` nicht vor
+    const viertel = this.viertel.filter(v => imp.gebiete?.has(v.id)).map(v => { const g = imp.gebiete?.get(v.id); return { ...v, besitzer: this.besitzer(g?.besitzer), einfluss: grenze(Math.round(zahl(g?.einfluss)), 0, 100) }; });
     const plaetze = (this.stadt.bauplaetze ?? []).map(p => ({ id: p.id, viertel: p.viertel }));
     const gebaut = plaetze.filter(p => bauten.get(p.id)?.art).map(p => { const b = bauten.get(p.id); return { ...p, besitzer: this.besitzer(b.besitzer), art: b.art, stufe: grenze(zahl(b.stufe, 1), 1, 3), wert: istBande(b.besitzer) ? Math.max(0, zahl(imp.bauwert?.(p.id), 4000)) : 0 }; });
     const spieler = [...this.geteilt].filter(([name, s]) => name === imp.name || s.t > zeit - 600000)
       .map(([name, s]) => ({ id: `s:${name}`, geld: s.geld, leute: s.leute, wut: s.wut, zuege: s.z })).sort((a, b) => a.id < b.id ? -1 : 1);
     const firmen = {};
     if (imp.finanzen?.frei) for (const id of Object.keys(FIRMEN)) firmen[id] = { wert: Math.round(firmenwert(id, zeit, imp.saat)), frei: imp.finanzen.frei(id) };
-    return { viertel, bauten: gebaut, frei: plaetze.filter(p => p.id !== 'b_flug' && !bauten.get(p.id)?.art), firmen, spieler };
+    return { viertel, bauten: gebaut, frei: plaetze.filter(p => p.id !== 'b_flug' && !bauten.get(p.id)?.art), firmen, spieler, radio: this.radio };
   }
 
   teileMich(immer = false) {
@@ -517,6 +551,7 @@ export class Rivalen {
 
   tick(dt) {
     const ziel = this.jetztZug;
+    if (!this.geteilt.has(this.imperium.name)) { this.teileMich(true); this.lage = this.lageHolen(); }
     if (ziel - this.st.zug > NACHHOLEN || ziel < this.st.zug - 1) this.sprung(ziel);
     while (this.st.zug < ziel) this.weiter();
     if (this.spaeterTeilen && (this.spaeterTeilen.rest -= zahl(dt)) <= 0) {
@@ -533,7 +568,7 @@ export class Rivalen {
     if (!d) return;
     verschieben(this.st, d);
     for (const z of this.zuege) z.ab = Math.min(z.ab, ziel);
-    for (const [id, bis] of this.wissen) if (bis) this.wissen.set(id, bis + d);
+    for (const z of this.radio) z.ab += d;
     this.frisch = Math.max(this.frisch, 15);
     this.schnappschuss = this.spaeterTeilen = null;
   }
@@ -545,10 +580,11 @@ export class Rivalen {
     const { stand, ereignisse } = schritt(this.st, this.lage, this.imperium.saat ?? '');
     this.st = stand;
     if (still) return;
+    this.radio = this.radio.filter(z => z.ab > this.st.zug - SICHERN);
     if (this.frisch) this.frisch--;
     for (const e of ereignisse) this.wirken(e);
     if (this.st.zug % SICHERN) return;
-    const text = JSON.stringify(this.st);
+    const text = alsText(this.st);
     this.schnappschuss = { zug: this.st.zug, text };
     // Mit anderen im Raum schickt meist nur einer: Wer denselben Stand schon bekommen hat, spart sich seinen
     this.spaeterTeilen = { text, rest: this.geteilt.size > 1 ? wuerfel(`${this.imperium.name}|${this.st.zug}`) * 8 : 0 };
@@ -565,7 +601,7 @@ export class Rivalen {
     }
     const fremd = id === 'bande:stand' ? standPruefen(wert) : null, zug = this.jetztZug;
     if (!fremd || fremd.zug > zug + 6) return true;
-    const text = JSON.stringify(fremd), s = this.schnappschuss;
+    const text = alsText(fremd), s = this.schnappschuss;
     if (s && fremd.zug === s.zug) {
       if (this.spaeterTeilen && text <= s.text) this.spaeterTeilen = null;
       if (text < s.text) this.uebernehmen(fremd, zug);
@@ -575,7 +611,7 @@ export class Rivalen {
 
   uebernehmen(fremd, zug) {
     this.st = fremd;
-    this.schnappschuss = { zug: fremd.zug, text: JSON.stringify(fremd) };
+    this.schnappschuss = { zug: fremd.zug, text: alsText(fremd) };
     this.frisch = 0;
     if (zug - fremd.zug > SICHERN) verschieben(this.st, zug - fremd.zug);
     while (this.st.zug < zug) this.weiter(true);
@@ -599,17 +635,15 @@ export class Rivalen {
       else if (bau) imp.truppe?.(e.gruppe, { bau: bau[0] }, e.n, stark);
     } else if (e.typ === 'anzeige' && trifftMich) {
       imp.fahndungPlus?.(8, 'Hinweis');
-      this.melden('Jemand hat der Polizei einen Tipp gegeben. Es riecht nach teurem Parfüm.', 'schlecht');
-    } else if (e.typ === 'plan') {
-      // Von Plänen erfährt nur, wer dafür bezahlt hat
-      if (this.wissen.get(e.gruppe) > this.st.zug) this.melden(`Dein Spitzel meldet: ${name} ${this.planSagen(e.gruppe)}.`, this.trifftMich(e.plan) ? 'schlecht' : 'info');
+      const v = this.lage.viertel.find(v => v.besitzer === ich);
+      if (v) imp.hitzePlus?.(v.id, 8, 'Hinweis');       // ohne Meldung: Wer es wissen will, muss jemanden fragen
     } else if (e.typ === 'friedensangebot' && trifftMich) {
       this.friedensangebote.set(e.gruppe, e.bis);
       this.melden(`${name} wollen Ruhe. Im Klub kannst du ohne Geld Frieden schließen.`, 'gut');
     } else if (e.typ === 'geruecht') this.melden(e.gegen === ich ? 'Die Banden treffen sich in einem Hinterzimmer. Es geht um dich, du bist ihnen zu stark.' : `Die Banden treffen sich in einem Hinterzimmer. Es geht um ${this.wer(e.gegen)}.`, e.gegen === ich ? 'schlecht' : 'info');
     else if (e.typ === 'buendnis') {
       const mit = e.mit.map(m => this.wer(m)).join(' und ');
-      if (e.gegen === ich) this.melden(`Bündnis gegen dich: ${mit}. In einer Minute geht es los. Geld, ein Viertel oder Verrat können es sprengen (Klub).`, 'schlecht');
+      if (e.gegen === ich) this.melden(`Bündnis gegen dich: ${mit}. Sie planen schon. Geld, ein Viertel oder Verrat können es sprengen (Klub).`, 'schlecht');
       else this.melden(`Bündnis gegen ${this.wer(e.gegen)}: ${mit}.${e.schwache.includes(ich) ? ' Sie hätten dich gern dabei (Klub).' : ''}`);
     } else if (e.typ === 'buendnisEnde') {
       const warum = { zerstritten: 'Sie trauen einander nicht mehr', schwach: 'Der Gegner ist klein genug', zeit: 'Allen ist das Geld ausgegangen' }[e.grund];
@@ -632,10 +666,10 @@ export class Rivalen {
 
   // --- Befehle ---
 
-  spitzelpreis() { return Math.round(grenze(80 + 0.01 * zahl(this.imperium.vermoegen), 80, 2500) / 10) * 10; }
+  beweispreis() { return Math.round(grenze(160 + 0.02 * zahl(this.imperium.vermoegen), 160, 5000) / 10) * 10; }
   preis(id) { return friedenspreis(this.st, this.lage, id, this.ich); }
   gegenMich(id) { return this.st.b?.gegen === this.ich && imBuendnis(this.st, id) && !this.offenerFrieden(id); }
-  zwietrachtChance(id) { return grenze(0.3 + (this.wissen.get(id) > this.st.zug ? 0.3 : 0) + haltung(this.st, this.lage, id, this.ich) / 400, 0.1, 0.7); }
+  zwietrachtChance(id) { return grenze(0.3 + (this.geruechtUeber(id) ? 0.25 : 0) + haltung(this.st, this.lage, id, this.ich) / 400, 0.1, 0.7); }
 
   befehl(typ, daten) {
     if (typeof typ !== 'string' || !Object.hasOwn(BEFEHLE, typ)) return null;
@@ -649,14 +683,13 @@ export class Rivalen {
     const wen = istBande(id) ? [id] : id === 'klub' ? IDS : [], liste = [], bar = zahl(this.imperium.konto?.geld);
     const dazu = (befehl, daten, text, preis) => liste.push({ befehl, daten, text, ...(preis && { preis, zahlart: 'bar', ...(preis > bar && { gesperrt: 'Zu wenig Bargeld dabei' }) }) });
     for (const g of wen) {
-      const { name, aktiv: da, frieden, bekannt } = this.gruppen.get(g);
+      const { name, aktiv: da, frieden } = this.gruppen.get(g);
       if (!da) continue;
-      if (!bekannt) dazu('ausspaehen', { gruppe: g }, `${name}: Spitzel bezahlen`, this.spitzelpreis());
       if (this.gegenMich(g)) {
         dazu('buendnisSprengen', { gruppe: g, art: 'geld' }, `${name} aus dem Bündnis kaufen`, this.preis(g));
         const v = this.abtretbar();
         if (v) dazu('buendnisSprengen', { gruppe: g, art: 'gebiet', viertel: v.id }, `${name} das Viertel ${v.name} überlassen`);
-        dazu('buendnisSprengen', { gruppe: g, art: 'verrat' }, `${name}: Misstrauen säen (${Math.round(this.zwietrachtChance(g) * 100)} % Aussicht)`, this.spitzelpreis() * 2);
+        dazu('buendnisSprengen', { gruppe: g, art: 'verrat' }, `${name}: Misstrauen säen (${Math.round(this.zwietrachtChance(g) * 100)} % Aussicht)`, this.beweispreis());
       } else if (!frieden && !imBuendnis(this.st, this.ich)) {
         if (this.friedensangebote.get(g) > this.st.zug) dazu('friedenAnbieten', { gruppe: g, betrag: 0 }, `${name}: Friedensangebot annehmen`);
         else dazu('friedenAnbieten', { gruppe: g, betrag: this.preis(g) }, `${name}: 5 Minuten Frieden kaufen`, this.preis(g));
@@ -675,9 +708,7 @@ export class Rivalen {
   }
 
   stand() {
-    const wissen = {};
-    for (const [id, bis] of this.wissen) if (bis > this.st.zug) wissen[id] = bis - this.st.zug;
-    return kopie({ st: this.st, ich: { z: this.zuege }, nr: this.nr, wissen });
+    return kopie({ st: this.st, ich: { z: this.zuege }, nr: this.nr });
   }
 }
 
@@ -685,12 +716,6 @@ const ja = text => ({ ok: true, text });
 const nein = text => ({ ok: false, text });
 
 const BEFEHLE = {
-  ausspaehen: { gruppe: true, tun(r, d, g) {
-    const preis = r.spitzelpreis();
-    if (!r.imperium.zahlen?.(preis, 'bar')) return nein(`Der Spitzel will ${dollar(preis)} in bar.`);
-    r.wissen.set(g, r.st.zug + 15);
-    return ja(`${BANDEN[g].name} ${r.planSagen(g)}. Kasse etwa ${dollar(Math.round(r.gruppen.get(g).geld / 500) * 500)}, ${r.st.g[g].leute} Leute. Der Spitzel bleibt zweieinhalb Minuten dran.`);
-  } },
   friedenAnbieten: { gruppe: true, tun(r, d, g) {
     const name = BANDEN[g].name, preis = r.preis(g), umsonst = r.friedensangebote.get(g) > r.st.zug && !r.gegenMich(g);
     const betrag = Math.min(1e6, Math.max(0, Math.floor(zahl(d.betrag))));
@@ -718,7 +743,7 @@ const BEFEHLE = {
       return ja(`${v.name} gehört jetzt ${name}. Dafür steigen sie aus.`);
     }
     if (d.art !== 'verrat') return nein('Geld, Gebiet oder Verrat?');
-    const chance = r.zwietrachtChance(g), preis = r.spitzelpreis() * 2;
+    const chance = r.zwietrachtChance(g), preis = r.beweispreis();
     if (!r.imperium.zahlen?.(preis, 'bar')) return nein(`Gefälschte Beweise kosten ${dollar(preis)} in bar.`);
     const ok = wuerfel(`${r.imperium.saat ?? ''}|zwietracht|${r.imperium.name}|${r.nr}`) < chance;
     r.ziehen({ art: 'zwietracht', g, ok });
