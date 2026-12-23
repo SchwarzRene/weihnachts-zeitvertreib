@@ -132,7 +132,7 @@ Zuständig: Fallen, Vorladungen, eigenes Auto in `fahren.js` (`radar`, `vorladun
 
 ## Schüsse locken die Polizei an
 
-Jeder Schuss ist Lärm an einem Ort: `imperium.laerm(x, y, staerke)` (Messer 0, Pistole 1, MP 2). Lärm sammelt sich je Viertel und klingt in etwa 60 s ab. Je mehr Lärm, desto wahrscheinlicher ruft jemand die Polizei: im Zentrum und in den Villen fast sicher, in Industrie und Hafen seltener, im Umland fast nie; nachts schläft die Stadt, da fällt es mehr auf als im Verkehr am Tag. Dann fährt ein sichtbarer Streifenwagen (aus `logistik.js`) nach 8 bis 20 s zum Ort, bei viel Lärm mehrere. Der Spieler sieht vorher einen Hinweis („Jemand hat die Polizei gerufen“) und kann verschwinden. Wer noch mit Waffe oder neben einem Bündel dort steht, wird verdächtigt. Gute Polizei-Gunst verzögert die Anfahrt.
+Jeder Schuss ist Lärm an einem Ort: `imperium.laerm(x, y, staerke)` (Messer 0, Pistole 1, MP 2). Lärm sammelt sich je Viertel und klingt in etwa 60 s ab. Je mehr Lärm, desto wahrscheinlicher ruft jemand die Polizei: im Zentrum und in den Villen fast sicher, in Industrie und Hafen seltener, im Umland fast nie; nachts schläft die Stadt, da fällt es mehr auf als im Verkehr am Tag. Dann fährt ein sichtbarer Streifenwagen (aus `logistik.js`) nach 8 bis 20 s zum Ort, bei viel Lärm mehrere. Es gibt keinen Hinweis: Man hört erst die Sirene, wenn der Wagen nah ist (etwa 4 s vorher). Wer einen Informanten im Viertel oder bei der Polizei hat, erfährt den Anruf sofort. Wer noch mit Waffe oder neben einem Bündel dort steht, wird verdächtigt. Gute Polizei-Gunst verzögert die Anfahrt.
 
 ## Nach einer Schießerei
 
@@ -184,9 +184,46 @@ Sie sinkt langsam von selbst, schneller durch Verkaufspause, Schule und Spielpla
 | 3 Sonderkommando | 75 | Straßensperren (`strassensperre`) an 1 bis 2 Zufahrten, zivile Fahnder (sehen aus wie Passanten, verraten sich durch Verhalten), gezielte Razzien |
 | 4 Militär | 92 | Soldaten und Militärlaster (`militaer_s/_u/_o`), Ausgangssperre nachts, jeder wird kontrolliert, niemand verkauft. Polizei-Gunst hilft nicht mehr, nur Gunst beim Militär (teuer) oder Politik verkürzt es |
 
-Jede Stufe wird vorher angekündigt (Radio oder Gerücht) und endet von selbst: Militär bleibt höchstens 1 Spieltag, danach fällt die Hitze auf 50. Höchstens 2 Viertel zugleich auf Stufe 4, damit immer ein Ausweg bleibt. Gegen Soldaten zu kämpfen ist möglich, aber fast aussichtslos. Rivalen im Viertel leiden genauso, man kann ihnen das Militär also auf den Hals hetzen. Zuständig: Stufen, Fußtruppen, Razzien in `imperium.js`; Fahrzeuge und Sperren in `logistik.js`.
+**Keine Ankündigung.** Wer nicht bei Informanten zahlt, merkt es erst, wenn er es sieht. Das Militär bleibt, bis die Hitze wirklich gefallen ist (unter 60, sinkt unter Besatzung nur langsam, meist mehrere Spieltage), und kann auf Nachbarviertel übergreifen, wenn dort auch viel läuft. Keine Obergrenze für besetzte Viertel. Auswege bleiben immer: arbeiten, Börse, Umland, Ausland, sehr teure Gunst. Gegen Soldaten zu kämpfen ist möglich, aber fast aussichtslos. Rivalen im Viertel leiden genauso, man kann ihnen das Militär also auf den Hals hetzen. Zuständig: Stufen, Fußtruppen, Razzien in `imperium.js`; Fahrzeuge und Sperren in `logistik.js`.
 
-Daraus folgt das Spiel: Ein gutes Viertel wird heiß, je besser es läuft. Man verteilt den Verkauf, wechselt die Viertel, zahlt oder lenkt die Polizei auf Rivalen. Jede Wirkung nennt dem Spieler ihren Grund in einem Satz.
+Daraus folgt das Spiel: Ein gutes Viertel wird heiß, je besser es läuft. Man verteilt den Verkauf, wechselt die Viertel, zahlt oder lenkt die Polizei auf Rivalen. Gründe nennt das Spiel nur für das, was der Spieler selbst sieht oder erfährt (siehe Informationen).
+
+## Informationen muss man sich kaufen
+
+Das Spiel ist hart, und **Wissen ist eine Ware**. Ohne Quellen sieht der Spieler nur, was er oder seine Leute gerade selbst sehen. Hitze, Einsatzstufe, Razzien, Radarfallen, Streifen, Pläne der Rivalen, Verräter in den eigenen Reihen: alles verborgen, bis es jemand erzählt. Die Karte zeigt nur Bekanntes, mit Alter („Stand: vor 2 Tagen“).
+
+**Wen man bezahlt und wofür** (nur bar, im Gespräch, in der Nähe):
+
+| Person | Was sie verkauft |
+| --- | --- |
+| Passanten, Händler, Wirte | Gerüchte aus ihrem Viertel. Oft wissen sie nichts, manchmal stimmt es nicht. Billig |
+| Streifenpolizist | nächste Razzia, Radarfallen, Streifenplan, wegschauen bei einem Laster (`dienst`), Ware durch eine Sperre bringen |
+| Kommissar | wer gegen dich aussagt, wann das Revier ausgetauscht wird, Akte verschwinden lassen. Teuer |
+| Soldat, Offizier | wann und wo das Militär kommt, Durchfahrt für Laster, Lieferung im Militärflugzeug |
+| Beamter im Rathaus | Bauplätze, Bußgelder, Versteigerungen früher erfahren |
+| Leute der Rivalen | nächster Angriff, Lager, Kasse. Können Doppelspiel treiben |
+
+- **Einmal fragen** (`fragen {figur, thema, betrag}`) oder **fest bezahlen** (`informant {figur, lohnProTag}`): Dann meldet er sich von selbst, wenn er etwas erfährt.
+- Jede Person hat verborgene Werte: `wissen` (kommt sie überhaupt an etwas heran), `ehrlich`, `gier`, `mut`. Man lernt sie nur durch Erfahrung kennen. Mehr Geld hilft, macht aus einem Ahnungslosen aber keinen Zeugen. Manche erfinden etwas, statt zuzugeben, dass sie nichts wissen.
+- Eine Information hat Quelle, Alter und Sicherheit in Worten („schwört es“, „hat es gehört“), nie als Prozentzahl. Zwei unabhängige Quellen mit derselben Aussage sind viel wert. Ob es stimmte, stellt sich heraus und verändert, wie man der Quelle traut.
+- Informanten können auffliegen (dann sind sie weg oder arbeiten gegen dich), von anderen überboten werden oder auch über **dich** reden. Mitspieler können deine Leute bezahlen und du ihre.
+- Bestechen ist riskant: Strenge lehnen ab, und einige melden es (Fahndung).
+
+```js
+// spitzel.js (ohne DOM)
+export class Spitzel {
+  constructor(imperium, stand = null); tick(dt); neuerTag()
+  wissen        // [{ id, thema: 'razzia'|'militaer'|'revier'|'radar'|'streifen'|'hitze'|'angriff'|'lager'|'verraeter'|'geschaeft', text, viertel?, figur?, ort?, wert?, quelle, sicherheit: 1..3, zeit, gilt, bestaetigt: null|true|false }]
+  informanten   // Map figurId -> { rolle, viertel, lohnProTag, treffer, fehler }
+  dienste       // [{ figur, art, rest }]   gekaufte Gefälligkeiten: wegschauen, durchfahrt, warnen, akte
+  weiss(thema, bezug) -> null | Eintrag    // für Oberfläche und Karte
+  befehl(typ, daten) -> {ok,text}|null; moeglich(id); stand()
+}
+```
+
+Befehle: `fragen {figur, thema, betrag}`, `informant {figur, lohnProTag}`, `informantEntlassen {figur}`, `dienst {figur, art, ziel?}`. Zieltypen: `informanten`, `gefragt`.
+
+Vorwarnung bei Kontrollen (4 bis 6 s) bleibt, denn da meldet sich der eigene Fahrer oder man sieht den Wagen selbst.
 
 ## Technik
 
@@ -201,6 +238,7 @@ Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, 
 | `imperium.js`, `imperium.test.js` | alle Spielregeln (ohne DOM, ohne Netz) | Regeln |
 | `logistik.js`, `logistik.test.js` | Laster, Lager, Straßen, Streifenwagen | Logistik |
 | `bank.js`, `rivalen.js` mit Tests | Kredite, Beteiligungen, Verhalten der Banden | Finanzen |
+| `spitzel.js` mit Test | Informanten, Gerüchte, Gefälligkeiten | Spitzel |
 | `fahren.js` mit Test | eigenes Auto, Verkehr, Kontrollen, Bündel | Fahren |
 | `boerse.js`, `kasino.js`, `geschaefte.js` | Kurse, Glücksspiel, Versteigerungen (ohne DOM), je mit Tests | Geldspiele |
 | `geldspiele.js`, `geldspiele.css` | Bildschirme für Arbeit, Börse, Kasino, Versteigerung | Geldspiele |
