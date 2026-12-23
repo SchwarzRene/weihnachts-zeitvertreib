@@ -647,7 +647,7 @@ class Kasino {
     const alt = this.imp.hand;
     this.blatt = alt && !alt.fertig ? alt : null;
     const aus = [el('div', { klasse: 'gs-bjtisch' }, bild(BJTISCH, 'gs-bjbild'), el('div', { klasse: 'gs-bjseite' }, el('small', {}, 'Haus'), this.hausWert, this.haus), this.ansage, el('div', { klasse: 'gs-bjseite' }, this.ich, el('small', {}, 'Du'), this.ichWert)),
-      el('div', { klasse: 'gs-bedienung' }, el('p', { klasse: 'gs-chancen' }, 'Haus steht ab 17 und behält rund 0,9 %'), this.wahl, this.zuege, el('p', { klasse: 'gs-quote' }, 'Sechs Decks. Die 0,9 % gelten bei guter Strategie, sonst ist es mehr.', el('span', { klasse: 'gs-nurtasten' }, ' Tasten: K Karte, H Halten, V Verdoppeln.')))];
+      el('div', { klasse: 'gs-bedienung' }, el('p', { klasse: 'gs-chancen' }, 'Haus steht ab 17 und behält rund 0,9\u00a0%'), this.wahl, this.zuege, el('p', { klasse: 'gs-quote' }, 'Sechs Decks. Die 0,9 % gelten bei guter Strategie, sonst ist es mehr.', el('span', { klasse: 'gs-nurtasten' }, ' Tasten: K Karte, H Halten, V Verdoppeln.')))];
     if (this.blatt) { this.legeKarten(this.blatt, false); setzeText(this.ansage, `Dein Einsatz: ${geld(this.blatt.einsatz)}`); }
     this.bjLage();
     return aus;

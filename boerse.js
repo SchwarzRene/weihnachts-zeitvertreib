@@ -4,11 +4,13 @@
 // Weil nur die Uhr verbogen wird, verrät der bisherige Verlauf nichts über die Richtung.
 // Nachrichten erscheinen erst nach dem Sprung und werden aus der echten Bewegung abgeleitet.
 //
-// Damit Halten im Mittel nichts bringt, sinkt der Log-Kurs um die halbe Varianz. Ein Kurs mit dieser Drift liefe
-// auf Dauer gegen null, deshalb legt jede Firma alle 3 Tage Aktien zusammen: Der Kurs springt um einen festen Faktor
-// hoch, die Stückzahl muss um denselben Faktor sinken. Wer Positionen hält (regeln-geld.js), rechnet:
-//   const f = teilung(id, p.stand, jetzt, saat);  p.stueck /= f;  p.einstand *= f;  p.stand = jetzt;
-// und zieht je Spieltag hebelgebuehr(p, 1) vom Wert der Position ab.
+// Damit Halten im Mittel nichts bringt, sinkt der Log-Kurs um die halbe Varianz. Und damit "billig kaufen und warten"
+// nichts bringt, gibt es keinen Normalkurs, zu dem er zurückkehrt. Damit er trotzdem nicht davonläuft, werden Aktien
+// alle 3 Tage zusammengelegt oder geteilt: Der Kurs beginnt wieder beim Grundkurs, die Stückzahl ändert sich im
+// Gegenzug, der Wert bleibt gleich. Pflicht für jeden, der Positionen hält (regeln-geld.js):
+//   vor jedem Bewerten, Kaufen und Verkaufen   nachfuehren(position, id, jetztMs, saat)
+//   einmal je Spieltag                         hebelgebuehr(position, 1) vom Wert der Position abziehen
+// Wer eine Firma als Ganzes bewertet (bank.js), nimmt grundkurs(id), denn kurs() springt bei der Teilung.
 
 export const AKTIEN = [
   { id: 'reederei', kuerzel: 'CDM', name: 'Reederei Castell del Mar', branche: 'Reederei', risiko: 1 },
@@ -63,14 +65,15 @@ function reihe(id, saat) {
   return r;
 }
 
-// Brownsche Bewegung mit Varianz 1 je Sekunde. Der zuletzt gegangene Pfad im Baum bleibt gemerkt.
+const endstand = (r, i) => Math.sqrt(SPITZE) * glocke(r.s, 0, i);
+
+// Brownsche Bewegung mit Varianz 1 je Sekunde, beginnt in jedem Abschnitt bei 0. Der zuletzt gegangene Pfad im Baum bleibt gemerkt.
 function bewegung(r, theta) {
   const blatt = Math.floor(theta / BLATT);
   let i = Math.floor(blatt / 2 ** EBENEN);
   if (r.index[0] !== i) {
-    const s0 = Math.sqrt(SPITZE / 2);
     r.index.fill(NaN);
-    r.index[0] = i; r.links[0] = s0 * glocke(r.s, 0, i); r.rechts[0] = s0 * glocke(r.s, 0, i + 1);
+    r.index[0] = i; r.links[0] = 0; r.rechts[0] = endstand(r, i);
   }
   for (let e = 1; e <= EBENEN; e++) {
     i = Math.floor(blatt / 2 ** (EBENEN - e));
@@ -109,7 +112,7 @@ function uhr(r, sekunde) {
 
 function kursInSekunde(r, sekunde) {
   const theta = uhr(r, sekunde), v = r.art.schwankung / 60, imAbschnitt = theta - SPITZE * Math.floor(theta / SPITZE);
-  return r.art.grund * Math.exp(v * bewegung(r, theta) - v * v / 2 * (imAbschnitt - SPITZE / 2));
+  return r.art.grund * Math.exp(v * bewegung(r, theta) - v * v / 2 * imAbschnitt);
 }
 
 export function kurs(id, zeitMs, saat) {
@@ -117,13 +120,23 @@ export function kurs(id, zeitMs, saat) {
 }
 
 const abschnitt = (r, zeitMs) => Math.floor((Math.floor(zeitMs / TAKT) + r.versatz) / SPITZE);
-const jeTeilung = r => Math.exp((r.art.schwankung / 60) ** 2 / 2 * SPITZE);
 
-// Faktor aller Zusammenlegungen zwischen zwei Zeitpunkten, 1 = keine
+// Um so viel sind Kurse von vonMs mal zu nehmen, damit sie zu Aktien von bisMs passen. 1 = keine Teilung dazwischen
 export function teilung(id, vonMs, bisMs, saat) {
-  const r = reihe(id, saat);
-  return jeTeilung(r) ** (abschnitt(r, bisMs) - abschnitt(r, vonMs));
+  const r = reihe(id, saat), v = r.art.schwankung / 60, bis = abschnitt(r, bisMs);
+  let summe = 0;
+  for (let i = abschnitt(r, vonMs); i < bis; i++) summe += v * endstand(r, i) - v * v / 2 * SPITZE;
+  return Math.exp(-summe);
 }
+
+// Passt stueck und einstand an alle Teilungen seit dem letzten Aufruf an. Merkt sich die Zeit in position.stand.
+export function nachfuehren(position, id, jetztMs, saat) {
+  const f = teilung(id, position.stand ?? jetztMs, jetztMs, saat);
+  position.stueck /= f; position.einstand *= f; position.stand = jetztMs;
+  return position;
+}
+
+export const grundkurs = id => EIGENART[id].grund;
 
 // Kosten in $ für das geliehene Geld einer Hebelposition { stueck, einstand, hebel } über tage Spieltage
 export const HEBELZINS = 0.001;
@@ -237,8 +250,8 @@ export function nachrichten(zeitMs, saat, anzahl = 8, zurueckMs = 5400000) {
     for (let nr = von; nr <= bis; nr++) liste.push(...meldungenVon(aktie, nr, saat));
   }
   for (const aktie of AKTIEN) {
-    const r = reihe(aktie.id, saat), zeit = (abschnitt(r, zeitMs) * SPITZE - r.versatz) * TAKT;
-    liste.push({ zeit, aktie: aktie.id, text: `${aktie.name} legt Aktien zusammen: Aus ${Math.round(jeTeilung(r) * 1000)} alten werden 1.000 neue, der Wert bleibt gleich`, wandel: null });
+    const r = reihe(aktie.id, saat), zeit = (abschnitt(r, zeitMs) * SPITZE - r.versatz) * TAKT, f = teilung(aktie.id, zeit - TAKT, zeit, saat);
+    liste.push({ zeit, aktie: aktie.id, text: `${aktie.name} ${f > 1 ? 'legt Aktien zusammen' : 'teilt Aktien'}: Aus 1.000 alten werden ${Math.round(1000 / f).toLocaleString('de-DE')} neue, der Wert bleibt gleich`, wandel: null });
   }
   return liste.filter(m => m.zeit <= zeitMs && m.zeit > zeitMs - zurueckMs).sort((a, b) => b.zeit - a.zeit).slice(0, anzahl);
 }

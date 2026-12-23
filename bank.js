@@ -9,7 +9,7 @@
 // Mehrspieler: Jeder schreibt nur seinen Eintrag 'anteile:<Name>'. Sind zusammen mehr als 100 % vergeben,
 // gibt der späteste Käufer den Überhang zum Kaufpreis zurück. Kredite bleiben auf dem eigenen Gerät.
 
-import { AKTIEN, kurs } from './boerse.js';
+import { AKTIEN, grundkurs } from './boerse.js';
 
 export const FREI_EINZAHLEN = 500, HOECHSTENS_EINZAHLEN = 5000;
 const SCHWELLE = 22, PFAND = 0.5, GEBUEHR = 0.01, TAGE_MAX = 10, HAIZINS = 0.25;
@@ -111,7 +111,8 @@ export function kreditEntscheid(lage, wunsch, zufall = Math.random) {
 
 // --- Beteiligungen ---
 
-export const firmenwert = (id, zeitMs, saat) => FIRMEN[id].stuecke * kurs(id, zeitMs, saat);
+// Fester Grundwert statt Tageskurs: Der springt bei jedem Aktiensplit, und man könnte kurz davor kaufen.
+export const firmenwert = (id) => FIRMEN[id].stuecke * grundkurs(id);
 
 /** Je mehr Anteile schon vergeben sind, desto teurer wird der Rest. vergeben und anteil in Prozent. */
 export function uebernahmepreis(wert, vergeben, anteil) {

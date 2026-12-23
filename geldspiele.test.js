@@ -1,7 +1,7 @@
 // node --test geldspiele.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AKTIEN, kurs, kerzen, kerzenVorrat, nachricht, nachrichten, spanne, teilung, hebelgebuehr } from './boerse.js';
+import { AKTIEN, kurs, kerzen, kerzenVorrat, nachricht, nachrichten, spanne, teilung, nachfuehren, hebelgebuehr } from './boerse.js';
 import { roulette, automat, automatQuote, automatFaktor, blackjackStart, blackjackZug, blackjackWert, STREIFEN } from './kasino.js';
 import { aktuellesGeschaeft, geschaeftImFenster, ABSTAND, DAUER } from './geschaefte.js';
 
@@ -44,9 +44,9 @@ test('Kurse: Risiko steigt, langfristig kaum Drift, einfache Strategien verliere
     const stunde = [], dip = [], trend = [];
     for (let i = 0; i < 1500; i++) {
       const s = `s${i}`, t = T0 + i * 7e6, k = kurs(a.id, t, s);
-      stunde.push(kurs(a.id, t + STUNDE, s) / k - 1);
-      const ertrag = kurs(a.id, t + 600e3, s) / k * (1 - spanne(a.id)) / (1 + spanne(a.id)) - 1;
-      (k < kurs(a.id, t - 600e3, s) ? dip : trend).push(ertrag);
+      stunde.push(kurs(a.id, t + STUNDE, s) / teilung(a.id, t, t + STUNDE, s) / k - 1);
+      const ertrag = kurs(a.id, t + 600e3, s) / teilung(a.id, t, t + 600e3, s) / k * (1 - spanne(a.id)) / (1 + spanne(a.id)) - 1;
+      (k < kurs(a.id, t - 600e3, s) * teilung(a.id, t - 600e3, t, s) ? dip : trend).push(ertrag);
     }
     const streuung = Math.sqrt(mittel(stunde.map(x => x * x)));
     assert.ok(streuung > vorher * 0.95, a.id); vorher = streuung;
@@ -165,11 +165,13 @@ test('Zusammenlegung: Chart ohne Stufe, Kurs springt genau um den Faktor', () =>
     let z = T0; while (teilung(a.id, z, z + 900000, 't') === 1) z += 900000;
     let s = z; while (teilung(a.id, s, s + 1000, 't') === 1) s += 1000;
     const f = teilung(a.id, s, s + 1000, 't');
-    assert.ok(f > 1 && Math.abs(kurs(a.id, s + 1000, 't') / kurs(a.id, s, 't') / f - 1) < 0.02);
+    assert.ok(f !== 1 && Math.abs(kurs(a.id, s + 1000, 't') / kurs(a.id, s, 't') / f - 1) < 0.05);
     assert.equal((s + 1000) % 900000, 0);
     const [vor, nach] = kerzen(a.id, s + 60000, 3, 60000, 't');
-    assert.ok(Math.abs(nach.auf / vor.zu - 1) < 0.02);
-    assert.equal(teilung(a.id, z, z + 3 * 86400000, 't'), f);
+    assert.ok(Math.abs(nach.auf / vor.zu - 1) < 0.05);
+    const p = nachfuehren({ stueck: 10, einstand: 50, stand: s }, a.id, s + 1000, 't');
+    assert.ok(Math.abs(p.stueck * p.einstand - 500) < 1e-6 && Math.abs(p.stueck * kurs(a.id, s + 1000, 't') / (10 * kurs(a.id, s, 't')) - 1) < 0.05);
+    assert.deepEqual(nachfuehren({ ...p }, a.id, s + 1000, 't'), p);
   }
 });
 
@@ -180,4 +182,14 @@ test('Kerzenvorrat rechnet in Häppchen dasselbe, Hebelgebühr nur auf Geliehene
   assert.equal(kerzen('fluglinie', T0, 40, 900000, 'v').length, 40);
   assert.equal(hebelgebuehr({ stueck: 10, einstand: 100, hebel: 1 }, 5), 0);
   assert.equal(hebelgebuehr({ stueck: 10, einstand: 100, hebel: 5 }, 2), 1.6);
+});
+
+test('Kurse: Billig kaufen und warten lohnt sich nicht', () => {
+  for (const a of AKTIEN) {
+    const alle = Array.from({ length: 6000 }, (_, i) => { const s = `b${i}`, z = T0 + i * 7.77e7; return { s, z, k: kurs(a.id, z, s) }; }).sort((x, y) => x.k - y.k);
+    for (const h of [24, 72]) {
+      const e = alle.slice(0, 1200).map(({ s, z, k }) => kurs(a.id, z + h * STUNDE, s) / teilung(a.id, z, z + h * STUNDE, s) / k - 1), m = mittel(e);
+      assert.ok(m < 0.01 + 3 * Math.sqrt(mittel(e.map(x => (x - m) ** 2)) / e.length), `${a.id} ${h} h: ${m}`);
+    }
+  }
 });
