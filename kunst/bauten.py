@@ -552,6 +552,266 @@ def bodenschatten(b, x0, x1, y, h, tiefe=9):
     b.wurf([(x0 + 3, y - 2), (x0 + 6, y + 3), (x1 + tiefe, y + 3), (x1 + tiefe, y - h + tiefe), (x1 - 1, y - h)])
 
 
+# ---------------------------------------------------------------- Weitere Bauteile und Kleinkram
+
+
+def spanisch(b, x, y, w, h, maske=None, ramp=("z3", "z2", "z1", "z0")):
+    """Mönch-und-Nonne-Ziegel: senkrechte Wülste, versetzte Reihen."""
+    q = B(b.w, b.h)
+    for i, xx in enumerate(range(x, x + w, 4)):
+        hell = R.random() < .15
+        q.r(xx, y, 1, h, ramp[0])
+        q.r(xx + 1, y, 1, h, ramp[0] if hell else ramp[1])
+        q.r(xx + 2, y, 1, h, ramp[1])
+        q.r(xx + 3, y, 1, h, ramp[2])
+        for yy in range(y + 4 + (i % 2) * 2, y + h, 6):
+            q.r(xx, yy, 3, 1, ramp[2])
+            q.p(xx, yy + 1, "z4")
+    m = q.da & q.rm(x, y, w, h)
+    if maske is not None:
+        m &= maske
+    b.c[m] = q.c[m]
+    b.da |= m
+
+
+def spanischkante(b, x, y, w):
+    """Untere Ziegelreihe als Bogenkante, y = oberste Zeile."""
+    for xx in range(x, x + w, 4):
+        b.karte(xx, y, "abbc\nabbc\n.cc.", {"a": "z4", "b": "z2", "c": "z0"})
+
+
+def bogenoeffnung(b, x, y, w, h, f):
+    """Öffnung mit halbrundem Abschluss; y = Scheitel."""
+    r = w / 2
+    m = b.ellipse(x + r - .5, y + r, r, r) & b.rm(x, y, w, math.ceil(r)) | b.rm(x, y + int(r), w, h - int(r))
+    b.maske(m, f)
+    return m
+
+
+def klima(b, x, y):
+    """Fensterklimagerät."""
+    b.r(x, y, 11, 7, "t0")
+    b.r(x, y + 6, 11, 1, "t2")
+    b.r(x + 10, y, 1, 7, "t1")
+    for i in range(3):
+        b.r(x + 1, y + 1 + i * 2, 6, 1, "a2")
+    b.r(x + 8, y + 2, 1, 2, "a1")
+
+
+def brett_vor(b, x, y, w, winkel=0, ramp=HOLZ):
+    """Quer genageltes Brett."""
+    for i in range(w):
+        yy = y + round(i * winkel)
+        b.r(x + i, yy, 1, 3, ramp[1])
+        b.p(x + i, yy, ramp[0])
+        b.p(x + i, yy + 2, ramp[3])
+    b.p(x + 1, y + 1, "u1")
+    b.p(x + w - 2, y + round((w - 1) * winkel) + 1, "u1")
+
+
+def markise(b, x, y, w, h=9, f=("t7", "t0"), breite=5):
+    """Gestreifte Markise mit Bogenkante."""
+    for i, xx in enumerate(range(x, x + w, breite)):
+        ww = min(breite, x + w - xx)
+        b.r(xx, y, ww, h, f[i % 2])
+        b.r(xx + 1, y + h, max(1, ww - 2), 1, f[i % 2])
+    b.dunkler(b.rm(x, y + h - 3, w, 4))
+    b.r(x, y, w, 1, "t0")
+
+
+def schaufenster(b, x, y, w, h, rahmen=STAHL, licht=False, innen="m0"):
+    b.r(x - 1, y - 1, w + 2, h + 2, rahmen[1])
+    b.r(x - 1, y - 1, w + 2, 1, rahmen[0])
+    b.r(x - 1, y + h, w + 2, 1, rahmen[2])
+    b.r(x, y, w, h, "x1" if licht else innen)
+    if licht:
+        b.r(x, y, w, 2, "x0")
+
+
+def reflex(b, x, y, w, h, f="m2"):
+    """Zwei schräge Lichtstreifen auf Glas."""
+    for a, d in ((.35, 3), (.62, 1)):
+        for j in range(h):
+            for k in range(d):
+                xx = x + round(w * a + h * .25) - round(j * .5) + k
+                if x <= xx < x + w:
+                    b.p(xx, y + j, f)
+
+
+def flachdach(h, x, y, w, t, kante=BETON, belag="b1", korn=("b2", "b0")):
+    """Aufsicht auf ein Flachdach mit Brüstung; y = hintere Kante, t = sichtbare Tiefe."""
+    h.r(x, y, w, t, belag)
+    for i in range(w * t // 70):
+        h.karte(x + 4 + (i * 37) % max(1, w - 9), y + 4 + (i * 11) % max(1, t - 6), "##" if i % 3 else "#", {"#": korn[i % 2]})
+    h.r(x, y, w, 2, kante[0])
+    h.r(x, y + 2, w, 1, kante[2])
+    for xx in (x, x + w - 3):
+        h.r(xx, y, 3, t, kante[0] if xx == x else kante[1])
+    h.r(x + 3, y + 3, 3, t - 3, "b0")
+    h.r(x, y + t, w, 3, kante[0])
+    h.r(x, y + t + 2, w, 1, kante[2])
+
+
+def dachgeraet(h, x, y):
+    """Klimakasten auf dem Flachdach."""
+    h.dunkler(h.rm(x + 14, y + 3, 4, 7) | h.rm(x + 2, y + 9, 15, 2))
+    h.r(x, y, 14, 9, "t1")
+    h.r(x, y, 14, 2, "t0")
+    h.r(x + 13, y, 1, 9, "t2")
+    for i in range(3):
+        h.r(x + 2, y + 3 + i * 2, 9, 1, "a1")
+    h.r(x, y + 8, 14, 1, "a1")
+
+
+def ding(b, x, y, zeilen, farben, umriss=None, schatten=None, spiegel=False):
+    """Gegenstand aus einer Pixelkarte: Umriss, Schatten, Unterkante auf y, Mitte auf x."""
+    z = zeilen.strip("\n").split("\n")
+    w = max(map(len, z))
+    z = [s.ljust(w, ".") for s in z]
+    q = B(w + 2, len(z) + 2, w // 2 + 1, len(z) + 1)
+    q.karte(1, 1, z, farben, spiegel)
+    q.umriss(umriss)
+    rx, ry = schatten or (w * .52, 2.4)
+    b.sch |= b.ellipse(x + 2, y - 1, rx, ry)
+    b.stell(q, x, y)
+
+
+def reifen(b, x, y, r=6):
+    q = B(2 * r + 6, 12, r + 2, 10)
+    q.e(r + 2, 7, r, 3.2, "a0")
+    q.e(r + 2, 5, r, 3.2, "a1")
+    q.e(r + 2, 5, r - 2.5, 1.5, "u0")
+    q.l(r - 2, 3, r + 3, 2, "a2")
+    q.umriss("u0")
+    b.sch |= b.ellipse(x + 2, y, r + 1.5, 2.4)
+    b.stell(q, x, y)
+
+
+def muellsack(b, x, y):
+    ding(b, x, y, """
+....a.a....
+.....a.....
+....bbb....
+...bbbab...
+..bbabbbb..
+.babbbbbbc.
+.babbabbbc.
+bbbbbabbbcc
+bbabbbbbccc
+bbbabbbcccc
+.bbbbbcccc.
+""", {"a": "t2", "b": "u2", "c": "u1"}, "u0")
+
+
+def muelltonne_(b, x, y):
+    ding(b, x, y, """
+.....aaa.....
+....a...b....
+..aaaaaaabb..
+.aabbbbbbbbc.
+.ccccccccccc.
+..abababbcb..
+..abababbcb..
+..abababbcb..
+..ccccccccc..
+..abababbcb..
+..abababbcb..
+..abababbcb..
+..abababbcb..
+..ccccccccc..
+..abababbcb..
+...ababbcb...
+...bbbbbcc...
+""", {"a": "t1", "b": "a3", "c": "a2"}, "u1")
+
+
+def zeitung(b, x, y, f="t4"):
+    """Zeitungskasten."""
+    ding(b, x, y, """
+aaaaaaaa
+bbbbbbbb
+bwwwwwwb
+bwggwggb
+bwwwwwwb
+bwgggggb
+bwwwwwwb
+bbbbbbbb
+bbbbbxbb
+bbbbbbbb
+bbbbbbbb
+bbbbbbbb
+..kkkk..
+..kkkk..
+..kkkk..
+.kkkkkk.
+""", {"a": "t5" if f == "t4" else "t10" if f == "t9" else "t8", "b": f, "w": "t0", "g": "t1", "x": "x1", "k": "a1"}, "u1")
+
+
+SOFA_GROSS = """
+...aaaaaaaaaaaaaaaaaaaaaaaaaaaaa...
+..abbabbabbabbabbabbabbabbabbabba..
+..abbabbabbabbabbabbabbabbabbabba..
+..abbabbabbabbabbabbabbabbabbabba..
+..abbabbabbabbabbabbabbabbabbabba..
+.aabbabbabbabbabbabbabbabbabbabbca.
+aaaccccccccccccccccccccccccccccaaac
+abaaaaaaaaaaaaaaacaaaaaaaaaaaaacabc
+abaabbabbabbabbabcabbabbabbabbacabc
+abaccccccccccccccccccccccccccccdabc
+abacbbabbabbabbabbabbabbabbabbcdabc
+abacbbabbabbabbabbabbabbabbabbcdabc
+acccccccccccccccccccccccccccccccccd
+dddddddddddddddddddddddddddddddddd.
+..oo...........................oo..
+"""
+
+
+def sofa_(b, x, y, f=("h4", "h3", "h2", "h1", "h0")):
+    ding(b, x, y, SOFA_GROSS, dict(zip("abcdo", f)), "u1")
+
+
+def hantelbank_(b, x, y):
+    ding(b, x, y, """
+....kk........................
+...kkkk..................kk...
+.k.kmmkk................kkkk.k
+.kkkmmkkssssssssssssssskkmmkkk
+.kkkmmkk..s........s...kkmmkkk
+.k.kmmkk..s........s...kkmmk.k
+...kkkk...s........s....kkkk..
+....kk....srrrrrrrrs.....kk...
+..........srrqqqqrrs..........
+..........srqqqqqqrs..........
+..........srqqqqqqrs..........
+..........srqqqqqqps..........
+..........srqqqqqqps..........
+..........srrqqqqpps..........
+...........pppppppp...........
+...........p.s..s.p...........
+.............s..s.............
+............ssssss............
+""", {"k": "a0", "m": "a2", "s": "t1", "r": "t8", "q": "t7", "p": "t6"}, "u0", (12, 2.6))
+
+
+def einkaufswagen_(b, x, y, spiegel=False):
+    ding(b, x, y, """
+rr.................
+.ssttttttttttttttt.
+..stststststststst.
+..stststststststst.
+..sssssssssssssst..
+...tststststststt..
+...tststststststs..
+...ssssssssssssss..
+....t.........t....
+....ssssssssssss...
+...t...........t...
+..ssssssssssssss...
+...kk........kk....
+...kk........kk....
+""", {"s": "t0", "t": "t1", "r": "t7", "k": "a0"}, "u1", None, spiegel)
+
+
 # ================================================================ Häuser
 
 
@@ -584,7 +844,7 @@ def veranda(h, x, w, y0, y1, u, wand, tief=8):
 @sprite(4, 3)
 def haus_a():
     """Craftsman-Bungalow: graues Schindeldach, breite Gaube, tiefe Veranda mit Pfeilern."""
-    b = B(124, 126, 58, 116)
+    b = B(126, 130, 58, 116)
     x0, x1, u = 14, 102, 116       # Wände, Bodenlinie
     bodenschatten(b, x0, x1 + 2, u, 66)
     h = B(b.w, b.h)
@@ -643,11 +903,12 @@ def haus_a():
     treppe(h, 53, 119, 14, 3)
     b.drauf(h)
     agave(b, 27, 118)
-    agave(b, 10, 119, ("g4", "g3", "g1"))
     kaktus_feige(b, 39, 119)
     busch(b, 83, 119, 14, 10, OLIV)
     busch(b, 98, 119, 14, 13, LAUB)
     halme(b, 70, 119)
+    stuhl(b, 9, 122)
+    stuhl(b, 22, 123)
     return b
 
 
@@ -1088,47 +1349,56 @@ def kaktus():
     return b
 
 
-def bananenblatt(q, x, y, wx, wy, haeng, br=4, ramp=("l1", "g2", "g3", "g4")):
-    n = max(abs(wx), abs(wy)) + 4
-    for i in range(n + 1):
+def bananenblatt(q, x, y, wx, wy, haeng, br=5, ramp=("l1", "g2", "g3", "g4")):
+    """Breites Blatt mit heller Mittelrippe; die Ränder sind zwischen den Fiedern eingerissen."""
+    n = (max(abs(wx), abs(wy)) + 3) * 2
+    pts = [(x + wx * t, y + wy * t - haeng * 4 * t * (1 - t)) for t in (i / n for i in range(n + 1))]
+    r = 1 if wx >= 0 else -1
+    for i, (px, py) in enumerate(pts):
         t = i / n
-        px, py = x + wx * t, y + wy * t - haeng * 4 * t * (1 - t)
-        w = br * math.sin(math.pi * min(1, .12 + t * .86)) ** .6 if t > .12 else .5
-        if i % 7 == 5 and t > .3:       # Risse
-            w *= .35
-        steil = abs(wy) > abs(wx) * 1.3
-        for d in range(-round(w), round(w) + 1):
-            f = ramp[2] if d < 0 else ramp[1]
-            if steil:
-                q.p(round(px + d), round(py), f)
-            else:
-                q.p(round(px), round(py + d), f)
+        if t < .14:
+            continue
+        w = br * math.sin(math.pi * min(1, .1 + (t - .14) * 1.03)) ** .55
+        if i % 9 in (0, 1) and .3 < t < .95:
+            w *= .3
+        for s in (-1, 1):       # Fiedern schräg zur Spitze
+            steil = abs(wy) > abs(wx) * 1.2
+            zx, zy = (s * w, abs(w) * .45) if steil else (r * w * .45, s * w * (1 if s > 0 else .8))
+            q.l(px, py, px + zx, py + zy, ramp[2] if (s < 0) == (not steil or True) else ramp[1], 1)
+    for i, (px, py) in enumerate(pts):
         q.p(round(px), round(py), ramp[3])
 
 
 def bananenstaude(b, x, y):
     q = B(b.w, b.h)
-    for dx, h, w in ((-3, 20, 4), (3, 25, 5)):
-        q.r(x + dx - w // 2, y - h, w, h, "g3")
-        q.r(x + dx - w // 2, y - h, 1, h, "g4")
-        q.r(x + dx + w // 2, y - h, 1, h, "g1")
-        q.r(x + dx - w // 2, y - 8, w, 2, "e2")
-    q.umriss("l0")
-    for wx, wy, ha in ((-7, -19, 0), (8, -20, 0), (-17, -10, 5), (18, -10, 5), (-19, 6, 8), (19, 5, 8), (2, -24, 0)):
+    for dx, dx2, h, w in ((-4, -2, 17, 3), (4, 2, 18, 3), (0, 0, 22, 4)):      # Bündel aus Scheinstämmen
         k = B(b.w, b.h)
-        bananenblatt(k, x + (2 if wx > 0 else -1), y - 23, wx, wy, ha)
+        for i in range(h):
+            xx = x + dx + round((dx2 - dx) * i / h) - w // 2
+            k.r(xx, y - i, w, 1, "e3" if (i + dx) % 7 else "e2")
+            k.p(xx, y - i, "g4")
+            k.p(xx + w - 1, y - i, "e1")
+        k.umriss("h0")
+        q.drauf(k)
+    for wx, wy, ha in ((-23, 13, 11), (23, 12, 11), (-26, -2, 8), (26, -3, 8), (-18, -16, 4), (19, -17, 4), (-7, -25, 0), (8, -24, 0), (-10, 14, 7), (13, 15, 7)):
+        k = B(b.w, b.h)
+        bananenblatt(k, x, y - 21, wx, wy, ha)
         k.umriss("l0")
         q.drauf(k)
-    b.sch |= b.ellipse(x + 4, y, 13, 4)
+    k = B(b.w, b.h)         # Fruchtstand
+    k.karte(x - 2, y - 19, ".##.\n#o#o\no#o#\n.o#.\n..r.", {"#": "x1", "o": "t13", "r": "t6"})
+    k.umriss("h0")
+    q.drauf(k)
+    b.sch |= b.ellipse(x + 4, y, 14.5, 4.4)
     b.drauf(q)
 
 
 @sprite(1, 1)
 def banane():
-    b = B(54, 62, 25, 55)
-    bananenstaude(b, 25, 55)
-    halme(b, 14, 57)
-    halme(b, 30, 57)
+    b = B(70, 66, 33, 58)
+    bananenstaude(b, 33, 58)
+    halme(b, 22, 59)
+    halme(b, 38, 59)
     return b
 
 
@@ -1164,6 +1434,187 @@ def _agave():
 
 
 SPRITES["agave"] = (SPRITES.pop("_agave")[0], (1, 1), {})
+
+
+# ================================================================ Versteck und Eckladen
+
+
+@sprite(4, 3)
+def versteck():
+    """Heruntergekommener Bungalow: Plane auf dem Dach, vernagelte Fenster, Sofa und Hantelbank, Licht unter der Tür."""
+    b = B(126, 118, 60, 104)
+    x0, x1, u = 16, 104, 104
+    bodenschatten(b, x0, x1 + 2, u, 58)
+    h = B(b.w, b.h)
+    alt = ("t1", "t2", "a1", "u1")
+    bretter(h, x0, 54, x1 - x0, 50, ("b2", "b1"), 4)
+    for x, y, w in ((20, 61, 9), (70, 66, 12), (88, 86, 11), (45, 58, 6), (73, 93, 9)):     # abgeplatzte Farbe
+        h.r(x, y, w, 3, "h3")
+        h.r(x + 2, y + 2, w - 3, 1, "h2")
+    fenster(h, 24, 64, 18, 17, alt, None)
+    brett_vor(h, 21, 66, 24, .12)
+    brett_vor(h, 22, 75, 23, -.1)
+    tuer(h, 54, 63, 12, 29, ("e2", "e1", "e0"), alt, flieg=False, gitter=True)
+    fenster(h, 79, 65, 16, 17, alt, None, licht=True)
+    h.r(80, 65, 13, 17, "h1")           # Decke statt Vorhang, nur ein Spalt Licht
+    h.r(83, 65, 2, 17, "h2")
+    h.r(88, 65, 1, 17, "h0")
+    h.dunkler(h.rm(x0, 54, 52, 40))
+    h.dunkler(h.rm(x0, 54, x1 - x0, 6))
+    h.r(55, 91, 10, 1, "x2")
+    dielen(h, x0, 93, 52, 6, ("h3", "h2", "h1"), 5)
+    h.r(41, 93, 5, 6, "u0")             # fehlendes Dielenbrett
+    h.r(x0, 99, x1 - x0, 5, "b0")
+    h.r(x0, 99, x1 - x0, 1, "b1")
+    sofa_klein(h, 21, 83, ("t11", "t12", "u2", "u2", "u1"))
+    for x, s in ((17, 0), (46, 0), (66, 1)):
+        for y in range(56, 99):
+            xx = x + (s if y > 78 else 0)
+            h.r(xx, y, 4, 1, "b2")
+            h.p(xx, y, "b3")
+            h.p(xx + 3, y, "b0")
+    # Dach mit Plane
+    schindeln(h, 9, 16, 102, 37, BRAUN, flick=3)
+    for i, x in enumerate(range(9, 111)):       # leicht durchhängender First
+        d = round(2 * math.sin(i / 101 * math.pi))
+        h.da[:15 + d, x] = False
+        h.r(x, 15 + d, 1, 2, "s5")
+    dachkante(h, 9, 53, 102, ("b2", "b1", "b0", "u1"), 3, 9)
+    m = h.vieleck([(60, 22), (93, 19), (96, 42), (64, 45)])
+    h.maske(m, "t4")
+    h.maske(m & h.vieleck([(60, 22), (76, 20), (70, 46), (62, 46)]), "t5")
+    h.l(78, 21, 80, 43, "t3")
+    h.l(60, 23, 64, 45, "t3")
+    h.l(64, 45, 96, 42, "t3")
+    for x, y in ((62, 23), (90, 21), (92, 39), (66, 41), (78, 32)):
+        h.r(x, y, 4, 2, "z2")
+        h.r(x, y + 1, 4, 1, "z0")
+    h.r(22, 6, 1, 10, "a1")             # verbogene Antenne
+    h.l(17, 10, 28, 6, "a2")
+    h.umriss()
+    treppe(h, 53, 107, 14, 2, ("b2", "b1", "b0", "u1"), 4)
+    b.drauf(h)
+    # Gerümpel und trockenes Gras
+    for x in (12, 47, 72, 106):
+        halme(b, x, 106, 1, ("e1", "g4", "g5"))
+    hantelbank_(b, 88, 111)
+    muellsack(b, 14, 108)
+    reifen(b, 27, 109)
+    reifen(b, 28, 106)
+    ding(b, 43, 109, "aaaaaaaaaa\nbbbbbbbbbb\nbccccccbdb\nbcwccccbdb\nbccwcccbbb\nbccccccbdb\nbbbbbbbbbb", {"a": "h3", "b": "h2", "c": "m0", "w": "m2", "d": "t1"}, "u1")
+    return b
+
+
+@sprite(4, 3)
+def eckladen():
+    """Schnaps- und Lebensmittelladen: Neonflasche auf dem Dach, volle Schaufenster, Eistruhe, Zeitungskästen."""
+    b = B(130, 134, 60, 122)
+    x0, x1, u = 14, 106, 122
+    bodenschatten(b, x0, x1, u, 58)
+    h = B(b.w, b.h)
+    ziegelwand(h, x0, 62, x1 - x0, 60, ("z3", "z2", "z1", "z0"))
+    h.r(x0, 117, x1 - x0, 5, "b0")
+    for x, w in ((19, 30), (71, 30)):       # Schaufenster mit Flaschenregalen
+        schaufenster(h, x, 83, w, 27, STAHL, True)
+        for j, y in enumerate((92, 101, 110)):
+            h.r(x, y - 1, w, 1, "h2")
+            for i, xx in enumerate(range(x + 1, x + w - 1, 3)):
+                f = ("t9", "t7", "h2", "t5", "z3", "t10", "t0")[(i * 3 + j * 2 + x) % 7]
+                o = (i + j) % 2
+                h.r(xx, y - 6 + o, 2, 5 - o, f)
+                h.p(xx, y - 7 + o, "u1" if (i + j) % 3 else f)
+        for xx in range(x + 7, x + w, 8):
+            h.r(xx, 83, 1, 27, "t2")
+    h.r(23, 95, 13, 13, "t0")               # Plakat: Frucht
+    h.r(23, 95, 13, 3, "t7")
+    h.karte(27, 100, "..g..\n.###.\n#####\n#####\n.###.", {"#": "t13", "g": "t9"})
+    h.r(52, 80, 16, 37, STAHL[1])           # Eingang
+    h.r(53, 81, 14, 36, "x1")
+    h.r(53, 81, 14, 3, "x0")
+    h.r(59, 81, 2, 36, STAHL[1])
+    h.r(54, 105, 5, 11, "x2")
+    h.r(61, 105, 5, 11, "x2")
+    h.r(58, 97, 1, 5, "t0")
+    h.r(61, 97, 1, 5, "t0")
+    h.r(50, 117, 20, 5, "b2")
+    h.r(50, 117, 20, 1, "b3")
+    markise(h, x0 - 2, 71, x1 - x0 + 4, 9, ("t9", "t0"), 6)
+    h.dunkler(h.rm(x0, 81, x1 - x0, 2))
+    h.r(x0 - 2, 60, x1 - x0 + 4, 11, "t6")
+    h.r(x0 - 2, 60, x1 - x0 + 4, 1, "t8")
+    h.r(x0 - 2, 70, x1 - x0 + 4, 1, "u1")
+    for x in range(x0 + 2, x1, 5):          # Glühbirnenreihe
+        h.r(x, 65, 2, 2, "x1")
+        h.p(x, 65, "x0")
+    flachdach(h, x0 - 2, 34, x1 - x0 + 4, 23, ZIEGEL)
+    dachgeraet(h, 84, 42)
+    h.r(22, 41, 5, 8, "a2")
+    h.r(21, 40, 7, 2, "a3")
+    for x in (45, 70):                      # Neonschild auf Gestell
+        h.r(x, 34, 2, 14, "a1")
+    h.r(39, 4, 40, 33, "u1")
+    h.r(39, 4, 40, 1, "t2")
+    h.rahmen(41, 6, 36, 29, "x3")
+    h.karte(45, 9, "..##..\n..##..\n..##..\n..##..\n.#..#.\n.#..#.\n#....#\n#....#\n#++++#\n#++++#\n#++++#\n#++++#\n#++++#\n#++++#\n#....#\n#....#\n#....#\n######".replace(" ", ""), {"#": "x5", "+": "x2"})
+    h.karte(56, 18, "#######\n#+++++#\n.#+++#.\n..#+#..\n...#...\n...#...\n...#...\n...#...\n..###..", {"#": "x4", "+": "x1"})
+    h.karte(66, 9, "...#...\n...#...\n.#####.\n..###..\n..#.#..\n.#...#.", {"#": "x1"})
+    h.karte(57, 10, "..#\n.#.\n###\n.#.\n#..", {"#": "x1"})
+    h.umriss()
+    b.drauf(h)
+    ding(b, 28, 126, """
+wwwwwwwwwwwwwwwwwwwwww
+llllllllllllllllllllsw
+wwwwwwwwwwwwwwwwwwwwss
+wwwwwwwb..b..bwwwwwwss
+wwwwwwb.b.b.b.bwwwwwss
+wwwwwwwb.bbb.bwwwwwwss
+wwwwwwbbbbbbbbbwwwwwss
+wwwwwwwb.bbb.bwwwwwwss
+wwwwwwb.b.b.b.bwwwwwss
+wwwwwwwb..b..bwwwwwwss
+wwwwwwwwwwwwwwwwwwwwss
+ssssssssssssssssssssss
+dddddddddddddddddddddd
+""".replace(".", "W"), {"w": "t0", "W": "t0", "l": "w4", "s": "t1", "d": "t2", "b": "t5"}, "u1")
+    zeitung(b, 76, 126)
+    zeitung(b, 86, 126, "t7")
+    muelltonne_(b, 99, 126)
+    return b
+
+
+@sprite(1, 1)
+def einkaufswagen():
+    b = B(28, 22, 13, 18)
+    einkaufswagen_(b, 13, 18)
+    return b
+
+
+@sprite(1, 1)
+def muelltonne():
+    b = B(22, 24, 10, 21)
+    muelltonne_(b, 10, 21)
+    return b
+
+
+@sprite(2, 1)
+def sofa():
+    b = B(46, 24, 21, 19)
+    sofa_(b, 21, 19)
+    return b
+
+
+@sprite(2, 1)
+def hantelbank():
+    b = B(42, 26, 19, 22)
+    hantelbank_(b, 19, 22)
+    return b
+
+
+@sprite(1, 1)
+def gartenstuhl():
+    b = B(22, 24, 9, 20)
+    stuhl(b, 9, 20)
+    return b
 
 
 # ================================================================ Ausgabe
