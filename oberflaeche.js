@@ -5,6 +5,7 @@
 // Fremde Texte landen immer in Textknoten, nie in innerHTML.
 import * as welt from './welt.js';
 import { FIGUREN } from './geschichten.js';
+import { gerede } from './leumund.js';
 import { BAUTEN, LAGE, STUFE_WIRKUNG, TAG } from './regeln-werte.js';
 
 const { KARTEN, FELD } = welt;
@@ -187,7 +188,7 @@ const ROLLEN = {
 };
 const BANDEN = { vipern: 'Vipern', krone: 'Krone', docks: 'Docks', polizei: 'Polizei' };
 const WAFFEN = { keine: 'Unbewaffnet', messer: 'Messer', pistole: 'Pistole', mp: 'Maschinenpistole' };
-const WERTE = { verkauf: 'Verkauf', kampf: 'Kampf', tempo: 'Tempo', loyalitaet: 'Treue' };
+const WERTE = { verkauf: 'Verkauf', kampf: 'Kampf', tempo: 'Tempo' };
 const FAHRZEUGE = { lieferwagen: 'Lieferwagen', laster: 'Laster', tarnlaster: 'Eiswagen (getarnt)', bus: 'Bus', streife: 'Streife', auto: 'Auto', schrottkarre: 'Schrottkarre', limousine: 'Limousine', sportwagen: 'Sportwagen' };
 const ZUSTAND = { faehrt: 'fährt', wartet: 'wartet', kontrolle: 'wird kontrolliert', flucht: 'auf der Flucht', laedt: 'lädt', unfall: 'hatte einen Unfall' };
 const BEFEHL_ZEICHEN = {
@@ -197,7 +198,7 @@ const BEFEHL_ZEICHEN = {
   lasterKaufen: 'laster', lasterVerkaufen: 'geld', fahren: 'laster', umleiten: 'ueber', anhalten: 'halt', weiterfahren: 'weiter', abwerfen: 'abwerfen', fliehen: 'fliehen',
   schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
   fragen: 'ohr', informant: 'ohr', informantEntlassen: 'entlassen', informantBezahlen: 'geld', autoVerkaufen: 'geld', vollgas: 'fliehen', arbeiten: 'laden', helfen: 'ansehen', versorgen: 'ansehen', ausspaehen: 'auge', praemie: 'geld', wareNehmen: 'einsammeln', verkaufenAn: 'verkaufen', grossverkauf: 'verkaufen', uebergeben: 'geld', klubKasse: 'geld', klubAusbauen: 'klub', versteckAusbauen: 'hoch', plantageHolen: 'einsammeln', freikaufen: 'geld', filiale: 'flugzeug', auftrag: 'auftrag',
-  naeherHolen: 'hoch', wegschieben: 'runter', falleStellen: 'lupe', anwalt: 'rathaus', befreien: 'fliehen', familieVersorgen: 'wohnhaus', verzeihen: 'reden', umdrehen: 'runde', unfallAnweisung: 'warnung', dienst: 'schmieren', revierSchmieren: 'schmieren', senderBieten: 'geld', senderMeldung: 'radio',
+  naeherHolen: 'hoch', beschuldigen: 'warnung', wegschieben: 'runter', falleStellen: 'lupe', anwalt: 'rathaus', befreien: 'fliehen', familieVersorgen: 'wohnhaus', verzeihen: 'reden', umdrehen: 'runde', unfallAnweisung: 'warnung', dienst: 'schmieren', revierSchmieren: 'schmieren', senderBieten: 'geld', senderMeldung: 'radio',
   einsteigen: 'auto', aussteigen: 'folgen', autoKaufen: 'auto', kofferraum: 'ware', bussgeldZahlen: 'bank', bussgeldSchmieren: 'schmieren', kontrolleHalten: 'halt', kontrolleSchmieren: 'schmieren', kontrolleFliehen: 'fliehen',
   buendelLaden: 'plane', buendelVergraben: 'baum', aufraeumen: 'plane', friedenAnbieten: 'reden', buendnisSprengen: 'rivalen',
 };
@@ -208,7 +209,7 @@ const GRUPPEN = {
 };
 // Nur falls eine Möglichkeit kein `zahlart` mitbringt
 const NUR_BANK = new Set(['bauen', 'ausbauen', 'strasseAusbauen', 'lasterKaufen', 'autoKaufen', 'reparieren', 'bussgeldZahlen']);
-const NACHFRAGEN = new Set(['entlassen', 'verkaufen', 'lasterVerkaufen', 'ueberfallen', 'informantEntlassen']);
+const NACHFRAGEN = new Set(['beschuldigen', 'entlassen', 'verkaufen', 'lasterVerkaufen', 'ueberfallen', 'informantEntlassen']);
 const ORTE = {
   versteck: ['versteck', 'Dein Unterschlupf. Was hier liegt, raubt dir so schnell keiner.'],
   feld: ['baum', 'Rote Erde, viel Sonne und niemand, der Fragen stellt.'],
@@ -257,7 +258,10 @@ const THEMEN = {
 const SICHER = ['', 'hat es irgendwo gehört', 'ist sich ziemlich sicher', 'schwört es'];
 
 // Bilder dürfen fehlen, dann zeichnen wir selbst
-let atlas = null;
+let baubilder = {};
+let pixelbauten = false;
+// Pixelkunst nur in ganzen Vielfachen zeigen, ältere große Bilder weich verkleinern
+const scharf = (e) => e.currentTarget.classList.toggle('pixel', pixelbauten && e.currentTarget.src.startsWith('data:') || e.currentTarget.naturalWidth <= 64);
 const fehlend = new Set();
 
 // ---------- Grundhandlungen: eine Handlung, zwei Wege (selbst machen oder jemanden schicken) ----------
@@ -342,8 +346,21 @@ export class Oberflaeche {
     fetch('bilder/bauten.json').then((a) => (a.ok ? a.json() : null)).then((d) => {
       if (!d?.bilder) return;
       const bild = new Image();
-      bild.onload = () => { atlas = { ...d, b: bild.naturalWidth, h: bild.naturalHeight }; this.malen(); };
-      bild.src = 'bilder/bauten.webp';
+      bild.onload = async () => {
+        const fertig = {};
+        pixelbauten = d.massstab < 1;
+        for (const { bild: name } of Object.values(BAUARTEN)) {
+          const b = eigen(d.bilder, name);
+          if (!b) continue;
+          const c = document.createElement('canvas'), m = pixelbauten ? 1 : Math.min(152 / b.w, 116 / b.h, 1);
+          c.width = Math.max(1, b.w * m); c.height = Math.max(1, b.h * m);
+          c.getContext('2d').drawImage(bild, b.x, b.y, b.w, b.h, 0, 0, c.width, c.height);
+          fertig[name] = c.toDataURL('image/png');
+        }
+        baubilder = fertig;
+        this.malen();
+      };
+      bild.src = `bilder/${/^[\w-]+\.(webp|png)$/.test(d.datei) ? d.datei : 'bauten.webp'}`;
     }).catch(() => {});
   }
 
@@ -858,16 +875,19 @@ export class Oberflaeche {
     if (this.leiste) {
       const lage = netz.status && !netz.bereit && netz.raum ? 'weg' : netz.raum ? 'da' : 'allein';
       if (this.leiste.dataset.lage !== lage) this.leiste.dataset.lage = lage;
+      // Nach der ersten Minute steht die Einladung nur noch im Menü
+      this.seitBeginn ??= Date.now();
+      if (Date.now() - this.seitBeginn > 60000) this.leiste.dataset.ruhig = '';
     }
   }
 
   menue(zahlen) {
     const offen = MENUE.filter((m) => this.offen.has(m[0]));
-    const vorn = this.schmal.matches && offen.length > 5 ? offen.slice(0, 4) : offen, hinten = offen.slice(vorn.length);
+    const vorn = this.schmal.matches ? offen.slice(0, 4) : offen, hinten = offen.slice(vorn.length);
     const neu = (key) => h('i.marke.neu', { key }, 'neu');
     const knopf = ([art, zeichen, name, taste]) => h('button', { key: art, type: 'button', 'aria-pressed': String(this.blatt?.art === art), title: `${name} (${taste.toUpperCase()})`, onclick: () => this.umschalten(art) },
       ic(zeichen), h('span', null, name), zahlen[art] > 0 ? h('i.marke', { key: 'm', role: 'img', 'aria-label': `${zahlen[art]} Probleme` }, zahlen[art]) : this.neu.has(art) && neu('n'));
-    return h('nav.menue', { key: 'menue', 'aria-label': 'Menü' }, vorn.map(knopf), hinten.length > 0 && h('button', { key: 'mehr', type: 'button', 'aria-pressed': String(this.blatt?.art === 'mehr'), onclick: () => this.umschalten('mehr') }, ic('mehr'), h('span', null, 'Mehr'), hinten.some((m) => this.neu.has(m[0])) && neu('n')));
+    return h('nav.menue', { key: 'menue', 'aria-label': 'Menü' }, vorn.map(knopf), this.schmal.matches && h('button', { key: 'mehr', type: 'button', 'aria-pressed': String(this.blatt?.art === 'mehr'), onclick: () => this.umschalten('mehr') }, ic('mehr'), h('span', null, 'Mehr'), hinten.some((m) => this.neu.has(m[0])) && neu('n')));
   }
 
   striche(voll, von) { return h('span.striche', { 'aria-hidden': 'true' }, Array.from({ length: von }, (_, i) => h('i', { klasse: i < voll ? 'an' : '' }))); }
@@ -993,7 +1013,7 @@ export class Oberflaeche {
         h('span.text', null, h('b', null, titel), h('small', null, unten)),
         f && h('button.klein', { type: 'button', onclick: () => { this.stapel = []; this.blatt = null; this.fahrzeugOeffnen(f.id); } }, ic('karte'), h('span', null, 'Karte'))),
       taten.length > 0 && h('div.reaktionen', null, taten.map((t) => h('button.knopf', { key: t.befehl, type: 'button', klasse: t.haupt ? 'haupt' : '', onclick: () => this.tun(t.befehl, t.daten) }, ic(BEFEHL_ZEICHEN[t.befehl]), h('span', null, t.kurz)))),
-      bedroht.length > (eigene ? 0 : 1) && h('p.mehr', null, `${bedroht.length - (eigene ? 0 : 1)} weitere Laster: hier droht dasselbe.`))]);
+      bedroht.length > (eigene ? 0 : 1) && h('p.mehr', null, bedroht.length - (eigene ? 0 : 1) > 1 ? 'Auch andere Laster werden gerade angehalten.' : 'Noch ein Laster wird gerade angehalten.'))]);
   }
 
   eigeneKontrolle(k) {
@@ -1074,7 +1094,7 @@ export class Oberflaeche {
   }
 
   taten(liste, id) {
-    const erster = liste.find((a) => !a.gesperrt), gruppen = new Map();
+    const erster = liste.find((a) => !a.gesperrt && !NACHFRAGEN.has(a.befehl)), gruppen = new Map();
     for (const a of liste) { const g = eigen(GRUPPEN, a.befehl) ?? ''; gruppen.set(g, [...(gruppen.get(g) ?? []), a]); }
     return [...gruppen].map(([g, l]) => h('div.taten', { key: `g${g}` }, g && l.length > 1 && h('h3', { key: 'h' }, g), l.map((a) => this.tat(a, id, a === erster))));
   }
@@ -1128,15 +1148,13 @@ export class Oberflaeche {
   portrait(f, klasse = '') {
     const bild = /^[a-z_]+$/.test(f.aussehen ?? '') && !fehlend.has(f.aussehen);
     return h('span.portrait', { key: 'p', klasse: `${klasse} art-${/^[a-z]+$/.test(f.art) ? f.art : 'passant'}` }, bild
-      ? h('img', { key: f.aussehen, src: `bilder/portraits/${f.aussehen}.webp`, alt: '', loading: 'lazy', onerror: () => { fehlend.add(f.aussehen); this.malen(); } })
+      ? h('img', { key: f.aussehen, src: `bilder/portraits/${f.aussehen}.webp`, alt: '', loading: 'lazy', onload: scharf, onerror: () => { fehlend.add(f.aussehen); this.malen(); } })
       : h('svg', { key: 'x', viewBox: '0 0 64 64', 'aria-hidden': 'true' }, h('path', { d: 'M8 64c1-16 10-21 24-21s23 5 24 21z', class: 'p1' }), h('circle', { cx: 32, cy: 28, r: 12, class: 'p2' }), h('path', { d: 'M12 23c6-3 8-3 9-8 1-7 21-7 22 0 1 5 3 5 9 8-10 5-30 5-40 0z', class: 'p1' })));
   }
 
   bauBild(art) {
-    const b = eigen(atlas?.bilder ?? {}, BAUARTEN[art]?.bild);
-    if (!b) return h('span.baubild', { key: 'b' }, ic(eigen(BAUARTEN, art) ? art : 'besitz'));
-    const m = Math.min(76 / b.w, 58 / b.h);
-    return h('span.baubild', { key: 'b' }, h('i', { style: `width:${b.w * m}px;height:${b.h * m}px;background:url(bilder/bauten.webp) ${-b.x * m}px ${-b.y * m}px/${atlas.b * m}px ${atlas.h * m}px` }));
+    const bild = eigen(baubilder, BAUARTEN[art]?.bild);
+    return h('span.baubild', { key: 'b' }, bild ? h('img', { key: 'i', src: bild, alt: '', onload: scharf }) : ic(eigen(BAUARTEN, art) ? art : 'besitz'));
   }
 
   werte(f) {
@@ -1163,10 +1181,10 @@ export class Oberflaeche {
     const vorn = typisch.map((x) => handlungen.find((m) => m.handlung === x)).filter(Boolean), hinten = handlungen.filter((m) => !vorn.includes(m));
     const feld = (m) => h('button.handlung', { key: m.handlung, type: 'button', 'aria-disabled': m.gesperrt ? 'true' : null, onclick: () => { if (m.gesperrt) { this.antworten(typeof m.gesperrt === 'string' ? m.gesperrt : 'Das geht gerade nicht.'); return this.malen(); } this.planen({ figur: f.id, handlung: m.handlung }); } }, ic(HANDLUNGEN[m.handlung].zeichen), h('span', null, HANDLUNGEN[m.handlung].name));
     // Was man in die Hand gibt oder nimmt, geht nur in der Nähe und steht deshalb nur dann gleich oben
-    const direkt = alle.filter((a) => ['einsammeln', 'wareGeben', 'waffeGeben', 'lohn', 'versorgen'].includes(a.befehl)), jetzt = direkt.filter((a) => !a.gesperrt && !a.mehr).slice(0, 2);
+    const direkt = alle.filter((a) => ['einsammeln', 'wareGeben', 'waffeGeben', 'lohn', 'versorgen'].includes(a.befehl)), jetzt = [...alle.filter((a) => ['verzeihen', 'umdrehen'].includes(a.befehl)), ...direkt.filter((a) => !a.gesperrt && !a.mehr)].slice(0, 2);
     const rest = alle.filter((a) => !jetzt.includes(a) && (a.befehl !== 'auftrag' || a.daten.auftrag.typ === 'produzieren'));
     const kurz = (typ, zeichen, name) => this.knopf(zeichen, name, () => this.tun('auftrag', { figur: f.id, auftrag: { typ } }), { 'aria-pressed': String(f.auftrag?.typ === typ) });
-    const arbeitet = f.auftrag && !['folgen', 'warten'].includes(f.auftrag.typ), kreis = this.imp.kreise?.kreis?.(f.id), eindruck = this.imp.kreise?.eindruck?.(f.id);
+    const arbeitet = f.auftrag && !['folgen', 'warten'].includes(f.auftrag.typ), kreis = this.imp.kreise?.kreis?.(f.id), eindruck = this.imp.kreise?.eindruck?.(f.id), bande = this.imp.kreise?.bandeSatz?.(f.id);
     return { titel: text(f.name, 24), zeichen: 'leute', inhalt: [
       this.personKopf(f, h('span.lagezeile', { key: 'l' }, f.ware > 0 && h('span', { key: 'w' }, ic('ware'), n0(f.ware)), f.geld > 0 && h('span', { key: 'g' }, ic('bar'), dollar(f.geld)), f.waffe !== 'keine' && h('span', { key: 'wa', title: WAFFEN[f.waffe] }, ic(f.waffe)), p && p[0] >= 70 && h('span.plakette.schlecht', { key: 'p' }, p[1]))),
       h('div.tutgerade', { key: 'satz' }, h('p', null, this.auftragSatz(f)), arbeitet && h('button.klein.stopp', { type: 'button', onclick: () => this.tun('auftrag', { figur: f.id, auftrag: { typ: 'warten' } }) }, ic('halt'), 'Stopp')),
@@ -1175,16 +1193,17 @@ export class Oberflaeche {
       jetzt.length > 0 && h('div.taten', { key: 'jetzt' }, jetzt.map((a) => this.tat(a, f.id))),
       h('details', { key: 'mehr' }, h('summary', null, 'Mehr'),
         h('div.handlungen', { key: 'h2' }, hinten.map(feld)), h('div.reihe', { key: 'kurz' }, kurz('folgen', 'folgen', 'Mitkommen'), kurz('warten', 'warten', 'Warten')),
-        this.werte(f), h('p.leise', { key: 'pl' }, [f.lohn > 0 && `Lohn ${dollar(f.lohn)} am Tag`, kreis && `Steht im Kreis „${KREISE[kreis]}“`, eindruck && text(eindruck, 160).replace(/[.]$/, '')].filter(Boolean).map((x) => `${x}. `)), this.taten(rest, f.id)),
+        this.werte(f), h('p.leise', { key: 'pl' }, [f.lohn > 0 && `Lohn ${dollar(f.lohn)} am Tag`, kreis && `Kreis: ${this.imp.kreise.kreisName?.(f.id) ?? KREISE[kreis]}`, eindruck && text(eindruck, 160).replace(/[.]$/, ''), typeof bande === 'string' && text(bande, 160).replace(/[.]$/, '')].filter(Boolean).map((x) => `${x}. `)), this.taten(rest, f.id)),
     ] };
   }
 
   fremdeAnsicht(f) {
-    const alle = this.moeglich(f.id), b = this.beziehung(f.id);
+    const alle = this.moeglich(f.id), b = this.beziehung(f.id), leumund = f.leumund ?? this.imp.fremde?.get?.(f.id)?.leumund;
     const schicken = this.schickReihe({ figur: f.id }, alle, f.art === 'spieler' ? ['reden', 'bringen', 'beobachten', 'angreifen'] : ['raeuber', 'rivale'].includes(f.art) ? ['beobachten', 'angreifen'] : ['reden', 'bezahlen', 'beobachten']);
     return { titel: text(f.name, 24), zeichen: eigen({ polizist: 'polizei', soldat: 'kaserne', haendler: 'pistole', kontakt: 'ware' }, f.art) ?? 'reden', inhalt: [
       this.personKopf(f, b && h('small.beziehung', { key: 'b' }, `Die Person ${b}.`)),
       this.imp.spitzel?.eindruck?.(f.id)?.zeichen && h('p.leise', { key: 'z' }, text(this.imp.spitzel.eindruck(f.id).zeichen, 120)),
+      f.art === 'spieler' && leumund && h('p.leise', { key: 'ruf' }, `Man sagt: „${text(gerede(leumund, String(f.name)), 160)}“`),
       f.spruch && h('blockquote', { key: 's' }, `„${text(f.spruch, 160)}“`),
       alle.length ? this.sache({ id: f.id, liste: alle, mehr: [f.art === 'passant' && this.werte(f), schicken] }) : h('p.leise', { key: 'nix' }, this.abstand(f) > 90 ? 'Geh näher ran, um zu reden.' : 'Hat dir gerade nichts zu sagen.'),
       f.art === 'spieler' && this.abstand(f) <= 260 && this.sprechfeld('Laut sagen', 'k'),
@@ -1368,7 +1387,9 @@ export class Oberflaeche {
 
   mehrAnsicht() {
     const offen = MENUE.filter((m) => this.offen.has(m[0])).slice(4);
-    return { titel: 'Mehr', zeichen: 'mehr', inhalt: h('div.handlungen', { key: 'm' }, offen.map(([art, zeichen, name]) => h('button.handlung', { key: art, type: 'button', onclick: () => this.oeffnen({ art }) }, ic(zeichen), h('span', null, name), this.neu.has(art) && h('i.marke.neu', { key: 'n' }, 'neu')))) };
+    const knopf = document.getElementById('einladen'), k = this.imp.konto, dazu = (key, zeichen, name, onclick) => h('button.handlung', { key, type: 'button', onclick }, ic(zeichen), h('span', null, name));
+    return { titel: 'Mehr', zeichen: 'mehr', inhalt: [h('p.bestand', { key: 'b' }, h('span', { key: 'v' }, ic('versteck'), `Vermögen ${dollar(this.vermoegen())}`), k.ansehen > 0 && h('span', { key: 'a' }, ic('ansehen'), `Ansehen ${n0(k.ansehen)}`)), h('div.handlungen', { key: 'm' }, offen.map(([art, zeichen, name]) => h('button.handlung', { key: art, type: 'button', onclick: () => this.oeffnen({ art }) }, ic(zeichen), h('span', null, name), this.neu.has(art) && h('i.marke.neu', { key: 'n' }, 'neu'))),
+      dazu('hilfe', 'hilfe', 'Hilfe', () => this.oeffnen({ art: 'hilfe' })), knopf && !knopf.hidden && dazu('einladen', 'anheuern', 'Einladen', () => { knopf.click(); this.antworten('Schick den Link deinen Freunden.'); this.malen(); }))] };
   }
 
   leuteAnsicht(b) {
@@ -1382,13 +1403,26 @@ export class Oberflaeche {
     return { titel: 'Deine Leute', zeichen: 'leute', inhalt: [
       ringe && this.wahl('Ansicht', { liste: 'Liste', kreise: 'Kreise' }, b.ansicht ?? 'liste', (w) => { b.ansicht = w; }),
       haft.map(([id, g]) => this.gefangenTeil(id, g)),
+      (kreise?.verlorene ?? []).map((v) => h('section.gefangen', { key: `v-${v.id}` }, h('h3', null, `${text(v.name, 24)} kommt nicht zurück`), this.taten(this.moeglich(v.id).filter((a) => a.befehl === 'familieVersorgen'), v.id))),
       ringe && b.ansicht === 'kreise' && this.kreisbild(alle),
       !(ringe && b.ansicht === 'kreise') && [
       alle.length > 6 && arten.length > 1 && this.wahl('Filter', { alle: 'Alle', ...Object.fromEntries(arten.map((a) => [a, ROLLEN[a] ?? a])) }, b.filter ?? 'alle', (w) => { b.filter = w; }),
       h('p.summe', { key: 's' }, h('span', null, `${alle.length} ${alle.length === 1 ? 'Person' : 'Leute'}`), h('b', null, summe > 0 ? `${dollar(summe)} zum Abholen` : 'Nichts abzuholen')),
       h('div.liste', { key: 'l' }, zeigen.map((f) => this.personZeile(f, () => this.oeffnen({ art: 'figur', id: f.id })))),
       !alle.length && !haft.length && h('p.leise', { key: 'n' }, 'Noch niemand. Sprich Leute auf der Straße an.')],
+      this.vorfallTeil(),
+      alle.length > 0 && typeof kreise?.gerede === 'function' && h('p.spruch', { key: 'ruf' }, `Über dich sagt man: „${text(kreise.gerede(), 160)}“`),
     ] };
+  }
+
+  /** Was schiefging und wer davon wusste. Wer geredet hat, muss man selbst herausfinden. */
+  vorfallTeil() {
+    const l = [...(this.imp.kreise?.vorfaelle ?? [])].reverse().slice(0, 6);
+    return l.length > 0 && h('details', { key: 'vorfall' }, h('summary', null, `Verdächtiges (${l.length})`), l.map((v) => {
+      const wer = (v.mitwisser ?? []).map((id) => this.figur(id)).filter((f) => f?.besitzer === 'ich');
+      return h('section.vorfall', { key: v.id }, h('p', null, text(v.text, 220), ' ', h('small', null, this.alter(v.zeit))), h('p.leise', null, wer.length ? 'Davon wussten:' : 'Von deinen Leuten wusste niemand davon.'),
+        wer.length > 0 && h('div.reihe', { key: 'r' }, wer.slice(0, 6).map((f) => h('button.klein', { key: f.id, type: 'button', onclick: () => this.oeffnen({ art: 'figur', id: f.id }) }, text(f.name, 20)))));
+    }));
   }
 
   /** Der Spieler in der Mitte, vier Ringe darum. Je weiter innen, desto mehr weiß jemand. */
