@@ -1,0 +1,151 @@
+# Bauplan: Schneekönig (Arbeitstitel)
+
+Ein Aufbau- und Straßenspiel im Browser, inspiriert von Serien wie Snowfall: Du fängst mit einer Tasche und einem Kontakt an und baust ein Imperium auf. Anfangs rennst du selbst, später delegierst du an Leute, die für dich laufen. Endlos, allein oder mit bis zu 20 Leuten in einer Stadt.
+
+Ton: Krimi-Drama mit trockenem Humor, comichafte Grafik. Erfundene Orte, Personen und Banden. Alle Figuren sind Erwachsene. Handelsware heißt „Schnee“ (Koks) und bleibt abstrakt: keine Herstellungsanleitungen, Mengen, Rezepte oder Chemie. Keine Konsum-Belohnung. Gewalt ohne Blut.
+
+## Spielgefühl
+
+1. **Laufen und reden.** Man klickt Leute auf der Straße an, sieht ihre Werte (Sterne) und heuert sie an: Dealer, Kämpfer, Läufer, Arbeiter.
+2. **Kreislauf.** Beim Kontakt am Hafen Schnee holen -> an Dealer verteilen -> sie verkaufen im Viertel -> Schulden persönlich eintreiben. Bargeld und Ware trägt man bei sich und kann ausgeraubt werden; im Versteck ist sie sicher.
+3. **Delegieren.** Läufer bekommen eine Runde (Stationen), kassieren und verteilen allein. Sie können überfallen werden, also gibt man ihnen eine Waffe oder Begleitschutz.
+4. **Druck.** Räuber, Rivalenbanden, Fahndung und Razzien. Gegenmittel: Waffen, Bestechung von Polizei, Militär, Politik.
+5. **Wachsen.** Importwege ausbauen (zu Fuß, Boot, Flugzeug), Viertel erobern, ins Ausland (Karte `plantage`) reisen und dort produzieren.
+6. **Menschen.** Leute werden mit Erfahrung besser und wollen mehr Geld. Wer schlecht behandelt wird, haut mit der Kasse ab oder verrät dich.
+7. **Zusammen.** Reden geht nur in der Nähe. Wer jemand Entfernten erreichen will, muss hingehen oder einen Boten schicken, der unterwegs erschossen werden kann. Klans, Drohungen, Verrat, Straßenkämpfe, Gebiete der anderen übernehmen.
+
+## Technik
+
+Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, keine externen URLs (keine CDNs, Fonts, Tracker). Deutsch in Bezeichnern, Oberfläche und Kommentaren. Kommentare nur, wo der Code das Warum nicht zeigt. Muss auf einem Mittelklasse-Handy mit 60 fps laufen.
+
+**Jeder Browser simuliert sein eigenes Imperium** (eigene Leute, Passanten, Räuber, Polizei). Andere Spieler sieht man über `netz.senden`. Treffer gegen fremde Figuren sind Ereignisse, über die der Besitzer der getroffenen Figur entscheidet.
+
+| Datei | Inhalt | Zuständig |
+| --- | --- | --- |
+| `welt.js` | Karten, Viertel, Orte, Kollision, Wegfindung (ohne DOM) | Welt |
+| `buehne.js` | Zeichnen auf Canvas: Boden, Objekte, Figuren, Effekte, Kamera | Welt |
+| `imperium.js`, `imperium.test.js` | alle Spielregeln (ohne DOM, ohne Netz) | Regeln |
+| `geschichten.js` | Namen, Sprüche, Aufträge, Zufallsereignisse (reine Daten) | Geschichten |
+| `oberflaeche.js`, `stil.css`, `index.html` | HUD, Dialoge, Menüs, Startseite | Oberfläche |
+| `kunst/bauten.py` -> `bilder/bauten.webp`, `bilder/bauten.json` | Gebäude, Natur, Requisiten, Fahrzeuge | Kulisse |
+| `kunst/figuren.py` -> `bilder/figuren/*.webp`, `bilder/figuren.json`, `bilder/portraits/*.webp` | Figuren | Figuren |
+| `spiel.js`, `start.js`, `netz.js`, `relay/` | Verbindung von allem, Mehrspieler | Leitung |
+
+Koordinaten: Weltpixel, 1 Feld = 48 px, x nach rechts, y nach unten. Position einer Figur = ihre Füße. Zeit in Sekunden, `dt` höchstens 0,1.
+
+### welt.js
+
+```js
+export const FELD = 48;
+export const KARTEN = {
+  stadt: {
+    id: 'stadt', name: 'Puerto Blanco', breite: 80, hoehe: 60,   // in Feldern
+    boden: ['...'],            // Zeilen, ein Zeichen je Feld, Legende in BODEN
+    objekte: [{ bild: 'haus_a', x, y, solide: [x0, y0, b, h] }],  // x,y = Anker in Weltpixeln; solide relativ dazu oder null
+    viertel: [{ id: 'hafen', name: 'Hafen', x, y, b, h, wohlstand: 1..3, rivale: 'vipern'|null }],  // Rechtecke in Weltpixeln, zusammen die ganze Karte
+    orte: { versteck, kontakt, waffen, polizei, rathaus, kaserne, flugplatz, bootssteg, klub },      // je { x, y, name }: begehbarer Punkt davor
+  },
+  plantage: { /* Dschungel im Ausland, kleiner: orte: flugplatz, labor, dorf, versteck, kaserne */ },
+};
+export function blockiert(karte, x, y, radius = 12)      // karte = ID
+export function viertelBei(karte, x, y)                  // Viertel-Objekt
+export function weg(karte, von, nach)                    // [{x,y},...] über begehbare Felder (A*, schnell genug für 60 Figuren), [] wenn unmöglich
+export function zufallspunkt(karte, viertelId, zufall)   // begehbarer Punkt, bevorzugt Gehweg
+export function freieSicht(karte, a, b)                  // für Schüsse
+```
+
+`stadt` hat 8 Viertel: `hafen, altstadt, markt, villen, industrie, strand, siedlung, zentrum`. Rivalen: `vipern` und `krone`.
+
+### buehne.js
+
+```js
+export class Buehne {
+  constructor(canvas)
+  async laden(fortschritt)                 // lädt Bilder; funktioniert auch, wenn einzelne fehlen (Platzhalter)
+  zeichnen(szene, dt)                      // einmal pro Bild
+  zuWelt(clientX, clientY) -> {x,y}        // Bildschirm -> Welt
+  figurBei(clientX, clientY) -> id|null    // großzügige Trefferfläche für Finger
+  ortBei(clientX, clientY) -> ortId|null
+}
+szene = { karte: 'stadt', kamera: {x,y}, figuren: [Figur], gebiete: Map, ziel: {x,y}|null, auswahl: id|null,
+          effekte: [{ typ: 'schuss'|'treffer'|'geld'|'text'|'staub', x, y, zuX, zuY, text }],  // nur die neuen seit dem letzten Bild
+          tageszeit: 0..1, ich: id, hinweise: [{x,y,text}] }
+```
+
+### Figur (gemeinsames Datenformat)
+
+```js
+{ id: 'n12', art: 'spieler|dealer|kaempfer|laeufer|arbeiter|passant|polizist|soldat|raeuber|rivale|haendler|kontakt|politiker|bote',
+  aussehen: 'spieler_a', name: 'Rico', karte: 'stadt', x, y, richtung: 'unten'|'oben'|'links'|'rechts',
+  animation: 'stehen'|'gehen'|'zielen'|'liegen', leben, maxLeben, waffe: 'keine'|'messer'|'pistole'|'mp',
+  besitzer: null|'ich'|<Netz-ID>|'vipern'|'krone'|'polizei', feind: bool,
+  werte: { verkauf, kampf, tempo, loyalitaet },   // 1..5, mit Nachkommastellen
+  erfahrung, auftrag: { typ, ... }, ware, geld, lohn, stimmung: 0..100, spruch: ''|'...' }
+```
+
+`aussehen`: `spieler_a..d, dealer_a..c, kaempfer_a..c, laeufer_a, arbeiter_a, passant_a..h, polizist, soldat, raeuber, vipern, krone, haendler, kontakt, politiker`. Je etwa zur Hälfte Frauen und Männer, verschiedene Hautfarben ohne Klischee-Zuordnung.
+
+### bilder/figuren.json
+
+`{ "breite": 96, "hoehe": 144, "ankerX": 48, "ankerY": 128, "massstab": 2, "spalten": 11, "animationen": { "gehen": [0,8], "stehen": [8,1], "zielen": [9,1], "liegen": [10,1] }, "zeilen": ["unten","links","rechts","oben"], "aussehen": ["spieler_a", ...] }`
+
+Bilder: `bilder/figuren/<aussehen>.webp`, Zeile = Richtung, Spalte = [erste, Anzahl]. Im Spiel in halber Größe gezeichnet, Figur etwa 58 px hoch. Portraits: `bilder/portraits/<aussehen>.webp`, 256x256, Brustbild.
+
+### bilder/bauten.json
+
+`{ "massstab": 2, "bilder": { "haus_a": { "x", "y", "w", "h", "ax", "ay", "felder": [4,3] } } }` = Ausschnitt in `bauten.webp`, Anker im Ausschnitt, Grundfläche in Feldern. Anker = Mitte der Vorderkante am Boden, Grundfläche reicht vom Anker nach oben (kleineres y).
+
+Namen (Grundfläche): `haus_a, haus_b, haus_c` (4x3), `wohnblock_a, wohnblock_b` (5x4), `laden_a, laden_b` (4x3), `villa` (6x4), `klub` (5x4), `versteck` (4x3), `polizei` (6x4), `rathaus` (7x4), `kaserne` (6x4), `waffenladen` (4x3), `lagerhalle` (6x4), `fabrik` (6x4), `hangar` (6x4), `labor` (5x3), `huette_a, huette_b` (3x2), `kirche` (4x4); `baum_a, baum_b, palme_a, palme_b, busch_a, busch_b, blumen, fels, kaktus`; `laterne, bank, muell, hydrant, zaun_h, zaun_v, kiste, kisten, fass, stand_a, stand_b, brunnen, schild, liegestuhl, telefonzelle, container_a, container_b, kran`; `auto_a, auto_b, auto_c` (seitlich), `auto_v` (von vorn), `polizeiauto, boot, frachter, flugzeug`; `koffer, paket, geld` (kleine Gegenstände).
+
+### imperium.js
+
+```js
+export class Imperium {
+  constructor({ name, stand = null, zufall = Math.random })
+  tick(dt, { dx, dy })               // Bewegungswunsch des Spielers, je -1..1
+  befehl(typ, daten) -> { ok, text } // text: kurze Meldung für den Spieler, auch bei Misserfolg
+  moeglich(figurOderOrtId) -> [{ befehl, daten, text, preis?, gesperrt? }]   // was man hier gerade tun kann, für die Oberfläche
+  ich                                // Figur des Spielers
+  figuren                            // Map id -> Figur, eigene Welt
+  gebiete                            // Map viertelId -> { besitzer: null|'ich'|'vipern'|'krone'|<Spielername>, einfluss: 0..100 }
+  konto                              // { geld, ware, lagerGeld, lagerWare, fahndung: 0..100, ruf, tag, tageszeit: 0..1 }
+  wege                               // { boot: 0..3, flugzeug: 0..3, naechste: Sekunden, menge }
+  gunst                              // { polizei, militaer, politik }: Restsekunden bzw. Stufe
+  auftraege                          // [{ id, titel, text, fortschritt: 0..1, fertig }]
+  entscheidung                       // null oder { id, titel, text, bild, wahl: [{ text }] }, Spiel läuft weiter
+  abholen() -> [{ typ, ... }]        // seit dem letzten Aufruf: { typ:'meldung', text, art:'gut'|'schlecht'|'info' } und Effekte für die Bühne ({typ:'schuss',...})
+  stand() -> JSON-Objekt             // Spielstand, unter 90.000 Zeichen
+  // Mehrspieler
+  sicht() -> Objekt                  // für die anderen: eigene Figuren auf das Nötigste gekürzt, unter 3500 Zeichen bei 40 Figuren
+  fremde                             // Map Netz-ID -> { name, klan, figuren: [Figur] }, von spiel.js gesetzt
+  netzRaus() -> [{ name, daten }]    // Ereignisse für andere Spieler
+  netzRein(name, daten, vonId)
+  gebietRaus() -> [{ id, wert }]     // geänderte Gebiete zum Speichern
+  gebietRein(id, wert)
+}
+```
+
+Befehle (`befehl(typ, daten)`): `anheuern {figur, als}`, `entlassen {figur}`, `auftrag {figur, auftrag}`, `einsammeln {figur}`, `wareGeben {figur, menge}`, `waffeGeben {figur, waffe}`, `lohn {figur, annehmen}`, `wareKaufen {menge}`, `waffeKaufen {waffe}`, `lagern {geld, ware}`, `entnehmen {geld, ware}`, `wegAusbauen {art}`, `bestechen {ziel}`, `ueberfallen {ort}`, `schiessen {x, y}`, `reisen {karte}`, `entscheiden {wahl}`, `sagen {text}`, `botschaft {figur, an, text}`, `klan {name}` (gründen, beitreten, `null` verlassen), `drohen {an, betrag}`.
+
+Aufträge: `{typ:'folgen'}`, `{typ:'warten'}`, `{typ:'verkaufen', viertel}`, `{typ:'bewachen', figur|x,y}`, `{typ:'runde', stationen:[figurId|'versteck'|'kontakt']}`, `{typ:'angreifen', viertel}`, `{typ:'produzieren'}`, `{typ:'bote', an, text}`.
+
+Delegieren wächst mit dem Ruf: Am Anfang muss man für jeden Befehl neben der Person stehen (unter 90 px). Ab Ruf 100 gibt es das Telefon (`fern: true` in `moeglich`), ab Ruf 300 kann ein Läufer zum Vorarbeiter werden, der seine Runde selbst plant.
+
+### geschichten.js
+
+```js
+export const NAMEN = { vor: [...], spitz: [...] };               // mindestens 80 / 60
+export const SPRUECHE = { passant: [...], dealer: [...], ... };   // je Figurenart, dazu 'getroffen', 'bezahlt', 'gier', 'ueberfall', 'polizei'
+export const AUFTRAEGE = [{ id, kapitel, titel, text, ziel: { typ, wert }, lohn: { geld, ruf }, danach }];
+export const EREIGNISSE = [{ id, titel, text, bild, bedingung: { abRuf, abTag, mindLeute, viertel, abFahndung, abWeg }, gewicht,
+                             wahl: [{ text, kosten, chance, gut: { text, wirkung }, schlecht: { text, wirkung } }] }];
+export const wirkung = { geld, ware, ruf, fahndung, loyalitaet, einfluss, razzia: true, ueberfall: true, figur: 'kaempfer', verlierePerson: true }; // alle optional
+```
+
+Ziel-Typen: `leute, dealer, laeufer, geldVerdient, wareVerkauft, gebiete, weg (boot|flugzeug), bestochen, waffen, ueberfallen, reisen, produziert, kaempfe, ruf, tag`.
+
+## Regeln für alle, die mitbauen
+
+- Nur die eigenen Dateien ändern, Schnittstellen genau einhalten. Fehlt etwas im Bauplan, die einfachste passende Lösung nehmen und im Abschlussbericht nennen.
+- Nicht committen und nicht pushen, das macht die Leitung.
+- Fremde Texte (Spielernamen, Nachrichten) sind nicht vertrauenswürdig: nur `textContent`, nie `innerHTML`. Netzdaten immer prüfen und begrenzen.
