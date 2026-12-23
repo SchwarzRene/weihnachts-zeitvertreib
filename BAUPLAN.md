@@ -158,6 +158,24 @@ Befehle: `abheben, einzahlen, kreditAnfragen {betrag, tage}, kreditAnnehmen {id}
 
 `welt.js` zusätzlich: Umland rund um die Stadt (`stadt` wird dafür etwa 110x84 Felder groß), Schnellstraße mit Mautstelle, Feldwege, Orte `bank, autohaus, wald, sumpf, klippen, maut`; Kanten im Straßennetz mit `{ art: 'schnell'|'haupt'|'neben'|'feld', limit }`, `ampeln: [{x, y, versatz}]`, `sperrgebiete: [{ x, y, b, h, grund }]`, `export function untergrund(karte, x, y)`. `szene.autos`, `szene.buendel`; sitzt der Spieler im Auto, zoomt die Kamera etwas heraus und die Figur wird nicht gezeichnet. Neue Bilder: `bank` (5x4), `autohaus` (6x4), `mautstelle` (4x2), `ampel`, `buendel`, `schrottkarre, limousine, sportwagen` je `_s/_u/_o`. Neue Zieltypen: `kredit, beteiligung, gefahren, entkommen, aufgeraeumt, buendnis`.
 
+## Hitze: was alles zusammenhält
+
+Jedes Viertel hat eine **Hitze** (0..100), `imperium.hitze`: Map viertelId -> Zahl, geführt in `imperium.js`, geändert über `hitzePlus(viertelId, n, grund)`. `konto.fahndung` ist dein eigener Ruf bei der Polizei in der ganzen Stadt, die Hitze gehört dem Ort und trifft jeden, der dort arbeitet, auch Rivalen und Mitspieler (Sync über `gebietRaus/gebietRein` mit der ID `hitze:<viertel>`, höchstens alle 20 s).
+
+| Hitze steigt durch | Hitze wirkt auf |
+| --- | --- |
+| Verkäufe (jeder Verkauf ein wenig, viele Dealer im selben Viertel überproportional) | Zahl der Streifen im Viertel (`logistik.js`) |
+| Schüsse, Kämpfe, gefundene Bündel | Chance bei Kontrollen von Auto und Laster (`kontrollChance({ ..., hitze })`) |
+| Laster, Produktion, Verdacht auf Gebäude | Festnahme von Dealern, danach Razzia genau dort |
+| Hinweise von Rivalen und Verrätern | Preis der Bestechung: Grundpreis x (1 + Hitze/50) |
+| | Kundschaft: ab 60 trauen sich weniger Kunden auf die Straße |
+| | Lohn: Dealer wollen Gefahrenzulage |
+| | Mieten, Bauwert und Bonität sinken leicht |
+
+Sie sinkt langsam von selbst, schneller durch Verkaufspause, Schule und Spielplatz, Ansehen oder Bestechung des Reviers: `revierSchmieren {viertel}` (bar) senkt die Hitze dort und wirkt einen Tag. Wer immer wieder dasselbe Revier schmiert, zahlt mehr, weil die Beamten gierig werden, und irgendwann packt einer aus.
+
+Daraus folgt das Spiel: Ein gutes Viertel wird heiß, je besser es läuft. Man verteilt den Verkauf, wechselt die Viertel, zahlt oder lenkt die Polizei auf Rivalen. Jede Wirkung nennt dem Spieler ihren Grund in einem Satz.
+
 ## Technik
 
 Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, keine externen URLs (keine CDNs, Fonts, Tracker). Deutsch in Bezeichnern, Oberfläche und Kommentaren. Kommentare nur, wo der Code das Warum nicht zeigt. Muss auf einem Mittelklasse-Handy mit 60 fps laufen.
