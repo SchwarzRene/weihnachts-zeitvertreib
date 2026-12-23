@@ -1,0 +1,492 @@
+/* Geldspiele: Laden, Börse, Kasino, Versteigerung, Bank */
+.gs-huelle { --gs-tinte: #33200f; --gs-papier: #f6e8c4; --gs-rost: #b5382a; --gs-messing: #d9a441; --gs-see: #24616b;
+  --gs-schrift: "Avenir Next", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; --gs-schildschrift: Rockwell, "Rockwell Nova", "Roboto Slab", "Bookman Old Style", "DejaVu Serif", Georgia, serif;
+  position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto minmax(0, 1fr); color: var(--gs-tinte); font: 16px/1.4 var(--gs-schrift); background: #c8a86a; outline: none; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+.gs-huelle *, .gs-huelle *::before, .gs-huelle *::after { box-sizing: border-box; }
+.gs-huelle [hidden] { display: none !important; }
+.gs-huelle h1, .gs-huelle h2, .gs-huelle h3, .gs-huelle p, .gs-huelle dl, .gs-huelle dd, .gs-huelle ul, .gs-huelle ol { margin: 0; padding: 0; }
+.gs-huelle ul, .gs-huelle ol { list-style: none; }
+:where(.gs-huelle) :where(button, input) { font: inherit; color: inherit; touch-action: manipulation; }
+.gs-huelle button { cursor: pointer; }
+.gs-huelle button:disabled { cursor: not-allowed; }
+.gs-huelle :focus-visible { outline: 3px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 6px #1c1008; }
+.gs-huelle h2 { font: 700 22px/1.15 var(--gs-schildschrift); text-wrap: balance; }
+.gs-huelle h3 { font: 700 16px/1.2 var(--gs-schildschrift); }
+.gs-bild, .gs-bild svg { display: block; }
+.gs-bild svg { width: 100%; height: 100%; }
+.gs-nurlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.gs-kopf { position: relative; z-index: 3; display: flex; align-items: center; gap: 12px; padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); background: linear-gradient(#2d6f78, #1d525b); border-bottom: 3px solid var(--gs-tinte); box-shadow: 0 3px 8px rgba(40, 18, 0, .4); }
+.gs-schild { flex: 1; min-width: 0; font: 700 clamp(17px, 2.4vw, 27px)/1.05 var(--gs-schildschrift); color: #ffedbe; text-shadow: 2px 2px 0 #7d2417; }
+.gs-konto { display: flex; gap: 6px; }
+.gs-topf { display: grid; padding: 3px 10px 4px; border-radius: 4px; border: 2px solid var(--gs-tinte); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gs-topf small { font-size: 12px; }
+.gs-topf b { font-size: 16px; }
+.gs-topf-bar { background: #cfe0ad; }
+.gs-topf-bank { background: var(--gs-papier); }
+.gs-knopf { min-height: 44px; min-width: 44px; padding: 8px 16px; border: 2px solid var(--gs-tinte); border-radius: 6px; background: var(--gs-papier); font-weight: 700; line-height: 1.15; box-shadow: 0 3px 0 var(--gs-tinte); transition: transform .08s, box-shadow .08s; }
+.gs-knopf:hover:not(:disabled) { filter: brightness(1.06); }
+.gs-knopf:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 var(--gs-tinte); }
+.gs-huelle .gs-haupt { background: var(--gs-rost); color: #fff6df; }
+.gs-huelle .gs-knopf:disabled { background: #cdbd96; color: #5c472c; box-shadow: none; transform: translateY(2px); }
+.gs-huelle .gs-klein { padding: 6px 10px; font-size: 15px; }
+.gs-papier { background: #f6e8c4 radial-gradient(circle at 12% 88%, rgba(150, 95, 30, .2), transparent 32%); border: 2px solid var(--gs-tinte); box-shadow: 0 8px 20px rgba(45, 20, 0, .38), inset 0 0 34px rgba(160, 105, 40, .28); }
+.gs-reiter { display: flex; }
+.gs-eingabe { width: 100%; min-width: 0; min-height: 44px; padding: 6px 10px; border: 2px solid var(--gs-tinte); border-radius: 4px; background: #fffaf0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
+.gs-eingabe::-webkit-inner-spin-button, .gs-eingabe::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.gs-betragzeile { position: relative; display: block; min-width: 0; }
+.gs-betragzeile > span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-weight: 700; pointer-events: none; }
+.gs-betragzeile .gs-eingabe { padding-right: 30px; }
+.gs-schnell { display: flex; gap: 6px; flex-wrap: wrap; }
+.gs-schnell > * { flex: 1 1 auto; }
+.gs-bon { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 8px 0 !important; border-block: 2px dashed #a5875050; border-color: #a58750; font-variant-numeric: tabular-nums; }
+.gs-bon dd { font-weight: 700; text-align: right; }
+.gs-stempel { display: inline-block; padding: 2px 9px; border: 3px solid var(--gs-rost); border-radius: 4px; color: #a02c1f; font: 700 14px/1.25 var(--gs-schildschrift); transform: rotate(-2.5deg); }
+.gs-stempel-gut { border-color: #3d6b31; color: #33602a; }
+.gs-meldung { position: absolute; z-index: 9; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); max-width: min(520px, calc(100% - 24px)); width: max-content; padding: 10px 16px; border: 2px solid var(--gs-tinte); border-left: 8px solid var(--gs-see); border-radius: 4px; background: #fff6df; color: var(--gs-tinte); font-weight: 600; box-shadow: 0 6px 18px rgba(20, 8, 0, .5); transform: translate(-50%, 160%); visibility: hidden; transition: transform .25s, visibility .25s; pointer-events: none; }
+.gs-meldung.gs-da { transform: translate(-50%, 0); visibility: visible; }
+.gs-meldung.gs-gut { border-left-color: #4c7a3f; }
+.gs-meldung.gs-schlecht { border-left-color: var(--gs-rost); }
+
+/* ---------- Laden ---------- */
+.gs-laden { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.gs-ladenraum { container-type: size; --gs-h: min(80cqh, 430px); position: relative; overflow: hidden; background: #5f9c97; }
+.gs-ladenbild { position: absolute; inset: 0; }
+.gs-markise { position: absolute; inset: 0 0 auto; height: 34px; background: repeating-linear-gradient(90deg, #c9402f 0 34px, #fbf0d4 34px 68px); border-bottom: 3px solid var(--gs-tinte); box-shadow: 0 5px 8px rgba(30, 10, 0, .35); }
+.gs-ladenuhr, .gs-kasse { position: absolute; top: 46px; z-index: 2; padding: 4px 12px; border: 3px solid var(--gs-tinte); border-radius: 5px; background: #1d1a14; color: #ffcf5e; font: 700 22px/1.2 "Courier New", ui-monospace, monospace; }
+.gs-ladenuhr { left: 12px; min-width: 76px; text-align: center; }
+.gs-ladenuhr:empty { display: none; }
+.gs-kasse { right: 12px; text-align: right; }
+.gs-kasse small { display: block; font: 13px/1.1 var(--gs-schrift); color: #ecdcb4; }
+.gs-kunde { position: absolute; left: 38%; bottom: -8px; height: var(--gs-h); aspect-ratio: 200 / 224; transform: translateX(-50%); filter: drop-shadow(5px 4px 0 rgba(40, 18, 0, .3)); }
+.gs-kunde .gs-bild { height: 100%; }
+.gs-kommt { animation: gs-kommt .34s ease-out; }
+.gs-geht { transform: translateX(-190%); opacity: 0; transition: transform .28s ease-in, opacity .28s; }
+@keyframes gs-kommt { from { transform: translateX(120%); opacity: 0; } }
+.gs-blase { position: absolute; z-index: 2; left: calc(38% + var(--gs-h) * .34); bottom: calc(var(--gs-h) * .5); display: flex; gap: 6px; padding: 10px 12px; min-height: 60px; align-items: center; border: 3px solid var(--gs-tinte); border-radius: 18px; background: #fffaf0; font-weight: 700; }
+.gs-blase::before { content: ""; position: absolute; left: -11px; bottom: 20px; width: 18px; height: 18px; background: #fffaf0; border: 3px solid var(--gs-tinte); border-width: 0 0 3px 3px; transform: rotate(45deg); }
+.gs-wunsch { position: relative; width: clamp(46px, 9vh, 76px); aspect-ratio: 1; transition: opacity .15s; }
+.gs-wunsch.gs-erledigt { opacity: .28; }
+.gs-wunsch.gs-erledigt::after { content: ""; position: absolute; left: 32%; top: 12%; width: 32%; height: 60%; border: solid #33702a; border-width: 0 7px 7px 0; transform: rotate(42deg); }
+.gs-falsch { animation: gs-falsch .3s; }
+@keyframes gs-falsch { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.gs-theke { position: relative; z-index: 2; padding: 14px 12px max(12px, env(safe-area-inset-bottom)); background: linear-gradient(#c48a4d 0 9px, #6e3e1d 9px 12px, #945a2e 12px); border-top: 3px solid var(--gs-tinte); }
+.gs-geduld { position: absolute; left: 38%; width: min(320px, 62%); transform: translateX(-50%); top: -20px; height: 13px; border: 2px solid var(--gs-tinte); border-radius: 7px; background: #4a2b15; overflow: hidden; }
+.gs-geduld i { display: block; height: 100%; background: #8fbf4f; transform-origin: left; }
+.gs-geduld.gs-knapp i { background: #ee6a3a; }
+.gs-geduld.gs-aus { visibility: hidden; }
+.gs-waren { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; max-width: 1100px; margin-inline: auto; }
+.gs-ware { position: relative; display: grid; justify-items: center; gap: 2px; padding: 6px 2px 5px; border: 2px solid var(--gs-tinte); border-radius: 8px; background: #f3dfae; box-shadow: 0 4px 0 #43230e; font-weight: 700; font-size: 14px; }
+.gs-ware .gs-bild { width: clamp(38px, 7.5vh, 74px); aspect-ratio: 1; }
+.gs-ware:disabled { filter: saturate(.55) brightness(.86); }
+.gs-ware:active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
+.gs-gegeben { animation: gs-gegeben .25s; }
+@keyframes gs-gegeben { 40% { background: #d5ee9c; transform: scale(1.06); } }
+.gs-ware kbd { position: absolute; left: 5px; top: 3px; font: 700 13px/1 var(--gs-schrift); color: #6b4a26; }
+@media (hover: none) { .gs-ware kbd, .gs-nurtasten { display: none; } }
+.gs-zettel { position: absolute; z-index: 4; left: 50%; top: 45%; width: min(380px, calc(100% - 32px)); max-height: 94%; overflow: auto; padding: 24px 22px 22px; display: grid; gap: 12px; transform: translate(-50%, -50%) rotate(-.6deg); }
+.gs-zettel::before { content: ""; position: absolute; left: 50%; top: 7px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f29a85, #a3281c 60%); box-shadow: 2px 3px 3px rgba(30, 10, 0, .4); }
+
+/* ---------- Börse ---------- */
+.gs-ort-boerse { background: #5a3a20 repeating-linear-gradient(92deg, rgba(30, 12, 0, .13) 0 2px, transparent 2px 9px); }
+.gs-boerse { min-height: 0; padding: 12px; display: grid; }
+.gs-geraet { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; padding: 14px 14px 0; border: 3px solid #1f150c; border-radius: 16px; background: linear-gradient(#d6c8a4, #b3a27a); box-shadow: inset 0 2px 0 #f3e9cd, inset 0 -8px 12px rgba(60, 40, 10, .35), 0 10px 26px rgba(15, 5, 0, .6); }
+.gs-roehre { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 5px solid #2a2219; border-radius: 12px; background: #0a130d radial-gradient(ellipse at 50% 38%, #12261a, #08100b 82%); color: #ffcf7a; font: 15px/1.35 "Courier New", ui-monospace, monospace; font-weight: 600; box-shadow: inset 0 0 40px rgba(0, 0, 0, .85); position: relative; }
+.gs-roehre::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, .13) 2px 3px); }
+.gs-typenschild { display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; color: #493618; font: 700 13px/1 var(--gs-schildschrift); }
+.gs-typenschild span { flex: 1; }
+.gs-typenschild i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #493618; background: #6d5c39; }
+.gs-typenschild i:last-child { background: #74e58f; }
+.gs-huelle .gs-rauf { color: #7dffa0; }
+.gs-huelle .gs-runter { color: #ff8f63; }
+.gs-band { overflow: hidden; border-bottom: 1px solid #5c4312; background: #0d0f07; white-space: nowrap; line-height: 28px; height: 29px; }
+.gs-band > div { display: inline-block; animation: gs-band 70s linear infinite; }
+.gs-band span { margin-right: 34px; }
+.gs-band em { font-style: normal; }
+.gs-bandtext { color: #fff0cc; }
+@keyframes gs-band { to { transform: translateX(-50%); } }
+.gs-boersenraster { min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr) 300px; }
+.gs-boerse button { font-weight: 700; }
+.gs-aktien { overflow: auto; border-right: 1px solid #5c4312; display: grid; grid-auto-rows: minmax(64px, 1fr); max-height: 100%; }
+.gs-funke { grid-column: 1 / -1; height: 100%; min-height: 0; max-height: 46px; color: #c4984a; opacity: .9; overflow: hidden; }
+.gs-eilig { padding: 5px 12px; border-top: 1px solid #5c4312; color: #fff0cc; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-aktien button { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr); gap: 1px 8px; width: 100%; min-height: 64px; padding: 9px 12px; border: 0; border-bottom: 1px solid #3a2d10; background: none; text-align: left; }
+.gs-aktien b { font-size: 18px; }
+.gs-aktienname { grid-area: 2 / 1; font-size: 12.5px; line-height: 1.2; color: #d9a95a; }
+.gs-k { text-align: right; grid-area: 1 / 2; font-size: 16px; }
+.gs-w { text-align: right; grid-area: 2 / 2; font-size: 13px; }
+.gs-aktien [aria-pressed="true"], .gs-boerse .gs-reiter [aria-pressed="true"] { background: #ffb93d; color: #140d02; }
+.gs-aktien [aria-pressed="true"] * { color: #140d02 !important; }
+.gs-aktien .gs-besitzt[aria-pressed="true"] b::after { color: #140d02 !important; }
+.gs-aktien .gs-besitzt b::after { content: " \25C6"; color: #8fd3ff; font-size: 15px; }
+.gs-chart { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.gs-kurskopf { display: flex; justify-content: space-between; align-items: end; gap: 12px; padding: 8px 12px 4px; }
+.gs-kurskopf h2 { font: 700 19px/1.1 "Courier New", ui-monospace, monospace; }
+.gs-kurskopf small { font-size: 13px; color: #d9a95a; }
+.gs-kursgross { text-align: right; white-space: nowrap; line-height: 1.1; }
+.gs-kursgross b { display: block; font-size: 26px; text-shadow: 0 0 12px rgba(255, 185, 61, .5); }
+.gs-kursgross span { font-size: 14px; }
+.gs-chartleiste { display: flex; align-items: center; flex-wrap: wrap; gap: 0 14px; padding: 0 12px; }
+.gs-boerse .gs-reiter button { min-height: 44px; min-width: 44px; padding: 4px 11px; border: 1px solid #5c4312; margin-left: -1px; background: #10180c; }
+.gs-lesung { font-size: 13px; color: #ffe2a8; white-space: pre; }
+.gs-leinwand { position: relative; min-height: 0; margin: 6px 0 4px 10px; }
+.gs-leinwand canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
+.gs-order { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); border-left: 1px solid #5c4312; }
+.gs-boerse .gs-boersenreiter button { flex: 1 1 auto; padding: 4px 3px; font-size: 13.5px; letter-spacing: -.3px; }
+.gs-pult { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+.gs-boerse h3 { font: 700 16px/1.2 "Courier New", ui-monospace, monospace; color: #fff0cc; }
+.gs-boerse .gs-eingabe { background: #060b07; border: 1px solid #b98427; color: #ffe2a8; }
+.gs-boerse .gs-knopf { background: #1c2412; border: 1px solid #b98427; border-radius: 3px; color: #ffe2a8; box-shadow: none; }
+.gs-boerse .gs-knopf:disabled { background: #14180e; color: #a58a57; border-color: #5c4312; transform: none; }
+.gs-boerse .gs-kauf:not(:disabled) { background: #7dffa0; color: #06210f; border-color: #7dffa0; }
+.gs-boerse .gs-verkauf:not(:disabled) { border-color: #ff8f63; color: #ffb393; }
+.gs-hebelzeile { display: flex; align-items: center; justify-content: space-between; }
+.gs-klein-text { font-size: 13px; color: #e2b566; }
+.gs-warnt { color: #ffb393; }
+.gs-pult dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.gs-pult dd { text-align: right; }
+.gs-depot { display: grid; gap: 6px; }
+.gs-depot button { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; min-height: 46px; padding: 6px 10px; border: 1px solid #5c4312; background: #10180c; text-align: left; }
+.gs-meldungen { display: grid; }
+.gs-meldungen li { display: grid; grid-template-columns: 48px 1fr; border-bottom: 1px dashed #4c3a14; }
+.gs-meldungen time { padding-top: 9px; font-size: 13px; color: #d9a95a; }
+.gs-meldungen button { min-height: 44px; padding: 7px 0; border: 0; background: none; text-align: left; font-size: 14px; }
+.gs-meldungen em { font-style: normal; white-space: nowrap; }
+.gs-anteilbalken { position: relative; height: 20px; border: 1px solid #b98427; background: #060b07; }
+.gs-anteilbalken i { display: block; height: 100%; background: #ffb93d; }
+.gs-anteilbalken u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #fff0cc; }
+.gs-marken { position: relative; height: 15px; font-size: 13px; line-height: 1; }
+.gs-marken span { position: absolute; transform: translateX(-50%); }
+.gs-anteilkauf { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gs-anteilkauf button b, .gs-anteilkauf button span { display: block; }
+.gs-anteilrest { display: grid; gap: 6px; }
+.gs-teilhaber { display: flex; justify-content: space-between; align-items: center; min-height: 44px; font-size: 14px; }
+
+/* ---------- Kasino ---------- */
+.gs-ort-kasino { background: #4e1218 radial-gradient(ellipse at 50% 0, #8f2a2a, #3b0c13 80%); }
+.gs-ort-kasino .gs-kopf { background: linear-gradient(#6a1a1e, #46100f); border-bottom-color: #d9a441; }
+.gs-kasino { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); color: #fbeccb; }
+.gs-tische { justify-content: center; gap: 4px; padding: 8px 12px 0; }
+.gs-tische button { flex: 0 1 170px; min-height: 44px; border: 2px solid #d9a441; border-bottom: 0; border-radius: 9px 9px 0 0; background: #35090e; font: 700 16px/1 var(--gs-schildschrift); }
+.gs-tische [aria-pressed="true"] { background: linear-gradient(#f0cd76, #cf9a35); color: #33130a; }
+.gs-tisch { min-height: 0; overflow: auto; border-top: 5px solid #cf9a35; padding: 14px max(14px, calc(50% - 600px)); display: grid; gap: 12px; grid-auto-rows: max-content; align-content: safe center; }
+.gs-kasino .gs-haupt { background: linear-gradient(#f3d27c, #c98f2c); color: #33130a; }
+.gs-kasino .gs-knopf { border-color: #2a0a08; }
+.gs-kasino .gs-knopf:not(.gs-haupt) { color: var(--gs-tinte); }
+.gs-quote { font-size: 14px; color: #f0d6a6; max-width: 62ch; }
+.gs-ansage { min-height: 48px; display: grid; place-items: center; padding: 6px 12px; text-align: center; font: 700 18px/1.2 var(--gs-schildschrift); color: #ffe9b4; }
+.gs-ansage.gs-gewonnen { color: #2d1206; background: #f0cd76; border-radius: 6px; }
+.gs-bedienung { display: grid; gap: 10px; justify-items: center; }
+.gs-taten, .gs-einsatzwahl { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; }
+.gs-jetons { display: flex; gap: 7px; justify-content: center; }
+.gs-jeton-0 { --gs-j: #a9b4ad; --gs-jt: #1d1712; } .gs-jeton-1 { --gs-j: #2d7d53; --gs-jt: #fff; } .gs-jeton-2 { --gs-j: #1f1b1a; --gs-jt: #fff; }
+.gs-jeton-3 { --gs-j: #96337f; --gs-jt: #fff; } .gs-jeton-4 { --gs-j: #c55a1c; --gs-jt: #fff; } .gs-jeton-5 { --gs-j: #dcaa32; --gs-jt: #2a1503; }
+.gs-jeton, .gs-steine { display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, var(--gs-j) 56%, transparent 57%), repeating-conic-gradient(var(--gs-j) 0 30deg, #fbf3df 30deg 60deg); color: var(--gs-jt); font-weight: 800; }
+.gs-huelle .gs-jeton { width: 48px; height: 48px; padding: 0; border: 2px solid #1d0c08; box-shadow: 0 4px 0 rgba(0, 0, 0, .45); font-size: 15px; color: var(--gs-jt); }
+.gs-jeton[aria-pressed="true"] { transform: translateY(-5px); box-shadow: 0 0 0 3px #ffe08a, 0 9px 5px rgba(0, 0, 0, .4); }
+.gs-tisch-roulette { grid-template-columns: minmax(250px, 390px) minmax(0, 1fr); column-gap: 30px; }
+.gs-kesselplatz { grid-row: 1 / 3; display: grid; gap: 8px; justify-items: center; align-content: center; }
+.gs-kessel { width: 100%; max-width: 390px; aspect-ratio: 1; filter: drop-shadow(0 10px 12px rgba(0, 0, 0, .5)); }
+.gs-kesseltext { width: 100%; display: grid; gap: 6px; }
+.gs-verlauf { display: flex; gap: 4px; justify-content: center; min-height: 28px; }
+.gs-verlauf span { width: 30px; line-height: 28px; text-align: center; border-radius: 4px; font-weight: 700; }
+.gs-rot { background: #a92a20; color: #fff; } .gs-schwarz { background: #1f1712; color: #fff; } .gs-gruen { background: #1b6f42; color: #fff; }
+.gs-filz { min-width: 0; align-self: end; padding: 14px; border: 9px solid #6b3515; border-radius: 14px; background: #17603f radial-gradient(ellipse at 50% 30%, #208055, #114a30); box-shadow: inset 0 0 0 2px #d9a441, inset 0 4px 20px rgba(0, 0, 0, .5), 0 8px 18px rgba(0, 0, 0, .45); overflow-x: auto; }
+.gs-tableau { display: grid; grid-template-columns: 46px repeat(12, minmax(44px, 1fr)) 50px; grid-template-rows: repeat(5, minmax(44px, 54px)); gap: 2px; min-width: 652px; }
+.gs-feld { position: relative; padding: 0; border: 1.5px solid #e6cf96; border-radius: 3px; color: #fff !important; font: 700 17px/1 var(--gs-schildschrift) !important; }
+.gs-aussen:not(.gs-rot):not(.gs-schwarz) { background: rgba(0, 0, 0, .16); }
+.gs-aussen { font-size: 15px !important; }
+.gs-feld:hover { filter: brightness(1.25); }
+.gs-feld.gs-treffer { outline: 4px solid #ffe08a; outline-offset: -2px; z-index: 1; }
+.gs-steine { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border: 1.5px solid #1d0c08; font: 800 12px/1 var(--gs-schrift); box-shadow: 0 3px 0 rgba(0, 0, 0, .5); animation: gs-legt .16s ease-out; }
+@keyframes gs-legt { from { transform: translateY(-22px) scale(1.25); opacity: 0; } }
+.gs-bjtisch { position: relative; justify-self: center; width: min(100%, 900px); display: grid; gap: 4px; padding: 14px 14px 16px; border: 12px solid #6b3515; border-radius: 26px 26px 200px 200px / 26px 26px 90px 90px; background: #17603f radial-gradient(ellipse at 50% 20%, #23875a, #0f452d); box-shadow: inset 0 0 0 2px #d9a441, inset 0 5px 24px rgba(0, 0, 0, .5), 0 12px 24px rgba(0, 0, 0, .5); overflow: hidden; }
+.gs-bjbild { position: absolute; inset: 0; opacity: .75; }
+.gs-bjtisch > :not(.gs-bjbild) { position: relative; }
+.gs-bjtisch .gs-ansage { margin-top: clamp(26px, 6vh, 62px); justify-self: center; min-height: 40px; background: rgba(8, 40, 25, .82); border-radius: 6px; }
+.gs-bjtisch .gs-ansage.gs-gewonnen { background: #f0cd76; }
+.gs-bjseite { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; }
+.gs-bjseite small { font-size: 15px; font-weight: 700; }
+.gs-wertschild { min-width: 34px; padding: 1px 9px; border-radius: 12px; background: #fbeccb; color: #33130a; font-weight: 800; text-align: center; }
+.gs-wertschild:empty { visibility: hidden; }
+.gs-hand { flex-basis: 100%; display: flex; justify-content: center; min-height: var(--gs-kh); --gs-kb: clamp(66px, 13.5vh, 108px); --gs-kh: calc(var(--gs-kb) * 1.4); }
+.gs-karte { width: var(--gs-kb); height: var(--gs-kh); flex: none; border-radius: 7px; background: #fffaf0; border: 1px solid #a18a62; box-shadow: -2px 4px 7px rgba(0, 0, 0, .4); animation: gs-karte .32s ease-out backwards; }
+.gs-karte:nth-child(n + 3) { margin-left: calc(var(--gs-kb) * -.42); }
+.gs-karte:nth-child(2) { margin-left: 8px; }
+.gs-hand:has(> :nth-child(3)) .gs-karte:nth-child(2) { margin-left: calc(var(--gs-kb) * -.42); }
+.gs-karte svg { display: block; width: 100%; height: 100%; }
+.gs-karte-zu { border: 5px solid #fffaf0; background: #9c2a22 repeating-linear-gradient(45deg, transparent 0 7px, rgba(255, 224, 150, .45) 7px 9px), #9c2a22 repeating-linear-gradient(-45deg, transparent 0 7px, rgba(255, 224, 150, .45) 7px 9px); background: repeating-linear-gradient(45deg, transparent 0 7px, rgba(255, 224, 150, .5) 7px 9px), repeating-linear-gradient(-45deg, transparent 0 7px, rgba(255, 224, 150, .5) 7px 9px), #9c2a22; }
+@keyframes gs-karte { from { transform: translate(180px, -160px) rotate(30deg); opacity: 0; } }
+.gs-karte.gs-wendet { animation: gs-wendet .3s ease-out; }
+@keyframes gs-wendet { from { transform: scaleX(0); } }
+.gs-tisch-automat { grid-template-columns: minmax(0, 460px) minmax(260px, 380px); justify-content: center; column-gap: 54px; }
+.gs-maschine { position: relative; padding: 0 18px 12px; border: 4px solid #2a0a08; border-radius: 90px 90px 16px 16px / 50px 50px 16px 16px; background: linear-gradient(90deg, #8f1d1a, #cf3b2b 18%, #d9503a 50%, #b52d22 82%, #7a1614); box-shadow: inset 0 0 0 4px #e3b552, 0 14px 26px rgba(0, 0, 0, .55); }
+.gs-giebel { padding: 14px 0 10px; text-align: center; font: 700 clamp(20px, 3.4vw, 27px)/1 var(--gs-schildschrift); color: #ffe7a6; text-shadow: 2px 2px 0 #4c0c0a; }
+.gs-fenster { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 10px; border-radius: 9px; background: linear-gradient(#f3d27c, #a9741f); border: 2px solid #4a2a08; }
+.gs-fenster::after { content: ""; position: absolute; left: 3px; right: 3px; top: 50%; height: 3px; margin-top: -1.5px; background: #c22a1c; opacity: .75; }
+.gs-walze { position: relative; overflow: hidden; aspect-ratio: 1 / 2.2; max-height: 38vh; width: 100%; border: 2px solid #3a2008; border-radius: 4px; background: #fbf1d6; container-type: size; }
+.gs-walze::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(40, 18, 0, .62), transparent 30% 70%, rgba(40, 18, 0, .62)); }
+/* 100 Felder = fünf Streifen, ein Feld ist ein Drittel der Fensterhöhe */
+.gs-streifen { position: absolute; left: 50%; top: 0; width: 33.3333cqh; margin-left: -16.6667cqh; height: 3333.333cqh; background-size: 100% 20%; background-repeat: repeat-y; will-change: transform; }
+.gs-walze.gs-treffer { box-shadow: 0 0 0 4px #ffe08a; }
+.gs-maschine .gs-ansage { margin-top: 10px; border-radius: 6px; background: #350908; }
+.gs-maschine .gs-ansage.gs-gewonnen { background: #f0cd76; }
+.gs-hebelarm { position: absolute; right: -46px; top: 34%; width: 48px; height: 150px; padding: 0; border: 0; background: none; }
+.gs-hebelarm i { position: absolute; left: 0; bottom: 8px; width: 26px; height: 40px; border-radius: 0 8px 8px 0; border: 3px solid #2a0a08; background: linear-gradient(#f3d27c, #a9741f); }
+.gs-hebelarm b { position: absolute; left: 24px; bottom: 26px; width: 9px; height: 100px; border-radius: 5px; background: linear-gradient(90deg, #f5f0e2, #8d8878); border: 1.5px solid #2a0a08; transform-origin: bottom; }
+.gs-hebelarm b::before { content: ""; position: absolute; left: -11px; top: -18px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #2a0a08; background: radial-gradient(circle at 35% 30%, #ffb09b, #b5281f 60%); }
+.gs-gezogen b { animation: gs-hebel .6s; }
+@keyframes gs-hebel { 40% { transform: scaleY(-.35); } }
+.gs-gewinnplan { grid-area: 1 / 2 / 3 / 3; align-self: center; padding: 14px; border: 2px solid #d9a441; border-radius: 8px; background: rgba(35, 5, 8, .72); display: grid; gap: 10px; }
+.gs-gewinnplan table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.gs-gewinnplan th { font-size: 14px; text-align: right; padding: 0 0 6px; }
+.gs-gewinnplan th:first-child { text-align: left; }
+.gs-gewinnplan td { padding: 4px 0; border-top: 1px solid #7c4a2a; text-align: right; font-weight: 700; }
+.gs-gewinnplan td:first-child { display: flex; gap: 3px; }
+.gs-gewinnplan .gs-bild { width: 32px; height: 32px; padding: 2px; border-radius: 4px; background: #fbf1d6; }
+
+/* ---------- Versteigerung ---------- */
+.gs-versteigerung { position: relative; min-height: 0; overflow: auto; display: grid; align-content: safe center; padding: 20px; }
+.gs-lagerwand { position: fixed; inset: 0; z-index: -1; background: linear-gradient(rgba(255, 196, 110, .28), rgba(50, 20, 0, .5)), repeating-linear-gradient(90deg, #8a5a33 0 78px, #5d371a 78px 81px, #94623a 81px 158px, #5d371a 158px 161px); }
+.gs-ort-geschaeft { background: none; isolation: isolate; }
+.gs-auktion { width: min(1040px, 100%); margin-inline: auto; display: grid; grid-template-columns: 1.15fr 1fr; gap: 34px; align-items: center; }
+.gs-deal { position: relative; padding: 28px 24px 22px; display: grid; gap: 14px; justify-items: start; transform: rotate(-1deg); font-size: 17px; }
+.gs-deal::before, .gs-deal::after { content: ""; position: absolute; top: 9px; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #e9e2cf, #6d6551 65%); box-shadow: 1px 2px 2px rgba(30, 10, 0, .5); }
+.gs-deal::before { left: 10px; } .gs-deal::after { right: 10px; }
+.gs-dealkopf { display: flex; gap: 18px; align-items: center; }
+.gs-dealkopf > div { display: grid; gap: 10px; justify-items: start; }
+.gs-dealbild { flex: none; width: clamp(88px, 13vw, 150px); }
+.gs-deal h2 { font-size: clamp(21px, 2.6vw, 30px); }
+.gs-deal .gs-bon { width: 100%; }
+.gs-podium { display: grid; }
+.gs-ausrufer { width: min(250px, 60%); justify-self: center; margin-bottom: -26px; }
+.gs-bieten { position: relative; display: grid; gap: 14px; padding: 18px; border: 3px solid var(--gs-tinte); border-radius: 10px; background: linear-gradient(#2d6f78, #1a4a53); color: #fff3d2; box-shadow: 0 10px 22px rgba(30, 10, 0, .5); }
+.gs-stand { display: flex; gap: 18px; align-items: center; }
+.gs-uhr { position: relative; flex: none; width: 104px; height: 104px; display: grid; place-items: center; color: var(--gs-tinte); }
+.gs-uhr .gs-bild { position: absolute; inset: 0; }
+.gs-uhr b { position: relative; font: 700 34px/1 var(--gs-schildschrift); font-variant-numeric: tabular-nums; }
+.gs-ring { transition: stroke-dashoffset .12s linear; }
+.gs-eilt .gs-uhr b { color: #a3281c; }
+.gs-hoechst { display: grid; min-width: 0; }
+.gs-hoechst b { font: 700 clamp(26px, 3.4vw, 38px)/1.1 var(--gs-schildschrift); font-variant-numeric: tabular-nums; }
+.gs-wer { overflow-wrap: anywhere; }
+.gs-meins .gs-wer { justify-self: start; padding: 1px 10px; border-radius: 4px; background: #cfe0ad; color: #21370f; font-weight: 700; }
+.gs-gebote { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.gs-gebote .gs-knopf, .gs-eigenes .gs-knopf { color: var(--gs-tinte); }
+.gs-gebote .gs-haupt:not(:disabled) { color: #fff6df; }
+.gs-gebote .gs-knopf { min-height: 54px; padding-inline: 6px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.gs-eigenes { display: grid; grid-template-columns: 1fr auto; gap: 8px; color: var(--gs-tinte); }
+
+/* ---------- Bank ---------- */
+.gs-ort-bank, .gs-ort-kredithai { background: #7a4a28; }
+.gs-bank { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 540px); }
+.gs-schalter { position: relative; min-height: 0; overflow: hidden; border-right: 3px solid var(--gs-tinte); background: #d9c08c; }
+.gs-bankbild { position: absolute; inset: 0; }
+.gs-person { position: absolute; left: 50%; bottom: 14%; height: 58%; aspect-ratio: 200 / 224; transform: translateX(-50%); filter: drop-shadow(6px 3px 0 rgba(40, 18, 0, .28)); }
+.gs-person .gs-bild { height: 100%; }
+.gs-tresen { position: absolute; inset: auto 0 0; height: 19%; border-top: 3px solid var(--gs-tinte); background: linear-gradient(#c9995a 0 14px, #5a3015 14px 17px, transparent 17px), repeating-linear-gradient(90deg, #824c26 0 118px, #5a3015 118px 122px); }
+.gs-tresen::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 34px; border-block: 5px solid #c08a2e; background: repeating-linear-gradient(90deg, #d9a441 0 5px, transparent 5px 27px); }
+.gs-rede { left: 50%; top: 16px; bottom: auto; transform: translateX(-50%); width: min(400px, calc(100% - 24px)); min-height: 0; border-radius: 14px; line-height: 1.3; }
+.gs-rede::before { left: 50%; bottom: -13px; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.gs-akte { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 12px 14px 14px; }
+.gs-bankreiter { gap: 3px; padding-inline: 6px; }
+.gs-bankreiter button { flex: 1; min-height: 44px; padding: 4px; border: 2px solid var(--gs-tinte); border-bottom: 0; border-radius: 8px 8px 0 0; background: #d3b678; font-weight: 700; }
+.gs-bankreiter [aria-pressed="true"] { background: #f6e8c4; }
+.gs-bankreiter [data-id="hai"] { background: #2c1d18; color: #f3d9a4; }
+.gs-bankreiter [data-id="hai"][aria-pressed="true"] { background: #7d2417; color: #fff3d2; }
+.gs-blatt { overflow: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.gs-zahlfeld { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.gs-zahlfeld .gs-schnell { grid-column: 1 / -1; }
+.gs-fein { font-size: 14.5px; }
+.gs-achtung { color: #96261a; font-weight: 700; }
+.gs-bonitaet { display: flex; align-items: center; gap: 16px; }
+.gs-bonuhr { flex: none; width: 140px; }
+.gs-gross { font: 700 24px/1.1 var(--gs-schildschrift); }
+.gs-vertrag { display: grid; gap: 10px; justify-items: start; padding: 14px; border: 2px solid #3d6b31; background: #fdf6de; }
+.gs-antrag { display: grid; gap: 9px; }
+.gs-laufzeit { display: grid; grid-template-columns: auto 1fr 62px; gap: 12px; align-items: center; font-weight: 700; }
+.gs-schieber { width: 100%; height: 44px; accent-color: var(--gs-rost); }
+.gs-gruende li { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 7px 0; border-bottom: 1px dashed #a58750; }
+.gs-gruende small { grid-column: 1; font-size: 14px; color: #6a4a22; }
+.gs-plus { color: #33602a; } .gs-minus { color: #96261a; }
+.gs-schuld { display: grid; gap: 8px; padding: 12px; border: 2px solid var(--gs-tinte); background: #fdf6de; }
+.gs-schuldkopf { display: flex; justify-content: space-between; align-items: baseline; }
+.gs-schuldkopf b { font: 700 20px/1.1 var(--gs-schildschrift); }
+.gs-tilgung { height: 12px; border: 2px solid var(--gs-tinte); border-radius: 6px; background: #e0c78d; overflow: hidden; }
+.gs-tilgung i { display: block; height: 100%; background: #4c7a3f; }
+.gs-hinten { background: #1d1310; }
+.gs-hinten .gs-bankbild { filter: brightness(.34) sepia(.5) saturate(1.6); }
+.gs-hinten .gs-tresen { filter: brightness(.5); }
+.gs-person, .gs-tresen { z-index: 1; }
+.gs-hinten .gs-person { filter: drop-shadow(0 0 26px rgba(255, 170, 70, .45)); }
+.gs-hinten .gs-schalter::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, rgba(255, 180, 80, .3), rgba(15, 5, 0, .45) 62%); pointer-events: none; }
+
+@media (max-width: 760px), (max-height: 720px) { .gs-ausrufer { display: none; } }
+
+/* ---------- Schmal (Handy hochkant) ---------- */
+@media (max-width: 760px) and (orientation: portrait), (max-width: 560px) {
+  .gs-kopf { gap: 8px; padding-inline: 8px; }
+  .gs-schild { font-size: 16px; }
+  .gs-topf { padding: 2px 7px 3px; }
+  .gs-topf b { font-size: 14px; }
+  .gs-zu { padding-inline: 10px; }
+  .gs-waren { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .gs-ladenraum { --gs-h: min(64cqh, 300px); }
+  .gs-kunde, .gs-geduld { left: 35%; }
+  .gs-blase:not(.gs-rede) { left: 30%; bottom: calc(var(--gs-h) + 6px); max-width: 66%; }
+  .gs-blase:not(.gs-rede)::before { left: 24px; bottom: -12px; border-width: 0 3px 3px 0; }
+  .gs-wunsch { width: 48px; }
+
+  .gs-boerse { display: block; padding: 5px; overflow: auto; }
+  .gs-geraet { display: block; padding: 6px 6px 0; border-radius: 10px; }
+  .gs-roehre { display: block; }
+  .gs-typenschild { height: 22px; }
+  .gs-boersenraster { display: block; }
+  .gs-pult { overflow: visible; }
+  .gs-funke { display: none; }
+  .gs-aktien { display: flex; overflow-x: auto; border: 0; border-bottom: 1px solid #5c4312; scrollbar-width: none; }
+  .gs-aktien button { flex: 0 0 94px; min-height: 50px; padding: 5px 8px; grid-template-columns: 1fr; border: 0; border-right: 1px solid #3a2d10; }
+  .gs-aktienname, .gs-k { display: none; }
+  .gs-aktien b { font-size: 16px; }
+  .gs-w { grid-area: 2 / 1; text-align: left; }
+  .gs-chart { grid-template-rows: auto auto 226px auto; }
+  .gs-chart > * { min-width: 0; }
+  .gs-eilig { white-space: normal; }
+  .gs-kurskopf h2 { font-size: 15px; }
+  .gs-kursgross b { font-size: 21px; }
+  .gs-zeiten { width: 100%; }
+  .gs-zeiten button { flex: 1; }
+  .gs-lesung { font-size: 12px; padding-top: 5px; letter-spacing: -.3px; }
+  .gs-order { border-left: 0; border-top: 1px solid #5c4312; }
+
+  .gs-tische { padding: 6px 6px 0; }
+  .gs-tische button { flex: 1; }
+  .gs-tisch { padding: 8px; gap: 8px; }
+  .gs-tisch-roulette, .gs-tisch-automat { grid-template-columns: minmax(0, 1fr); }
+  .gs-kesselplatz { grid-row: auto; grid-template-columns: 146px minmax(0, 1fr); }
+  .gs-tableau { grid-template-rows: repeat(5, 44px); }
+  .gs-kesseltext { align-content: center; }
+  .gs-tisch-roulette .gs-bedienung { gap: 9px; }
+  .gs-tisch-roulette .gs-taten { flex-wrap: nowrap; gap: 6px; }
+  .gs-tisch-roulette .gs-knopf { padding-inline: 10px; }
+  .gs-kesseltext { gap: 4px; }
+  .gs-kesseltext .gs-ansage { font-size: 16px; padding: 4px; }
+  .gs-verlauf { flex-wrap: wrap; max-height: 60px; overflow: hidden; }
+  .gs-kesselplatz .gs-quote { display: none; }
+  .gs-filz { padding: 6px; border-width: 5px; }
+  .gs-huelle .gs-jeton { width: 46px; height: 46px; }
+  .gs-tisch-automat { justify-items: center; }
+  .gs-maschine { width: calc(100% - 52px); margin-right: 44px; padding-inline: 12px; }
+  .gs-walze { max-height: 24vh; }
+  .gs-gewinnplan { grid-area: auto; width: 100%; }
+  .gs-bjtisch { border-width: 7px; padding: 8px 8px 14px; }
+  .gs-hand { --gs-kb: 80px; }
+  .gs-bjtisch .gs-ansage { margin-top: 40px; font-size: 16px; }
+
+  .gs-versteigerung { padding: 14px 12px; }
+  .gs-auktion { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .gs-deal { padding: 22px 16px 14px; gap: 9px; font-size: 16px; }
+  .gs-dealbild { width: 78px; }
+  .gs-bieten { padding: 12px; gap: 10px; }
+  .gs-uhr { width: 82px; height: 82px; }
+  .gs-uhr b { font-size: 27px; }
+
+  .gs-bank { grid-template-columns: minmax(0, 1fr); grid-template-rows: 176px minmax(0, 1fr); }
+  .gs-schalter { border-right: 0; border-bottom: 3px solid var(--gs-tinte); }
+  .gs-person { left: 19%; height: 84%; bottom: 4px; }
+  .gs-tresen { height: 24px; }
+  .gs-tresen::before { display: none; }
+  .gs-rede { left: 36%; right: 10px; top: 14px; width: auto; transform: none; font-size: 14.5px; max-height: 146px; overflow: auto; }
+  .gs-rede::before { display: none; }
+  .gs-akte { padding: 8px; }
+  .gs-blatt { padding: 14px 12px; }
+}
+
+/* ---------- Flach (Handy quer) ---------- */
+@media (max-height: 520px) and (orientation: landscape) {
+  .gs-kopf { padding-block: 3px; }
+  .gs-schild { font-size: 18px; }
+  .gs-topf { display: flex; align-items: baseline; gap: 6px; padding-block: 8px; }
+  .gs-markise { height: 16px; }
+  .gs-ladenuhr, .gs-kasse { top: 24px; font-size: 18px; }
+  .gs-theke { padding: 13px 10px 7px; }
+  .gs-ware { padding: 3px 2px; font-size: 13px; }
+  .gs-ware .gs-bild { width: 38px; }
+  .gs-kunde { height: 88%; }
+  .gs-blase:not(.gs-rede) { left: calc(38% + 86px); top: 34px; }
+  .gs-wunsch { width: 52px; }
+  .gs-zettel { padding: 20px 18px 14px; gap: 8px; width: min(480px, 90%); }
+
+  .gs-boerse { padding: 4px; }
+  .gs-geraet { padding: 5px 5px 0; border-radius: 10px; }
+  .gs-typenschild { height: 7px; } .gs-typenschild * { display: none; }
+  .gs-boersenraster { grid-template-columns: 78px minmax(0, 1fr) 276px; }
+  .gs-funke, .gs-eilig, .gs-kurskopf small { display: none; }
+  .gs-chart { grid-template-rows: auto auto minmax(0, 1fr); position: relative; }
+  .gs-kurskopf h2 { white-space: nowrap; }
+  .gs-schnell { gap: 4px; }
+  .gs-schnell .gs-klein { padding-inline: 6px; font-size: 14px; }
+  .gs-band { display: none; }
+  .gs-roehre { grid-template-rows: minmax(0, 1fr); }
+  .gs-aktien { grid-auto-rows: minmax(44px, 1fr); }
+  .gs-aktien button { grid-template-columns: 1fr; min-height: 44px; padding: 3px 8px; align-content: center; line-height: 1.15; }
+  .gs-aktien b { font-size: 15px; }
+  .gs-aktienname, .gs-k { display: none; }
+  .gs-w { grid-area: 2 / 1; text-align: left; font-size: 12px; }
+  .gs-kurskopf { padding: 3px 10px; align-items: center; }
+  .gs-kurskopf h2 { font-size: 14px; }
+  .gs-kursgross { display: flex; gap: 8px; align-items: baseline; } .gs-kursgross b { font-size: 18px; } .gs-kursgross span { font-size: 12px; }
+  .gs-lesung { position: absolute; left: 14px; bottom: 100%; top: auto; font-size: 11.5px; letter-spacing: -.4px; }
+  .gs-chartleiste { position: relative; }
+  .gs-lesung { bottom: auto; top: 47px; z-index: 1; }
+  .gs-leinwand { margin-top: 16px; }
+  .gs-pult { padding: 8px 10px; gap: 7px; }
+
+  .gs-kasino { grid-template-rows: minmax(0, 1fr); }
+  .gs-ort-kasino .gs-schild { font-size: 13px; flex: 0 0 94px; }
+  .gs-ort-kasino .gs-konto { margin-left: auto; }
+  .gs-ort-kasino .gs-topf { padding-inline: 6px; }
+  .gs-tische { position: absolute; z-index: 4; top: 4px; left: 112px; padding: 0; gap: 3px; }
+  .gs-tische button { flex: 0 0 auto; padding: 0 9px; font-size: 14px; border-bottom: 2px solid #d9a441; border-radius: 6px; }
+  .gs-tisch { padding: 8px 10px; gap: 7px; align-content: start; }
+  .gs-tisch-roulette { grid-template-columns: 190px minmax(0, 1fr); grid-template-rows: max-content 1fr; column-gap: 12px; }
+  .gs-filz, .gs-tisch-roulette .gs-bedienung { align-self: start; }
+  .gs-kesselplatz { align-content: start; gap: 2px; }
+  .gs-kesseltext .gs-ansage { font-size: 15px; min-height: 40px; padding: 0; }
+  .gs-kesselplatz .gs-quote { font-size: 13px; }
+  .gs-filz { padding: 4px; border-width: 4px; }
+  .gs-tableau { grid-template-rows: repeat(5, 44px); gap: 1px; }
+  .gs-tisch-roulette .gs-bedienung { display: flex; justify-content: space-between; gap: 8px; }
+  .gs-tisch-roulette .gs-taten { flex-wrap: nowrap; gap: 5px; }
+  .gs-tisch-roulette .gs-knopf { padding-inline: 8px; font-size: 14px; }
+  .gs-huelle .gs-jeton { width: 44px; height: 44px; font-size: 14px; }
+  .gs-tisch-blackjack { grid-template-columns: minmax(0, 1fr) 230px; align-items: center; }
+  .gs-bjtisch { border-width: 7px; padding: 5px 10px 8px; }
+  .gs-bjtisch .gs-ansage { margin-top: 0; min-height: 32px; font-size: 16px; }
+  .gs-bjseite { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .gs-bjseite small { grid-area: 1 / 1; justify-self: end; } .gs-bjseite .gs-wertschild { grid-area: 1 / 3; justify-self: start; }
+  .gs-hand { grid-area: 1 / 2; min-width: 160px; --gs-kb: 74px; }
+  .gs-tisch-blackjack .gs-jetons { flex-wrap: wrap; }
+  .gs-tisch-automat { grid-template-columns: minmax(0, 340px) minmax(260px, 330px); grid-template-rows: max-content 1fr; column-gap: 54px; }
+  .gs-tisch-automat .gs-bedienung { display: flex; flex-wrap: wrap; justify-content: center; align-self: start; }
+  .gs-tisch-automat .gs-jetons { gap: 4px; }
+  .gs-tisch-automat .gs-knopf { padding-inline: 9px; font-size: 14px; }
+  .gs-giebel { padding: 6px 0 4px; font-size: 17px; }
+  .gs-fenster { padding: 6px; }
+  .gs-walze { height: 104px; aspect-ratio: auto; }
+  .gs-maschine .gs-ansage { min-height: 32px; margin-top: 6px; font-size: 16px; padding: 2px 8px; }
+  .gs-hebelarm { top: 14%; }
+  .gs-gewinnplan { padding: 8px 12px; align-self: start; } .gs-gewinnplan .gs-bild { width: 25px; height: 25px; } .gs-gewinnplan td { padding: 2px 0; }
+
+  .gs-versteigerung { padding: 10px; }
+  .gs-deal { padding: 20px 16px 10px; gap: 6px; font-size: 15px; } .gs-deal h2 { font-size: 19px; } .gs-dealbild { width: 76px; }
+  .gs-bieten { padding: 10px; gap: 8px; } .gs-uhr { width: 74px; height: 74px; } .gs-uhr b { font-size: 25px; } .gs-gebote .gs-knopf { min-height: 46px; }
+  .gs-bank { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); }
+  .gs-rede { top: 8px; font-size: 14px; padding: 7px 10px; }
+  .gs-person { height: 62%; bottom: 10%; }
+  .gs-akte { padding: 6px 8px 8px; } .gs-blatt { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gs-huelle *, .gs-huelle *::before, .gs-huelle *::after { animation: none !important; transition: none !important; }
+  .gs-band { overflow-x: auto; }
+}

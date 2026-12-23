@@ -1,0 +1,256 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { KARTEN } from './welt.js';
+import { Finanzen, wuerfel } from './bank.js';
+import { BANDEN, IDS, Rivalen, haltung, machtanteile, neuerStand, schritt } from './rivalen.js';
+
+const BEGINN = 1.7e12;
+function welt({ name = 'Anna', saat = 's', geld = 1000, leute = 2, stand = null, zeit = BEGINN } = {}) {
+  const w = {
+    name, saat, zeit, konto: { geld, lagerGeld: 0, bank: 0, ansehen: 10, fahndung: 0, tag: 1 }, bauten: new Map(), gebiete: new Map(), figuren: new Map(), wut: new Map(),
+    texte: [], truppen: [], post: [],
+    jetzt() { return this.zeit; },
+    zahlen(b) { if (this.konto.geld < b) return false; this.konto.geld -= b; return true; }, gutschreiben(b) { this.konto.geld += b; },
+    bauwert(p) { return this.bauten.get(p)?.art === 'hotel' ? 20000 : 4000; }, get vermoegen() { return this.konto.geld + this.konto.bank; },
+    melden(t) { this.texte.push(t); }, fahndungPlus(n) { this.konto.fahndung += n; },
+    truppe(gruppe, ziel, n, werte) { this.truppen.push({ zeit: (this.zeit - BEGINN) / 1000, gruppe, ziel, n, werte }); return n; },
+    gebietSetzen(id, besitzer, einfluss) { this.setze(id, besitzer, einfluss); },
+    setze(id, besitzer, einfluss = 60) { const a = this.gebiete.get(id); if (a?.besitzer === besitzer && a.einfluss === einfluss) return; this.gebiete.set(id, { besitzer, einfluss }); this.post.push({ id, wert: { besitzer: besitzer === 'ich' ? name : besitzer, einfluss } }); },
+    bauSetzen(p, b) { if (this.bauten.get(p)?.besitzer) return; this.bauten.set(p, b); this.post.push({ id: `bau:${p}`, wert: b }); },
+    teilen(id, wert) { this.post.push({ id, wert: JSON.parse(JSON.stringify(wert)) }); },
+    rein({ id, wert }) {
+      if (this.finanzen.gebietRein(id, wert) || this.rivalen.gebietRein(id, wert)) return;
+      if (id.startsWith('bau:')) this.bauten.set(id.slice(4), wert);
+      else this.gebiete.set(id, { ...wert, besitzer: wert.besitzer === name ? 'ich' : wert.besitzer });
+    },
+    truppStaerke(n) { this.figuren.clear(); for (let i = 0; i < n; i++) this.figuren.set(`f${i}`, { id: `f${i}`, art: 'kaempfer', besitzer: 'ich', leben: 100 }); },
+    laufen(sekunden) { for (let i = 0; i < sekunden; i++) { this.zeit += 1000; this.rivalen.tick(1); this.finanzen.tick(1); } },
+  };
+  for (const v of KARTEN.stadt.viertel) w.gebiete.set(v.id, { besitzer: v.rivale, einfluss: v.rivale ? 60 : 0 });
+  w.truppStaerke(leute);
+  w.finanzen = new Finanzen(w);
+  w.rivalen = new Rivalen(w, stand);
+  return w;
+}
+const meine = w => [...w.gebiete].filter(([, g]) => g.besitzer === 'ich').map(([id]) => id);
+function starkMachen(w, geld = 200000) {
+  w.truppStaerke(30); w.konto.geld = geld;
+  for (const v of [...KARTEN.stadt.viertel].slice(0, 5)) w.setze(v.id, 'ich');
+}
+
+test('Gleiche Saat, gleiche Lage: gleiches Ergebnis; Eingaben bleiben unverändert', () => {
+  const w = welt(), lage = w.rivalen.lageHolen(), a = neuerStand(5), vorher = JSON.stringify([a, lage]);
+  let x = a, y = a;
+  for (let i = 0; i < 100; i++) { x = schritt(x, lage, 's').stand; y = schritt(y, lage, 's').stand; }
+  assert.deepEqual(x, y);
+  assert.equal(JSON.stringify([a, lage]), vorher);
+  assert.notDeepEqual(schritt(x, lage, 's').stand, x);
+});
+
+function stunde(saat, art) {
+  const k = { stark: { geld: 4500, plus: 1.055, leute: 35, alle: 3, ziel: 6 }, mittel: { geld: 900, plus: 1.05, leute: 16, alle: 7, ziel: 3 }, schwach: { geld: 120, plus: 1.02, leute: 3, alle: 99, ziel: 0 } }[art];
+  const w = welt({ saat, geld: 200 });
+  let buendnis = 0, verloren = 0, hoechste = 0;
+  for (let m = 0; m < 60; m++) {
+    w.konto.geld += k.geld * k.plus ** m;
+    const n = Math.floor(Math.min(k.leute, 2 + m * 0.8)), vorher = w.truppen.length;
+    w.truppStaerke(n);
+    if (m && m % k.alle === 0 && meine(w).length < k.ziel) w.setze([...w.gebiete].filter(([, g]) => g.besitzer !== 'ich').sort((a, b) => !!a[1].besitzer - !!b[1].besitzer)[0][0], 'ich');
+    w.laufen(60);
+    if (w.rivalen.buendnis?.gegen === 'ich') buendnis++;
+    for (const t of w.truppen.slice(vorher)) {
+      const d = n / Math.max(1, meine(w).length) * 1.5;
+      if (t.ziel.viertel && w.gebiete.get(t.ziel.viertel).besitzer === 'ich' && wuerfel(`${saat}${t.zeit}`) < t.n ** 2 / (t.n ** 2 + d ** 2)) { w.setze(t.ziel.viertel, t.gruppe, 45); verloren++; }
+    }
+    hoechste = Math.max(hoechste, w.rivalen.rangliste().find(r => r.id === 's:Anna').macht);
+  }
+  return { w, buendnis, verloren, hoechste };
+}
+
+test('60 Minuten: Schwache haben Ruhe, Starke bekommen ein Bündnis, mit Grenzen', () => {
+  for (const saat of ['a', 'b', 'c']) {
+    const schwach = stunde(saat, 'schwach'), mittel = stunde(saat, 'mittel'), stark = stunde(saat, 'stark');
+    assert.equal(schwach.w.truppen.length, 0);
+    assert.equal(schwach.buendnis, 0);
+    assert.ok(stark.buendnis >= 10 && stark.buendnis <= 40, `Bündnis ${stark.buendnis} min`);
+    assert.ok(stark.w.truppen.length > mittel.w.truppen.length);
+    assert.ok(stark.verloren > 0 && meine(stark.w).length >= 2, 'spürbar, aber nicht vernichtend');
+    const wellen = new Map();
+    for (const t of stark.w.truppen) wellen.set(t.zeit, (wellen.get(t.zeit) ?? 0) + t.n);
+    assert.ok(Math.max(...wellen.values()) <= 12);
+    const zeiten = [...wellen.keys()].sort((x, y) => x - y);
+    for (let i = 1; i < zeiten.length; i++) assert.ok(zeiten[i] - zeiten[i - 1] >= 60, 'Angriffe zu dicht');
+    for (const { w } of [schwach, mittel, stark]) {
+      assert.ok([...w.gebiete.values()].filter(g => IDS.includes(g.besitzer)).length <= 8);
+      for (const id of IDS) { const g = w.rivalen.st.g[id]; assert.ok(g.geld >= 0 && g.geld < 1e6 && g.leute >= 0 && g.leute <= 40, JSON.stringify(g)); }
+      assert.ok(JSON.stringify(w.rivalen.stand()).length < 4000);
+    }
+    assert.ok([...schwach.w.bauten.values()].some(b => b.besitzer === 'krone'), 'Krone baut nicht');
+    assert.ok(Object.keys(schwach.w.rivalen.st.g.krone.an).length, 'Krone kauft keine Anteile');
+  }
+});
+
+test('Bündnis kündigt sich an und beginnt nicht sofort', () => {
+  const w = welt();
+  starkMachen(w);
+  w.laufen(130);
+  const i = w.texte.findIndex(t => t.includes('Hinterzimmer')), j = w.texte.findIndex(t => t.startsWith('Bündnis gegen dich'));
+  assert.ok(i >= 0 && j > i);
+  assert.equal(w.rivalen.buendnis.gegen, 'ich');
+  assert.equal(w.truppen.length, 0);
+  w.laufen(480);
+  assert.ok(w.truppen.length > 0);
+});
+
+test('Bündnis lässt sich mit Geld, Gebiet und Verrat sprengen', () => {
+  const w = welt({ geld: 1e6 });
+  starkMachen(w, 1e6);
+  w.laufen(130);
+  const r = w.rivalen, alle = r.buendnis.mitglieder;
+  assert.equal(alle.length, 3);
+  assert.equal(r.befehl('buendnisSprengen', { gruppe: 'vipern', art: 'geld', betrag: 5 }).ok, false);
+  assert.ok(r.befehl('buendnisSprengen', { gruppe: 'vipern', art: 'geld' }).ok);
+  const vorher = meine(w).length;
+  assert.ok(r.befehl('buendnisSprengen', { gruppe: 'krone', art: 'gebiet' }).ok);
+  assert.equal(meine(w).length, vorher - 1);
+  w.laufen(30);
+  assert.equal(r.buendnis, null);
+  assert.ok(r.gruppen.get('vipern').frieden > 0 && r.gruppen.get('krone').frieden > 0);
+  w.laufen(200);
+  assert.ok(w.truppen.every(t => t.gruppe === 'docks'));
+
+  let geklappt = 0, versuche = 0;
+  for (let i = 0; i < 30; i++) {
+    const x = welt({ saat: `v${i}`, geld: 1e6 });
+    starkMachen(x, 1e6);
+    x.laufen(130);
+    if (!x.rivalen.buendnis) continue;
+    versuche++;
+    x.rivalen.befehl('ausspaehen', { gruppe: 'docks' });
+    if (x.rivalen.befehl('buendnisSprengen', { gruppe: 'docks', art: 'verrat' }).ok) geklappt++;
+  }
+  assert.ok(versuche > 20 && geklappt > 5 && geklappt < versuche, `${geklappt} von ${versuche}`);
+});
+
+test('Frieden hält, bis man ihn bricht', () => {
+  const w = welt({ geld: 50000, leute: 8 }), r = w.rivalen, preis = r.moeglich('vipern').find(m => m.befehl === 'friedenAnbieten').preis;
+  assert.equal(r.befehl('friedenAnbieten', { gruppe: 'vipern', betrag: preis - 10 }).ok, false);
+  const kasse = r.gruppen.get('vipern').geld;
+  assert.ok(r.befehl('friedenAnbieten', { gruppe: 'vipern', betrag: preis }).ok);
+  assert.equal(r.gruppen.get('vipern').geld, kasse + preis);
+  assert.equal(r.befehl('friedenAnbieten', { gruppe: 'vipern', betrag: preis }).ok, false);
+  w.laufen(40);
+  const vorher = r.gruppen.get('vipern').haltung;
+  w.setze([...w.gebiete].find(([, g]) => g.besitzer === 'vipern')[0], 'ich');
+  w.laufen(20);
+  assert.equal(r.gruppen.get('vipern').frieden, 0);
+  assert.ok(r.gruppen.get('vipern').haltung < vorher - 40);
+});
+
+test('Pläne sind geheim, bis man bezahlt; Auskünfte stimmen, außer sie sind gelogen', () => {
+  const w = welt({ geld: 5000 }), r = w.rivalen;
+  w.laufen(60);
+  assert.ok([...r.gruppen.values()].every(g => g.plan === 'unbekannt'));
+  assert.ok(!w.texte.some(t => t.includes('Spitzel')));
+  assert.ok(r.befehl('ausspaehen', { gruppe: 'vipern' }).ok);
+  assert.notEqual(r.gruppen.get('vipern').plan, 'unbekannt');
+  let etwas = 0;
+  for (let i = 0; i < 100; i++) { w.laufen(10); const a = r.auskunft('passant'); if (a) { etwas++; assert.ok(a.text.includes(r.planSagen(a.gruppe))); } }
+  assert.ok(etwas > 20 && etwas < 80);
+  assert.match(r.auskunft('sicher', true).text, /greifen/);
+  assert.ok(w.texte.some(t => t.startsWith('Dein Spitzel')));
+  w.laufen(200);
+  assert.equal(r.gruppen.get('vipern').plan, 'unbekannt');
+});
+
+test('Mehrspieler: Trotz Verzögerung derselbe Stand, Angriffe treffen nur den Besitzer', () => {
+  const a = welt({ name: 'Anna', geld: 60000, leute: 12 }), b = welt({ name: 'Ben', geld: 3000, leute: 6 }), leitung = [];
+  let gleich = 0, geprueft = 0;
+  a.setze('hafen', 'ich'); b.setze('umland', 'ich');
+  for (let s = 0; s < 2400; s++) {
+    a.laufen(1); b.zeit = a.zeit + 700; b.rivalen.tick(1); b.finanzen.tick(1);
+    if (s === 600) assert.ok(a.rivalen.befehl('friedenAnbieten', { gruppe: 'vipern', betrag: 5000 }).ok);
+    for (const [von, an] of [[a, b], [b, a]]) for (const p of von.post.splice(0)) leitung.push({ an, p, da: s + 1 + Math.floor(wuerfel(`${s}${p.id}`) * 3) });
+    for (let i = 0; i < leitung.length; i++) if (leitung[i].da <= s) { leitung[i].an.rein(leitung[i].p); leitung.splice(i--, 1); }
+    if (s % 120 === 60 && s > 200) { geprueft++; if (JSON.stringify(a.rivalen.st) === JSON.stringify(b.rivalen.st)) gleich++; }
+    if (s === 660) assert.ok(b.rivalen.st.g.vipern.f['s:Anna'] > b.rivalen.st.zug);
+  }
+  assert.ok(gleich >= geprueft * 0.8, `${gleich} von ${geprueft} gleich`);
+  for (const w of [a, b]) for (const t of w.truppen) assert.ok(t.ziel.viertel || t.ziel.bau);
+
+  // Wer später kommt, übernimmt den Stand des Raums
+  const c = welt({ name: 'Cleo', zeit: a.zeit });
+  c.rein({ id: 'bande:stand', wert: JSON.parse(a.rivalen.schnappschuss.text) });
+  assert.equal(c.rivalen.st.g.krone.handel, a.rivalen.st.g.krone.handel);
+});
+
+test('Mehr als zwei Spieler: Docks machen Pause; Schwächere dürfen ins Bündnis', () => {
+  const w = welt({ leute: 3 }), r = w.rivalen;
+  const eintrag = (geld, leute) => ({ t: w.zeit + 3e6, geld, leute, wut: {}, z: [] });
+  r.gebietRein('bande:s:Ben', eintrag(500000, 30));
+  r.gebietRein('bande:s:Cleo', eintrag(500, 2));
+  for (const v of KARTEN.stadt.viertel.slice(0, 6)) w.setze(v.id, 'Ben');
+  w.laufen(130);
+  assert.equal(r.gruppen.get('docks').aktiv, false);
+  assert.equal(r.buendnis.gegen, 'Ben');
+  assert.ok(r.befehl('buendnisBeitreten', {}).ok);
+  w.laufen(30);
+  assert.ok(r.buendnis.mitglieder.includes('ich'));
+  assert.ok(r.befehl('buendnisVerlassen', {}).ok);
+  w.laufen(30);
+  assert.ok(r.gruppen.get('krone').haltung < -20);
+});
+
+test('Lange weg: Nichts wird nachgeholt, gekaufter Frieden bleibt', () => {
+  const w = welt({ geld: 50000 });
+  w.rivalen.befehl('friedenAnbieten', { gruppe: 'krone', betrag: 5000 });
+  w.laufen(40);
+  const rest = w.rivalen.gruppen.get('krone').frieden, stand = JSON.parse(JSON.stringify(w.rivalen.stand()));
+  const neu = welt({ stand, zeit: w.zeit + 864e5 });
+  assert.equal(neu.rivalen.gruppen.get('krone').frieden, rest);
+  assert.equal(neu.rivalen.gruppen.get('vipern').geld, w.rivalen.gruppen.get('vipern').geld);
+  neu.zeit += 36e5; neu.rivalen.tick(1);
+  assert.equal(neu.truppen.length, 0);
+  assert.equal(neu.rivalen.gruppen.get('krone').frieden, rest);
+});
+
+test('Kasse der Banden: Beute zählt, Versteigerungen kosten höchstens das Übrige', () => {
+  const w = welt(), g = w.rivalen.gruppen.get('krone'), vorher = g.geld, gebote = [];
+  g.geld += 500; g.geld += 250;
+  assert.equal(g.geld, vorher + 750);
+  w.bandeBietet = (id, betrag) => gebote.push([id, betrag]);
+  for (let i = 0; i < 40; i++) { w.geschaeft = { id: `g${i}`, richtwert: 4000, mindestgebot: 1000, hoechstgebot: 0, hoechstbietender: null }; w.laufen(8); }
+  assert.ok(gebote.length > 5);
+  for (const [id, betrag] of gebote) assert.ok(betrag >= 1000 && betrag <= 4000 * BANDEN[id].gier * 1.1 + 1);
+  w.laufen(30);
+  assert.equal(w.rivalen.offeneZuege().length, 0);
+});
+
+test('Macht ergibt zusammen 1, Wut senkt die Haltung', () => {
+  const w = welt(), l = w.rivalen.lageHolen();
+  assert.ok(Math.abs([...machtanteile(w.rivalen.st, l).values()].reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  w.wut.set('vipern', 80);
+  w.laufen(20);
+  assert.equal(haltung(w.rivalen.st, w.rivalen.lage, 'vipern', 's:Anna'), -40);
+});
+
+test('Unsinn schadet nicht', () => {
+  const muell = [null, undefined, 0, -5, NaN, 1e300, '', 'x', '__proto__', [], [null], {}, { gruppe: '__proto__' }, { gruppe: 'vipern', betrag: NaN }, { gruppe: 'vipern', betrag: -1e9 }, { gruppe: 'vipern', art: '__proto__' }, { gruppe: ['vipern'] }];
+  const w = welt({ geld: 3000 }), r = w.rivalen;
+  for (const typ of ['ausspaehen', 'friedenAnbieten', 'buendnisSprengen', 'buendnisBeitreten', 'buendnisVerlassen']) for (const d of muell) assert.equal(typeof r.befehl(typ, d).text, 'string');
+  const gut = JSON.parse(JSON.stringify(r.stand()));
+  for (const m of muell) {
+    assert.equal(r.befehl(m, {}), null);
+    assert.ok(Array.isArray(r.moeglich(m)));
+    r.gebietRein(m, m); r.gebietRein('bande:s:Ben', m); r.gebietRein('bande:quatsch', m);
+    r.gebietRein('bande:s:Ben', { t: w.zeit, geld: m, leute: m, wut: m, z: [m, { nr: 1, ab: 1, art: m, g: 'vipern' }, { nr: 2, ab: 1, art: 'kasse', g: 'vipern', b: m }] });
+    const zug = r.jetztZug;
+    for (const g of [m, { vipern: m }, { vipern: { geld: m, leute: m, waffen: m, h: m, f: m, an: m, weg: { n: m }, plan: { typ: 'angriff', n: m, viertel: m, ab: m } } }, { krone: { plan: { typ: 'bauen', art: m, ab: 1 }, an: { zeitung: 1e9 } } }]) r.gebietRein('bande:stand', { zug, g, b: { gegen: m, mit: m }, druck: m, v: m, p: m, z: m });
+    r.auskunft(m); r.gruppen.get('vipern').geld = m;
+    w.laufen(15);
+    const neu = welt({ stand: m }); neu.laufen(12);
+    const halb = welt({ stand: { ...gut, st: { ...gut.st, g: m, b: m }, ich: m, wissen: m, nr: m } }); halb.laufen(12);
+  }
+  for (const id of IDS) { const g = r.st.g[id]; for (const f of ['geld', 'leute', 'waffen', 'handel']) assert.ok(Number.isFinite(g[f]) && g[f] >= 0, `${id}.${f}`); }
+  assert.ok(w.konto.geld >= 0);
+});

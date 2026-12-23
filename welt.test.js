@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FELD, KARTEN, BODEN, GEBAEUDE, blockiert, viertelBei, weg, zufallspunkt, freieSicht, bodenBei, strassenweg, strassenpunkt, untergrund, ampelPhase } from './welt.js';
+
+let saat = 7;
+const zufall = () => ((saat = (saat * 16807) % 2147483647) / 2147483647);
+const laenge = (von, w) => w.reduce(([s, a], b) => [s + Math.hypot(a.x - b.x, a.y - b.y), b], [0, von])[0];
+
+for (const [id, karte] of Object.entries(KARTEN)) {
+  test(`${id}: Boden hat die richtige Größe und bekannte Zeichen`, () => {
+    assert.equal(karte.boden.length, karte.hoehe);
+    for (const z of karte.boden) {
+      assert.equal(z.length, karte.breite);
+      for (const c of z) assert.ok(BODEN[c], `Zeichen ${c}`);
+    }
+  });
+
+  test(`${id}: Viertel decken die ganze Karte ab und überschneiden sich nur mit dem Umland`, () => {
+    for (let y = 0; y < karte.hoehe; y++) {
+      for (let x = 0; x < karte.breite; x++) {
+        const px = (x + 0.5) * FELD, py = (y + 0.5) * FELD;
+        const da = karte.viertel.filter((v) => px >= v.x && px < v.x + v.b && py >= v.y && py < v.y + v.h);
+        assert.ok(da.length >= 1 && da.filter((v) => v.id !== 'umland').length <= 1, `${x},${y}`);
+      }
+    }
+    assert.ok(viertelBei(id, -50, 99999));
+  });
+
+  test(`${id}: alle Orte sind frei und vom Versteck aus erreichbar`, () => {
+    for (const [name, ort] of Object.entries(karte.orte)) {
+      assert.ok(!blockiert(id, ort.x, ort.y), `${name} blockiert`);
+      const w = weg(id, karte.orte.versteck, ort);
+      assert.ok(w.length, `${name} unerreichbar`);
+      assert.deepEqual(w.at(-1), { x: ort.x, y: ort.y }, name);
+    }
+  });
+
+  test(`${id}: Bauplätze sind Hindernisse, ringsum erreichbar und nahe einer Straße`, () => {
+    for (const p of karte.bauplaetze) {
+      const [b, h] = p.felder.map((f) => f * FELD);
+      assert.ok(blockiert(id, p.x, p.y - h / 2));
+      for (const q of [{ x: p.x, y: p.y + 20 }, { x: p.x - b / 2 - 16, y: p.y - h / 2 }, { x: p.x + b / 2 + 16, y: p.y - h / 2 }, { x: p.x, y: p.y - h - 14 }]) {
+        assert.ok(!blockiert(id, q.x, q.y), `${p.id} zu bei ${q.x / 48},${q.y / 48}`);
+        const ziel = weg(id, karte.orte.versteck, q).at(-1);
+        assert.ok(ziel && Math.hypot(ziel.x - q.x, ziel.y - q.y) < 40, `${p.id} unerreichbar bei ${q.x / 48},${q.y / 48}`);
+      }
+      assert.ok(strassenpunkt(id, p.x, p.y).d < 8 * FELD, `${p.id} zu weit von der Straße`);
+    }
+  });
+
+  test(`${id}: jedes Viertel hat erreichbare Zufallspunkte im Viertel`, () => {
+    for (const v of karte.viertel) {
+      for (let i = 0; i < 30; i++) {
+        const p = zufallspunkt(id, v.id, zufall);
+        assert.equal(viertelBei(id, p.x, p.y).id, v.id);
+        assert.ok(weg(id, karte.orte.versteck, p).length, `${v.id} ${p.x},${p.y}`);
+      }
+    }
+  });
+
+  test(`${id}: Wege laufen nie durch Hindernisse`, () => {
+    for (let i = 0; i < 60; i++) {
+      let a = zufallspunkt(id, null, zufall);
+      for (const b of weg(id, a, zufallspunkt(id, null, zufall))) {
+        for (let t = 0; t <= 1; t += 0.05) {
+          const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+          assert.ok(!blockiert(id, x, y, 9), `${x},${y}`);
+        }
+        a = b;
+      }
+    }
+  });
+
+  test(`${id}: Gebäude und Bauplätze stehen nicht ineinander und nicht auf der Straße`, () => {
+    const haeuser = [...karte.objekte.filter((o) => GEBAEUDE[o.bild]).map((o) => ({ ...o, f: GEBAEUDE[o.bild] })), ...karte.bauplaetze.map((p) => ({ ...p, bild: p.id, f: p.felder }))]
+      .map((o) => ({ ...o, r: [o.x - o.f[0] * 24, o.y - o.f[1] * 48, o.x + o.f[0] * 24, o.y] }));
+    haeuser.forEach((a, i) => haeuser.slice(i + 1).forEach((b) => assert.ok(a.r[0] >= b.r[2] || b.r[0] >= a.r[2] || a.r[1] >= b.r[3] || b.r[1] >= a.r[3], `${a.bild} in ${b.bild}`)));
+    for (const { r, bild, x, y } of haeuser) {
+      for (let px = r[0] + 10; px < r[2]; px += 20) for (let py = r[1] + 10; py < r[3]; py += 20) {
+        assert.ok(!'awq'.includes(bodenBei(id, px, py)), `${bild} ${x / 48},${y / 48}`);
+      }
+    }
+  });
+
+  test(`${id}: Straßennetz hängt zusammen, ist für Autos frei und die Routen bleiben auf der Fahrbahn`, () => {
+    const { knoten, kanten } = karte.strassen;
+    const nachbarn = new Map(knoten.map((k) => [k.id, []])), ort = new Map(knoten.map((k) => [k.id, k]));
+    for (const k of kanten) {
+      nachbarn.get(k.von).push(k.nach); nachbarn.get(k.nach).push(k.von);
+      assert.ok(karte.viertel.some((v) => v.id === k.viertel) && k.limit > 0 && k.art);
+    }
+    const gesehen = new Set([knoten[0].id]), offen = [knoten[0].id];
+    while (offen.length) for (const n of nachbarn.get(offen.pop())) if (!gesehen.has(n)) { gesehen.add(n); offen.push(n); }
+    assert.equal(gesehen.size, knoten.length);
+    for (const k of kanten) {
+      const a = ort.get(k.von), b = ort.get(k.nach);
+      for (let t = 0; t <= 1; t += 0.1) {
+        const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+        if (Math.min(x, y, karte.breite * FELD - x, karte.hoehe * FELD - y) > 20) assert.ok(!blockiert(id, x, y, 18), `Kante zu bei ${x / 48},${y / 48}`);
+      }
+    }
+    for (let i = 0; i < 60; i++) {
+      for (const p of strassenweg(id, zufallspunkt(id, null, zufall), zufallspunkt(id, null, zufall))) {
+        assert.ok(!blockiert(id, p.x, p.y, 16), `Route zu bei ${p.x / 48},${p.y / 48}`);
+        assert.ok('aeh'.includes(bodenBei(id, p.x, p.y)) || strassenpunkt(id, p.x, p.y).d < 30, `Route neben der Straße bei ${p.x / 48},${p.y / 48}`);
+      }
+    }
+  });
+}
+
+test('Umleiten: Wird die Mitte der kürzesten Route gesperrt, gibt es eine andere', () => {
+  const { orte, bauplaetze } = KARTEN.stadt;
+  assert.equal(bauplaetze.length, 17);
+  for (const start of [orte.bootssteg, orte.flugplatz, orte.polizei, orte.versteck]) {
+    for (const p of bauplaetze) {
+      const kurz = strassenweg('stadt', start, p);
+      assert.ok(kurz.length, `${p.id}`);
+      if (laenge(kurz[0], kurz) < 900) continue;
+      const m = kurz[Math.floor(kurz.length / 2)];
+      const anders = strassenweg('stadt', start, p, { meiden: [{ ...m, radius: 120 }] });
+      assert.ok(anders.length, `${p.id} hat keinen Umweg`);
+      assert.ok(anders.every((q) => Math.hypot(q.x - m.x, q.y - m.y) > 70));
+      assert.ok(strassenweg('stadt', start, p, { ueber: [orte.rathaus] }).length);
+    }
+  }
+});
+
+test('Rechtsverkehr: Hin- und Rückweg liegen auf verschiedenen Spuren', () => {
+  const { x, y } = strassenpunkt('stadt', KARTEN.stadt.orte.rathaus.x, KARTEN.stadt.orte.rathaus.y - 300);
+  const a = { x: x - 300, y }, b = { x: x + 300, y };
+  assert.ok(strassenweg('stadt', a, b)[0].y > strassenweg('stadt', b, a).at(-1).y + 50);
+});
+
+test('Autos kommen an die Orte heran, die sie brauchen', () => {
+  const { orte, sperrgebiete, strassen } = KARTEN.stadt;
+  for (const id of ['versteck', 'autohaus', 'maut', 'wald', 'sumpf', 'klippen']) assert.ok(!blockiert('stadt', orte[id].x, orte[id].y, 18), id);
+  for (const id of ['wald', 'sumpf', 'klippen']) assert.ok(strassenpunkt('stadt', orte[id].x, orte[id].y).d < 3 * FELD, id);
+  assert.equal(untergrund('stadt', orte.maut.x, orte.maut.y), 'schnell');
+  for (const k of strassen.knoten) for (const s of sperrgebiete) assert.ok(!(k.x > s.x && k.x < s.x + s.b && k.y > s.y && k.y < s.y + s.h), `${s.grund} auf ${k.id}`);
+});
+
+test('Ampeln: nie beide Richtungen gleichzeitig frei', () => {
+  assert.ok(KARTEN.stadt.ampeln.length >= 6);
+  for (let t = 0; t < 40; t += 0.5) {
+    const p = ampelPhase({ versatz: 5 }, t);
+    assert.ok(p.waagrecht === 'rot' || p.senkrecht === 'rot');
+  }
+});
+
+test('Versteck, Laden und Hafen liegen am Anfang nah beieinander', () => {
+  const { versteck, laden, kontakt } = KARTEN.stadt.orte;
+  assert.ok(laenge(versteck, weg('stadt', versteck, laden)) / 150 < 5);
+  const s = laenge(versteck, weg('stadt', versteck, kontakt)) / 150;
+  console.log(`  Versteck - Kontakt: ${s.toFixed(1)} s`);
+  assert.ok(s < 20);
+});
+
+test('Wegfindung ist schnell genug', () => {
+  weg('stadt', { x: 100, y: 1500 }, { x: 200, y: 1500 });
+  const paare = Array.from({ length: 300 }, () => [zufallspunkt('stadt', null, zufall), zufallspunkt('stadt', null, zufall)]);
+  const start = performance.now();
+  for (const [a, b] of paare) weg('stadt', a, b);
+  const ms = (performance.now() - start) / paare.length;
+  console.log(`  ${ms.toFixed(2)} ms je Weg quer durch die Stadt`);
+  assert.ok(ms < 8);
+});
+
+test('Unsinnige Eingaben ergeben keinen Absturz', () => {
+  assert.deepEqual(weg('stadt', { x: NaN, y: 1 }, { x: 5, y: 5 }), []);
+  assert.deepEqual(strassenweg('stadt', { x: NaN, y: 1 }, { x: 5, y: 5 }), []);
+  assert.ok(weg('stadt', { x: -500, y: -500 }, { x: 2000, y: 2500 }).length);
+  assert.ok(blockiert('stadt', NaN, 0));
+  assert.equal(untergrund('stadt', -5, -5), 'wasser');
+});
+
+test('Häuser verdecken die Sicht, freie Straßen nicht', () => {
+  const haus = KARTEN.stadt.objekte.find((o) => o.bild === 'rathaus');
+  assert.equal(freieSicht('stadt', { x: haus.x, y: haus.y + 40 }, { x: haus.x, y: haus.y - 250 }), false);
+  assert.equal(freieSicht('stadt', { x: haus.x, y: haus.y + 40 }, { x: haus.x + 60, y: haus.y + 40 }), true);
+});

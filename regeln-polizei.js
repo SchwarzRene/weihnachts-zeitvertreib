@@ -1,0 +1,302 @@
+// Hitze je Viertel, Lärm und Notrufe, Streifen zu Fuß, Razzien, Militär. Nichts davon wird angekündigt.
+import { KARTEN } from './welt.js';
+import { ORT_NAH, abstand, dollar, ganz, klemme, lebt, nah, rund } from './regeln-werte.js';
+import { entfernen, gehen, imWagen, neueFigur, ort, punktIn, sieht, sprich, stadtviertel, viertelVon, waehle } from './regeln-figuren.js';
+import { neuerPassant } from './regeln-passanten.js';
+import { kaempfen, naechsterVonMir } from './regeln-kampf.js';
+
+const HOERT = { zentrum: 1, villen: 1, markt: 0.7, altstadt: 0.6, siedlung: 0.6, strand: 0.5, hafen: 0.3, industrie: 0.25 };
+const AB = [0, 30, 55, 75, 92], RUNTER = [0, 20, 45, 65, 60];
+
+export function hitzePlus(s, id, n) {
+  if (!s.hitze.has(id) || !Number.isFinite(n)) return;
+  const alt = s.hitze.get(id), neu = rund(klemme(alt + n * (n > 0 ? 1 - s.gunst.politik * 0.06 : 1), 0, 100), 3);
+  s.hitze.set(id, neu);
+  s.hitzeDelta.set(id, (s.hitzeDelta.get(id) ?? 0) + neu - alt);
+}
+export const stufe = (s, id) => s.stufen.get(id)?.n ?? 0;
+export const hitzeBei = (s, f) => (f.karte === 'stadt' ? s.hitze.get(viertelVon(f)) ?? 0 : 0);
+export const geschmiert = (s, id) => (s.reviere.get(id)?.bis ?? 0) > s.zeit;
+
+/** Jeder Schuss, egal von wem, macht das Viertel heiß und kann einen Notruf auslösen. */
+export function laerm(s, x, y, staerke) {
+  if (!(staerke > 0) || !Number.isFinite(x + y)) return;
+  const id = viertelVon({ karte: 'stadt', x, y }), l = s.laermpegel.get(id) ?? { pegel: 0, ruhe: 0 };
+  l.pegel = Math.min(60, l.pegel + Math.min(3, staerke));
+  s.laermpegel.set(id, l);
+  hitzePlus(s, id, 0.08 * Math.min(3, staerke));
+  if (s.zeit < l.ruhe || s.zufall() > 0.035 * Math.sqrt(l.pegel) * (HOERT[id] ?? 0.03) * (s.nacht ? 1.4 : 1)) return;
+  l.ruhe = s.zeit + 60;
+  const anzahl = ganz(1 + l.pegel / 15, 1, 4), dauer = Math.round(8 + s.zufall() * 12 + (s.gunst.polizei > 0 || geschmiert(s, id) ? 15 : 0));
+  const wagen = s.logistik.einsatz?.(x, y, anzahl, dauer) || 0;
+  s.einsaetze.push({ x, y, karte: 'stadt', viertel: id, ab: s.zeit + dauer + (wagen ? 60 : 8), anzahl, wagen, gehoert: false });
+}
+
+/** Die Polizei ist am Ort: Wer mit Waffe oder neben einem Bündel dort steht, ist verdächtig. */
+function einsatzAnkunft(s, e) {
+  for (let i = 0; i < Math.min(3, e.anzahl + 1); i++) polizist(s, e, { typ: 'streife', x: e.x, y: e.y, bis: s.zeit + 25 });
+  const buendel = [...(s.fahren.buendel?.values() ?? [])].some((b) => b.karte === 'stadt' && abstand(b, e) < 220);
+  if (s.angreifbar && nah(s.ich, e, 260) && (s.ich.waffe !== 'keine' || buendel)) {
+    s.fahndungPlus(buendel ? 16 : 9, 'am Tatort');
+    s.melden(buendel ? 'Du stehst neben einem Bündel, als die Polizei kommt. Schlecht.' : 'Die Polizei sieht dich bewaffnet am Tatort.', 'schlecht');
+  } else if (s.listen.eigene.some((f) => f.waffe !== 'keine' && !imWagen(f) && nah(f, e, 260))) s.fahndungPlus(4, 'Leute am Tatort');
+  if (buendel) hitzePlus(s, e.viertel, 12);
+  // Auch Rivalen machen sich verdächtig und müssen verschwinden.
+  const erwischt = new Set();
+  for (const f of s.figuren.values()) if (f.art === 'rivale' && f.auftrag.typ === 'angriff' && nah(f, e, 320)) { f.auftrag = { typ: 'abzug' }; f.k.bis = s.zeit + 40; erwischt.add(f.besitzer); }
+  for (const b of erwischt) { const g = s.rivalen.gruppen?.get(b); if (g?.geld > 0) g.geld = Math.round(g.geld * 0.95); }
+  if (erwischt.size && nah(s.ich, e, 900)) s.melden('Die Polizei treibt die Angreifer auseinander.', 'gut');
+}
+
+/** Ruf von logistik.js: Der Streifenwagen ist angekommen. */
+export function einsatzDa(s, x, y) {
+  const i = s.einsaetze.findIndex((z) => Math.hypot(z.x - x, z.y - y) < 500);
+  if (i >= 0) einsatzAnkunft(s, s.einsaetze.splice(i, 1)[0]);
+}
+
+export function polizist(s, punkt, auftrag, art = 'polizist') {
+  const soldat = art === 'soldat', leben = soldat ? 160 : 100;
+  return neueFigur(s, art, punkt.karte ?? 'stadt', punkt, {
+    besitzer: 'polizei', waffe: soldat ? 'mp' : 'pistole', auftrag, leben, maxLeben: leben,
+    werte: { verkauf: 1, kampf: soldat ? 4.5 : Math.min(4.5, 2.2 + s.haerte * 0.2), tempo: 2.6, loyalitaet: 5 }, geld: 20,
+  });
+}
+
+/** Alle 5 Sekunden: Hitze kühlt ab, Stufen der Staatsmacht steigen und fallen mit Trägheit. */
+export function hitzeRunde(s, dt) {
+  const schulen = new Map();
+  for (const p of KARTEN.stadt.bauplaetze) { const b = s.bauten.get(p.id); if (b && (b.art === 'schule' || b.art === 'spielplatz') && b.fertigIn <= 0) schulen.set(p.viertel, (schulen.get(p.viertel) ?? 0) + b.stufe); }
+  for (const id of s.hitze.keys()) {
+    const h = s.hitze.get(id), st = s.stufen.get(id);
+    let ab = (0.004 + h * 0.00042) * dt * (1 + 0.15 * (schulen.get(id) ?? 0) + s.konto.ansehen / 250);
+    if (geschmiert(s, id)) ab += 0.05 * dt;
+    if (st.n === 4) ab *= 0.6 * (s.gunst.militaer > 0 ? 2.5 : 1) * (1 + s.gunst.politik * 0.12);
+    hitzePlus(s, id, -ab + (s.istBande(s.gebiete.get(id)?.besitzer) ? 0.005 * dt : 0));
+    if (st.n < 4 && h >= AB[st.n + 1]) {
+      st.seit ??= s.zeit;
+      if (st.n === 3 && !s.geplantesMilitaer.has(id)) s.geplantesMilitaer.set(id, s.zeit + 45);
+      if (s.zeit - st.seit >= 45) stufeSetzen(s, id, st, st.n + 1);
+    } else {
+      st.seit = null;
+      s.geplantesMilitaer.delete(id);
+      if (st.n && h < RUNTER[st.n]) stufeSetzen(s, id, st, st.n - 1);
+    }
+    // Eine Besatzung greift auf heiße Nachbarn über.
+    if (st.n === 4) for (const v of stadtviertel) if (v.id !== id && s.hitze.get(v.id) > 60 && benachbart(id, v.id)) hitzePlus(s, v.id, 0.02 * dt);
+  }
+}
+
+const benachbart = (a, b) => { const [v, w] = [a, b].map((id) => stadtviertel.find((x) => x.id === id)); return v.x <= w.x + w.b && w.x <= v.x + v.b && v.y <= w.y + w.h && w.y <= v.y + v.h; };
+
+function stufeSetzen(s, id, st, n) {
+  // Ablösung: neue, strenge Beamte; alte Absprachen gelten nicht mehr.
+  if (n === 2 && n > st.n) s.reviere.set(id, { mal: s.reviere.get(id)?.mal ?? 0, bis: 0, streng: s.zeit + 480 });
+  st.n = n; st.seit = null;
+}
+
+/** Was die Staatsmacht vorhat. Liest nur spitzel.js, nie die Oberfläche. */
+export const geplant = (s) => [
+  ...(s.razzia && !s.razzia.bis ? [{ typ: 'razzia', viertel: s.razzia.viertel, ziel: s.razzia.ziel, wann: s.razzia.los }] : []),
+  ...[...s.geplantesMilitaer].map(([viertel, wann]) => ({ typ: 'militaer', viertel, ziel: null, wann })),
+  ...s.einsaetze.map((e) => ({ typ: 'einsatz', viertel: e.viertel, ziel: { x: e.x, y: e.y }, wann: e.ab })),
+];
+
+/** Einmal pro Sekunde: Notrufe, Streifen, Festnahmen, Razzien, Soldaten. */
+export function polizeiSekunde(s) {
+  for (const [id, l] of s.laermpegel) { l.pegel *= 0.955; if (l.pegel < 0.1 && s.zeit > l.ruhe) s.laermpegel.delete(id); }
+  for (const e of [...s.einsaetze]) {
+    if (!e.gehoert && nah(s.ich, e, 900)) {
+      const wagenNah = e.wagen ? [...(s.logistik.fahrzeuge?.values() ?? [])].some((w) => w.blaulicht && abstand(w, s.ich) < 900) : s.zeit > e.ab - 4;
+      if (wagenNah) { e.gehoert = true; s.melden('Sirenen! Sie kommen näher.', 'schlecht'); }
+    }
+    if (s.zeit >= e.ab) { s.einsaetze.splice(s.einsaetze.indexOf(e), 1); einsatzAnkunft(s, e); }
+  }
+  const { ich } = s, stadt = ich.karte === 'stadt', hier = stadt ? viertelVon(ich) : '', st = stufe(s, hier);
+  let streifen = 0, zivil = 0, militaer = 0;
+  for (const f of s.figuren.values()) {
+    if (f.k.zivil) zivil++;
+    if (f.besitzer !== 'polizei') continue;
+    if (f.karte !== ich.karte && f.auftrag.typ === 'streife') { entfernen(s, f); continue; }
+    if (f.art === 'soldat' && f.auftrag.viertel) {
+      if (stufe(s, f.auftrag.viertel) < 4) f.auftrag.bis ??= s.zeit;
+      else if (f.auftrag.viertel !== hier && !nah(f, ich, 1200)) entfernen(s, f);
+      else militaer++;
+    } else if (f.auftrag.typ === 'streife' && !f.auftrag.bis) streifen++;
+  }
+  if (streifen < (stadt ? 2 + Math.min(2, st) : 3)) polizist(s, { karte: ich.karte, ...ort(ich.karte, stadt ? 'polizei' : 'kaserne') }, { typ: 'streife' }, stadt ? 'polizist' : 'soldat');
+  if (st === 4 && militaer < 7) { const p = punktIn(s, 'stadt', hier); if (abstand(ich, p) > 420) polizist(s, p, { typ: 'streife', viertel: hier }, 'soldat'); }
+  if (st === 3 && zivil < 2) { const f = neuerPassant(s, 'stadt', punktIn(s, 'stadt', hier)); f.k.zivil = true; f.k.viertel = hier; f.merkmale = []; }
+  festnahmen(s);
+  razziaSekunde(s);
+}
+
+/** In heißen Vierteln werden Dealer gelegentlich direkt von der Straße geholt. */
+function festnahmen(s) {
+  for (const f of s.listen.eigene) {
+    if (f.art !== 'dealer' || f.karte !== 'stadt' || !f.k.amPlatz || !lebt(f)) continue;
+    const v = f.auftrag.viertel, h = s.hitze.get(v) ?? 0;
+    if (h < 35 || geschmiert(s, v) || s.zufall() > (h - 30) * 0.0000055 * (s.gunst.polizei > 0 ? 0.3 : 1)) continue;
+    verhaften(s, f);
+    return;
+  }
+}
+
+export function verhaften(s, f) {
+  s.melden(`${f.name} wurde verhaftet. Auf der Wache kannst du Kaution zahlen.`, 'schlecht');
+  if (s.haft.length < 12) s.haft.push({ id: f.id, name: f.name, art: f.art, aussehen: f.aussehen, werte: { ...f.werte }, merkmale: [...f.merkmale], erfahrung: f.erfahrung, lohn: f.lohn, kaution: Math.round(150 + f.erfahrung + 60 * Math.max(f.werte.verkauf, f.werte.kampf)) });
+  if (f.merkmale.includes('verraeter')) s.fahndungPlus(10);
+  entfernen(s, f);
+}
+
+/** Plant eine Razzia; davon erfährt nur, wer Informanten hat. */
+export function razziaPlanen(s, ziel = null, wartezeit = 60 + s.zufall() * 90) {
+  if (s.razzia) return false;
+  if (!ziel) {
+    const h = (f) => s.hitze.get(f.auftrag.viertel) ?? 0;
+    const leute = s.listen.eigene.filter((f) => f.art === 'dealer' && f.karte === 'stadt' && lebt(f)).sort((a, b) => h(b) - h(a));
+    ziel = leute.length && s.zufall() < 0.65 ? leute[0].id : 'versteck';
+  }
+  const viertel = ziel === 'versteck' ? viertelVon({ karte: 'stadt', ...ort('stadt', 'versteck') }) : s.figuren.get(ziel)?.auftrag.viertel ?? '';
+  s.razzia = { ziel, viertel, los: s.zeit + wartezeit, bis: 0 };
+  return true;
+}
+
+function razziaSekunde(s) {
+  const r = s.razzia, { konto } = s;
+  if (!r) {
+    if (s.zeit < s.razziaAb || !s.listen.eigene.length) return;
+    let heiss = 0;
+    for (const f of s.listen.eigene) if (f.art === 'dealer') heiss = Math.max(heiss, (s.hitze.get(f.auftrag.viertel) ?? 0) - (geschmiert(s, f.auftrag.viertel) ? 30 : 0));
+    const druck = Math.max(konto.fahndung - (s.gunst.polizei > 0 ? 90 : 55), heiss - 65);
+    if (druck > 0 && s.zufall() < 0.004 * (1 + druck / 10)) razziaPlanen(s);
+    return;
+  }
+  if (!r.bis) {
+    if (s.zeit < r.los) return;
+    r.bis = s.zeit + 130;
+    const n = Math.min(6, 3 + ganz(s.haerte / 2, 0, 3));
+    for (let i = 0; i < n; i++) polizist(s, ort('stadt', 'polizei'), { typ: 'razzia', ziel: r.ziel });
+  }
+  const trupp = [...s.figuren.values()].filter((f) => f.auftrag.typ === 'razzia');
+  if (!r.gehoert && trupp.some((f) => nah(f, s.ich, 600))) { r.gehoert = true; s.melden('Sirenen! Ein Razzia-Trupp ist unterwegs.', 'schlecht'); }
+  if (!trupp.some(lebt)) { s.fahndungPlus(10); razziaEnde(s); return; }
+  if (s.zeit > r.bis || (r.ziel !== 'versteck' && !lebt(s.figuren.get(r.ziel)))) { konto.fahndung = Math.max(0, konto.fahndung - 15); razziaEnde(s); }
+}
+
+export function razziaEnde(s) {
+  for (const f of s.figuren.values()) if (f.auftrag.typ === 'razzia') f.auftrag = { typ: 'streife', bis: s.zeit + 25 };
+  s.razzia = null;
+  s.razziaAb = s.zeit + 200;
+}
+
+function zugriff(s) {
+  const r = s.razzia, { konto } = s;
+  if (r.ziel === 'versteck') {
+    const milde = 1 - 0.12 * s.versteck;
+    const ware = Math.floor(konto.lagerWare * 0.4 * milde), geld = Math.floor(konto.lagerGeld * 0.15 * milde);
+    konto.lagerWare -= ware; konto.lagerGeld -= geld;
+    s.melden(`Razzia im Versteck: ${ware} Pakete und ${dollar(geld)} beschlagnahmt.`, 'schlecht');
+  } else verhaften(s, s.figuren.get(r.ziel));
+  konto.fahndung = rund(Math.max(0, konto.fahndung - 30), 2);
+  hitzePlus(s, r.viertel, -10);
+  razziaEnde(s);
+}
+
+/** Zivilfahnder sehen aus wie Passanten, laufen aber immer Dealern hinterher. */
+export function zivilTick(s, f, dt) {
+  const { k } = f;
+  if (stufe(s, k.viertel) < 3) { k.zivil = false; return false; }
+  if (!k.opfer || !lebt(s.figuren.get(k.opfer))) {
+    if (s.zeit < (k.suche ?? 0)) return false;
+    k.suche = s.zeit + 3;
+    k.opfer = s.listen.eigene.find((d) => d.art === 'dealer' && lebt(d) && d.auftrag.viertel === k.viertel)?.id ?? null;
+  }
+  const d = s.figuren.get(k.opfer);
+  if (d?.karte !== 'stadt') return false;
+  if (gehen(s, f, dt, d, 60, 75)) { k.beobachtet = (k.beobachtet ?? 0) + dt; if (k.beobachtet > 45) { k.beobachtet = 0; k.opfer = null; if (!geschmiert(s, k.viertel)) verhaften(s, d); } }
+  return true;
+}
+
+export function polizistTick(s, f, dt) {
+  const { k, auftrag: a } = f, { ich, konto } = s, soldat = f.art === 'soldat';
+  if (s.polizeiAlarm > s.zeit && f.karte === ich.karte) {
+    if (s.zeit >= k.denken) { k.denken = s.zeit + 0.4 + s.zufall() * 0.2; k.gegner = naechsterVonMir(s, f, a.typ === 'verteidigen' ? 420 : 340)?.id ?? null; }
+    const g = k.gegner ? s.figur(k.gegner) : null;
+    if (g && lebt(g)) return kaempfen(s, f, dt, g);
+  }
+  if (a.bis && s.zeit > a.bis) {
+    // Nicht vor den Augen des Spielers verschwinden, sondern zurückgehen.
+    if (gehen(s, f, dt, ort(f.karte, soldat ? 'kaserne' : 'polizei') ?? f, 110, 40) || !nah(f, ich, 900) || s.zeit > a.bis + 90) entfernen(s, f);
+    return;
+  }
+  if (a.typ === 'razzia') {
+    const ziel = a.ziel === 'versteck' ? ort('stadt', 'versteck') : s.figuren.get(a.ziel);
+    if (!s.razzia || !ziel) { f.auftrag = { typ: 'streife', bis: s.zeit + 20 }; return; }
+    if (gehen(s, f, dt, ziel, 135, 45)) { k.da ??= s.zeit; if (s.zeit - k.da > 2.5) zugriff(s); } else k.da = undefined;
+    return;
+  }
+  if (a.typ === 'verteidigen') { if (abstand(f, a) > 60) gehen(s, f, dt, a, 110, 40); else f.animation = 'stehen'; return; }
+  // Streife: Wer Ware trägt, kann kontrolliert werden; wer schnell genug wegläuft, entkommt.
+  const besetzt = Boolean(a.viertel) && soldat;
+  if (k.jagd) {
+    if (!s.angreifbar || s.zeit > k.jagd || abstand(f, ich) > 380) { k.jagd = 0; s.kontrolleAb = s.zeit + 60; } else {
+      if (!gehen(s, f, dt, ich, 138, 34)) return;
+      k.jagd = 0;
+      s.kontrolleAb = s.zeit + 90;
+      const strafe = Math.floor(konto.geld * 0.2), ware = Math.floor(konto.ware);
+      konto.ware = 0; konto.geld = Math.max(0, konto.geld - strafe);
+      let waffe = '';
+      if (besetzt && ich.waffe !== 'keine') { waffe = ' Deine Waffe ist auch weg.'; ich.waffe = 'keine'; }
+      s.melden(`Kontrolle! ${ware} Pakete beschlagnahmt, ${dollar(strafe)} Strafe.${waffe}`, 'schlecht');
+      return;
+    }
+  }
+  if (s.zeit >= k.denken) {
+    k.denken = s.zeit + 0.5;
+    const verdaechtig = konto.ware > 0 || (besetzt && (ich.waffe !== 'keine' || s.nacht));
+    if (verdaechtig && s.angreifbar && s.zeit > s.kontrolleAb && sieht(f, ich, 210) && !(soldat ? s.gunst.militaer > 0 : s.gunst.polizei > 0 || geschmiert(s, viertelVon(f)))) {
+      const chance = besetzt || f.karte !== 'stadt' ? 0.5 : 0.01 + konto.fahndung / 500 + hitzeBei(s, f) / 400 - konto.ansehen / 1500;
+      if (s.zufall() < chance) {
+        k.jagd = s.zeit + 9;
+        s.kontrolleAb = s.zeit + 20;
+        sprich(s, f, soldat ? 'soldat' : 'polizist', 4);
+        s.melden('Ein Beamter kommt auf dich zu. Lauf weg oder gib die Ware her!', 'schlecht');
+        return;
+      }
+    }
+  }
+  if (k.ruhe > s.zeit) { f.animation = 'stehen'; return; }
+  k.ziel ??= a.x ? { x: a.x + (s.zufall() - 0.5) * 160, y: a.y + (s.zufall() - 0.5) * 160 }
+    : punktIn(s, f.karte, a.viertel ?? ((s.zufall() < 0.5 && s.hitze.has(viertelVon(ich)) && f.karte === 'stadt' && viertelVon(ich)) || waehle(s, f.karte === 'stadt' ? stadtviertel : KARTEN[f.karte].viertel).id));
+  if (gehen(s, f, dt, k.ziel, 78, 40)) { k.ziel = null; k.ruhe = s.zeit + 1 + s.zufall() * 5; }
+}
+
+/** Der Überfall auf Wache, Kaserne oder Waffenladen: alle Verteidiger müssen fallen. */
+export function ueberfallSekunde(s) {
+  const u = s.ueberfall;
+  if (!u) return;
+  const o = { ...ort('stadt', u.ort), karte: 'stadt' };
+  if (!lebt(s.ich) || !nah(s.ich, o, 600) || s.zeit > u.bis) {
+    s.melden('Der Überfall ist gescheitert.', 'schlecht');
+    ueberfallEnde(s, u);
+    return;
+  }
+  if (u.wer.some((id) => lebt(s.figuren.get(id))) || !nah(s.ich, o, ORT_NAH + 60)) return;
+  const beute = [], namen = { messer: 'Messer', pistole: 'Pistole', mp: 'MP' };
+  for (const [w, n] of Object.entries(u.beute)) { s.waffen[w] += n; beute.push(`${n}× ${namen[w]}`); s.zaehlen('waffen', n); }
+  s.konto.ruf += u.ruf;
+  s.zaehlen('ueberfallen', 1, { ort: u.ort });
+  s.melden(`Überfall geglückt! Beute: ${beute.join(', ')}.`, 'gut');
+  ueberfallEnde(s, u);
+}
+
+function ueberfallEnde(s, u) {
+  for (const id of u.wer) { const f = s.figuren.get(id); if (lebt(f)) { f.auftrag = f.besitzer === 'polizei' ? { typ: 'streife', bis: s.zeit + 20 } : { typ: 'abzug' }; f.k.bis = s.zeit + 30; } }
+  s.ueberfall = null;
+}
+
+/** Persönliche Fahndung klingt langsam ab. */
+export function fahndungAbbauen(s, dt) {
+  const { konto } = s;
+  konto.fahndung = klemme(konto.fahndung - (0.03 + konto.fahndung * 0.0009) * (1 + konto.ansehen / 200) * dt * (s.schicht ? 2 : 1), 0, 100);
+}
