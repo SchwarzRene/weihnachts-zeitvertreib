@@ -1,7 +1,7 @@
 // node --test geldspiele.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AKTIEN, kurs, kerzen, nachricht, nachrichten, spanne } from './boerse.js';
+import { AKTIEN, kurs, kerzen, kerzenVorrat, nachricht, nachrichten, spanne, teilung, hebelgebuehr } from './boerse.js';
 import { roulette, automat, automatQuote, automatFaktor, blackjackStart, blackjackZug, blackjackWert, STREIFEN } from './kasino.js';
 import { aktuellesGeschaeft, geschaeftImFenster, ABSTAND, DAUER } from './geschaefte.js';
 
@@ -147,4 +147,37 @@ test('Geschäfte: gleich für alle, 60 s lang, abwechslungsreich', () => {
   }
   assert.equal(arten.size, 7);
   assert.ok(geschaeftImFenster(5, 'x', 4).mindestgebot > geschaeftImFenster(5, 'x', 0).mindestgebot);
+});
+
+test('Kurse: Halten bringt über 24 Stunden im Mittel nichts, Zusammenlegungen eingerechnet', t => {
+  const TAG24 = 24 * STUNDE;
+  for (const a of AKTIEN) {
+    const ertrag = [];
+    for (let i = 0; i < 40000; i++) { const s = `d${i % 150}`, z = T0 + i * 9.7e7; ertrag.push(kurs(a.id, z + TAG24, s) / kurs(a.id, z, s) / teilung(a.id, z, z + TAG24, s) - 1); }
+    const m = mittel(ertrag), fehler = Math.sqrt(mittel(ertrag.map(x => (x - m) ** 2)) / ertrag.length);
+    t.diagnostic(`${a.id}: 24 h ${(m * 100).toFixed(2)} % ± ${(fehler * 100).toFixed(2)}`);
+    assert.ok(Math.abs(m) < 0.01 + 2 * fehler, `${a.id}: ${m}`);
+  }
+});
+
+test('Zusammenlegung: Chart ohne Stufe, Kurs springt genau um den Faktor', () => {
+  for (const a of AKTIEN) {
+    let z = T0; while (teilung(a.id, z, z + 900000, 't') === 1) z += 900000;
+    let s = z; while (teilung(a.id, s, s + 1000, 't') === 1) s += 1000;
+    const f = teilung(a.id, s, s + 1000, 't');
+    assert.ok(f > 1 && Math.abs(kurs(a.id, s + 1000, 't') / kurs(a.id, s, 't') / f - 1) < 0.02);
+    assert.equal((s + 1000) % 900000, 0);
+    const [vor, nach] = kerzen(a.id, s + 60000, 3, 60000, 't');
+    assert.ok(Math.abs(nach.auf / vor.zu - 1) < 0.02);
+    assert.equal(teilung(a.id, z, z + 3 * 86400000, 't'), f);
+  }
+});
+
+test('Kerzenvorrat rechnet in Häppchen dasselbe, Hebelgebühr nur auf Geliehenes', () => {
+  let n = 0, runden = 0;
+  while (n < 40 && runden++ < 1000) n = kerzenVorrat('fluglinie', T0, 40, 900000, 'v', 0);
+  assert.equal(n, 40); assert.ok(runden > 5);
+  assert.equal(kerzen('fluglinie', T0, 40, 900000, 'v').length, 40);
+  assert.equal(hebelgebuehr({ stueck: 10, einstand: 100, hebel: 1 }, 5), 0);
+  assert.equal(hebelgebuehr({ stueck: 10, einstand: 100, hebel: 5 }, 2), 1.6);
 });

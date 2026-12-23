@@ -17,6 +17,7 @@
  *    Situationen: getroffen, bezahlt, gier (will mehr Lohn), ueberfall (Täter ruft), polizei (jemand sieht Polizei),
  *      angeheuert, entlassen, festnahme (wird verhaftet), sieg (Kampf gewonnen), warten (Auftrag 'warten'),
  *      kontrolle (Beamte halten ein Fahrzeug an), fahren (eigene Gedanken am Steuer), fahrer (Fahrer eines Lasters),
+ *      kunde (Kundschaft beim Dealer), unfall (nach einem Unfall), ernte (Leute auf dem Feld), verhoer (in Haft),
  *      buendnis (Rivalen, die sich gegen den Stärksten verbünden), militaer (Bewohner und Soldaten im besetzten Viertel)
  *    Orte: laden (Kundschaft während der Schicht), boerse, kasino, versteigerung (Mitbieter), bank (Beraterin, Berater)
  *    Höchstens 60 Zeichen.
@@ -48,6 +49,8 @@
  *      strassen   Summe der Straßenstufen aller Viertel
  *      beteiligung  Firmen, an denen man mindestens 10 % hält (Zusatz anteil: 51 = Mehrheit)
  *      informanten  fest bezahlte Informanten
+ *      kunden     eigene Stammkunden, Summe aller Viertel
+ *      felder     eigene Felder, gekauft oder gepachtet, alle Karten
  *      ansehen, ruf   der Wert aus konto
  *    Zähler (ab Beginn des Auftrags, fängt bei 0 an):
  *      geldVerdient   eingenommenes Geld aus Schneeverkauf
@@ -72,6 +75,8 @@
  *      ueberfallen    gelungene Überfälle. Zusatz ort: Orts-ID, z. B. 'polizei'
  *      reisen         Ankünfte. Zusatz karte: 'plantage'
  *      produziert     Einheiten. Zusatz karte: 'plantage' = nur dort, sonst zählt auch die Stadt
+ *      geerntet       Einheiten Rohware, die vom Feld hereingeholt wurden
+ *      grosshandel    Einheiten, die im Großen verkauft wurden
  *      kaempfe        gewonnene Kämpfe
  *      tag            Tageswechsel seit Beginn (1 = einmal Mitternacht erleben)
  *
@@ -100,11 +105,23 @@
  *      schulden (neu)    true: mindestens ein offener Kredit bei der Bank
  *      beteiligt (neu)   true: hält mindestens 10 % an einer Firma
  *      vorAuftrag (neu)  Auftrags-ID: nur solange dieser Auftrag nicht abgeschlossen ist
+ *      mindFelder (neu)  so viele eigene Felder mindestens
+ *      verhaeltnis (neu) 'freunde'|'paar'|'rivalen': {person} und {zweite} sind zwei eigene Leute mit diesem Verhältnis
+ *      innererKreis (neu)  true: {person} ist jemand aus Kreis 1 oder 2
+ *      gefangen (neu)    true: {person} ist gerade festgehalten (Polizei oder Bande)
+ *      zurueckAusHaft (neu)  true: {person} ist seit höchstens 3 Tagen wieder frei. Bitte NICHT davon abhängig machen,
+ *                        ob geredet wurde: Das Ereignis verrät es absichtlich nicht.
+ *      erinnerung (neu)  { art, nachTagen }: Es gibt eine Erinnerung dieser Art, die mindestens so alt ist.
+ *                        {person} = Name aus der Erinnerung, {damals} = ein Satz aus ERINNERUNGEN[art].
+ *                        Danach ist die Erinnerung verbraucht (dieselbe nicht noch einmal benutzen).
+ *    ACHTUNG: Kennt der Code eine Bedingung nicht, darf das Ereignis NICHT kommen, sonst stehen Platzhalter im Text.
  *    gewicht    Anteil bei der Auslosung unter allen passenden. nurFolge-Ereignisse nie auslosen (gewicht 0).
  *    einmal     (neu) kommt pro Spielstand nur einmal. Die anderen bitte frühestens nach 4 Tagen wieder.
  *    nurFolge   (neu) kommt nur, wenn ein Ausgang es mit `folge` angestoßen hat.
- *    {person}   im Text = Name einer eigenen Person. Kommt nur vor, wenn mindLeute oder mindArt gesetzt ist.
- *               Mit mindArt eine Person dieser Art wählen, sonst irgendeine. Dieselbe Person gilt für das ganze
+ *    bildVonPerson (neu) true: Portrait von {person} zeigen, falls ihr Aussehen bekannt ist, sonst `bild`.
+ *    {person}   im Text = Name einer eigenen Person. Kommt nur vor, wenn eine Bedingung sie festlegt.
+ *               Vorrang: erinnerung, verhaeltnis, innererKreis, gefangen, zurueckAusHaft, dann mindArt, sonst irgendeine
+ *               aus den eigenen Leuten. Dieselbe Person gilt für das ganze
  *               Ereignis und für verlierePerson. Einsetzen mit einsetzen(text, { person }).
  *    wahl       [{ text, kosten?, zahlart?, chance?, gut: { text, wirkung, folge? }, schlecht?: { ... } }]
  *      kosten   zahlt man beim Wählen, egal wie es ausgeht. Reicht es nicht, ist die Wahl gesperrt.
@@ -130,12 +147,27 @@
  *      verdacht (neu)    Punkte bei dem eigenen Lager mit dem höchsten Verdacht (ohne Lager: nichts), auch verborgen
  *      bonitaet (neu)    Punkte bei der Bank
  *      gunst (neu)       'polizei'|'militaer'|'politik': wirkt wie eine erfolgreiche Bestechung
+ *      furcht, fairness, wort (neu)   Punkte im Leumund
+ *      kunden (neu)      Prozent mehr oder weniger Stammkunden, im selben Viertel wie `einfluss`
+ *      dorf (neu)        Punkte im Verhältnis zum Dorf (Skala 0..100)
+ *      rohware (neu)     wie ware, bezogen auf die gesamte Rohware
+ *      feldSchaden: true (neu)   ein eigenes Feld verliert seine Ernte
+ *      figurIstPerson: true (neu)   zusammen mit figur: Die neue Person ist {person} (Name, Aussehen)
  *      schaden: true (neu)   ein eigenes Gebäude wird schwer beschädigt (Art aus bedingung.gebaut, sonst zufällig)
  *      razzia: true      Razzia beginnt
  *      ueberfall: true   Räuber greifen den Spieler an
  *      figur             eine Person dieser Art schließt sich kostenlos an
  *      informantWeg: true (neu)   ein zufälliger fester Informant ist weg
  *      verlierePerson: true   {person} (sonst eine zufällige eigene Person) ist weg
+ *
+ * 7. ERINNERUNGEN (neu): { art: [Nebensatz, ...] } für {damals}. Wer {person} jeweils ist:
+ *      zeuge         hat etwas gesehen                    entlassen    wurde weggeschickt
+ *      betrogen      hat durch dich Geld verloren         geholfen     dem hast du geholfen
+ *      verraten      hat dich verraten. Erst merken, wenn der Spieler es sicher weiß
+ *      umgekommen    der tote Mensch selbst (im Ereignis erscheinen andere)
+ *      brand         ein Haus hat gebrannt, {person} wird nicht benutzt
+ *      versprechen   dem hast du etwas versprochen
+ *      nichtZurueck  wurde festgehalten und ist nicht wiedergekommen. Ob geredet wurde, spielt keine Rolle
  */
 
 export function betrag(wert, topf) {
@@ -381,6 +413,26 @@ export const SPRUECHE = {
     'Meine Schwester wohnt gegenüber. Zwei Sperren weit.', 'Das Brot kommt nicht mehr durch.', 'Irgendwer hat uns die eingebrockt.', 'Weitergehen. Bitte. Ich will auch nach Hause.', 'Um acht ist Schluss. Mit allem.',
     'Früher hatten wir hier nur Dealer.',
   ],
+  kunde: [
+    'Bei den anderen ist es billiger. Sag ich nur.', 'Gestern war hier keiner. Ich war zweimal da.', 'Letztes Mal. Diesmal wirklich.', 'Ich kauf hier nur, weil du nicht fragst.', 'Schon wieder teurer? Das Leben auch.',
+    'Meine Kollegen denken, ich geh spazieren.', 'War das schon immer so wenig?', 'Nachbarn müssen das nicht wissen. Klar?', 'Ich hab die Uhr verkauft. Wie spät ist es?', 'Drüben haben sie ein Lächeln dazugegeben.',
+    'Bis morgen. Ich meine: bis nie.',
+  ],
+  unfall: [
+    'Der Baum stand gestern noch nicht da!', 'Mir geht’s gut. Dem Auto weniger.', 'Nicht in den Kofferraum schauen. Bitte.', 'Ich hab nur kurz geblinzelt. Seit Dienstag.', 'Muss die Polizei kommen? Muss sie wirklich?',
+    'Hupt ruhig. Davon wird’s auch nicht ganz.', 'Die Bremse hat Nein gesagt.', 'Alle stehen da und schauen. Danke auch.', 'Wer hat hier Vorfahrt? Jetzt keiner mehr.', 'Ich ruf an. Oder ich lauf weg. Moment.',
+    'Der Wagen gehört einem Freund. Einem Ex-Freund.',
+  ],
+  ernte: [
+    'Regen kommt. Meine Knie wissen es schon.', 'Das Feld gehört dir. Der Rücken mir.', 'Wasser! Nicht für mich. Fürs Feld.', 'Oben kreist was. Hüte auf, Köpfe runter.', 'Mein Großvater hat hier Bohnen gezogen.',
+    'Der Verwalter zählt laut. Aber nie bis zum Ende.', 'Eine Reihe noch. Das sag ich seit acht Reihen.', 'Abends ist es schön hier. Wenn man wegschaut.', 'Vögel sind weg. Das heißt nie was Gutes.', 'Die Erde fragt nicht, wem sie gehört.',
+    'Satt macht das Zeug keinen.',
+  ],
+  verhoer: [
+    'Ich hab einen Namen. Meinen. Reicht der?', 'Kann ich ein Glas Wasser haben?', 'Welche Nacht? Es gibt so viele.', 'Ich möchte telefonieren. Mit irgendwem.', 'Das Licht. Muss das so hell sein?',
+    'Den kenn ich nicht. Den auch nicht. Schönes Foto.', 'Wie spät ist es? Sagt mir das wenigstens.', 'Ich bin nur zufällig ich.', 'Zu Hause wartet jemand mit dem Essen.', 'Draußen warten Leute auf mich. Hoffe ich.',
+    'Schreiben Sie: schweigt. Mit g am Ende.',
+  ],
 };
 
 export const KAPITEL = [
@@ -542,6 +594,12 @@ export const AUFTRAEGE = [
 
   // Kapitel 3
   {
+    id: 'erste_stammkunden', kapitel: 3, titel: 'Wer wiederkommt', sprecher: null, neben: true,
+    text: 'Laufkundschaft läuft weg, das sagt schon der Name. Du willst Leute, die wiederkommen. Dafür muss Ware da sein, der Preis muss stimmen, und niemand darf neben ihnen erschossen werden. Bring es auf 40 Stammkunden.',
+    abschluss: 'Vierzig Leute, die jeden Tag an dich denken. Du merkst dir ihre Gesichter lieber nicht. Eins davon wohnt bei deiner Mutter im Haus.',
+    ziel: { typ: 'kunden', wert: 40 }, lohn: { geld: 500, ruf: 15 }, danach: 'erstes_viertel',
+  },
+  {
     id: 'erstes_boot', kapitel: 3, titel: 'Eigener Kiel', sprecher: 'ebbe',
     text: 'Du kaufst bei mir kleine Mengen zu großen Preisen. Mir ist das recht. Aber du starrst seit einer Woche auf die Boote. Kauf dir eins, dann holst du dir deine Ware selbst. Ich verliere dich ungern. Also deinen Umsatz.',
     abschluss: 'Es schwimmt, das konnte man vom letzten nicht sagen. Taufe es nicht auf den Namen deiner Mutter. Das bringt Fragen.',
@@ -688,6 +746,18 @@ export const AUFTRAEGE = [
     ziel: { typ: 'reisen', karte: 'plantage', wert: 1 }, lohn: { geld: 1500, ruf: 20 }, danach: 'erstes_flugzeug',
   },
   {
+    id: 'erstes_feld', kapitel: 4, titel: 'Ein Stück Hang', sprecher: null, neben: true,
+    text: 'Bisher hast du bei anderen bestellt und genommen, was übrig war. Hier drüben kann man den Anfang kaufen: ein Feld, etwas Wasser, viel Himmel. Der Bauer nimmt deine Hand und schaut dabei auf seine eigene.',
+    abschluss: 'Das Feld gehört dir. Der Bauer fragt, ob er abends noch auf der Mauer sitzen darf. Von dort hat sein Vater immer das Wetter gelesen.',
+    ziel: { typ: 'felder', wert: 1 }, lohn: { geld: 1000, ruf: 20 }, danach: 'in_den_dschungel',
+  },
+  {
+    id: 'erste_feldernte', kapitel: 4, titel: 'Wasser, Hände, Wachen', sprecher: null, neben: true,
+    text: 'Ein Feld will drei Dinge: Wasser, Leute und jemanden, der aufpasst. Fehlt eins, merkst du es erst bei der Ernte. Hol 100 Einheiten Rohware vom Feld. Und schau ab und zu nach oben, da schaut manchmal jemand zurück.',
+    abschluss: 'Hundert, eigenhändig von anderen geerntet. Am Abend sitzen alle auf der Mauer, und einer singt etwas über Bohnen.',
+    ziel: { typ: 'geerntet', wert: 100 }, lohn: { geld: 1500, ruf: 20 }, danach: 'erstes_feld',
+  },
+  {
     id: 'eigene_ernte', kapitel: 4, titel: 'Eigene Ernte', sprecher: null,
     text: 'Wer kauft, zahlt den Preis. Wer produziert, macht ihn. Stell drüben Arbeiter an und bring 60 Einheiten zusammen. Ebbe wird es überleben. Ebbe überlebt alles.',
     abschluss: 'Sechzig. Im Dorf wird weniger Mais angebaut, dafür stehen jetzt zwei Fernseher auf der Veranda. Satt macht nur eins von beidem.',
@@ -742,6 +812,24 @@ export const AUFTRAEGE = [
     text: 'Flut. Docks. Kurz: Die anderen haben sich zusammengetan, gegen dich. Nicht schön, aber du bist zu groß geworden. Bündnisse gehen kaputt. An Geld, an Neid, an Prügel. Such dir was aus.',
     abschluss: 'Kaputt. War abzusehen. Die Krone wollte Protokoll führen.',
     ziel: { typ: 'buendnis', wert: 1 }, lohn: { geld: 5000, ruf: 50 }, danach: 'drei_viertel',
+  },
+  {
+    id: 'vier_felder', kapitel: 5, titel: 'Vom Tal bis zum Kamm', sprecher: 'ebbe', neben: true,
+    text: 'Ich hör, du hast jetzt Land. Früher warst du mein kleinster Kunde. Bei vier Feldern bist du mein größtes Problem, dann ruft mich nämlich keiner mehr an. Mach ruhig. Ich wollte schon immer wissen, wie sich Ruhe anhört.',
+    abschluss: 'Vier. Gestern hat mein Telefon den ganzen Tag nicht geklingelt. Ich hab abgehoben, ob es noch geht. Es geht noch.',
+    ziel: { typ: 'felder', wert: 4 }, lohn: { geld: 5000, ruf: 40 }, danach: 'erste_feldernte',
+  },
+  {
+    id: 'viele_kunden', kapitel: 5, titel: 'Eine kleine Stadt für sich', sprecher: 'tamm', neben: true,
+    text: 'Ich habe nachgerechnet, rein dienstlich. Wenn Sie 200 Stammkunden haben, kaufen bei Ihnen mehr Leute, als sonntags in die Kirche gehen. Der Pfarrer hat bessere Musik, Sie haben die besseren Öffnungszeiten.',
+    abschluss: 'Zweihundert. Der Pfarrer hat mich gefragt, wo seine Leute bleiben. Ich habe gesagt, es liege am Wetter.',
+    ziel: { typ: 'kunden', wert: 200 }, lohn: { geld: 5000, ruf: 40 }, danach: 'krone_viertel',
+  },
+  {
+    id: 'erster_grosshandel', kapitel: 5, titel: 'Die andere Seite des Tisches', sprecher: 'flut', neben: true,
+    text: 'Flut. Docks. Uns fehlt Ware. Du hast zu viel. Verkauf im Großen, dann sind wir quitt mit dem Markt. 200 Einheiten, an wen, ist mir egal. Aber merk dir: Wer von dir lebt, hasst dich irgendwann.',
+    abschluss: 'Geliefert. Ordentlich. Früher hast du am Kai gestanden und auf Ebbe gewartet. Jetzt warten Leute auf dich.',
+    ziel: { typ: 'grosshandel', wert: 200 }, lohn: { geld: 4000, ruf: 35 }, danach: 'krone_viertel',
   },
   {
     id: 'sechs_viertel', kapitel: 5, titel: 'Tee mit dem Prinzen', sprecher: 'prinz',
@@ -854,7 +942,35 @@ export const AUFTRAG_VORLAGEN = [
     abschluss: 'Du hast zwei Teller gegessen und nur dreimal aus dem Fenster geschaut. Das ist ein Anfang.',
     basis: 2, wachstum: 1.15, rundung: 1, hoechstens: 7, lohn: { geld: 1000, ruf: 10 }, lohnWachstum: 1.2,
   },
+  {
+    id: 'endlos_feldernte', titel: 'Alles muss runter', sprecher: null, ziel: { typ: 'geerntet' },
+    text: 'Die Felder stehen voll, und am Horizont sammelt sich etwas, das Regen sein kann oder das Militär. Hol {n} Einheiten Rohware herein, bevor es sich entscheidet.',
+    abschluss: 'Alles drin. Es war dann doch nur Regen. Die Arbeiter stehen darin, das Gesicht nach oben, und keiner geht hinein.',
+    basis: 250, wachstum: 1.3, rundung: 10, lohn: { geld: 3500, ruf: 15 }, lohnWachstum: 1.3,
+  },
+  {
+    id: 'endlos_grosshandel', titel: 'Lieferant der Lieferanten', sprecher: 'flut', ziel: { typ: 'grosshandel' },
+    text: 'Flut. Die Kleinen sitzen auf dem Trockenen. {n} Einheiten im Großen, dann haben alle zu tun und keiner Zeit für Dummheiten. Rechne selbst.',
+    abschluss: 'Alle zu tun. Keine Dummheiten. Fast keine.',
+    basis: 300, wachstum: 1.3, rundung: 50, lohn: { geld: 4000, ruf: 15 }, lohnWachstum: 1.3,
+  },
 ];
+
+/*
+ * Kurze Nebensätze für {damals}, je Art der Erinnerung. Einen zufällig wählen. Sie stehen im Ereignis immer
+ * zwischen Kommas oder am Satzende und nie in wörtlicher Rede.
+ */
+export const ERINNERUNGEN = {
+  zeuge: ['als es an der Ecke geknallt hat', 'als du dachtest, die Straße sei leer', 'als oben im Fenster noch Licht brannte'],
+  entlassen: ['als du gesagt hast, es gebe keine Arbeit mehr', 'als du den Schlüssel zurückverlangt hast', 'als der Abschied nur ein Nicken war'],
+  betrogen: ['als du beim Teilen falsch gezählt hast', 'als die Rechnung nicht stimmte und du es wusstest', 'als du das Geld genommen und dich nicht mehr gemeldet hast'],
+  geholfen: ['als du stehen geblieben bist und alle anderen weitergingen', 'als du geholfen hast, ohne nach dem Grund zu fragen', 'als du einmal nicht weggesehen hast'],
+  verraten: ['als Fremde auf einmal alles über dich wussten', 'als dein Vertrauen plötzlich einen Preis hatte', 'als jemand geredet hat, der bei dir am Tisch saß'],
+  umgekommen: ['als es zu spät war, noch etwas zu rufen', 'als niemand mehr etwas sagen wollte', 'als es auf einmal so still wurde'],
+  brand: ['als der Himmel über den Dächern rot war', 'als die halbe Straße mit Eimern dastand', 'als es drei Tage lang nach Rauch roch'],
+  versprechen: ['als du die Hand darauf gegeben hast', 'als du „versprochen“ gesagt hast, so nebenbei', 'als du dein Wort gegeben hast, weil es gerade gut klang'],
+  nichtZurueck: ['als es hieß, es seien nur ein paar Fragen', 'als alle noch dachten, es dauere eine Nacht', 'als am Tisch ein Stuhl frei blieb'],
+};
 
 export const EREIGNISSE = [
   // ---------- Anfang: wenig Geld, viele Türen ----------
@@ -2003,6 +2119,388 @@ export const EREIGNISSE = [
       { text: 'Das Haus kaufen, für später', kosten: { anteil: 0.15, min: 8000, max: 80000 }, zahlart: 'bank', gut: { text: 'Der Schlüssel hängt jetzt neben der Tür. Alle, die ihn sehen, fragen, wofür der ist. „Für später“, sagst du. Er setzt Staub an.', wirkung: { loyalitaet: -0.1, stimmung: 6, ansehen: 2 } } },
       { text: 'Ablehnen', gut: { text: '„Das sagen alle“, meint der Makler und klappt die Mappe zu. „Es kommen auch alle wieder. Meistens rufen dann die Anwälte an.“', wirkung: { ruf: 4 } } },
       { text: 'Deiner Mutter das Bild zeigen', gut: { text: 'Sie setzt die Brille auf. „Schön“, sagt sie. „Würdest du da hinziehen?“ Du sagst ja. Sie nimmt die Brille wieder ab. „Früher konntest du besser lügen.“', wirkung: { stimmung: -2, ansehen: 1 } } },
+    ],
+  },
+
+  // ---------- Gedächtnis: Was du getan hast, kommt wieder ----------
+  {
+    id: 'zeuge_in_uniform', titel: 'Neue Uniform, altes Gesicht', bild: 'polizist', bildVonPerson: true, gewicht: 8, bedingung: { erinnerung: { art: 'zeuge', nachTagen: 5 } },
+    text: 'Die Uniform ist so neu, dass sie noch knistert. Darin steckt {person}. Ihr habt euch schon einmal gesehen, {damals}. „Man hat mich beim Einstellungsgespräch gefragt, warum ich zur Polizei will“, sagt {person}. „Ich hab von Ihnen erzählt. Ohne Namen.“',
+    wahl: [
+      { text: 'Fragen, warum ohne Namen', chance: 0.6,
+        gut: { text: '„Weil ich Angst hatte. Ich wollte nie wieder welche haben.“ {person} rückt die Mütze gerade. „Klappt noch nicht ganz.“ Dann geht jeder in seine Richtung.', wirkung: { stimmung: -2, wort: 2 } },
+        schlecht: { text: '„Den Namen hebe ich mir auf“, sagt {person}. „Für den Tag, an dem mir jemand zuhört.“', wirkung: { fahndung: 10 } } },
+      { text: 'Geld anbieten', kosten: { anteil: 0.08, min: 200, max: 6000 }, chance: 0.3,
+        gut: { text: 'Die Hand zuckt, dann nimmt sie. Die Uniform knistert dabei. Du hast gerade etwas kaputt gemacht, das noch ganz neu war.', wirkung: { fahndung: -8, furcht: 3 } },
+        schlecht: { text: '{person} sieht das Geld an, dann dich. „Danke“, sagt {person}. „Ich hatte gestern überlegt, ob ich hier richtig bin.“', wirkung: { fahndung: 14 } } },
+      { text: 'Grüßen und weitergehen', gut: { text: 'Hinter dir klickt ein Kugelschreiber. Vielleicht nur so.', wirkung: { fahndung: 3 } } },
+    ],
+  },
+  {
+    id: 'zeuge_umweg', titel: 'Die andere Straßenseite', bild: 'passant_f', bildVonPerson: true, gewicht: 6, bedingung: { erinnerung: { art: 'zeuge', nachTagen: 3 } },
+    text: 'Seit damals, {damals}, wechselt {person} die Straßenseite, wenn du kommst. Heute ist drüben Baustelle. Ihr steht euch gegenüber, auf einem Brett über einer Grube, und einer muss zurück.',
+    wahl: [
+      { text: 'Zurückgehen und Platz machen', gut: { text: '{person} geht vorbei, so schnell es das Brett erlaubt. Am anderen Ende kommt ein sehr leises „Danke“. Am nächsten Tag seht ihr euch auf derselben Seite.', wirkung: { ansehen: 3, fairness: 3 } } },
+      { text: '„Sie müssen keine Angst haben.“', gut: { text: '„Doch“, sagt {person}. Mehr nicht. Es klingt nicht einmal böse. Es klingt wie eine Uhrzeit.', wirkung: { stimmung: -3 } } },
+      { text: 'Stehen bleiben, bis {person} umdreht', gut: { text: '{person} dreht um. Zwei Bauarbeiter haben zugesehen und schaufeln jetzt sehr gründlich.', wirkung: { furcht: 4, ansehen: -4 } } },
+    ],
+  },
+  {
+    id: 'entlassen_kneipe', titel: 'Eigene Theke', bild: 'passant_h', bildVonPerson: true, gewicht: 6, bedingung: { erinnerung: { art: 'entlassen', nachTagen: 6 } },
+    text: 'Über der Tür hängt ein frisch gemaltes Schild, drinnen riecht es nach Farbe. Hinter der Theke steht {person}. Zuletzt habt ihr geredet, {damals}. „Das Beste, was mir passiert ist“, sagt {person} und stellt dir ein Glas hin. „Wütend bin ich trotzdem. Meistens vormittags.“',
+    wahl: [
+      { text: 'Eine Runde für alle', kosten: { anteil: 0.02, min: 50, max: 800 }, gut: { text: 'Es sind nur sechs Gäste, aber sie singen wie sechzig. {person} schreibt dir trotzdem einen Bierdeckel. „Hier bist du Kundschaft“, steht darauf.', wirkung: { ansehen: 3, fairness: 3 } } },
+      { text: 'Dich entschuldigen', gut: { text: '{person} poliert ein Glas, das längst sauber ist. „Das hat noch keiner gemacht, bei dem ich gegangen bin.“ Das zweite Glas geht aufs Haus.', wirkung: { fairness: 5, stimmung: 3 } } },
+      { text: 'Vorschlagen, dass die Kneipe Schutz braucht', gut: { text: 'Das Lächeln geht aus wie eine Lampe. Der Umschlag kommt pünktlich, jeden Monat. Das Schild über der Tür wird nie wieder gestrichen.', wirkung: { geld: { anteil: 0.04, min: 120, max: 2000 }, furcht: 5, fairness: -6, ansehen: -4 } } },
+    ],
+  },
+  {
+    id: 'entlassen_zurueck', titel: 'Noch einmal von vorn', bild: 'laeufer_a', bildVonPerson: true, gewicht: 6, bedingung: { erinnerung: { art: 'entlassen', nachTagen: 4 } },
+    text: '{person} wartet im Regen vor deiner Tür, ohne zu klopfen. Seit damals, {damals}, gab es drei Jobs und keine Wohnung. „Ich frag nicht nach dem alten Lohn“, sagt {person}. „Ich frag nur, ob du dich noch an meinen Namen erinnerst.“',
+    wahl: [
+      { text: 'Hereinbitten und wieder einstellen', chance: 0.75,
+        gut: { text: 'Du sagst den Namen. {person} zieht die nassen Schuhe aus und fragt, wo der Besen steht. Er steht noch am selben Platz.', wirkung: { figur: 'laeufer', figurIstPerson: true, fairness: 4 } },
+        schlecht: { text: '{person} bleibt eine Woche und ist dann weg, mit der Portokasse. Auf dem Tisch liegt ein Zettel: „Jetzt sind wir quitt.“', wirkung: { geld: { anteil: -0.06, min: 60, max: 2000 } } } },
+      { text: 'Geld für ein Zimmer geben', kosten: { anteil: 0.03, min: 60, max: 600 }, gut: { text: '{person} zählt es nicht. Im Frühling siehst du an der Fähre jemanden winken und winkst zurück, bevor du weißt, wem.', wirkung: { fairness: 4, ansehen: 2 } } },
+      { text: 'Durch die Tür sagen, dass keiner da ist', gut: { text: '„Gut“, sagt {person} draußen. „Dann sag keinem schöne Grüße.“', wirkung: { fairness: -4, stimmung: -3 } } },
+    ],
+  },
+  {
+    id: 'betrogen_schalter', titel: 'Schalter drei', bild: 'passant_a', bildVonPerson: true, gewicht: 6, bedingung: { erinnerung: { art: 'betrogen', nachTagen: 5 } },
+    text: 'Am Bankschalter sitzt {person} und stempelt deine Papiere. Langsam. Beide wisst ihr noch, wie es war, {damals}. „Hier fehlt eine Unterschrift“, sagt {person}. „Und hier. Und dann fehlt noch das, was mir gehört.“',
+    wahl: [
+      { text: 'Alles zurückzahlen, mit Aufschlag', kosten: { anteil: 0.08, min: 150, max: 5000 }, zahlart: 'bank', gut: { text: 'Der Stempel fällt wie ein Hammer. „Erledigt“, sagt {person}. Draußen merkst du, dass man dir sogar die Gebühr erlassen hat.', wirkung: { bonitaet: 8, wort: 5, fairness: 3 } } },
+      { text: 'So tun, als wäre es eine Verwechslung', gut: { text: '„Natürlich“, sagt {person} und lächelt. Deine nächsten Papiere gehen leider verloren. Die übernächsten auch.', wirkung: { bonitaet: -8, wort: -4 } } },
+      { text: 'Mit der Filialleitung drohen', chance: 0.4,
+        gut: { text: 'Die Filialleitung kommt, hört zu und entschuldigt sich bei dir. {person} stempelt weiter, mit einem Gesicht wie eine verschlossene Tür.', wirkung: { furcht: 3, fairness: -4 } },
+        schlecht: { text: '„Gern“, sagt {person} und steht auf. „Die Filialleitung bin ich.“', wirkung: { bonitaet: -12 } } },
+    ],
+  },
+  {
+    id: 'betrogen_plan', titel: 'Ein gutes Geschäft, zu gut', bild: 'haendler', bildVonPerson: true, gewicht: 6, bedingung: { erinnerung: { art: 'betrogen', nachTagen: 4 } },
+    text: '{person} bietet dir Ware an, halber Preis, sofort. Dabei seid ihr nicht im Guten auseinandergegangen, {damals}. „Geschäft ist Geschäft“, sagt {person} und schaut kurz zur Uhr.',
+    wahl: [
+      { text: 'Kaufen', kosten: { anteil: 0.1, min: 150, max: 5000 }, chance: 0.4,
+        gut: { text: 'Alles da, alles in Ordnung. „Ich wollte wissen, ob du dich traust“, sagt {person}. „Und du wolltest wissen, ob ich so bin wie du.“', wirkung: { ware: { anteil: 0.2, min: 20, max: 200 }, wort: 3 } },
+        schlecht: { text: 'In den Kisten liegen Steine, sauber in Zeitungspapier gewickelt. In jeder Zeitung ist dieselbe Seite aufgeschlagen: das Datum von damals.', wirkung: { stimmung: 2, ruf: -3 } } },
+      { text: 'Stattdessen die alte Schuld begleichen', kosten: { anteil: 0.06, min: 100, max: 3000 }, gut: { text: '{person} steckt das Geld ein und schiebt mit dem Fuß die Kisten weg. „Die hättest du nicht haben wollen“, sagt {person}.', wirkung: { wort: 6, fairness: 3 } } },
+      { text: 'Ablehnen', gut: { text: '„Schade“, sagt {person}. „Du hast also dazugelernt.“ Die Kisten klappern beim Wegtragen. Schnee klappert nicht.', wirkung: {} } },
+    ],
+  },
+  {
+    id: 'geholfen_hintertuer', titel: 'Hier entlang', bild: 'passant_c', bildVonPerson: true, gewicht: 7, bedingung: { erinnerung: { art: 'geholfen', nachTagen: 3 }, abFahndung: 10 },
+    text: 'Zwei Streifen, eine Sackgasse, und du mittendrin. Da geht eine Kellertür auf, und {person} winkt. Du kennst das Gesicht von damals, {damals}. „Ich frag nichts“, sagt {person}. „Sie haben auch nicht gefragt.“',
+    wahl: [
+      { text: 'Hineingehen', gut: { text: 'Du sitzt zwei Stunden zwischen Einmachgläsern und hörst oben Stiefel. „Nur ich und die Birnen“, sagt {person} zu jemandem. Dann ist es still.', wirkung: { fahndung: -8, stimmung: 3 } } },
+      { text: 'Ablehnen, um niemanden hineinzuziehen', chance: 0.55,
+        gut: { text: 'Du kletterst über die Mauer und reißt dir die Hose auf. Hinter dir geht die Kellertür leise zu. So ist es besser, für beide.', wirkung: { fairness: 5, geld: -30 } },
+        schlecht: { text: 'Die Mauer ist höher, als sie aussah. Oben wartet schon jemand mit Taschenlampe. {person} hat nie eine Tür geöffnet, sagst du später. Dreimal.', wirkung: { fahndung: 8, fairness: 6, ansehen: 3 } } },
+    ],
+  },
+  {
+    id: 'geholfen_lohn', titel: 'Ein Korb mit einem Tuch darüber', bild: 'passant_g', bildVonPerson: true, gewicht: 5, bedingung: { erinnerung: { art: 'geholfen', nachTagen: 4 } },
+    text: '{person} stellt einen Korb auf deine Schwelle. Eier, Brot, ein Glas Honig. Es ist der Dank für damals, {damals}. „Meine Familie wollte wissen, wer das war“, sagt {person}. „Ich hab gesagt: ein guter Mensch. Stimmt doch?“',
+    wahl: [
+      { text: '„Ja.“', gut: { text: '{person} nickt zufrieden und geht. Du isst den Honig drei Tage lang nicht. Dann doch. Er ist sehr gut, und das macht es nicht leichter.', wirkung: { ansehen: 4, stimmung: 2 } } },
+      { text: '„An dem Tag schon.“', gut: { text: '{person} denkt nach. „Mehr als einen Tag am Stück schafft wohl keiner“, sagt {person}. Seitdem steht jeden Monat ein Korb da.', wirkung: { ansehen: 3, fairness: 4, stimmung: 3 } } },
+      { text: 'Den Korb zurückgeben', gut: { text: '{person} nimmt ihn langsam wieder hoch. Du hast es gut gemeint. An dem Rücken, der sich entfernt, sieht man das nicht.', wirkung: { ansehen: -2 } } },
+    ],
+  },
+  {
+    id: 'geholfen_noch_einmal', titel: 'Zum zweiten Mal', bild: 'passant_d', bildVonPerson: true, gewicht: 5, bedingung: { erinnerung: { art: 'geholfen', nachTagen: 5 } },
+    text: '{person} braucht wieder Hilfe. Dieselbe Hilfe wie damals, {damals}. Derselbe Blick, derselbe Satz: „Nur dieses eine Mal.“ Du bist nicht sicher, ob du ein Mensch bist oder ein Automat.',
+    wahl: [
+      { text: 'Noch einmal helfen', kosten: { anteil: 0.04, min: 80, max: 1200 }, chance: 0.5,
+        gut: { text: 'Diesmal hält es. Ein halbes Jahr später bezahlt {person} dir ein Bier und zeigt dabei die ganze Zeit auf den Ehering.', wirkung: { fairness: 5, ansehen: 3 } },
+        schlecht: { text: 'Du siehst {person} am selben Abend am Spieltisch. {person} sieht dich auch. Einer von euch schaut weg, und es bist du.', wirkung: { fairness: 2, stimmung: -3 } } },
+      { text: 'Arbeit statt Geld anbieten', chance: 0.6,
+        gut: { text: '{person} schluckt, nickt und kommt am Montag. Pünktlich. Du hattest gewettet, dass nicht. Gegen dich selbst.', wirkung: { figur: 'arbeiter', figurIstPerson: true, fairness: 3 } },
+        schlecht: { text: '„Arbeit?“, fragt {person}, als hättest du etwas Unanständiges gesagt.', wirkung: {} } },
+      { text: '„Einmal war einmal.“', gut: { text: '{person} hebt die Hände. „Versuchen darf man’s.“ An der Ecke versucht es {person} schon beim Nächsten.', wirkung: { fairness: -1 } } },
+    ],
+  },
+  {
+    id: 'verraten_brief', titel: 'Ohne Absender', bild: 'laeufer_a', bildVonPerson: true, gewicht: 6, bedingung: { erinnerung: { art: 'verraten', nachTagen: 5 } },
+    text: 'Ein Brief von {person}. Vier Seiten, drei davon durchgestrichen. Übrig ist ein Absatz über damals, {damals}. „Du hast nie gefragt, warum. Ich hätte es dir gesagt. Ich hatte sogar gehofft, dass du fragst.“ Unten steht eine Adresse.',
+    wahl: [
+      { text: 'Hinfahren und fragen', gut: { text: 'Ihr sitzt auf einer Treppe. Der Grund ist klein und traurig und hat mit einer Miete zu tun. Du hättest sie an einem Nachmittag verdient. Du verzeihst nicht. Aber du verstehst es, und das ist lästiger.', wirkung: { stimmung: 2, fairness: 4 } } },
+      { text: 'Die Adresse deinen Leuten geben', gut: { text: 'Sie kommen spät zurück und reden über Fußball. Du fragst nicht. Den Brief findest du beim Umzug wieder, die drei durchgestrichenen Seiten kann man gegen das Licht lesen.', wirkung: { furcht: 6, fairness: -5, stimmung: -5 } } },
+      { text: 'Verbrennen', gut: { text: 'Die Adresse brennt zuletzt. Du kannst sie trotzdem auswendig.', wirkung: {} } },
+    ],
+  },
+  {
+    id: 'verraten_krank', titel: 'Besuchszeit bis acht', bild: 'passant_f', bildVonPerson: true, gewicht: 5, bedingung: { erinnerung: { art: 'verraten', nachTagen: 7 } },
+    text: 'Die Klinik ruft an. {person} liegt dort, und auf dem Formular steht bei „Angehörige“ dein Name. Ausgerechnet. Nach allem, was war, {damals}.',
+    wahl: [
+      { text: 'Hingehen', gut: { text: '„Ich wusste keinen anderen“, sagt {person}. Ihr spielt Karten, bis die Schwester das Licht ausmacht. {person} schummelt. Du sagst nichts, diesmal ist es ja nur Karten.', wirkung: { stimmung: 4, fairness: 5 } } },
+      { text: 'Die Rechnung zahlen, nicht hingehen', kosten: { anteil: 0.05, min: 120, max: 3000 }, zahlart: 'bank', gut: { text: 'Man fragt dich am Telefon, was man ausrichten soll. Dir fällt lange nichts ein. „Gute Besserung“, sagst du dann, wie auf einer Karte.', wirkung: { fairness: 3 } } },
+      { text: 'Sagen, man habe sich verwählt', gut: { text: '„Entschuldigen Sie“, sagt die Stimme. „Wir versuchen es weiter.“ Unter deinem Namen steht dort keine zweite Nummer.', wirkung: { stimmung: -5 } } },
+    ],
+  },
+  {
+    id: 'umgekommen_teller', titel: 'Ein Teller zu viel', bild: 'passant_e', gewicht: 7, bedingung: { erinnerung: { art: 'umgekommen', nachTagen: 5 } },
+    text: 'Im Lokal am Markt deckt die Wirtin einen Tisch für einen Gast, der nicht kommt. Heute wäre der Geburtstag von {person}. Du weißt, warum der Stuhl leer bleibt. Du warst dabei, {damals}. Die Wirtin weiß es nicht. „Setzen Sie sich doch dazu“, sagt sie.',
+    wahl: [
+      { text: 'Dich hinsetzen und zuhören', gut: { text: 'Man erzählt von {person}: der schlechten Singstimme, dem guten Eintopf. Alle lachen, du auch, und dann merkst du, worüber. Du isst auf. Alles andere wäre aufgefallen.', wirkung: { stimmung: -6, ansehen: 2 } } },
+      { text: 'Sagen, was du weißt', chance: 0.5,
+        gut: { text: 'Keiner schreit. Die Wirtin nimmt den Teller weg, wäscht ihn ab und stellt ihn in den Schrank. „Jetzt weiß ich wenigstens, wie viele ich decken muss“, sagt sie.', wirkung: { stimmung: -3, wort: 5, fahndung: 6 } },
+        schlecht: { text: 'Es wird so leise, dass man die Straßenbahn hört. Es gibt hier keine Straßenbahn. Jemand hat draußen schon das Auto der Polizei gehört.', wirkung: { fahndung: 18, ansehen: -4 } } },
+      { text: 'Die Rechnung für alle zahlen und gehen', kosten: { anteil: 0.03, min: 80, max: 800 }, gut: { text: 'Man fragt sich, wer das war. Jemand sagt, bestimmt ein alter Freund. So wird es jetzt erzählt, und du kannst es nie wieder richtigstellen.', wirkung: { stimmung: -4 } } },
+    ],
+  },
+  {
+    id: 'umgekommen_name', titel: 'Der Name auf der Liste', bild: 'passant_b', gewicht: 5, bedingung: { erinnerung: { art: 'umgekommen', nachTagen: 4 }, mindLeute: 2 },
+    text: 'Ein junger Mann will bei dir anfangen. Stark, höflich, gute Augen. Als du nach dem Nachnamen fragst, ist es derselbe wie bei {person}. Er weiß offenbar nicht, vor wem er steht. Er weiß nichts von damals, {damals}.',
+    wahl: [
+      { text: 'Einstellen und schweigen', gut: { text: 'Er ist gut. Er ist der Beste, den du seit Langem hattest. Jedes Mal, wenn er „danke“ sagt, zählst du innerlich bis zehn.', wirkung: { figur: 'kaempfer', stimmung: -3 } } },
+      { text: 'Ihm eine Stelle woanders besorgen', kosten: { anteil: 0.03, min: 80, max: 1000 }, gut: { text: 'Eine Werkstatt, zwei Städte weiter, ehrlich und langweilig. „Warum tun Sie das für mich?“, fragt er. „Ich kannte mal jemanden, der so hieß“, sagst du.', wirkung: { fairness: 5 } } },
+      { text: 'Es ihm sagen', chance: 0.55,
+        gut: { text: 'Er steht lange da. „Danke, dass ich es nicht nach einem Jahr erfahren habe“, sagt er. Er gibt dir nicht die Hand. Aber er macht die Tür leise zu.', wirkung: { wort: 6, stimmung: -2 } },
+        schlecht: { text: 'Er steht lange da. Dann sagt er: „Ich komme wieder.“ Er sagt es sehr höflich.', wirkung: { ueberfall: true, wort: 3 } } },
+    ],
+  },
+  {
+    id: 'brand_wiederaufbau', titel: 'Neue Balken', bild: 'arbeiter_a', gewicht: 6, bedingung: { erinnerung: { art: 'brand', nachTagen: 4 } },
+    text: 'Wo es gebrannt hat, wird wieder gebaut. Von Nachbarn, nach Feierabend, mit krummen Nägeln. Es fehlt nur noch das Dach. Alle erinnern sich, wo du warst, {damals}. Sie hören kurz auf zu hämmern, als du kommst.',
+    wahl: [
+      { text: 'Die Jacke ausziehen und mitbauen', gut: { text: 'Du triffst öfter den Daumen als den Nagel. Gegen Abend zeigt dir jemand, wie man den Hammer hält. Unter dem First haben alle ihre Namen eingeritzt. Einer hat deinen dazugeschrieben, mit Fragezeichen.', wirkung: { ansehen: 7, stimmung: 4, fairness: 4 } } },
+      { text: 'Das Dach bezahlen', kosten: { anteil: 0.05, min: 150, max: 4000 }, gut: { text: 'Es ist dicht, bevor der Regen kommt. Man bedankt sich im Chor. Gehämmert wird erst wieder, als du weg bist.', wirkung: { ansehen: 6 } } },
+      { text: 'Vorbeifahren', gut: { text: 'Im Rückspiegel fangen sie wieder an. Ohne dich im Takt.', wirkung: { ansehen: -2 } } },
+    ],
+  },
+  {
+    id: 'versprechen_faellig', titel: 'Du hast es gesagt', bild: 'passant_h', bildVonPerson: true, gewicht: 8, bedingung: { erinnerung: { art: 'versprechen', nachTagen: 3 } },
+    text: '{person} steht da, frisch gekämmt, und wartet auf das, was abgemacht war, {damals}. Du hattest es vergessen. {person} nicht. {person} hat es schon allen erzählt.',
+    wahl: [
+      { text: 'Halten, auch wenn es wehtut', kosten: { anteil: 0.08, min: 150, max: 5000 }, gut: { text: '{person} strahlt. „Siehst du“, sagt {person} zu jemandem hinter der Ecke, der offenbar dagegen gewettet hat.', wirkung: { wort: 9, ansehen: 3 } } },
+      { text: 'Um Aufschub bitten', chance: 0.5,
+        gut: { text: '„Nächste Woche“, sagt {person} und schreibt es sich auf die Hand. Mit Uhrzeit. Du zahlst nächste Woche, mit Uhrzeit.', wirkung: { wort: 1, geld: { anteil: -0.05, min: 100, max: 3000 } } },
+        schlecht: { text: '„Natürlich“, sagt {person} und kämmt sich die Haare wieder durcheinander.', wirkung: { wort: -5 } } },
+      { text: '„Das habe ich nie gesagt.“', gut: { text: '{person} nickt mehrmals. Am Abend kennt man in drei Vierteln den Unterschied zwischen dem, was du sagst, und dem, was du meinst.', wirkung: { wort: -10, ansehen: -3 } } },
+    ],
+  },
+  {
+    id: 'versprechen_gegenwert', titel: 'Handschlag', bild: 'haendler', bildVonPerson: true, gewicht: 5, bedingung: { erinnerung: { art: 'versprechen', nachTagen: 6 } },
+    text: '{person} hat ein Angebot von der Konkurrenz auf dem Tisch, schriftlich und besser als deins. „Aber wir beide hatten einen Handschlag“, sagt {person}. Du erinnerst dich, wie das war, {damals}. „Gilt der noch? Dann werfe ich das hier weg.“',
+    wahl: [
+      { text: '„Der gilt.“', gut: { text: '{person} zerreißt das Papier in vier Teile. Du musst nun ein wenig mehr zahlen als geplant und bekommst dafür etwas, das es an der Börse nicht gibt.', wirkung: { wort: 7, geld: { anteil: -0.03, min: 60, max: 1500 }, ware: { anteil: 0.08, min: 10, max: 120 } } } },
+      { text: 'Nachverhandeln', chance: 0.45,
+        gut: { text: 'Ihr einigt euch in der Mitte. {person} zerreißt das Papier nicht, sondern faltet es zusammen. Man weiß ja nie.', wirkung: { ware: { anteil: 0.1, min: 15, max: 150 }, wort: -2 } },
+        schlecht: { text: '„Ach so“, sagt {person}, nimmt das Papier und unterschreibt. Mit deinem Kugelschreiber.', wirkung: { wort: -6 } } },
+    ],
+  },
+
+  // ---------- Bande: Freunde, Paare, Rivalen, der innere Kreis ----------
+  {
+    id: 'freunde_ausrede', titel: 'Eine Geschichte, zwei Fassungen', bild: 'dealer_a', gewicht: 5, bedingung: { verhaeltnis: 'freunde' },
+    text: '{person} hat eine Schicht geschwänzt. {zweite} sagt, es war der Zahnarzt. {person} sagt, es war eine Beerdigung. Dann schauen sich beide an, und man kann zusehen, wie sie eine Beerdigung beim Zahnarzt erfinden.',
+    wahl: [
+      { text: 'Lachen und es durchgehen lassen', gut: { text: '„Er hatte ein so schönes Lächeln“, sagt {zweite} mit gesenktem Kopf. Danach arbeiten beide drei Tage lang für vier.', wirkung: { stimmung: 5, fairness: 2 } } },
+      { text: 'Nach dem Namen des Zahnarztes fragen', gut: { text: 'Es kommen zwei Namen, gleichzeitig. In Wahrheit war es ein Nachmittag am Strand. Ihr einigt euch auf Überstunden und Sand im Lager.', wirkung: { stimmung: 2, geld: 40 } } },
+      { text: 'Beiden den Tag vom Lohn abziehen', gut: { text: 'Beide zahlen, ohne zu murren, und teilen sich mittags ein Brot. So laut hat noch nie jemand vor dir ein Brot geteilt.', wirkung: { geld: 60, stimmung: -5, loyalitaet: -0.1 } } },
+    ],
+  },
+  {
+    id: 'freunde_gehen', titel: 'Zu zweit oder gar nicht', bild: 'kaempfer_a', gewicht: 3, bedingung: { verhaeltnis: 'freunde', mindLeute: 5, abTag: 6 },
+    text: '{zweite} will aufhören, und {person} kommt gleich mit. „Wir haben zusammen angefangen“, sagt {person}. „Ich weiß gar nicht, wie man allein zur Arbeit geht.“',
+    wahl: [
+      { text: 'Beiden einen Anteil anbieten', kosten: { anteil: 0.08, min: 200, max: 5000 }, chance: 0.7,
+        gut: { text: 'Sie ziehen sich zur Beratung zurück, also zwei Schritte weiter. Dann nicken beide. Gleichzeitig, natürlich.', wirkung: { loyalitaet: 0.3, stimmung: 5 } },
+        schlecht: { text: '{zweite} bleibt des Geldes wegen. {person} hat das nicht erwartet und geht allein. Es ist kein schöner Abschied.', wirkung: { verlierePerson: true, stimmung: -6 } } },
+      { text: '{person} gehen lassen, {zweite} zum Bleiben überreden', chance: 0.4,
+        gut: { text: '{zweite} bleibt und sitzt mittags neben einem leeren Platz. Einmal in der Woche kommt eine Karte. Sie wird am Tisch laut vorgelesen.', wirkung: { verlierePerson: true, stimmung: -2 } },
+        schlecht: { text: '„Du hast nicht zugehört“, sagt {zweite}. Von {person} ist da schon nur noch der Schlüssel übrig. {zweite} arbeitet weiter und spricht mit dir nur noch in Zahlen.', wirkung: { verlierePerson: true, loyalitaet: -0.3 } } },
+      { text: 'Um eine Woche Bedenkzeit bitten', gut: { text: 'Aus der Woche werden zwei, dann redet keiner mehr davon. Nur beim Feierabend schauen sie manchmal zum Bahnhof.', wirkung: { stimmung: -3 } } },
+    ],
+  },
+  {
+    id: 'paar_hochzeit', titel: 'Reis und Alibis', bild: 'passant_c', gewicht: 6, einmal: true, bedingung: { verhaeltnis: 'paar' },
+    text: '{person} und {zweite} heiraten. Am Samstag, im Garten der Tante. Du sollst eine Rede halten. „Aber bitte nichts über die Arbeit“, sagt {zweite}. Das streicht deinen Entwurf auf zwei Sätze zusammen.',
+    wahl: [
+      { text: 'Das Fest bezahlen und reden', kosten: { anteil: 0.06, min: 150, max: 4000 }, gut: { text: 'Du sagst zwei Sätze und meinst sie. Die Tante weint, die halbe Bande weint, und ein Musiker spielt etwas Schnelles, bevor es jemand merkt.', wirkung: { loyalitaet: 0.4, stimmung: 14 } } },
+      { text: 'Hingehen und hinten sitzen', gut: { text: 'Beim Tanzen nimmt dich die Tante an der Hand. Sie fragt, was du beruflich machst. „Personal“, sagst du. Das ist nicht einmal gelogen.', wirkung: { stimmung: 8, loyalitaet: 0.1 } } },
+      { text: 'Beide am Samstag einteilen', gut: { text: 'Sie heiraten am Dienstag, in der Mittagspause. Es gibt kein Foto, auf dem jemand in die Kamera schaut.', wirkung: { loyalitaet: -0.5, stimmung: -12, fairness: -5 } } },
+    ],
+  },
+  {
+    id: 'paar_nachtschicht', titel: 'Eine Bitte unter vier Augen', bild: 'laeufer_a', gewicht: 5, bedingung: { verhaeltnis: 'paar' },
+    text: '{person} fängt dich allein ab. „Schick {zweite} nicht mehr nachts raus. Frag mich nicht, ob ich darum bitten darf. Und sag nicht, dass ich gefragt habe.“',
+    wahl: [
+      { text: 'Zusagen', gut: { text: 'Nach drei Tagen steht {zweite} vor dir: „Traust du mir die Nächte nicht mehr zu?“ Du sagst, es liege am Dienstplan. Es glaubt dir keiner, aber beide schlafen.', wirkung: { loyalitaet: 0.2, geld: { anteil: -0.02, min: 30, max: 500 } } } },
+      { text: 'Vorschlagen, dass {person} die Nächte übernimmt', gut: { text: '„Ja“, sagt {person}, noch bevor du fertig bist. Jetzt fängt dich am nächsten Abend {zweite} allein ab. Mit derselben Bitte.', wirkung: { loyalitaet: 0.2, stimmung: -2 } } },
+      { text: '„Wer nachts nicht kann, kann auch tags nicht.“', gut: { text: '{person} nickt. Seitdem brennt in einem Fenster Licht, bis die Nachtschicht zurück ist. Man sieht es von deinem Bett aus.', wirkung: { loyalitaet: -0.3, stimmung: -5, furcht: 2 } } },
+    ],
+  },
+  {
+    id: 'rivalen_kreide', titel: 'Ein Strich durchs Lager', bild: 'arbeiter_a', gewicht: 5, bedingung: { verhaeltnis: 'rivalen' },
+    text: '{person} hat mit Kreide einen Strich durch den Raum gezogen. Links {person}, rechts {zweite}. Die Kaffeemaschine steht genau auf dem Strich. Seit zwei Tagen trinkt keiner Kaffee, und das merkt man inzwischen allen an.',
+    wahl: [
+      { text: 'Die beiden zusammen Kisten zählen lassen', chance: 0.45,
+        gut: { text: 'Bei Kiste vierzig verzählen sich beide und fangen gemeinsam von vorn an. Am Abend ist der Strich verwischt. Es war angeblich der Besen.', wirkung: { stimmung: 7 } },
+        schlecht: { text: 'Es gibt zwei Ergebnisse, vier umgeworfene Kisten und eine dicke Lippe. Der Strich ist jetzt doppelt.', wirkung: { stimmung: -6, ware: { anteil: -0.02, min: 2, max: 40 } } } },
+      { text: 'Eine zweite Kaffeemaschine kaufen', kosten: 60, gut: { text: 'Der Frieden kostet sechzig Dollar. Beide behaupten, der eigene Kaffee sei besser. Er kommt aus derselben Dose.', wirkung: { stimmung: 5 } } },
+      { text: 'Die Kaffeemaschine wegnehmen', gut: { text: 'Zum ersten Mal sind sich {person} und {zweite} einig. Über dich.', wirkung: { stimmung: -5, furcht: 1 } } },
+    ],
+  },
+  {
+    id: 'rivalen_vorwurf', titel: 'Ich sag ja nur', bild: 'dealer_c', gewicht: 5, bedingung: { verhaeltnis: 'rivalen', mindLeute: 3 },
+    text: '{person} schließt die Tür hinter sich. „Ich sag ja nur. Aber {zweite} telefoniert ziemlich viel. Und immer leise.“ Beweise? „Ich hab ein Gefühl.“ Das Gefühl der beiden füreinander kennst du allerdings schon länger.',
+    wahl: [
+      { text: 'Beide an einen Tisch holen', chance: 0.6,
+        gut: { text: '{zweite} hört sich alles an und wählt dann vor allen die Nummer. Es meldet sich eine Oma. Sie ist schwerhörig, eigentlich müsste man bei ihr laut sprechen. Das sagt aber keiner mehr.', wirkung: { stimmung: 3, fairness: 4 } },
+        schlecht: { text: 'Sie schreien sich an, bis die Nachbarn klopfen. Was mit den Anrufen war, weißt du danach immer noch nicht.', wirkung: { stimmung: -7 } } },
+      { text: '{person} zurechtweisen', gut: { text: '„Gut“, sagt {person}. „Dann sag ich beim nächsten Mal nichts.“ Du hoffst, dass es kein nächstes Mal gibt. Wissen kannst du es nicht.', wirkung: { loyalitaet: -0.1, fairness: 2 } } },
+      { text: 'Dir nichts anmerken lassen und warten', gut: { text: 'Du achtest jetzt auf jedes Telefonat von {zweite}. Und auf jeden Blick von {person}. Zum Arbeiten kommst du kaum.', wirkung: { stimmung: -2 } } },
+    ],
+  },
+  {
+    id: 'gefangen_familie', titel: 'Zwei Stühle im Flur', bild: 'passant_e', gewicht: 9, bedingung: { gefangen: true },
+    text: 'Vor deiner Tür sitzt die Familie von {person}, seit sechs Uhr früh. Sie haben Wäsche dabei, gebügelt, für den Fall, dass man sie irgendwo abgeben darf. „Sie wissen doch immer alles“, sagt die Älteste. „Wissen Sie, wie es geht?“ Du weißt es nicht.',
+    wahl: [
+      { text: 'Hereinbitten und für sie sorgen', kosten: { anteil: 0.05, min: 120, max: 3000 }, gut: { text: 'Sie nehmen das Geld für die Miete und lassen die Wäsche da. Du legst sie in den Schrank, ganz nach oben, damit sie glatt bleibt.', wirkung: { loyalitaet: 0.4, fairness: 5 } } },
+      { text: 'Versprechen, dass alles gut wird', gut: { text: 'Sie glauben dir sofort. Das ist fast nicht auszuhalten. Alle deine Leute haben es gehört und schauen jetzt, was daraus wird.', wirkung: { stimmung: 3, wort: -2 } } },
+      { text: 'Ausrichten lassen, du seist nicht da', gut: { text: 'Sie bleiben bis mittags und stellen die Stühle zurück, wo sie standen. Deine Leute haben ihnen Kaffee gebracht. Dir bringt heute keiner welchen.', wirkung: { loyalitaet: -0.5, stimmung: -8, fairness: -6 } } },
+    ],
+  },
+  {
+    id: 'zurueck_anders', titel: 'Wieder da', bild: 'kaempfer_a', gewicht: 9, bedingung: { zurueckAusHaft: true },
+    text: '{person} ist wieder da. Dünner, leiser, und setzt sich nicht mehr mit dem Rücken zur Tür. „War nichts“, sagt {person}. „Ein paar Fragen.“ Beim Essen fällt ein Löffel, und {person} steht schon, bevor er liegt.',
+    wahl: [
+      { text: 'Fragen, was sie wissen wollten', gut: { text: '„Alles“, sagt {person}. Und nach einer Weile: „Du willst eigentlich wissen, was ich gesagt habe.“ Darauf antwortest du nicht. Darauf bekommst du auch keine Antwort.', wirkung: { loyalitaet: -0.1, stimmung: -4 } } },
+      { text: 'Nicht fragen, nur Suppe nachschenken', gut: { text: '{person} isst drei Teller. Später hörst du im Hof jemanden auf und ab gehen, die halbe Nacht. Du könntest hinuntergehen. Du weißt nur nicht, zu wem.', wirkung: { loyalitaet: 0.2, stimmung: 2 } } },
+      { text: 'Zwei Wochen Erholung bezahlen', kosten: { anteil: 0.04, min: 100, max: 2000 }, gut: { text: '„Danke“, sagt {person}. „Ist das für mich? Oder damit ich weg bin?“ Du sagst, für dich. Ihr merkt beide, dass das kein klarer Satz war.', wirkung: { loyalitaet: 0.2 } } },
+    ],
+  },
+  {
+    id: 'zurueck_anerkennung', titel: 'Vier Nächte', bild: 'laeufer_a', gewicht: 7, bedingung: { zurueckAusHaft: true, mindLeute: 3 },
+    text: 'Seit der Rückkehr erzählt {person} jedem von den Nächten in der Zelle. Kein Wort habe man herausbekommen, kein einziges. Die anderen klopfen {person} auf die Schulter. Alle schauen zu dir, ob du auch klopfst.',
+    wahl: [
+      { text: 'Vor allen anstoßen', kosten: { anteil: 0.04, min: 100, max: 2500 }, gut: { text: '{person} trinkt aus und wird rot. Ob vor Stolz oder vor etwas anderem, lässt sich bei diesem Licht nicht sagen. Der Rest der Bande hat verstanden, dass sich Schweigen lohnt.', wirkung: { loyalitaet: 0.4, stimmung: 7 } } },
+      { text: 'Leise danken, unter vier Augen', gut: { text: '„Schon gut“, sagt {person} und schaut auf deine Schuhe. „Du hättest dasselbe getan.“ Es klingt ein bisschen wie eine Frage.', wirkung: { loyalitaet: 0.2, fairness: 2 } } },
+      { text: 'Fragen, warum man dann so schnell freikam', gut: { text: 'Es wird still. „Vier Nächte“, sagt {person}. „Schnell.“ Keiner klopft mehr irgendwem auf die Schulter.', wirkung: { loyalitaet: -0.5, stimmung: -9, furcht: 3 } } },
+    ],
+  },
+  {
+    id: 'nicht_zurueck_mantel', titel: 'Ein Mantel am Haken', bild: 'passant_c', gewicht: 9, bedingung: { erinnerung: { art: 'nichtZurueck', nachTagen: 2 } },
+    text: 'Der Mantel von {person} hängt noch da. Seit damals, {damals}, hat ihn niemand angefasst. Heute steht die Schwester im Flur und möchte ihn abholen. „Man sagt mir nicht, wie es war“, sagt sie. „Nur, dass ich jetzt die Miete allein zahle.“',
+    wahl: [
+      { text: 'Die Familie dauerhaft versorgen', kosten: { anteil: 0.12, min: 400, max: 12000 }, gut: { text: 'Sie nimmt es an, mit geradem Rücken. Den Mantel lässt sie hängen. „Dann vergessen Sie es nicht“, sagt sie. Abends geht jeder deiner Leute einmal daran vorbei.', wirkung: { loyalitaet: 0.6, fairness: 8 } } },
+      { text: 'Ihr den Mantel geben und dabeistehen', gut: { text: 'In der Tasche ist noch ein Busfahrschein, hin und zurück. Sie steckt ihn wieder hinein. Du suchst einen Satz, und sie wartet höflich, bis du es aufgibst.', wirkung: { stimmung: -5, loyalitaet: -0.1 } } },
+      { text: 'Sagen, dass jeder wusste, worauf er sich einlässt', gut: { text: '„Nein“, sagt die Schwester. „Das wussten nur Sie.“ Am nächsten Morgen fehlen am Haken noch zwei andere Mäntel. Die Leute kommen wieder. Aber sie hängen nichts mehr auf.', wirkung: { loyalitaet: -0.7, stimmung: -12, fairness: -8 } } },
+    ],
+  },
+  {
+    id: 'innerer_kreis_wissen', titel: 'Zu viel im Kopf', bild: 'kaempfer_b', gewicht: 5, bedingung: { innererKreis: true, abTag: 6 },
+    text: '{person} hat schlecht geschlafen. „Ich kenne jede Tür, jede Zahl, jeden Namen. Früher war ich stolz darauf. Jetzt denke ich beim Zähneputzen, was wäre, wenn mich einer fragt. Richtig fragt.“',
+    wahl: [
+      { text: 'Alle Schlösser und Zahlen ändern', kosten: { anteil: 0.03, min: 100, max: 2000 }, gut: { text: '„Danke“, sagt {person} und meint es. {person} sieht erleichtert aus und ein wenig kleiner. Man gibt nicht nur Sorgen ab, wenn man Schlüssel abgibt.', wirkung: { loyalitaet: 0.2, stimmung: 3 } } },
+      { text: '„Ich vertraue dir.“', gut: { text: '„Ich weiß“, sagt {person}. „Das ist ja das Schwere daran.“ Ihr wollt über etwas anderes reden, und keinem fällt etwas ein.', wirkung: { loyalitaet: 0.3, stimmung: -1 } } },
+      { text: 'Fragen, ob schon jemand gefragt hat', gut: { text: '{person} sieht dich lange an. „Nein“, sagt {person}. Es ist ein ganz normales Nein. Du drehst es trotzdem den ganzen Abend hin und her.', wirkung: { loyalitaet: -0.3, stimmung: -3 } } },
+    ],
+  },
+
+  // ---------- Felder, Dorf, Lieferanten, Preise ----------
+  {
+    id: 'wasser_nachbar', titel: 'Der Bach gehört niemandem', bild: 'passant_h', gewicht: 6, bedingung: { mindFelder: 1 },
+    text: 'Dein Feld trinkt den Bach leer, bevor er beim Nachbarn ankommt. Der steht nun vor dir, mit einem Eimer, in dem ein Fisch liegt. „Der hat gestern noch gewohnt, wo jetzt Kies ist“, sagt er. „Sie haben Papiere fürs Land. Für den Bach auch?“',
+    wahl: [
+      { text: 'Das Wasser teilen', gut: { text: 'Montag, Mittwoch, Freitag du, den Rest er. Deine Reihen stehen etwas niedriger. Dafür stellt er abends eine Lampe ans Ufer, wenn unten auf dem Weg jemand kommt, den er nicht kennt.', wirkung: { rohware: { anteil: -0.05, min: 5, max: 100 }, dorf: 8, fairness: 3 } } },
+      { text: 'Ihm einen Brunnen graben lassen', kosten: { anteil: 0.06, min: 250, max: 5000 }, gut: { text: 'Elf Meter tief, dann Jubel. Den Fisch setzt er feierlich hinein. Der Fisch wirkt überrascht.', wirkung: { dorf: 10, ansehen: 2 } } },
+      { text: 'Auf die Papiere verweisen', gut: { text: 'Er kann nicht lesen, nickt aber. In der Woche darauf liegt der Bach auf einmal trocken, auch bei dir. Weiter oben wohnt sein Bruder.', wirkung: { rohware: { anteil: -0.12, min: 10, max: 250 }, dorf: -8 } } },
+    ],
+  },
+  {
+    id: 'zwei_herren', titel: 'Von beiden Seiten', bild: 'passant_f', gewicht: 5, bedingung: { mindFelder: 1 },
+    text: 'Ein Bauer legt zwei gleiche Umschläge auf den Tisch. „Der ist von Ihnen, damit ich schweige. Der ist vom Militär, damit ich rede. Ich habe beide genommen, ich habe fünf Leute am Tisch. Aber nachts liege ich dazwischen wie die Wurst im Brot.“',
+    wahl: [
+      { text: 'Den zweiten Umschlag ersetzen', kosten: { anteil: 0.06, min: 200, max: 5000 }, chance: 0.75,
+        gut: { text: 'Er gibt den anderen zurück und erzählt den Soldaten von einem verdächtigen Feld, sehr weit im Osten. Dort steht seit Jahren nur ein Esel.', wirkung: { dorf: 6 } },
+        schlecht: { text: 'Er nimmt auch deinen zweiten. Jetzt hat er drei und schläft gar nicht mehr.', wirkung: { dorf: -2 } } },
+      { text: 'Ihn bitten, den Soldaten Unsinn zu erzählen', chance: 0.5,
+        gut: { text: 'Er lügt schlecht, aber lange. Nach drei Stunden wissen sie alles über Hühner. Sie zahlen trotzdem.', wirkung: { dorf: 4, stimmung: 3 } },
+        schlecht: { text: 'Er verhaspelt sich beim zweiten Huhn. Am nächsten Tag stehen auf dem Weg frische Reifenspuren, breite.', wirkung: { feldSchaden: true, dorf: -6 } } },
+      { text: 'Ihm sagen, er solle sich entscheiden', gut: { text: '„Das hat mein Vater auch gesagt“, sagt er. „Zu beiden Seiten. Er liegt unter dem Birnbaum.“ Er steckt beide Umschläge wieder ein.', wirkung: { dorf: -4, furcht: 2 } } },
+    ],
+  },
+  {
+    id: 'flugzeug_kreist', titel: 'Es kreist', bild: 'soldat', gewicht: 5, bedingung: { mindFelder: 1 },
+    text: 'Vom Feld kommt ein Funkspruch: Seit einer Stunde zieht ein kleines Flugzeug Kreise, jedes Mal etwas tiefer. Die Arbeiter liegen zwischen den Reihen. „Sollen wir bleiben oder rennen?“, fragt jemand. Im Hintergrund brummt es.',
+    wahl: [
+      { text: '„Rennt. Lasst alles liegen.“', gut: { text: 'Alle kommen an, zerkratzt und atemlos. Vom Feld fehlt ein Streifen, von den Leuten fehlt keiner. Einer fragt, ob der Tag bezahlt wird. Du zahlst ihn doppelt.', wirkung: { rohware: { anteil: -0.2, min: 15, max: 400 }, loyalitaet: 0.4, dorf: 5 } } },
+      { text: '„Hüte auf und weiter, wie Bohnenbauern.“', chance: 0.55,
+        gut: { text: 'Einer winkt sogar nach oben. Das Flugzeug wackelt mit den Flügeln und dreht ab. Ob das ein Gruß war, wird noch wochenlang diskutiert.', wirkung: { stimmung: 5, ruf: 3 } },
+        schlecht: { text: 'Bohnenbauern haben keine Wachtürme. Zwei Stunden später brennt der Hang. Alle konnten weg. Diesmal, sagt jemand am Funk, und dann nichts mehr.', wirkung: { feldSchaden: true, loyalitaet: -0.4, dorf: -5 } } },
+      { text: 'In der Kaserne anrufen und zahlen', kosten: { anteil: 0.1, min: 500, max: 12000 }, chance: 0.7,
+        gut: { text: 'Man habe sich verflogen, heißt es. Der Pilot entschuldigt sich über Funk bei den Bohnen.', wirkung: {} },
+        schlecht: { text: 'Man nimmt das Geld und sagt, der Pilot sei leider nicht zu erreichen. Man hört ihn dabei im Hintergrund.', wirkung: { feldSchaden: true } } },
+    ],
+  },
+  {
+    id: 'verwalter_buch', titel: 'Das Buch mit den Fettflecken', bild: 'arbeiter_a', gewicht: 4, bedingung: { mindFelder: 2 },
+    text: 'Der Verwalter bringt dir das Feldbuch. Die Zahlen sind sehr rund. Er hat neue Zähne, seine Frau hat neue Vorhänge, und das Feld hat angeblich Käfer gehabt. „Sehr hungrige Käfer“, sagt er.',
+    wahl: [
+      { text: 'Fragen, ob Käfer Vorhänge mögen', chance: 0.6,
+        gut: { text: 'Er lacht, dann nicht mehr. Am nächsten Tag stehen sieben Säcke vor dem Schuppen, die man „hinter den anderen“ gefunden hat. Die Vorhänge darf er behalten.', wirkung: { rohware: { anteil: 0.1, min: 20, max: 250 }, fairness: 2 } },
+        schlecht: { text: 'Er zeigt dir ein Glas voller Käfer. Echte. Du entschuldigst dich. Er nimmt es an, aber sein Buch zeigt er dir seitdem mit spitzen Fingern.', wirkung: { stimmung: -3, fairness: 1 } } },
+      { text: 'Ihm mehr Lohn geben', kosten: { anteil: 0.04, min: 120, max: 2500 }, gut: { text: 'Die Käfer verschwinden über Nacht. Es war offenbar eine Art, die man mit Geld vertreiben kann.', wirkung: { rohware: { anteil: 0.06, min: 12, max: 150 }, loyalitaet: 0.1 } } },
+      { text: 'Das Buch schließen und nichts sagen', gut: { text: 'Er ist schon an der Tür, da dreht er sich um. „Ist noch was?“, fragt er. „Nein“, sagst du. Er schläft jetzt schlechter als du.', wirkung: { furcht: 2 } } },
+    ],
+  },
+  {
+    id: 'dorf_krankenstation', titel: 'Eine Liege und ein Stempel', bild: 'passant_a', gewicht: 5, einmal: true, bedingung: { mindFelder: 1 },
+    text: 'Die Ärztin im Dorf arbeitet in einem ehemaligen Hühnerstall. Sie hat eine Liege, einen Stempel und dreihundert Patienten. „Die Hälfte hat Rücken von Ihren Feldern“, sagt sie. „Die andere Hälfte hat Angst vor Ihren Feldern. Gegen Rücken kann ich etwas tun.“',
+    wahl: [
+      { text: 'Eine richtige Station bauen', kosten: { anteil: 0.12, min: 800, max: 15000 }, gut: { text: 'Weiße Wände, vier Betten, ein Kühlschrank, der summt. Die Hühner haben protestiert. Über den Eingang will die Ärztin kein Schild. „Alle wissen, von wem es ist“, sagt sie. „Das reicht mir. Eigentlich ist es mir schon zu viel.“', wirkung: { dorf: 18, ansehen: 5, fairness: 4 } } },
+      { text: 'Weniger schwere Schichten anordnen', gut: { text: 'Die Säcke werden kleiner, die Pausen länger. Der Verwalter rechnet dir vor, was das kostet. Die Ärztin rechnet dir vor, was es spart. Beide haben recht.', wirkung: { rohware: { anteil: -0.08, min: 8, max: 150 }, dorf: 9, loyalitaet: 0.3 } } },
+      { text: 'Ihr einen größeren Stempel schenken', kosten: 20, gut: { text: 'Sie sieht ihn an, dann dich. Sie benutzt ihn. Auf jedem Krankenschein des Dorfes steht jetzt sehr groß der Name deines Feldes.', wirkung: { dorf: -7 } } },
+    ],
+  },
+  {
+    id: 'lieferant_leer', titel: 'Der Schuppen ist leer', bild: 'kontakt', gewicht: 4, bedingung: { abVermoegen: 1500, vorAuftrag: 'ganze_stadt' },
+    text: 'Ebbe fegt einen leeren Schuppen aus. „Alles weg. Um sieben kam jemand, hat jeden Preis bezahlt und nicht einmal gezählt.“ Er stellt den Besen weg. „Zwei Kisten hab ich hinter der Tür vergessen. Rein zufällig. Vergessen ist teurer.“',
+    wahl: [
+      { text: 'Die vergessenen Kisten kaufen', kosten: { anteil: 0.1, min: 180, max: 5000 }, gut: { text: '„Welche Kisten?“, fragt er, als sie auf deinem Wagen stehen. Er fegt schon wieder.', wirkung: { ware: { anteil: 0.12, min: 14, max: 130 } } } },
+      { text: 'Für nächstes Mal eine Anzahlung dalassen', kosten: { anteil: 0.05, min: 90, max: 2500 }, chance: 0.75,
+        gut: { text: 'Beim nächsten Mal steht deine Ware in der Ecke, mit einem Tuch darüber und einem Zettel: „Nicht deins.“ Gemeint sind alle anderen.', wirkung: { ware: { anteil: 0.08, min: 12, max: 100 }, wort: 3 } },
+        schlecht: { text: 'Beim nächsten Mal ist der Schuppen wieder leer. Er gibt dir die Hälfte zurück. Die andere Hälfte sei „Lagerung“ gewesen. Von was, sagt er nicht.', wirkung: { geld: { anteil: 0.025, min: 45, max: 1200 } } } },
+      { text: 'Mit leeren Händen gehen', gut: { text: 'Deine Dealer erzählen den Kunden, es gebe Inventur. Zwei glauben es.', wirkung: { kunden: -6 } } },
+    ],
+  },
+  {
+    id: 'kunden_bleiben_weg', titel: 'Drei Leute weniger', bild: 'dealer_b', gewicht: 5, bedingung: { mindArt: 'dealer', abVermoegen: 1500 },
+    text: '{person} zählt an den Fingern ab, wer heute nicht gekommen ist. Der mit dem Hut, die mit dem Fahrrad, der Pünktliche. „Der Pünktliche!“, sagt {person}. „Entweder ist er tot, oder es gibt woanders etwas Besseres. Ich weiß nicht, was mir lieber ist.“',
+    wahl: [
+      { text: 'Eine Woche lang billiger verkaufen', kosten: { anteil: 0.05, min: 100, max: 3000 }, gut: { text: 'Der Pünktliche kommt wieder, auf die Minute. Der mit dem Hut bringt noch zwei Hüte mit. {person} braucht wieder beide Hände zum Zählen.', wirkung: { kunden: 8, hitze: 3 } } },
+      { text: 'Den Pünktlichen zu Hause besuchen', gut: { text: 'Er öffnet im Bademantel. Seit neun Tagen nimmt er nichts mehr. Er sagt es sehr leise, als könnte man es verscheuchen. Du könntest jetzt alles Mögliche sagen. Du sagst: „Gut“, und gehst.', wirkung: { kunden: -2, stimmung: 3, fairness: 4 } } },
+      { text: 'Abwarten', gut: { text: 'Am Freitag fehlen fünf. {person} zählt jetzt lieber die, die noch kommen. Es geht schneller.', wirkung: { kunden: -7 } } },
+    ],
+  },
+  {
+    id: 'preiskrieg', titel: 'Kampfpreise', bild: 'vipern', gewicht: 5, bedingung: { mindArt: 'dealer', abVermoegen: 6000, vorAuftrag: 'ganze_stadt' },
+    text: 'Gegenüber von {person} steht seit heute früh eine Viper mit einem Pappschild. Darauf steht dein Preis, durchgestrichen, darunter ein kleinerer. Mit einem Smiley. Die Schlange ist lang, und ausnahmsweise ist damit die Kundschaft gemeint.',
+    wahl: [
+      { text: 'Noch billiger werden', kosten: { anteil: 0.08, min: 250, max: 6000 }, chance: 0.6,
+        gut: { text: 'Drei Tage lang streicht jeder den Preis des anderen durch, bis die Pappe voll ist. Dann packt die Viper ein. Gewonnen haben die Kunden. Und du, ein bisschen.', wirkung: { kunden: 9, hitze: 6, ruf: 5 } },
+        schlecht: { text: 'Die Viper hat mehr Pappe, als du Geld hast. Am Ende verschenkt ihr beide beinahe die Ware, und vor der Klinik wird die Schlange auch länger.', wirkung: { hitze: 10, ansehen: -5 } } },
+      { text: 'Besser sein statt billiger', chance: 0.55,
+        gut: { text: '{person} grüßt mit Namen, ist immer da und hat immer genug. Nach einer Woche steht die Viper allein neben ihrem Smiley.', wirkung: { kunden: 6, wort: 3 } },
+        schlecht: { text: 'Die Kunden loben dich sehr. Von drüben aus.', wirkung: { kunden: -6 } } },
+      { text: 'Einen Waffenstillstand der Preise vorschlagen', chance: 0.5,
+        gut: { text: 'Ihr trefft euch in einer Eisdiele und einigt euch bei drei Kugeln. Die Eisdiele hat an dem Tag übrigens auch die Preise erhöht.', wirkung: { ruf: 3, geld: { anteil: 0.03, min: 80, max: 1500 } } },
+        schlecht: { text: '„Gern, Schatz“, lässt Vesna ausrichten. Am nächsten Tag hat das Pappschild Beleuchtung.', wirkung: { kunden: -6 } } },
+    ],
+  },
+  {
+    id: 'grosskunde_abhaengig', titel: 'Wenn du hustest', bild: 'dealer_c', gewicht: 4, einmal: true, bedingung: { mindFelder: 2, abVermoegen: 20000 },
+    text: 'Eine kleine Bande aus dem Norden kauft nur noch bei dir. Ihr Sprecher dreht die Mütze in den Händen. „Wenn Sie die Preise erhöhen, sind wir weg vom Fenster. Wir wollten nur fragen, ob Sie das wissen.“ Du kennst den Satz. Du hast ihn selbst einmal am Hafen gesagt.',
+    wahl: [
+      { text: 'Einen festen Preis zusagen', gut: { text: 'Er schreibt ihn sich auf und unterstreicht ihn zweimal. Sie bleiben klein, treu und pünktlich. An Feiertagen kommt ein Käse.', wirkung: { wort: 7, geld: { anteil: 0.03, min: 300, max: 3000 } } } },
+      { text: 'Die Preise erhöhen', chance: 0.6,
+        gut: { text: 'Sie zahlen. Man sieht, was es sie kostet: erst das Auto, dann die zweite Jacke. Reich wird man genau so.', wirkung: { geld: { anteil: 0.08, min: 800, max: 9000 }, fairness: -6, furcht: 3 } },
+        schlecht: { text: 'Sie zahlen einmal. Beim zweiten Mal kommen sie nachts und nehmen die Ware ohne Preis.', wirkung: { ueberfall: true, ware: { anteil: -0.1, min: 20, max: 300 } } } },
+      { text: 'Ihnen anbieten, für dich zu arbeiten', chance: 0.5,
+        gut: { text: 'Er setzt die Mütze auf, zum ersten Mal. „Dann hätten wir ja auch Urlaub“, sagt er staunend.', wirkung: { figur: 'dealer', ruf: 5 } },
+        schlecht: { text: '„Wir sind lieber arm und unsere eigenen Idioten“, sagt er. Du bist fast ein bisschen neidisch.', wirkung: { stimmung: 1 } } },
     ],
   },
 ];

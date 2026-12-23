@@ -3781,14 +3781,16 @@ def szene_rendern(name, samples):
             oben, unten = max(oben, schirm), min(unten, schirm)
     breite, hoehe = 2 * xm + 0.5, oben - unten + 0.6
     datei = CACHE / f"{name}.png"
-    a = g.rendern(datei, breite, hoehe, unten=0.3 - unten)
-    nachbearbeiten(datei, a, name)
+    roh = CACHE / f"_{name}.png"  # getrennt, damit ein gleichzeitiges Packen nie halbfertige Bilder liest
+    a = g.rendern(roh, breite, hoehe, unten=0.3 - unten)
+    nachbearbeiten(roh, datei, a, name)
+    roh.unlink()
 
 
-def nachbearbeiten(datei, a, name):
+def nachbearbeiten(roh, datei, a, name):
     """Schatten einfärben, Farben auffrischen, leicht schärfen, auf den Inhalt zuschneiden."""
     from PIL import Image, ImageFilter
-    bild = Image.open(datei).convert("RGBA")
+    bild = Image.open(roh).convert("RGBA")
     d = np.asarray(bild).astype(np.float32) / 255
     rgb, al = d[..., :3], d[..., 3:]
     grau = rgb @ np.array([.3, .59, .11])[:, None]
@@ -3822,7 +3824,7 @@ def nachbearbeiten(datei, a, name):
 def packen(breite=4096, hoehe=4096, rand=2):
     """Regalweise in den Atlas; ein zweiter Atlas nur, wenn es nicht passt (Feld `datei`)."""
     from PIL import Image
-    teile = [(n, Image.open(CACHE / f"{n}.png"), json.loads((CACHE / f"{n}.json").read_text())) for n in SPRITES if (CACHE / f"{n}.png").exists()]
+    teile = [(n, Image.open(CACHE / f"{n}.png"), json.loads((CACHE / f"{n}.json").read_text())) for n in SPRITES if (CACHE / f"{n}.json").exists()]
     fehlt = [n for n in SPRITES if n not in {t[0] for t in teile}]
     if fehlt:
         print("FEHLT:", *fehlt)

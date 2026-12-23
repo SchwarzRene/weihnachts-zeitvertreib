@@ -3,6 +3,12 @@
 // θ(t) ist eine verbogene Uhr: Bei einer Nachricht springt sie vor (Kurssprung), danach läuft sie schneller (Nachbeben).
 // Weil nur die Uhr verbogen wird, verrät der bisherige Verlauf nichts über die Richtung.
 // Nachrichten erscheinen erst nach dem Sprung und werden aus der echten Bewegung abgeleitet.
+//
+// Damit Halten im Mittel nichts bringt, sinkt der Log-Kurs um die halbe Varianz. Ein Kurs mit dieser Drift liefe
+// auf Dauer gegen null, deshalb legt jede Firma alle 3 Tage Aktien zusammen: Der Kurs springt um einen festen Faktor
+// hoch, die Stückzahl muss um denselben Faktor sinken. Wer Positionen hält (regeln-geld.js), rechnet:
+//   const f = teilung(id, p.stand, jetzt, saat);  p.stueck /= f;  p.einstand *= f;  p.stand = jetzt;
+// und zieht je Spieltag hebelgebuehr(p, 1) vom Wert der Position ab.
 
 export const AKTIEN = [
   { id: 'reederei', kuerzel: 'CDM', name: 'Reederei Castell del Mar', branche: 'Reederei', risiko: 1 },
@@ -26,7 +32,7 @@ const EIGENART = {
 export const TAKT = 1000;                 // ein Kurs je Sekunde
 const FENSTER = 1800;                     // Sekunden, höchstens eine Nachricht je Firma und Fenster
 const SPRUNGDAUER = 6;
-const EBENEN = 20, SPITZE = 2 ** 18, BLATT = SPITZE / 2 ** EBENEN;  // 3 Tage bis 0,25 s
+const EBENEN = 20, SPITZE = 144 * FENSTER, BLATT = SPITZE / 2 ** EBENEN;  // 3 Tage bis 0,25 s
 
 function mische(h) {
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
@@ -51,7 +57,7 @@ function reihe(id, saat) {
   if (!Object.hasOwn(EIGENART, id)) throw new Error(`Unbekannte Aktie: ${id}`);
   if (reihen.size > 200) reihen.clear();
   const s = textStreu(name);
-  r = { s, art: EIGENART[id], versatz: Math.floor(anteil(s, 900, 0) * FENSTER), fensterNr: NaN, fenster: null, kerzen: new Map(),
+  r = { s, art: EIGENART[id], versatz: 900 * Math.floor(anteil(s, 900, 0) * SPITZE / 900), fensterNr: NaN, fenster: null, kerzen: new Map(),
     index: new Float64Array(EBENEN + 1).fill(NaN), links: new Float64Array(EBENEN + 1), rechts: new Float64Array(EBENEN + 1) };
   reihen.set(name, r);
   return r;
@@ -102,41 +108,73 @@ function uhr(r, sekunde) {
 }
 
 function kursInSekunde(r, sekunde) {
-  return r.art.grund * Math.exp(r.art.schwankung / 60 * bewegung(r, uhr(r, sekunde)));
+  const theta = uhr(r, sekunde), v = r.art.schwankung / 60, imAbschnitt = theta - SPITZE * Math.floor(theta / SPITZE);
+  return r.art.grund * Math.exp(v * bewegung(r, theta) - v * v / 2 * (imAbschnitt - SPITZE / 2));
 }
 
 export function kurs(id, zeitMs, saat) {
   return kursInSekunde(reihe(id, saat), Math.floor(zeitMs / TAKT));
 }
 
+const abschnitt = (r, zeitMs) => Math.floor((Math.floor(zeitMs / TAKT) + r.versatz) / SPITZE);
+const jeTeilung = r => Math.exp((r.art.schwankung / 60) ** 2 / 2 * SPITZE);
+
+// Faktor aller Zusammenlegungen zwischen zwei Zeitpunkten, 1 = keine
+export function teilung(id, vonMs, bisMs, saat) {
+  const r = reihe(id, saat);
+  return jeTeilung(r) ** (abschnitt(r, bisMs) - abschnitt(r, vonMs));
+}
+
+// Kosten in $ für das geliehene Geld einer Hebelposition { stueck, einstand, hebel } über tage Spieltage
+export const HEBELZINS = 0.001;
+export function hebelgebuehr(position, tage = 1) {
+  return position.stueck * position.einstand * (1 - 1 / (position.hebel ?? 1)) * HEBELZINS * tage;
+}
+
 // Gebühr je Kauf und je Verkauf: Käufer zahlen kurs * (1 + spanne), Verkäufer bekommen kurs * (1 - spanne)
 export function spanne(id) { return EIGENART[id].spanne; }
 
-export function kerzen(id, bisMs, anzahl, intervallMs, saat) {
-  const r = reihe(id, saat), jetzt = Math.floor(bisMs / TAKT), breite = Math.max(1, Math.round(intervallMs / TAKT));
-  const letzte = Math.floor(jetzt / breite), liste = [];
-  for (let k = letzte - anzahl + 1; k <= letzte; k++) {
-    const name = `${breite}:${k}`;
-    let kerze = r.kerzen.get(name);
-    if (!kerze) {
-      const von = k * breite, bis = Math.min(jetzt, von + breite - 1);
-      const auf = kursInSekunde(r, von);
-      let hoch = auf, tief = auf, zu = auf, weg = 0;
-      for (let s = von + 1; s <= bis; s++) {
-        const p = kursInSekunde(r, s);
-        weg += Math.abs(p - zu); zu = p;
-        if (p > hoch) hoch = p; else if (p < tief) tief = p;
-      }
-      const umsatz = Math.round((bis - von + 1) * 40 * (0.6 + 0.8 * anteil(r.s, 905, k)) + weg / auf / r.art.schwankung * 9000);
-      kerze = { zeit: von * TAKT, auf, hoch, tief, zu, umsatz };
-      if (bis === von + breite - 1) {
-        if (r.kerzen.size > 3000) r.kerzen.clear();
-        r.kerzen.set(name, kerze);
-      }
-    }
-    liste.push({ ...kerze });
+function kerzeNr(r, k, breite, jetzt) {
+  const name = `${breite}:${k}`;
+  let kerze = r.kerzen.get(name);
+  if (kerze) return kerze;
+  const von = k * breite, bis = Math.min(jetzt, von + breite - 1);
+  const auf = kursInSekunde(r, von);
+  let hoch = auf, tief = auf, zu = auf, weg = 0;
+  for (let s = von + 1; s <= bis; s++) {
+    const p = kursInSekunde(r, s);
+    weg += Math.abs(p - zu); zu = p;
+    if (p > hoch) hoch = p; else if (p < tief) tief = p;
   }
-  return liste;
+  const umsatz = Math.round((bis - von + 1) * 40 * (0.6 + 0.8 * anteil(r.s, 905, k)) + weg / auf / r.art.schwankung * 9000);
+  kerze = { zeit: von * TAKT, auf, hoch, tief, zu, umsatz };
+  if (bis === von + breite - 1) {
+    if (r.kerzen.size > 3000) r.kerzen.clear();
+    r.kerzen.set(name, kerze);
+  }
+  return kerze;
+}
+const kerzenbreite = intervallMs => Math.max(1, Math.round(intervallMs / TAKT));
+
+// Kerzen vor einer Zusammenlegung werden auf heutige Aktien umgerechnet, sonst hätte der Chart eine Stufe
+export function kerzen(id, bisMs, anzahl, intervallMs, saat) {
+  const r = reihe(id, saat), jetzt = Math.floor(bisMs / TAKT), breite = kerzenbreite(intervallMs), letzte = Math.floor(jetzt / breite);
+  return Array.from({ length: anzahl }, (_, i) => {
+    const k = kerzeNr(r, letzte - anzahl + 1 + i, breite, jetzt), f = teilung(id, k.zeit, bisMs, saat);
+    return { ...k, auf: k.auf * f, hoch: k.hoch * f, tief: k.tief * f, zu: k.zu * f };
+  });
+}
+
+// Rechnet geschlossene Kerzen von neu nach alt aus, höchstens fristMs lang. Gibt zurück, wie viele der jüngsten bereitliegen.
+export function kerzenVorrat(id, bisMs, anzahl, intervallMs, saat, fristMs = 4) {
+  const r = reihe(id, saat), jetzt = Math.floor(bisMs / TAKT), breite = kerzenbreite(intervallMs), letzte = Math.floor(jetzt / breite), t0 = performance.now();
+  let n = 1, neu = 0;
+  for (; n < anzahl; n++) {
+    if (r.kerzen.has(`${breite}:${letzte - n}`)) continue;
+    if (neu++ && performance.now() - t0 > fristMs) break;
+    kerzeNr(r, letzte - n, breite, jetzt);
+  }
+  return n;
 }
 
 const TEXTE = {
@@ -197,6 +235,10 @@ export function nachrichten(zeitMs, saat, anzahl = 8, zurueckMs = 5400000) {
     // +VORLAUF: Eine Ankündigung kann schon vor dem Fenster ihres Ereignisses erscheinen
     const bis = Math.floor((zeitMs / TAKT + r.versatz + VORLAUF) / FENSTER), von = Math.floor(((zeitMs - zurueckMs) / TAKT + r.versatz) / FENSTER);
     for (let nr = von; nr <= bis; nr++) liste.push(...meldungenVon(aktie, nr, saat));
+  }
+  for (const aktie of AKTIEN) {
+    const r = reihe(aktie.id, saat), zeit = (abschnitt(r, zeitMs) * SPITZE - r.versatz) * TAKT;
+    liste.push({ zeit, aktie: aktie.id, text: `${aktie.name} legt Aktien zusammen: Aus ${Math.round(jeTeilung(r) * 1000)} alten werden 1.000 neue, der Wert bleibt gleich`, wandel: null });
   }
   return liste.filter(m => m.zeit <= zeitMs && m.zeit > zeitMs - zurueckMs).sort((a, b) => b.zeit - a.zeit).slice(0, anzahl);
 }

@@ -1,5 +1,5 @@
 // Bildschirme für Laden, Börse, Kasino, Versteigerung und Bank. Regeln stehen in imperium.js, hier wird nur gezeigt und gefragt.
-import { AKTIEN, kurs, kerzen, nachrichten, spanne } from './boerse.js';
+import { AKTIEN, HEBELZINS, kurs, kerzen, kerzenVorrat, nachrichten, spanne, teilung } from './boerse.js';
 import { KESSEL, farbeVon, STREIFEN, GEWINNE, automatQuote, karteVon, blackjackWert } from './kasino.js';
 import { ABSTAND, DAUER, geschaeftImFenster } from './geschaefte.js';
 import * as Bankregeln from './bank.js';
@@ -284,6 +284,8 @@ class Boerse {
   }
   get zeit() { return jetztVon(this.imp); }
   get saat() { return this.r.saat; }
+  // Früherer Kurs in heutigen Aktien
+  damals(id, vorMs) { const z = this.zeit; return kurs(id, z - vorMs, this.saat) * teilung(id, z - vorMs, z, this.saat); }
   position(id = this.aktie) { const p = this.imp.depot?.[id]; return p && p.stueck > 0 ? p : null; }
   wert(id, p, k = kurs(id, this.zeit, this.saat)) {
     const hebel = p.hebel ?? 1, einsatz = p.stueck * p.einstand / hebel;
@@ -295,7 +297,7 @@ class Boerse {
     this.waehle(this.aktie);
     const z = this.zeit;
     const stuecke = () => [...AKTIEN.map(a => {
-      const k = kurs(a.id, z, this.saat), w = k / kurs(a.id, z - 3600000, this.saat) - 1;
+      const k = kurs(a.id, z, this.saat), w = k / this.damals(a.id, 3600000) - 1;
       return el('span', {}, `${a.kuerzel} ${kursText(k)} `, el('em', { klasse: w < 0 ? 'gs-runter' : 'gs-rauf' }, `${w < 0 ? '▼' : '▲'} ${prozent(w)}`));
     }), ...nachrichten(z, this.saat, 4).map(n => el('span', { klasse: 'gs-bandtext' }, n.text))];
     this.bandInhalt.replaceChildren(...stuecke(), ...stuecke());
@@ -310,7 +312,7 @@ class Boerse {
   }
   funken() {
     for (const e of this.liste.children) {
-      const w = Array.from({ length: 41 }, (_, i) => kurs(e.dataset.id, this.zeit - (40 - i) * 90000, this.saat)), t = Math.min(...w), h = Math.max(...w);
+      const w = Array.from({ length: 41 }, (_, i) => this.damals(e.dataset.id, (40 - i) * 90000)), t = Math.min(...w), h = Math.max(...w);
       e.querySelector('path').setAttribute('d', w.map((k, i) => `${i ? 'L' : 'M'}${i * 2.5} ${(28 - (k - t) / (h - t || 1) * 26).toFixed(1)}`).join(''));
     }
   }
@@ -320,12 +322,12 @@ class Boerse {
     const m = nachrichten(z, this.saat, 1)[0];
     setzeText(this.eilig, m ? `${uhrzeit(m.zeit)}  ${m.text}` : 'Keine Meldungen.');
     for (const e of this.liste.children) {
-      const k = kurs(e.dataset.id, z, this.saat), w = k / kurs(e.dataset.id, z - 3600000, this.saat) - 1;
+      const k = kurs(e.dataset.id, z, this.saat), w = k / this.damals(e.dataset.id, 3600000) - 1;
       setzeText(e.children[2], kursText(k)); setzeText(e.children[3], prozent(w));
       e.children[3].className = `gs-w ${w < 0 ? 'gs-runter' : 'gs-rauf'}`;
       e.classList.toggle('gs-besitzt', !!this.position(e.dataset.id));
     }
-    const a = AKTIEN.find(x => x.id === this.aktie), k = kurs(a.id, z, this.saat), w = k / kurs(a.id, z - 3600000, this.saat) - 1;
+    const a = AKTIEN.find(x => x.id === this.aktie), k = kurs(a.id, z, this.saat), w = k / this.damals(a.id, 3600000) - 1;
     setzeText(this.titel, a.name);
     setzeText(this.unter, `${a.kuerzel} · ${a.branche} · Risiko ${a.risiko} von 5`);
     setzeText(this.preis, `${kursText(k)} $`);
@@ -356,7 +358,7 @@ class Boerse {
       kaufen.disabled = !(b >= mindestens) || b > bank();
       setzeText(kaufen, b > bank() ? 'So viel liegt nicht auf der Bank' : b >= mindestens ? `Für ${geld(b)} kaufen` : `Mindestens ${geld(mindestens)}`);
       setzeText(warnung, this.hebel === 1 ? `Gebühr ${prozent(spanne(this.aktie), 2).slice(1)} je Kauf und Verkauf.`
-        : `Bewegt sich ${this.hebel}-mal so stark. Fällt der Kurs auf etwa ${kursText(k * (1 - 0.9 / this.hebel))} $, wird verkauft und fast alles ist weg.`);
+        : `Bewegt sich ${this.hebel}-mal so stark, kostet ${prozent((this.hebel - 1) * HEBELZINS).slice(1)} vom Einsatz je Spieltag. Fällt der Kurs auf etwa ${kursText(k * (1 - 0.9 / this.hebel))} $, wird verkauft und fast alles ist weg.`);
       warnung.classList.toggle('gs-warnt', this.hebel > 1);
       verkauf.hidden = !p;
       if (!p) { lage.replaceChildren(el('p', { klasse: 'gs-klein-text' }, 'Du hältst hier noch nichts.')); return; }
@@ -436,8 +438,13 @@ class Boerse {
     if (this.canvas.width !== Math.round(B * dpr) || this.canvas.height !== Math.round(H * dpr)) { this.canvas.width = Math.round(B * dpr); this.canvas.height = Math.round(H * dpr); }
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, B, H);
     const achse = 58, fuss = 20, volumen = Math.min(46, H * 0.18), b = B - achse, h = H - fuss - volumen - 6;
-    const schritt = Math.max(6.5, Math.min(11, b / 70)), anzahl = Math.floor(b / schritt);
-    const z = this.zeit, ks = kerzen(this.aktie, z, anzahl, this.breite, this.saat), p = this.position(), jetzt = ks.at(-1).zu;
+    const schritt = Math.max(6.5, Math.min(11, b / 70)), platz = Math.floor(b / schritt), z = this.zeit;
+    // Lange Kerzen kosten Rechenzeit: in Häppchen, der Chart wächst dabei nach links
+    const anzahl = kerzenVorrat(this.aktie, z, platz, this.breite, this.saat);
+    clearTimeout(this.rest);
+    if (anzahl < platz) this.rest = setTimeout(() => this.male(), 16);
+    else this.waermeVor(platz);
+    const ks = kerzen(this.aktie, z, anzahl, this.breite, this.saat), p = this.position(), jetzt = ks.at(-1).zu;
     let tief = Math.min(...ks.map(k => k.tief)), hoch = Math.max(...ks.map(k => k.hoch));
     const spann = Math.max(hoch - tief, jetzt * 0.0008);
     // Der Einstand gehört ins Bild, solange er die Kerzen nicht plattdrückt
@@ -503,7 +510,14 @@ class Boerse {
     this.zeiger = { x: Math.min(b - 1, Math.max(0, z.x + (e.key === 'ArrowLeft' ? -schritt : e.key === 'ArrowRight' ? schritt : 0))), y: Math.max(0, z.y + (e.key === 'ArrowUp' ? -8 : e.key === 'ArrowDown' ? 8 : 0)) };
     this.male(); return true;
   }
-  schluss() { this.groesse.disconnect(); }
+  // Den 15-Minuten-Chart der gewählten Firma schon einmal ausrechnen, solange niemand wartet
+  waermeVor(platz) {
+    if (this.warm === this.aktie) return;
+    this.warm = this.aktie;
+    const weiter = () => { if (this.warm === this.aktie && kerzenVorrat(this.aktie, this.zeit, platz, 900000, this.saat) < platz) this.waermen = setTimeout(weiter, 30); };
+    clearTimeout(this.waermen); this.waermen = setTimeout(weiter, 200);
+  }
+  schluss() { this.groesse.disconnect(); clearTimeout(this.rest); clearTimeout(this.waermen); }
 }
 
 // ---------- Kasino ----------
@@ -549,7 +563,7 @@ class Kasino {
     this.drehen = knopf('Drehen', () => this.dreheKessel(), 'gs-haupt');
     this.zurueck = knopf('Räumen', () => { this.einsaetze.clear(); this.zeigeEinsaetze(); }, 'gs-klein');
     this.nochmal = knopf('Wie eben', () => { if (this.letzte) { this.einsaetze = new Map(this.letzte); this.zeigeEinsaetze(); } }, 'gs-klein');
-    const aus = [el('div', { klasse: 'gs-kesselplatz' }, this.kessel, el('div', { klasse: 'gs-kesseltext' }, this.ansage, this.zahlen, el('p', { klasse: 'gs-quote' }, 'Volle Zahl zahlt 35 zu 1, trifft 1 von 37. Rot oder Schwarz trifft zu 48,6 %. Das Haus behält auf Dauer 2,7 %.'))),
+    const aus = [el('div', { klasse: 'gs-kesselplatz' }, this.kessel, el('div', { klasse: 'gs-kesseltext' }, this.ansage, this.zahlen, el('p', { klasse: 'gs-chancen' }, 'Zahl 35:1, trifft 1 von 37', el('br'), 'Rot 1:1, trifft 48,6 %', el('br'), 'Haus behält 2,7 %'))),
       el('div', { klasse: 'gs-filz' }, this.tableau), el('div', { klasse: 'gs-bedienung' }, this.jetons(), el('div', { klasse: 'gs-taten' }, this.zurueck, this.nochmal, this.drehen))];
     this.zeigeEinsaetze(); this.zeigeVerlauf();
     return aus;
@@ -589,7 +603,7 @@ class Kasino {
     if (!this.wurzel.isConnected) return;
     this.zeigeVerlauf();
     this.tableau.querySelector(`[data-feld="zahl:${z}"]`).classList.add('gs-treffer');
-    setzeText(this.ansage, `${z} ${{ rot: 'Rot', schwarz: 'Schwarz', gruen: 'Null' }[farbeVon(z)]}. ${auszahlung > gesetzt ? `Du gewinnst ${geld(auszahlung - gesetzt)}.` : auszahlung ? `Zurück kommen ${geld(auszahlung)}, das sind ${geld(gesetzt - auszahlung)} weniger als gesetzt.` : `${geld(gesetzt)} verloren.`}`);
+    setzeText(this.ansage, `${z} ${{ rot: 'Rot', schwarz: 'Schwarz', gruen: 'Null' }[farbeVon(z)]}. ${auszahlung > gesetzt ? `Du gewinnst ${geld(auszahlung - gesetzt)}.` : auszahlung ? `${geld(auszahlung)} zurück, ${geld(gesetzt - auszahlung)} Verlust.` : `${geld(gesetzt)} verloren.`}`);
     this.ansage.classList.toggle('gs-gewonnen', auszahlung > gesetzt);
     this.einsaetze.clear(); this.zeigeEinsaetze();
   }
@@ -633,7 +647,7 @@ class Kasino {
     const alt = this.imp.hand;
     this.blatt = alt && !alt.fertig ? alt : null;
     const aus = [el('div', { klasse: 'gs-bjtisch' }, bild(BJTISCH, 'gs-bjbild'), el('div', { klasse: 'gs-bjseite' }, el('small', {}, 'Haus'), this.hausWert, this.haus), this.ansage, el('div', { klasse: 'gs-bjseite' }, this.ich, el('small', {}, 'Du'), this.ichWert)),
-      el('div', { klasse: 'gs-bedienung' }, this.wahl, this.zuege, el('p', { klasse: 'gs-quote' }, 'Sechs Decks. Das Haus zieht bis 16 und steht ab 17. Mit guter Strategie behält es auf Dauer rund 0,9 %.', el('span', { klasse: 'gs-nurtasten' }, ' Tasten: K Karte, H Halten, V Verdoppeln.')))];
+      el('div', { klasse: 'gs-bedienung' }, el('p', { klasse: 'gs-chancen' }, 'Haus steht ab 17 und behält rund 0,9 %'), this.wahl, this.zuege, el('p', { klasse: 'gs-quote' }, 'Sechs Decks. Die 0,9 % gelten bei guter Strategie, sonst ist es mehr.', el('span', { klasse: 'gs-nurtasten' }, ' Tasten: K Karte, H Halten, V Verdoppeln.')))];
     if (this.blatt) { this.legeKarten(this.blatt, false); setzeText(this.ansage, `Dein Einsatz: ${geld(this.blatt.einsatz)}`); }
     this.bjLage();
     return aus;
@@ -700,7 +714,7 @@ class Kasino {
     this.zeigeZiehen = () => { setzeText(this.ziehen, `Ziehen für ${geld(this.jeton)}`); this.ziehen.disabled = this.hebelarm.disabled = this.laeuft || this.jeton > this.r.verfuegbar(); };
     const chance = g => { const n = zaehle[g.symbol], a = STREIFEN.length; return g.anzahl === 3 ? (n / a) ** 3 : 3 * n * n * (a - n) / a ** 3; };
     const aus = [el('div', { klasse: 'gs-maschine' }, el('div', { klasse: 'gs-giebel' }, 'Goldener Papagei'), el('div', { klasse: 'gs-fenster' }, this.walzen), this.ansage, this.hebelarm),
-      el('div', { klasse: 'gs-bedienung' }, this.jetons(() => this.zeigeZiehen()), el('div', { klasse: 'gs-taten' }, this.ziehen)),
+      el('div', { klasse: 'gs-bedienung' }, el('p', { klasse: 'gs-chancen' }, `Trifft ${zahl(q.trefferchance * 100)} %, zahlt ${zahl(q.rueckzahlung * 100)} % zurück`), this.jetons(() => this.zeigeZiehen()), el('div', { klasse: 'gs-taten' }, this.ziehen)),
       el('div', { klasse: 'gs-gewinnplan' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Gewinnplan'), el('th', {}, 'zahlt'), el('th', {}, 'Chance'))), el('tbody', {}, GEWINNE.map(g => el('tr', {},
         el('td', { 'aria-label': `${g.anzahl} mal ${SYMBOLE[g.symbol][0]}` }, Array.from({ length: g.anzahl }, () => symbol(g.symbol))), el('td', {}, `${g.faktor}x`), el('td', {}, `1 von ${zahl(1 / chance(g))}`))))),
       el('p', { klasse: 'gs-quote' }, `Drei gleiche Walzen mit je 20 Feldern, jedes gleich wahrscheinlich. Von 100 $ kommen auf Dauer ${zahl(q.rueckzahlung * 100)} $ zurück.`))];
