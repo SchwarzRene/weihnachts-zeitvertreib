@@ -156,7 +156,7 @@ export class Fahren { constructor(imperium, stand = null); tick(dt, { dx, dy });
 
 Befehle: `abheben, einzahlen, kreditAnfragen {betrag, tage}, kreditAnnehmen {id}, kreditTilgen {id, betrag}, kredithai {betrag}`; `buendnisSprengen {gruppe, art}, friedenAnbieten {gruppe, betrag}`; `einsteigen {auto}, aussteigen, autoKaufen {art}, kofferraum {geld, ware, waffe}, kontrolleHalten, kontrolleSchmieren, buendelLaden, buendelVergraben, aufraeumen`.
 
-`welt.js` zusätzlich: Umland rund um die Stadt (`stadt` wird dafür etwa 110x84 Felder groß), Schnellstraße mit Mautstelle, Feldwege, Orte `bank, autohaus, wald, sumpf, klippen, maut`; Kanten im Straßennetz mit `{ art: 'schnell'|'haupt'|'neben'|'feld', limit }`, `ampeln: [{x, y, versatz}]`, `sperrgebiete: [{ x, y, b, h, grund }]`, `export function untergrund(karte, x, y)`. `szene.autos`, `szene.buendel`; sitzt der Spieler im Auto, zoomt die Kamera etwas heraus und die Figur wird nicht gezeichnet. Neue Bilder: `bank` (5x4), `autohaus` (6x4), `mautstelle` (4x2), `ampel`, `buendel`, `schrottkarre, limousine, sportwagen` je `_s/_u/_o`. Neue Zieltypen: `kredit, beteiligung, gefahren, entkommen, aufgeraeumt, buendnis`.
+`welt.js` zusätzlich: Umland rund um die Stadt (`stadt` wird dafür etwa 110x84 Felder groß), Schnellstraße mit Mautstelle, Feldwege, Orte `bank, autohaus, wald, sumpf, klippen, maut`; Kanten im Straßennetz mit `{ art: 'schnell'|'haupt'|'neben'|'feld', limit }`, `ampeln: [{x, y, versatz}]`, `sperrgebiete: [{ x, y, b, h, grund }]`, `export function untergrund(karte, x, y)`. `szene.autos`, `szene.buendel`; sitzt der Spieler im Auto, zoomt die Kamera etwas heraus und die Figur wird nicht gezeichnet. Neue Bilder: `bankhaus` (5x4, Bankgebäude; `bank` ist die Sitzbank), `autohaus` (6x4), `mautstelle` (4x2), `ampel`, `buendel`, `schrottkarre, limousine, sportwagen` je `_s/_u/_o`. Neue Zieltypen: `kredit, beteiligung, gefahren, entkommen, aufgeraeumt, buendnis`.
 
 ## Hitze: was alles zusammenhält
 
@@ -209,9 +209,17 @@ Das Spiel ist hart, und **Wissen ist eine Ware**. Ohne Quellen sieht der Spieler
 - Informanten können auffliegen (dann sind sie weg oder arbeiten gegen dich), von anderen überboten werden oder auch über **dich** reden. Mitspieler können deine Leute bezahlen und du ihre.
 - Bestechen ist riskant: Strenge lehnen ab, und einige melden es (Fahndung).
 
+**Beziehung und verdeckte Gebote** gelten für alle, die man bezahlen kann: Polizei, Soldaten, Beamte, Radio, Passanten, Händler, Leute der Rivalen, eigene Leute.
+
+- **Niemand sieht, was andere zahlen**, auch nicht, dass überhaupt jemand anderes zahlt. Man kann die Person fragen (`fragen` mit Thema `wer_zahlt`): Je nach Beziehung, Gier und Angst sagt sie es, verlangt Geld dafür, weicht aus oder lügt. Andere Informanten können es ebenfalls wissen.
+- Jede Person hat zu jedem Spieler und jeder Bande eine **Beziehung** (0..100), `spitzel.beziehung(figurId, wer = 'ich')`. Sie wächst mit Zeit und gemeinsamen Geschäften, pünktlicher Zahlung, Hilfe und gehaltenen Versprechen, und sinkt durch Geiz, Drohungen, verspätete Zahlung, Gewalt in ihrem Umfeld. Wer sich lange kennt, vertraut sich.
+- Bei konkurrierenden Zahlungen zählt nicht nur das Geld: **Gewicht = Betrag x (0,5 + Beziehung/100) x (Treue der Person)**. Ein alter Bekannter bleibt also bei kleinerem Betrag, ein Fremder läuft zum Höchstbietenden. Sehr treue Leute melden von selbst: „Mir hat jemand Geld geboten.“ Das ersetzt das reine Höchstgebot beim Radio (der Moderator ist nur wenig treu).
+- Der Spieler sieht die Beziehung nur in Worten („kennt dich kaum“, „vertraut dir“) und nur, wie die Person sich gibt. Wer gekauft ist, spielt sie weiter vor. Anzeichen gibt es: ausweichende Antworten, Tipps, die nicht stimmen, plötzlich neuer Anzug.
+- Personen mit fester Rolle (Kommissar, Reviere, Moderatoren, Offizier, Beamter) gibt es im Mehrspieler nur einmal für alle. Zahlungen an sie: Ereignis `schmiergeld`, Stand unter `sender:<id>` bzw. `person:<id>`.
+
 **Radiosender:** Es gibt nur zwei, `welle` (Radio Welle, im `zentrum`, hört jeder) und `pirat` (Piratensender im `hafen`, hören weniger, weiß mehr über die Straße). Hören kann jeder kostenlos, aber die Meldungen sind allgemein und oft Unsinn.
 
-- `senderBieten {sender, betrag}` (bar, vor Ort): Das Höchstgebot gilt für einen Spieltag, danach wird neu geboten. Überbotenes Geld ist zum größten Teil weg (30 % zurück), denn der Moderator nimmt von allen.
+- `senderBieten {sender, betrag}` (bar, vor Ort): Das höchste Gewicht gilt für einen Spieltag, danach wird neu geboten. Überbotenes Geld ist zum größten Teil weg (30 % zurück), denn der Moderator nimmt von allen.
 - **Wer am meisten zahlt**, hört die richtigen Meldungen und bestimmt, was die anderen hören: falsche Razzien, falsche Sperren, falsche Ruhe, ein Gerücht über einen Mitspieler oder eine Bande (`senderMeldung {sender, art, viertel|gegen}`, höchstens 3 am Tag, aus festen Vorlagen, kein freier Text).
 - Wer weniger gezahlt hat, bekommt **keinen Hinweis** darauf. Der Moderator bedankt sich bei jedem gleich freundlich. Merken kann man es nur daran, dass Meldungen nicht stimmen, oder durch einen Informanten beim Sender.
 - Falsche Meldungen sehen in `wissen` genauso aus wie richtige (Quelle: Sender). Rivalen bieten ebenfalls mit und fallen auch auf falsche Meldungen herein.
