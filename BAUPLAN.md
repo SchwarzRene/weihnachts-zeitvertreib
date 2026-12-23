@@ -174,6 +174,18 @@ Jedes Viertel hat eine **Hitze** (0..100), `imperium.hitze`: Map viertelId -> Za
 
 Sie sinkt langsam von selbst, schneller durch Verkaufspause, Schule und Spielplatz, Ansehen oder Bestechung des Reviers: `revierSchmieren {viertel}` (bar) senkt die Hitze dort und wirkt einen Tag. Wer immer wieder dasselbe Revier schmiert, zahlt mehr, weil die Beamten gierig werden, und irgendwann packt einer aus.
 
+**Stufen der Staatsmacht** je Viertel, `imperium.einsatzstufe(viertelId)` -> 0..4, aus der Hitze, mit Trägheit (hoch erst nach 45 s über der Schwelle, runter erst 10 Punkte darunter, höchstens eine Stufe auf einmal):
+
+| Stufe | ab Hitze | Was passiert |
+| --- | --- | --- |
+| 0 Ruhig | 0 | normale Streifen |
+| 1 Aufmerksam | 30 | mehr Streifen, auch zu Fuß |
+| 2 Ablösung | 55 | Das Revier wird ausgetauscht: neue, strenge Beamte. Laufende Bestechung dieses Reviers verfällt, neue kostet doppelt und kann abgelehnt werden. Erst nach etwa 2 Tagen findet man heraus, wer von den Neuen käuflich ist |
+| 3 Sonderkommando | 75 | Straßensperren (`strassensperre`) an 1 bis 2 Zufahrten, zivile Fahnder (sehen aus wie Passanten, verraten sich durch Verhalten), gezielte Razzien |
+| 4 Militär | 92 | Soldaten und Militärlaster (`militaer_s/_u/_o`), Ausgangssperre nachts, jeder wird kontrolliert, niemand verkauft. Polizei-Gunst hilft nicht mehr, nur Gunst beim Militär (teuer) oder Politik verkürzt es |
+
+Jede Stufe wird vorher angekündigt (Radio oder Gerücht) und endet von selbst: Militär bleibt höchstens 1 Spieltag, danach fällt die Hitze auf 50. Höchstens 2 Viertel zugleich auf Stufe 4, damit immer ein Ausweg bleibt. Gegen Soldaten zu kämpfen ist möglich, aber fast aussichtslos. Rivalen im Viertel leiden genauso, man kann ihnen das Militär also auf den Hals hetzen. Zuständig: Stufen, Fußtruppen, Razzien in `imperium.js`; Fahrzeuge und Sperren in `logistik.js`.
+
 Daraus folgt das Spiel: Ein gutes Viertel wird heiß, je besser es läuft. Man verteilt den Verkauf, wechselt die Viertel, zahlt oder lenkt die Polizei auf Rivalen. Jede Wirkung nennt dem Spieler ihren Grund in einem Satz.
 
 ## Technik
