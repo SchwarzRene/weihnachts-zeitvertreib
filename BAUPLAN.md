@@ -1,6 +1,6 @@
 # Bauplan: Schneekönig (Arbeitstitel)
 
-Ein Aufbau- und Straßenspiel im Browser, inspiriert von Serien wie Snowfall: Du fängst mit einer Tasche und einem Kontakt an und baust ein Imperium auf. Anfangs rennst du selbst, später delegierst du an Leute, die für dich laufen. Endlos, allein oder mit bis zu 20 Leuten in einer Stadt.
+Ein Aufbau- und Straßenspiel im Browser, inspiriert von Serien wie Snowfall: Du fängst mit ein paar Scheinen in der Tasche an, entscheidest, wie du daraus mehr machst, und baust ein Imperium auf. Anfangs rennst du selbst, später delegierst du an Leute, die für dich laufen. Endlos, allein oder mit bis zu 20 Leuten in einer Stadt.
 
 Ton: Krimi-Drama mit trockenem Humor, comichafte Grafik. Erfundene Orte, Personen und Banden. Alle Figuren sind Erwachsene. Handelsware heißt „Schnee“ (Koks) und bleibt abstrakt: keine Herstellungsanleitungen, Mengen, Rezepte oder Chemie. Keine Konsum-Belohnung. Gewalt ohne Blut.
 
@@ -14,6 +14,21 @@ Ton: Krimi-Drama mit trockenem Humor, comichafte Grafik. Erfundene Orte, Persone
 6. **Menschen.** Leute werden mit Erfahrung besser und wollen mehr Geld. Wer schlecht behandelt wird, haut mit der Kasse ab oder verrät dich.
 7. **Zusammen.** Reden geht nur in der Nähe. Wer jemand Entfernten erreichen will, muss hingehen oder einen Boten schicken, der unterwegs erschossen werden kann. Klans, Drohungen, Verrat, Straßenkämpfe, Gebiete der anderen übernehmen.
 
+## Geld verdienen: deine Entscheidung (geht allem anderen vor)
+
+Start: 200 $, keine Waffe, ein kleiner Unterschlupf und ein Verkäufer am Hafen, der jedem verkauft, der zahlt. Die Kernfrage des Spiels: **Was mache ich mit meinem Geld?**
+
+| Weg | Risiko | Ertrag |
+| --- | --- | --- |
+| **Arbeiten** im Laden (`laden`): eine Schicht dauert 40 s, man ist so lange dort, kann mit schneller Bedienung Trinkgeld verdienen | keins | klein, sicher |
+| **Schnee** kaufen und über Leute verkaufen | Räuber, Rivalen, Polizei | mittel bis groß, wächst mit |
+| **Börse** (`boerse`): Kurse mit echten Kerzencharts, Kauf, Verkauf, später Hebel | mittel bis hoch | mittel bis groß |
+| **Kasino** (`kasino`): Roulette, Blackjack, Automat, mit Hausvorteil | hoch | schnell viel oder nichts |
+
+**Geschäfte (Deals):** Etwa alle 3 Minuten bietet jemand ein begrenztes Geschäft an (große Lieferung billig, Exklusivrecht für ein Viertel, Waffenkiste, Schutz durch einen Beamten). Es läuft eine Versteigerung von 60 s, der Höchstbietende bekommt es. Im Mehrspieler ist es für alle im Raum dasselbe Geschäft: Wer mehr Geld hat, schnappt es den anderen weg. Allein bieten Vipern und Krone mit.
+
+Waffen muss man kaufen (oder bei der Polizei rauben). Ohne Waffe kann man nur weglaufen oder zahlen.
+
 ## Technik
 
 Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, keine externen URLs (keine CDNs, Fonts, Tracker). Deutsch in Bezeichnern, Oberfläche und Kommentaren. Kommentare nur, wo der Code das Warum nicht zeigt. Muss auf einem Mittelklasse-Handy mit 60 fps laufen.
@@ -25,6 +40,8 @@ Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, 
 | `welt.js` | Karten, Viertel, Orte, Kollision, Wegfindung (ohne DOM) | Welt |
 | `buehne.js` | Zeichnen auf Canvas: Boden, Objekte, Figuren, Effekte, Kamera | Welt |
 | `imperium.js`, `imperium.test.js` | alle Spielregeln (ohne DOM, ohne Netz) | Regeln |
+| `boerse.js`, `kasino.js`, `geschaefte.js` | Kurse, Glücksspiel, Versteigerungen (ohne DOM), je mit Tests | Geldspiele |
+| `geldspiele.js`, `geldspiele.css` | Bildschirme für Arbeit, Börse, Kasino, Versteigerung | Geldspiele |
 | `geschichten.js` | Namen, Sprüche, Aufträge, Zufallsereignisse (reine Daten) | Geschichten |
 | `oberflaeche.js`, `stil.css`, `index.html` | HUD, Dialoge, Menüs, Startseite | Oberfläche |
 | `kunst/bauten.py` -> `bilder/bauten.webp`, `bilder/bauten.json` | Gebäude, Natur, Requisiten, Fahrzeuge | Kulisse |
@@ -43,7 +60,7 @@ export const KARTEN = {
     boden: ['...'],            // Zeilen, ein Zeichen je Feld, Legende in BODEN
     objekte: [{ bild: 'haus_a', x, y, solide: [x0, y0, b, h] }],  // x,y = Anker in Weltpixeln; solide relativ dazu oder null
     viertel: [{ id: 'hafen', name: 'Hafen', x, y, b, h, wohlstand: 1..3, rivale: 'vipern'|null }],  // Rechtecke in Weltpixeln, zusammen die ganze Karte
-    orte: { versteck, kontakt, waffen, polizei, rathaus, kaserne, flugplatz, bootssteg, klub },      // je { x, y, name }: begehbarer Punkt davor
+    orte: { versteck, kontakt, waffen, polizei, rathaus, kaserne, flugplatz, bootssteg, klub, laden, boerse, kasino },      // je { x, y, name }: begehbarer Punkt davor
   },
   plantage: { /* Dschungel im Ausland, kleiner: orte: flugplatz, labor, dorf, versteck, kaserne */ },
 };
@@ -95,7 +112,7 @@ Bilder: `bilder/figuren/<aussehen>.webp`, Zeile = Richtung, Spalte = [erste, Anz
 
 `{ "massstab": 2, "bilder": { "haus_a": { "x", "y", "w", "h", "ax", "ay", "felder": [4,3] } } }` = Ausschnitt in `bauten.webp`, Anker im Ausschnitt, Grundfläche in Feldern. Anker = Mitte der Vorderkante am Boden, Grundfläche reicht vom Anker nach oben (kleineres y).
 
-Namen (Grundfläche): `haus_a, haus_b, haus_c` (4x3), `wohnblock_a, wohnblock_b` (5x4), `laden_a, laden_b` (4x3), `villa` (6x4), `klub` (5x4), `versteck` (4x3), `polizei` (6x4), `rathaus` (7x4), `kaserne` (6x4), `waffenladen` (4x3), `lagerhalle` (6x4), `fabrik` (6x4), `hangar` (6x4), `labor` (5x3), `huette_a, huette_b` (3x2), `kirche` (4x4); `baum_a, baum_b, palme_a, palme_b, busch_a, busch_b, blumen, fels, kaktus`; `laterne, bank, muell, hydrant, zaun_h, zaun_v, kiste, kisten, fass, stand_a, stand_b, brunnen, schild, liegestuhl, telefonzelle, container_a, container_b, kran`; `auto_a, auto_b, auto_c` (seitlich), `auto_v` (von vorn), `polizeiauto, boot, frachter, flugzeug`; `koffer, paket, geld` (kleine Gegenstände).
+Namen (Grundfläche): `haus_a, haus_b, haus_c` (4x3), `wohnblock_a, wohnblock_b` (5x4), `laden_a, laden_b` (4x3), `villa` (6x4), `klub` (5x4), `versteck` (4x3), `polizei` (6x4), `rathaus` (7x4), `kaserne` (6x4), `waffenladen` (4x3), `lagerhalle` (6x4), `fabrik` (6x4), `hangar` (6x4), `labor` (5x3), `huette_a, huette_b` (3x2), `kirche` (4x4), `kasino` (6x4, Leuchtreklame), `boerse` (6x4, Säulen), `eckladen` (4x3, Lebensmittel); `baum_a, baum_b, palme_a, palme_b, busch_a, busch_b, blumen, fels, kaktus`; `laterne, bank, muell, hydrant, zaun_h, zaun_v, kiste, kisten, fass, stand_a, stand_b, brunnen, schild, liegestuhl, telefonzelle, container_a, container_b, kran`; `auto_a, auto_b, auto_c` (seitlich), `auto_v` (von vorn), `polizeiauto, boot, frachter, flugzeug`; `koffer, paket, geld` (kleine Gegenstände).
 
 ### imperium.js
 
@@ -129,7 +146,33 @@ Befehle (`befehl(typ, daten)`): `anheuern {figur, als}`, `entlassen {figur}`, `a
 
 Aufträge: `{typ:'folgen'}`, `{typ:'warten'}`, `{typ:'verkaufen', viertel}`, `{typ:'bewachen', figur|x,y}`, `{typ:'runde', stationen:[figurId|'versteck'|'kontakt']}`, `{typ:'angreifen', viertel}`, `{typ:'produzieren'}`, `{typ:'bote', an, text}`.
 
-Delegieren wächst mit dem Ruf: Am Anfang muss man für jeden Befehl neben der Person stehen (unter 90 px). Ab Ruf 100 gibt es das Telefon (`fern: true` in `moeglich`), ab Ruf 300 kann ein Läufer zum Vorarbeiter werden, der seine Runde selbst plant.
+**Geld schaltet alles frei, nicht der Ruf.** Es gibt keine Chefs über dir, kein Telefon und keine Freischaltung durch Ruf. Eigenen Leuten kann man von Anfang an überall Befehle geben (Liste oder Karte). Nur was man in die Hand drückt oder bekommt (Geld, Ware, Waffen) und Gespräche mit Fremden gehen nur in der Nähe (90 px). Einen Vorarbeiter kann man jederzeit bezahlen: Befehl `befoerdern {figur}` macht einen Läufer dazu, er plant seine Runde selbst.
+
+### boerse.js, kasino.js, geschaefte.js (ohne DOM)
+
+```js
+// boerse.js: Kurse hängen nur von Zeit und Saat (Raumname) ab, so sehen alle im Raum dieselben Charts, ohne Netzverkehr
+export const AKTIEN = [{ id, kuerzel, name, branche, risiko: 1..5 }];              // 6 erfundene Firmen
+export function kurs(id, zeitMs, saat) -> Zahl > 0                                 // beliebige Zeit direkt berechenbar, schnell
+export function kerzen(id, bisMs, anzahl, intervallMs, saat) -> [{ zeit, auf, hoch, tief, zu }]
+export function nachricht(zeitMs, saat) -> null | { aktie, text }                  // Schlagzeilen, die zu Kurssprüngen passen, manchmal in die Irre führen
+// kasino.js
+export function roulette(einsaetze, zufall) -> { zahl, farbe, auszahlung }         // einsaetze: [{ art, wert, betrag }]
+export function automat(einsatz, zufall) -> { walzen: [..], auszahlung }
+export function blackjackStart(einsatz, zufall) -> hand;  export function blackjackZug(hand, 'karte'|'halten'|'verdoppeln', zufall) -> hand   // hand als JSON, { ..., fertig, auszahlung }
+// geschaefte.js: welches Geschäft wann läuft, folgt nur aus Zeit und Saat
+export function aktuellesGeschaeft(zeitMs, saat) -> null | { id, titel, text, art, werte, mindestgebot, endet }
+```
+
+`Imperium` bekommt zusätzlich `saat` im Konstruktor und `jetzt = () => Date.now()`, dazu:
+
+- `depot`: `{ aktieId: { stueck, einstand, hebel } }`; Befehle `aktieKaufen {id, betrag, hebel}`, `aktieVerkaufen {id, anteil: 0..1}`. Kaufen und verkaufen geht nur an der Börse, die Kurse im Blick behalten überall. Kein Minus: Hebelpositionen werden vorher glattgestellt.
+- `hand`: laufende Blackjack-Hand oder null; Befehl `wetten {spiel: 'roulette'|'automat'|'blackjack', einsatz, einsaetze, zug}` -> `{ ok, text, ergebnis }`, nur im Kasino, mit Tischlimit.
+- `schicht`: null oder `{ rest, verdient }`; Befehle `arbeiten {}`, `trinkgeld {punkte}` (begrenzt), `schichtAbbrechen {}`. Während der Schicht kann man nicht laufen.
+- `geschaeft`: null oder `{ ...aktuellesGeschaeft, hoechstgebot, hoechstbietender }`; Befehl `bieten {id, betrag}`. Gebote gehen im Mehrspieler über `netzRaus/netzRein` (Ereignis `gebot`); bezahlt wird erst beim Zuschlag.
+- Gespielt wird nur mit Spielgeld aus dem Spiel. Verluste sind echt spürbar, keine Beinahe-Gewinn-Tricks, die Gewinnchancen stehen offen dabei.
+
+`geldspiele.js`: `export class Geldspiele { constructor(wurzel, { befehl }); oeffnen('laden'|'boerse'|'kasino'|'geschaeft', imperium, saat); aktualisieren(imperium); schliessen(); offen }`. `Oberflaeche.ortOeffnen` ruft für diese Orte den Rückruf `geldspiel(ort)` auf, statt einen eigenen Dialog zu zeigen.
 
 ### geschichten.js
 
@@ -142,7 +185,7 @@ export const EREIGNISSE = [{ id, titel, text, bild, bedingung: { abRuf, abTag, m
 export const wirkung = { geld, ware, ruf, fahndung, loyalitaet, einfluss, razzia: true, ueberfall: true, figur: 'kaempfer', verlierePerson: true }; // alle optional
 ```
 
-Ziel-Typen: `leute, dealer, laeufer, geldVerdient, wareVerkauft, gebiete, weg (boot|flugzeug), bestochen, waffen, ueberfallen, reisen, produziert, kaempfe, ruf, tag`.
+Ziel-Typen: `leute, dealer, laeufer, geldVerdient, wareVerkauft, gebiete, weg (boot|flugzeug), bestochen, waffen, ueberfallen, reisen, produziert, kaempfe, ruf, tag, vermoegen, schichten, boerseGewinn, kasinoGewinn, geschaefte`.
 
 ## Regeln für alle, die mitbauen
 
