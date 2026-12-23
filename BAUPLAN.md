@@ -61,6 +61,17 @@ Umgekehrt geht es auch: Fremde Person oder Ort antippen -> Handlung wählen -> *
 
 `moeglich(id)` liefert deshalb für jeden Eintrag zusätzlich `handlung` und `schickbar: bool`, und `imperium.handlungenFuer(figurId) -> [{ handlung, text, ziele: [{ id, text, vorschlag }], gesperrt? }]` das Menü einer eigenen Person.
 
+### Tiefe ohne Bedienaufwand
+
+Komplex wird das Spiel dadurch, dass Systeme aufeinander wirken, **nicht** durch mehr Knöpfe. Für jedes Modul gilt:
+
+- Keine neue Bedienart. Alles läuft über die Grundhandlungen und `moeglich()`. Eine neue Funktion ist ein neues Ziel oder ein neuer Eintrag, kein neuer Bildschirm, wenn es irgend geht.
+- Jedes Ding (Feld, Lager, Laden, Person, Laster) zeigt beim Antippen dasselbe Muster: ein Satz zum Zustand, höchstens drei Bedarfsanzeigen, höchstens vier Knöpfe, der Rest hinter „Mehr“.
+- Alles Wiederkehrende kann man abgeben: Eine zuständige Person (`zustaendig {ziel, figur}`) hält den Bedarf selbst in Ordnung, so gut sie es kann und solange Geld da ist.
+- Sinnvolle Vorgaben: Wer nichts einstellt, spielt trotzdem vernünftig.
+
+Beispiel Feld: **Wasser, Arbeiter, Wachen** als drei Anzeigen. Wasser sinkt mit der Zeit (Regen hilft, Bewässerung macht es seltener nötig), ohne Wasser wächst es langsamer. Arbeiter fehlen: Ernte bleibt stehen. Wachen fehlen: Überfälle gelingen leichter, viele Wachen fallen aber aus der Luft auf. Mit einem Verwalter kümmert sich jemand darum, ein unehrlicher zweigt etwas ab.
+
 ## Sauberes Geld, Häuser und Ansehen
 
 **Zwei Töpfe:** `konto.geld`/`konto.lagerGeld` ist Bargeld (heiß, kann geraubt und beschlagnahmt werden), `konto.bank` ist sauberes Geld (sicher). Lohn aus dem Laden, Börse, Mieten: Bank. Schnee: Bargeld. Das Kasino nimmt beides und zahlt auf die Bank aus.
