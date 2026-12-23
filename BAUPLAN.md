@@ -53,6 +53,22 @@ Stufen 1 bis 3. `konto.ansehen` (0..100) senkt den Anstieg der Fahndung, macht P
 - Neue Bilder: `hotel` (5x4), `schule` (5x4), `spielplatz` (5x3), `baustelle` (5x4), `bauplatz` (5x4, leer mit Zaun und Schild).
 - Neue Zieltypen: `gebaut`, `gewaschen`, `ansehen`. Neue Wirkungen: `ansehen`, `bank`. Neue Bedingung: `abAnsehen`.
 
+## Geldboten und das Leben auf der Straße
+
+**Zahlrunde:** Am Anfang bringt man jedem sein Geld selbst. Später bekommt ein Läufer den Auftrag `{ typ: 'zahlrunde', stationen: [{ figur, betrag, zweck: 'lohn'|'schmiergeld'|'informant'|'sender' }], wiederholen: Tage|0 }`. Das Bargeld gibt man ihm persönlich mit, er trägt es sichtbar als Koffer, geht wirklich zu jeder Person, wartet, wenn sie nicht da ist, zahlt, bringt mit, was sie zu erzählen hat (Informationen kommen erst mit ihm an), kommt zurück und rechnet ab.
+
+- Unterwegs kann er überfallen, von Rivalen oder **Mitspielern** erschossen, von der Polizei kontrolliert oder selbst schwach werden (Loyalität gegen Summe im Koffer). Wer ihn ausraubt, bekommt den Rest des Geldes und sieht, bei wem er schon war: Das verrät Kontakte.
+- Wird er nicht fertig, erfährt man das nicht sofort. Er kommt einfach nicht zurück. Wer nicht bezahlt wurde, ist verärgert, bis man es klärt.
+- Schutz: Begleiter, Waffe, wechselnde Wege (`verteilt: true`), kleinere Summen, mehrere Boten. Wer immer dieselbe Runde zur selben Zeit läuft, wird leichter ausgespäht: Rivalen lernen Routen, Mitspieler können ihn beobachten und verfolgen (`auftrag {typ:'verfolgen', figur}` für eigene Leute).
+- Im Mehrspieler sieht man bei fremden Figuren nur, was man sehen kann (Aussehen, Koffer, Waffe, Richtung), nie Auftrag, Ziel oder Summe. `sicht()` überträgt diese deshalb nicht.
+
+**Normale Leute** haben einen Tagesablauf: Wohnung, Arbeit, Markt, Kirche, Strand, abends Klub. Manche gehören zusammen (`haushalt`: Paare, Geschwister, Großeltern, Nachbarn; nur Erwachsene). Sie sind keine Kulisse:
+
+- Bei Schüssen fliehen sie, gehen in Deckung oder rufen die Polizei. Sie merken sich, wen sie gesehen haben, und können Zeugen sein (Beziehung und Angst entscheiden, ob sie reden).
+- Sie können verletzt werden (setzen sich hin, dann kommt ein Krankenwagen; keine Darstellung von Wunden, kein Tod). Das kostet den Schuldigen sehr viel Ansehen, der Haushalt spricht nicht mehr mit ihm, die Hitze springt. Gezielt auf sie schießen geht nicht.
+- Hilfe (`helfen {figur}`) kostet Zeit am Tatort und bringt Ansehen.
+- Ist es im Viertel oft gefährlich, bleiben sie abends zu Hause und ziehen weg: weniger Kundschaft, weniger Miete.
+
 ## Transport: Lager, Laster, Straßen, Kontrollen
 
 Ware kommt nicht mehr einfach im Versteck an, sie **fährt sichtbar durch die Stadt**: Ankunft (Bootssteg, Flugplatz, eigene Landebahn) -> Laster -> eigenes Lager -> Dealer und Läufer holen dort ab.
