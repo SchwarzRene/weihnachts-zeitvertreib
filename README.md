@@ -95,6 +95,44 @@ Gut zu wissen:
 - `senden` darf in jedem Bild aufgerufen werden, verschickt wird höchstens 10-mal pro Sekunde.
 - `speichern` nur bei echten Änderungen aufrufen, nicht in jedem Bild.
 
+## Welchen Befehl nehme ich?
+
+| Ich möchte … | Befehl | Grenze |
+| --- | --- | --- |
+| ständig zeigen, wo ich bin | `senden` | ca. 4 KB |
+| einmal etwas mitteilen, z. B. einen Treffer | `rufen` | ca. 4 KB |
+| etwas Kleines dauerhaft für alle ändern, z. B. einen Block | `speichern` | ca. 4 KB |
+| etwas Großes speichern, z. B. eine Karte | `ablegen` und `holen` | ca. 100 KB pro Eintrag |
+
+Kleine Nachrichten gehen sofort an alle im Raum. Große Einträge bekommt nur, wer sie mit `holen` abholt, sonst würde das Spiel ruckeln.
+
+### Eigene Daten verschicken, z. B. Material
+
+Man kann alles verschicken, was in JSON passt: Zahlen, Texte, Listen, Objekte. Am Relay muss dafür nichts geändert werden. In `spieler.js`:
+
+1. im `constructor` einen Startwert setzen: `this.material = 'holz';`
+2. in `daten()` mitschicken: `material: this.material`
+3. in `folgen()` bei den anderen übernehmen: `this.material = daten.material;`
+
+### Eine Karte übertragen
+
+```js
+// Wer die Karte hat, legt sie ab und sagt den anderen Bescheid
+netz.ablegen('karte:1', meineKarte);
+netz.rufen('neueKarte', 'karte:1');
+
+// Alle anderen holen sie ab
+netz.beiEreignis = async (name, daten) => {
+  if (name === 'neueKarte') karte = await netz.holen(daten);
+};
+```
+
+Wer erst später beitritt, hat den Ruf verpasst. Deshalb die Karte auch beim Start holen, in `netz.beiBereit`. Gibt es sie noch nicht, liefert `holen` den Wert `null`.
+
+**Größer als 100 KB?** In Stücke aufteilen, z. B. `karte:0,0`, `karte:0,1` und so weiter. Dann muss auch jeder nur die Stücke in seiner Nähe laden.
+
+**Karten, die sich nie ändern,** einfach als Datei ins Repository legen und mit `await (await fetch('karte.json')).json()` laden. Dafür gelten die Grenzen nicht.
+
 ## Relay (nur für den Besitzer des Cloudflare-Accounts)
 
 Änderungen in `relay/` werden absichtlich nicht automatisch veröffentlicht, so kann kein Push den Cloudflare-Account verändern. Testen und veröffentlichen:
