@@ -121,6 +121,10 @@ Der Spieler hat von Anfang an ein altes eigenes Auto beim Versteck und fährt di
 - **Verkehrsregeln:** Tempolimit je Straße, rote Ampeln, Sperrgebiete (Kaserne, Polizeihof, Fußgängerzone, Strand). Verstöße sind nur schlimm, wenn eine Streife es sieht. Polizeikontrolle: anhalten (Kofferraum wird mit einer Wahrscheinlichkeit geprüft), schmieren (bar) oder fliehen (Verfolgungsjagd, abhängen durch Sicht und Abstand, Fahndung steigt).
 - **Schnellstraße** am Stadtrand entlang: schnell und kaum Ampeln, dafür Mautstelle mit häufigen Kontrollen. Nebenstraßen: langsam, wenig Polizei. Feldwege im Umland: sehr langsam, keine Polizei.
 
+## Schüsse locken die Polizei an
+
+Jeder Schuss ist Lärm an einem Ort: `imperium.laerm(x, y, staerke)` (Messer 0, Pistole 1, MP 2). Lärm sammelt sich je Viertel und klingt in etwa 60 s ab. Je mehr Lärm, desto wahrscheinlicher ruft jemand die Polizei: im Zentrum und in den Villen fast sicher, in Industrie und Hafen seltener, im Umland fast nie; nachts schläft die Stadt, da fällt es mehr auf als im Verkehr am Tag. Dann fährt ein sichtbarer Streifenwagen (aus `logistik.js`) nach 8 bis 20 s zum Ort, bei viel Lärm mehrere. Der Spieler sieht vorher einen Hinweis („Jemand hat die Polizei gerufen“) und kann verschwinden. Wer noch mit Waffe oder neben einem Bündel dort steht, wird verdächtigt. Gute Polizei-Gunst verzögert die Anfahrt.
+
 ## Nach einer Schießerei
 
 Wer in einem Kampf umkommt, bleibt als **Bündel** (Plane, ohne Blut, keine Darstellung von Verletzungen) liegen: `{ id, x, y, karte, opfer, zeit, von }`. Findet es die Polizei oder ein Passant, gibt es Ermittlungen: Fahndung steigt, Ansehen sinkt, eigene Leute werden unruhig.
