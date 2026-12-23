@@ -53,6 +53,46 @@ Stufen 1 bis 3. `konto.ansehen` (0..100) senkt den Anstieg der Fahndung, macht P
 - Neue Bilder: `hotel` (5x4), `schule` (5x4), `spielplatz` (5x3), `baustelle` (5x4), `bauplatz` (5x4, leer mit Zaun und Schild).
 - Neue Zieltypen: `gebaut`, `gewaschen`, `ansehen`. Neue Wirkungen: `ansehen`, `bank`. Neue Bedingung: `abAnsehen`.
 
+## Transport: Lager, Laster, Straßen, Kontrollen
+
+Ware kommt nicht mehr einfach im Versteck an, sie **fährt sichtbar durch die Stadt**: Ankunft (Bootssteg, Flugplatz, eigene Landebahn) -> Laster -> eigenes Lager -> Dealer und Läufer holen dort ab.
+
+- **Lager** (`lager`, Bild `lagerhalle`) auf Bauplätzen: Stufe 1 bis 3 = mehr Platz, bessere Tarnung, Wachen. Lager, Hotel und Laden können Ware aufnehmen (Hotel und Laden wenig, dafür unauffällig). Das Versteck bleibt als kleines Startlager, ohne Laster (die erste Ware trägt man selbst).
+- **Produktion** (`produktion: true` an einem eigenen Hotel oder Lager, Arbeiter nötig): erzeugt Ware in der Stadt, zieht aber Verdacht auf dieses Gebäude. Bleibt abstrakt.
+- **Eigene Landebahn** (`landebahn`, nur auf dem besonders großen Bauplatz `b_flug` am Stadtrand, sehr teuer): größere und häufigere Lieferungen, keine Flughafenkontrolle, braucht Gunst beim Militär, sonst werden Flugzeuge abgefangen.
+- **Straßen ausbauen** je Viertel (Stufe 0 bis 3, mit Bankgeld): Laster fahren schneller, mehr gleichzeitig, etwas Ansehen. Ab Stufe 2 fahren dort Busse: mehr Kundschaft für Dealer und mehr Verkehr, in dem Laster weniger auffallen.
+- **Laster** kaufen (Stufe 1 bis 3: Lieferwagen, Laster, getarnter Laster). Sie folgen dem Straßennetz und können überfallen werden; Kämpfer können mitfahren.
+- **Verdacht je Gebäude** (0..100): steigt mit jeder Lasterfahrt dorthin, stärker bei vielen kurz hintereinander und durch Produktion, sinkt mit der Zeit. Hoher Verdacht zieht Streifenwagen an und führt am Ende zur Durchsuchung genau dieses Gebäudes.
+- **Streifenwagen** fahren sichtbar auf den Straßen und sehen begrenzt weit. Kommt ein Laster in Sicht, wird er mit einer Wahrscheinlichkeit angehalten (Verdacht, Fahndung, Tarnung, Verkehr, Bestechung). Das kündigt sich 4 bis 6 s vorher an, damit man reagieren kann.
+- **Umleiten:** Auf der Karte sieht man Laster, geplante Route und gesichtete Streifen. Antippen: anderes Ziel, Zwischenpunkt setzen, anhalten und warten, Ware abwerfen, umkehren. Eine Kontrolle kann man bestehen (leer oder gut getarnt), bezahlen, oder man flieht (Verfolgung, Fahndung steigt).
+- **Fahrplan:** Dauerrouten von Ankunft zu Lager mit Abstand und wechselnden Wegen (`verteilt: true` nimmt abwechselnd Umwege und Ziele, langsamer, unauffälliger).
+
+```js
+// welt.js zusätzlich
+KARTEN[k].strassen = { knoten: [{ id, x, y }], kanten: [{ von, nach, viertel }] }   // befahrbares Netz, Rechtsverkehr, verbindet Bootssteg, Flugplatz, Polizei und alle Bauplätze
+export function strassenweg(karte, von, nach, { ueber = [], meiden = [] })  // -> [{x,y},...], meiden = Punkte mit Radius, [] wenn unmöglich
+// KARTEN.stadt.bauplaetze enthält zusätzlich b_flug (felder [14,5])
+
+// logistik.js (ohne DOM), gehört zu einem Imperium und wird von ihm aufgerufen
+export class Logistik {
+  constructor(imperium, stand = null)
+  tick(dt)
+  fahrzeuge    // Map id -> { id, art: 'lieferwagen'|'laster'|'tarnlaster'|'bus'|'streife'|'auto', x, y, richtung, besitzer, ladung, route: [{x,y}], ziel, zustand: 'faehrt'|'wartet'|'kontrolle'|'flucht'|'laedt', warnung: Sekunden|null, wache: figurId|null }
+  strassen     // Map viertelId -> Stufe 0..3
+  verdacht     // Map bauplatzId -> 0..100
+  bestand      // Map bauplatzId -> Ware
+  fahrplaene   // [{ id, von, nach: [bauplatzId], abstand, verteilt, aktiv }]
+  ankunft(ort, menge)                 // Lieferung ist da, von Imperium gerufen
+  befehl(typ, daten) -> { ok, text } | null   // null = nicht zuständig
+  moeglich(id) -> [...]               // für Fahrzeuge, Lager, Viertel
+  stand()
+}
+```
+
+Befehle: `lasterKaufen {stufe}`, `lasterVerkaufen {fahrzeug}`, `fahren {fahrzeug, von, nach, ladung}`, `umleiten {fahrzeug, nach?, ueber?, meiden?}`, `anhalten {fahrzeug}`, `weiterfahren {fahrzeug}`, `abwerfen {fahrzeug}`, `fliehen {fahrzeug}`, `schmieren {fahrzeug}`, `mitfahren {fahrzeug, figur}`, `fahrplan {von, nach, abstand, verteilt}`, `fahrplanLoeschen {id}`, `strasseAusbauen {viertel}`, `produzieren {platz, an}`, `lagerHolen {platz, menge}`, `lagerBringen {platz, menge}`.
+
+`szene.fahrzeuge` (Map wie oben) für die Bühne, `buehne.fahrzeugBei(clientX, clientY)`. Fahrzeugbilder gibt es in drei Ansichten: `<name>_s` (seitlich nach rechts, links gespiegelt), `<name>_u` (nach unten fahrend, Front sichtbar), `<name>_o` (nach oben, Heck): `lieferwagen, laster, tarnlaster` (Eiswagen), `bus, polizeiauto, auto`. Dazu `landebahn` (14x5) und `strassensperre` (2x1). Neue Zieltypen: `laster, geliefert, umgeleitet, lager, strassen, landebahn`.
+
 ## Technik
 
 Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, keine externen URLs (keine CDNs, Fonts, Tracker). Deutsch in Bezeichnern, Oberfläche und Kommentaren. Kommentare nur, wo der Code das Warum nicht zeigt. Muss auf einem Mittelklasse-Handy mit 60 fps laufen.
@@ -64,6 +104,7 @@ Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, 
 | `welt.js` | Karten, Viertel, Orte, Kollision, Wegfindung (ohne DOM) | Welt |
 | `buehne.js` | Zeichnen auf Canvas: Boden, Objekte, Figuren, Effekte, Kamera | Welt |
 | `imperium.js`, `imperium.test.js` | alle Spielregeln (ohne DOM, ohne Netz) | Regeln |
+| `logistik.js`, `logistik.test.js` | Laster, Lager, Straßen, Streifenwagen | Logistik |
 | `boerse.js`, `kasino.js`, `geschaefte.js` | Kurse, Glücksspiel, Versteigerungen (ohne DOM), je mit Tests | Geldspiele |
 | `geldspiele.js`, `geldspiele.css` | Bildschirme für Arbeit, Börse, Kasino, Versteigerung | Geldspiele |
 | `geschichten.js` | Namen, Sprüche, Aufträge, Zufallsereignisse (reine Daten) | Geschichten |
