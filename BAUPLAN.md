@@ -31,7 +31,7 @@ Waffen muss man kaufen (oder bei der Polizei rauben). Ohne Waffe kann man nur we
 
 ## Sauberes Geld, Häuser und Ansehen
 
-**Zwei Töpfe:** `konto.geld`/`konto.lagerGeld` ist Bargeld (heiß, kann geraubt und beschlagnahmt werden), `konto.bank` ist sauberes Geld (sicher). Die 200 $ zum Start liegen auf der Bank. Lohn aus dem Laden, Börse, Mieten: Bank. Schnee: Bargeld. Auf der Straße zahlt man mit Bargeld, reicht es nicht, automatisch mit dem Rest von der Bank. Grundstücke, Gebäude und Aktien gehen **nur** mit Bankgeld. Das Kasino nimmt beides und zahlt auf die Bank aus.
+**Zwei Töpfe:** `konto.geld`/`konto.lagerGeld` ist Bargeld (heiß, kann geraubt und beschlagnahmt werden), `konto.bank` ist sauberes Geld (sicher). Lohn aus dem Laden, Börse, Mieten: Bank. Schnee: Bargeld. Das Kasino nimmt beides und zahlt auf die Bank aus.
 
 **Geldwäsche** bleibt ein abstrakter Spielwert, ohne echte Methoden: Jedes Geschäft wäscht pro Tag automatisch Bargeld aus dem Versteck bis zu seiner Grenze, abzüglich 15 %. Viel ungewaschenes Bargeld (über 5.000 $) oder mehr Waschen als die Grenze (`waschen` mit `eilig`) erhöht die Fahndung und kann eine Steuerprüfung auslösen.
 
@@ -93,6 +93,58 @@ Befehle: `lasterKaufen {stufe}`, `lasterVerkaufen {fahrzeug}`, `fahren {fahrzeug
 
 `szene.fahrzeuge` (Map wie oben) für die Bühne, `buehne.fahrzeugBei(clientX, clientY)`. Fahrzeugbilder gibt es in drei Ansichten: `<name>_s` (seitlich nach rechts, links gespiegelt), `<name>_u` (nach unten fahrend, Front sichtbar), `<name>_o` (nach oben, Heck): `lieferwagen, laster, tarnlaster` (Eiswagen), `bus, polizeiauto, auto`. Dazu `landebahn` (14x5) und `strassensperre` (2x1). Neue Zieltypen: `laster, geliefert, umgeleitet, lager, strassen, landebahn`.
 
+## Bank, Kredite, Beteiligungen
+
+**Womit bezahlt wird, gilt streng** (ersetzt die automatische Ergänzung von der Bank; `moeglich()` nennt dafür immer `zahlart: 'bar'|'bank'`):
+
+| Nur Bargeld | Nur Bankgeld |
+| --- | --- |
+| Schnee, Waffen, Bestechung, Leute auf der Straße, Schutzgeld | Grundstücke, Gebäude, Fahrzeuge, Straßen, Aktien, Beteiligungen, Kreditraten |
+
+Im Kasino und bei Versteigerungen geht beides. In der **Bank** (Ort `bank`, im `zentrum`) kann man unbegrenzt abheben (`abheben {betrag}`). Einzahlen (`einzahlen {betrag}`) geht nur bis 500 $ am Tag unauffällig, darüber steigt die Fahndung; für mehr braucht man eigene Geschäfte. Die 200 $ Startgeld sind 100 $ bar und 100 $ auf der Bank.
+
+- **Kredit:** `kreditAnfragen {betrag, tage}` -> Zusage, Ablehnung oder Gegenangebot (weniger Geld, mehr Zins). Es entscheidet eine **Bonität** (0..100) aus Bankguthaben, regelmäßigen Einnahmen, Gebäuden als Sicherheit, Ansehen, bisherigen Raten, Fahndung, dazu etwas Zufall (Laune des Beraters, Lage am Markt). Die Gründe werden genannt, damit man daran arbeiten kann. Rate pro Tag vom Bankkonto. Zweimal nicht gezahlt: Bonität sinkt; dreimal: ein Gebäude wird gepfändet.
+- **Kredithai:** zahlt sofort bar, ohne Fragen, mit hohem Zins. Wer nicht zahlt, bekommt Besuch von Schlägern.
+- **Beteiligungen:** ab 10 % der Anteile einer Aktiengesellschaft gibt es tägliche Gewinnausschüttung, ab 51 % gehört sie dir: Bonus je Branche (Reederei: Bootslieferungen billiger, Fluglinie: Flüge, Baufirma: Bauen und Straßen billiger, Spedition: Laster unauffälliger, Brauerei: Kundschaft im Klub, Zeitung: Ansehen). Im Mehrspieler sind die Anteile für alle zusammen begrenzt, man kann sich also gegenseitig aufkaufen. Eigene Käufe bewegen den Kurs nur in der Anzeige des Übernahmepreises, nicht im Chart.
+
+## Rivalen, die mitspielen
+
+Vipern und Krone (und bei nur 1 oder 2 Spielern noch die Gruppe `docks`) wirtschaften nach **festen, durchschaubaren Regeln**, ohne KI-Dienst: eigene Kasse, Einnahmen je Gebiet, Ziele nach Charakter. Vipern: aggressiv, sparen auf Waffen. Krone: reich, bauen, kaufen Anteile, bestechen. Docks: Transport, Überfälle auf Laster. Jeder hält eine Reserve, bietet mit, baut, kauft, greift schwache Nachbarn an und verschont starke.
+
+**Bündnis gegen den Stärksten:** Wer mehr als 40 % der Macht (Gebiete, Vermögen, Leute) hat, gegen den tun sich die anderen zusammen: Waffenruhe untereinander, abgestimmte Angriffe, Hinweise an die Polizei. Man kann ein Bündnis mit Geld, Gebieten oder Verrat sprengen. Das gilt auch zwischen Mitspielern: Rivalen bieten den Schwächeren ein Bündnis an.
+
+## Selbst fahren
+
+Der Spieler hat von Anfang an ein altes eigenes Auto beim Versteck und fährt die ersten Lieferungen selbst. Erst mit Geld für Fahrer übernehmen das Laster (siehe Transport).
+
+- Einsteigen und aussteigen in der Nähe (Taste E oder Knopf). Lenken wie beim Laufen (Richtung wählen, das Auto dreht mit Schwung dorthin), mit Tempo, Bremsweg, leichtem Rutschen, Kollision. Autos kaufen: `schrottkarre`, `limousine` (unauffällig), `sportwagen` (schnell), `lieferwagen` (viel Platz). Kofferraum für Ware, Bargeld und Waffen.
+- **Verkehrsregeln:** Tempolimit je Straße, rote Ampeln, Sperrgebiete (Kaserne, Polizeihof, Fußgängerzone, Strand). Verstöße sind nur schlimm, wenn eine Streife es sieht. Polizeikontrolle: anhalten (Kofferraum wird mit einer Wahrscheinlichkeit geprüft), schmieren (bar) oder fliehen (Verfolgungsjagd, abhängen durch Sicht und Abstand, Fahndung steigt).
+- **Schnellstraße** am Stadtrand entlang: schnell und kaum Ampeln, dafür Mautstelle mit häufigen Kontrollen. Nebenstraßen: langsam, wenig Polizei. Feldwege im Umland: sehr langsam, keine Polizei.
+
+## Nach einer Schießerei
+
+Wer in einem Kampf umkommt, bleibt als **Bündel** (Plane, ohne Blut, keine Darstellung von Verletzungen) liegen: `{ id, x, y, karte, opfer, zeit, von }`. Findet es die Polizei oder ein Passant, gibt es Ermittlungen: Fahndung steigt, Ansehen sinkt, eigene Leute werden unruhig.
+
+- Aufladen in den Kofferraum (`buendelLaden {id}`, dauert 4 s, man darf nicht gesehen werden), aus der Stadt fahren und im Umland (`wald`, `sumpf`, `klippen`: neue Orte am Kartenrand) verschwinden lassen (`buendelVergraben {}`, dauert 8 s). Eine Kontrolle mit Bündel im Kofferraum ist der gefährlichste Moment im Spiel. Mit genug Geld kann man es einen Läufer erledigen lassen (`aufraeumen {id, figur}`), der dabei Mitwisser wird: Seine Loyalität zählt danach doppelt.
+- Bleibt ein abstrakter Spielzug: keine Methoden, keine Beschreibung. Es hat Folgen: Angehörige, Gerüchte und Gewissen kommen in den Ereignissen vor.
+
+### Neue Dateien
+
+```js
+// bank.js (ohne DOM)
+export function bonitaet(lage) -> { wert: 0..100, gruende: [{ text, punkte }] }
+export function kreditEntscheid(lage, { betrag, tage }, zufall) -> { zusage: bool, gegenangebot?: { betrag, tage, zins }, zins, rate, text }
+export class Finanzen { constructor(imperium, stand = null); tick(dt); neuerTag(); befehl(typ, daten) -> {ok,text}|null; moeglich(id); stand(); kredite; beteiligungen; boni() -> { boot, flug, bau, laster, klub, ansehen } }
+// rivalen.js (ohne DOM)
+export class Rivalen { constructor(imperium, stand = null); tick(dt); neuerTag(); gruppen: Map id -> { name, geld, macht, haltung: -100..100, plan }; buendnis: null|{ gegen, mitglieder, bis }; befehl(typ, daten) -> {ok,text}|null; moeglich(id); stand() }
+// fahren.js (ohne DOM)
+export class Fahren { constructor(imperium, stand = null); tick(dt, { dx, dy }); auto: null|Fahrzeug; autos: Map id -> Fahrzeug (geparkt); buendel: Map; kontrolle: null|{ rest, grund }; befehl(typ, daten) -> {ok,text}|null; moeglich(id); stand() }
+```
+
+Befehle: `abheben, einzahlen, kreditAnfragen {betrag, tage}, kreditAnnehmen {id}, kreditTilgen {id, betrag}, kredithai {betrag}`; `buendnisSprengen {gruppe, art}, friedenAnbieten {gruppe, betrag}`; `einsteigen {auto}, aussteigen, autoKaufen {art}, kofferraum {geld, ware, waffe}, kontrolleHalten, kontrolleSchmieren, buendelLaden, buendelVergraben, aufraeumen`.
+
+`welt.js` zusätzlich: Umland rund um die Stadt (`stadt` wird dafür etwa 110x84 Felder groß), Schnellstraße mit Mautstelle, Feldwege, Orte `bank, autohaus, wald, sumpf, klippen, maut`; Kanten im Straßennetz mit `{ art: 'schnell'|'haupt'|'neben'|'feld', limit }`, `ampeln: [{x, y, versatz}]`, `sperrgebiete: [{ x, y, b, h, grund }]`, `export function untergrund(karte, x, y)`. `szene.autos`, `szene.buendel`; sitzt der Spieler im Auto, zoomt die Kamera etwas heraus und die Figur wird nicht gezeichnet. Neue Bilder: `bank` (5x4), `autohaus` (6x4), `mautstelle` (4x2), `ampel`, `buendel`, `schrottkarre, limousine, sportwagen` je `_s/_u/_o`. Neue Zieltypen: `kredit, beteiligung, gefahren, entkommen, aufgeraeumt, buendnis`.
+
 ## Technik
 
 Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, keine externen URLs (keine CDNs, Fonts, Tracker). Deutsch in Bezeichnern, Oberfläche und Kommentaren. Kommentare nur, wo der Code das Warum nicht zeigt. Muss auf einem Mittelklasse-Handy mit 60 fps laufen.
@@ -105,6 +157,8 @@ Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, 
 | `buehne.js` | Zeichnen auf Canvas: Boden, Objekte, Figuren, Effekte, Kamera | Welt |
 | `imperium.js`, `imperium.test.js` | alle Spielregeln (ohne DOM, ohne Netz) | Regeln |
 | `logistik.js`, `logistik.test.js` | Laster, Lager, Straßen, Streifenwagen | Logistik |
+| `bank.js`, `rivalen.js` mit Tests | Kredite, Beteiligungen, Verhalten der Banden | Finanzen |
+| `fahren.js` mit Test | eigenes Auto, Verkehr, Kontrollen, Bündel | Fahren |
 | `boerse.js`, `kasino.js`, `geschaefte.js` | Kurse, Glücksspiel, Versteigerungen (ohne DOM), je mit Tests | Geldspiele |
 | `geldspiele.js`, `geldspiele.css` | Bildschirme für Arbeit, Börse, Kasino, Versteigerung | Geldspiele |
 | `geschichten.js` | Namen, Sprüche, Aufträge, Zufallsereignisse (reine Daten) | Geschichten |
