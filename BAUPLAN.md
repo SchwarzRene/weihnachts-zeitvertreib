@@ -101,6 +101,39 @@ Stufen 1 bis 3. `konto.ansehen` (0..100) senkt den Anstieg der Fahndung, macht P
 - Hilfe (`helfen {figur}`) kostet Zeit am Tatort und bringt Ansehen.
 - Ist es im Viertel oft gefährlich, bleiben sie abends zu Hause und ziehen weg: weniger Kundschaft, weniger Miete.
 
+## Kreise des Vertrauens und Verrat
+
+Alle eigenen Leute stehen in einem von vier Kreisen um den Spieler:
+
+| Kreis | Wer | Weiß | Verrat |
+| --- | --- | --- | --- |
+| 4 Rand | neu angeheuert, Tagelöhner | nur seine eigene Aufgabe | häufig |
+| 3 Leute | bewährt | seine Kontakte, sein Viertel | ab und zu |
+| 2 Vertraute | lange dabei, geprüft | Lager, Routen, wen du bezahlst | selten |
+| 1 Innerer Kreis | höchstens 4 | alles: Versteck, Kasse, Pläne | sehr selten, aber verheerend |
+
+- **Nie null:** Auch im inneren Kreis bleibt ein Rest. Je näher jemand ist, desto unwahrscheinlicher ist Verrat und desto größer der Schaden, denn er kann nur verraten, was er **weiß** (er war dort, hat es getragen, wurde eingeweiht).
+- **Aufstieg** befiehlt man (`naeherHolen {figur}`, `wegschieben {figur}`), Zeit und gemeinsame Taten machen es sinnvoll. Wer zu früh hereingeholt wird, ist nicht treuer, weiß nur mehr. Wegschieben kränkt. Nähe bringt Vorteile: Der innere Kreis darf selbst entscheiden (Vorarbeiter), warnt, springt ein, führt weiter, wenn du weg bist.
+- **Gründe für Verrat**, immer nachvollziehbar: Geldnot, Angebot eines anderen, Kränkung, Angst, Gewissen, Ehrgeiz, **Druck im Verhör**. Neben der sichtbaren Loyalität (nur in Worten) gibt es verborgen `rueckgrat`.
+- **Verhör:** Nimmt die Polizei jemanden fest oder verschleppt ihn eine Bande, läuft eine Frist (1 bis 2 Spieltage). Jeden Abschnitt entscheidet sich aus Kreis, Loyalität, Rückgrat, Dauer und Druck, ob er schweigt, wenig sagt, alles sagt oder die Seite wechselt. Gezeigt wird das nie, es bleibt bei Andeutungen im Text („Er kam anders zurück“). Der Spieler kann handeln: Anwalt (Bank), Beamten schmieren, freikaufen, befreien, Familie versorgen, oder sofort Lager und Routen wechseln.
+- **Ausgänge:** Er schweigt und kommt frei (steigt in der Achtung, will Anerkennung). Er schweigt bis zuletzt und kommt nicht zurück (seine Leute erwarten, dass du dich um seine Familie kümmerst; tust du es nicht, sinkt die Loyalität aller). Er redet. Er läuft über und kommt als **Doppelagent** zurück.
+- **Man erfährt es nicht:** nur Anzeichen und Folgen (Razzia an einem Ort, den nur drei kannten). Der Spieler kann eine **Falle** stellen: `falleStellen {figur, was}` gibt einer Person eine falsche Information; passiert dort etwas, weiß man es. Falsche Beschuldigung kostet Loyalität bei allen, die ihm nahestehen.
+- Umgang mit Verrätern: verzeihen, wegschicken, zum Doppelspiel für dich machen, oder Schlimmeres mit allen Folgen (siehe „Nach einer Schießerei“).
+
+```js
+// kreise.js (ohne DOM)
+export class Kreise {
+  constructor(imperium, stand = null); tick(dt); neuerTag()
+  kreis(figurId) -> 1..4;  eindruck(figurId) -> string        // in Worten, kann täuschen
+  kennt(figurId) -> [{ art, bezug }]                            // was er verraten könnte
+  gefangen      // Map figurId -> { bei: 'polizei'|'vipern'|'krone'|'docks'|<Netz-ID>, seit, bis }
+  festgenommen(figur, bei)                                      // von imperium.js gerufen
+  befehl(typ, daten) -> {ok,text}|null; moeglich(id); stand()
+}
+```
+
+Weitere Befehle: `anwalt {figur}`, `freikaufen {figur}`, `befreien {figur}`, `familieVersorgen {figur}`, `verzeihen {figur}`, `umdrehen {figur}`. Das Menü „Leute“ zeigt die Kreise als Ringe um den Spieler.
+
 ## Transport: Lager, Laster, Straßen, Kontrollen
 
 Ware kommt nicht mehr einfach im Versteck an, sie **fährt sichtbar durch die Stadt**: Ankunft (Bootssteg, Flugplatz, eigene Landebahn) -> Laster -> eigenes Lager -> Dealer und Läufer holen dort ab.
@@ -325,6 +358,7 @@ Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, 
 | `logistik.js`, `logistik.test.js` | Laster, Lager, Straßen, Streifenwagen | Logistik |
 | `bank.js`, `rivalen.js` mit Tests | Kredite, Beteiligungen, Verhalten der Banden | Finanzen |
 | `spitzel.js` mit Test | Informanten, Gerüchte, Gefälligkeiten | Spitzel |
+| `kreise.js` mit Test | Vertrauen, Verrat, Verhör | Spitzel |
 | `fahren.js` mit Test | eigenes Auto, Verkehr, Kontrollen, Bündel | Fahren |
 | `boerse.js`, `kasino.js`, `geschaefte.js` | Kurse, Glücksspiel, Versteigerungen (ohne DOM), je mit Tests | Geldspiele |
 | `geldspiele.js`, `geldspiele.css` | Bildschirme für Arbeit, Börse, Kasino, Versteigerung | Geldspiele |
