@@ -337,6 +337,16 @@ Glück gehört ins Spiel. Der **Preis einer Firma folgt dem Markt**: Nach einem 
 
 Allgemein gilt: Börse, Krypto und Kasino sind Anschub und Nebenschauplatz. Auf Dauer bringt der Handel mit eigenen Leuten, Lagern und Feldern deutlich mehr.
 
+## Der Anfang: ein normaler Mensch
+
+Man beginnt nicht als Gangster, sondern als **ganz normaler Mensch**, der hineinrutscht (Stimmung wie bei „Breaking Bad“ und „Snowfall“, aber eigene Figuren und eigene Geschichte).
+
+- **Zuhause statt Versteck.** Der Startort heißt überall „Zuhause“ („Dein Zuhause“, „nach Hause“, „zu Hause liegen 12 Pakete“): ein gewöhnliches kleines Haus der Familie in der Siedlung, mit Mutters Blumen vor der Tür. Die interne Kennung bleibt `versteck`, damit Spielstände und Module weiterlaufen; nur sichtbare Texte ändern sich. Im Ausland bleibt es der „Unterschlupf“.
+- **Alltag:** eine ehrliche Arbeit im Eckladen, eine Miete, die fehlt, Menschen, die einem vertrauen. Der erste Handel ist eine Ausnahme aus Geldnot, nicht ein Plan. Anfangs keine Waffe, keine Bande, kein Spitzname, und niemand hat Angst vor einem.
+- **Es kippt langsam:** Erst liegt eine Tüte unter dem Bett, dann ist der Schrank voll, dann stellt Mutter Fragen. Texte und Ereignisse zeigen diesen Wandel in Stufen: normal -> Nebenverdienst -> Doppelleben -> Boss.
+- **Ware zu Hause ist ein Risiko für die Familie.** Darum lohnt sich bald ein eigenes Lager; wer groß ist und alles zu Hause lässt, bringt Ärger an die eigene Haustür.
+- Startfiguren tragen Alltagskleidung.
+
 ## Rivalen, die mitspielen
 
 Vipern und Krone (und bei nur 1 oder 2 Spielern noch die Gruppe `docks`) wirtschaften nach **festen, durchschaubaren Regeln**, ohne KI-Dienst: eigene Kasse, Einnahmen je Gebiet, Ziele nach Charakter. Vipern: aggressiv, sparen auf Waffen. Krone: reich, bauen, kaufen Anteile, bestechen. Docks: Transport, Überfälle auf Laster. Jeder hält eine Reserve, bietet mit, baut, kauft, greift schwache Nachbarn an und verschont starke.
@@ -548,7 +558,7 @@ szene = { karte: 'stadt', kamera: {x,y}, figuren: [Figur], gebiete: Map, ziel: {
   erfahrung, auftrag: { typ, ... }, ware, geld, lohn, stimmung: 0..100, spruch: ''|'...' }
 ```
 
-`aussehen`: `spieler_a..d, dealer_a..c, kaempfer_a..c, laeufer_a, arbeiter_a, passant_a..h, polizist, soldat, raeuber, vipern, krone, haendler, kontakt, politiker`. Je etwa zur Hälfte Frauen und Männer, verschiedene Hautfarben ohne Klischee-Zuordnung.
+`aussehen`: `spieler_a..d, dealer_a..c, kaempfer_a..c, laeufer_a, arbeiter_a, passant_a..p, polizist, soldat, raeuber, vipern, krone, haendler, kontakt, politiker`. Je etwa zur Hälfte Frauen und Männer, verschiedene Hautfarben ohne Klischee-Zuordnung.
 
 ### bilder/figuren.json
 
