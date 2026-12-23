@@ -233,6 +233,18 @@ Befehle: `lasterKaufen {stufe}`, `lasterVerkaufen {fahrzeug}`, `fahren {fahrzeug
 
 `szene.fahrzeuge` (Map wie oben) für die Bühne, `buehne.fahrzeugBei(clientX, clientY)`. Fahrzeugbilder gibt es in drei Ansichten: `<name>_s` (seitlich nach rechts, links gespiegelt), `<name>_u` (nach unten fahrend, Front sichtbar), `<name>_o` (nach oben, Heck): `lieferwagen, laster, tarnlaster` (Eiswagen), `bus, polizeiauto, auto`. Dazu `landebahn` (14x5) und `strassensperre` (2x1). Neue Zieltypen: `laster, geliefert, umgeleitet, lager, strassen, landebahn`.
 
+## Stadt mit Ordnung, Bahnhof und Zug
+
+Jedes Viertel hat eine klare Aufgabe, die man auf den ersten Blick sieht: `siedlung` und `altstadt` dichte Wohnhäuser, `villen` große Häuser mit Gärten, `markt` Läden und Stände, `zentrum` Ämter, Bank, Börse, `hafen` Kais, Kräne, Container, Frachter, `industrie` das Transportgebiet mit Lagerhallen, Fabriken, Güterbahnhof und breiten Straßen, `strand` Hotels und Klub. Das wirkt auch im Spiel: Laster fallen in `industrie` und `hafen` kaum auf, in `villen` und `altstadt` sofort (Faktor auf den Verdacht: 0,5 bis 1,8). Kunden wohnen dort, wo Häuser stehen.
+
+**Zug:** Ein Gleis führt vom Hafen durch die Industrie am Rand des Zentrums vorbei aus der Stadt, mit `bahnhof` (Personen, `zentrum`) und `gueterbahnhof` (`industrie`). Der Zug fährt sichtbar nach festem Fahrplan (etwa alle 3 Minuten), an Bahnübergängen schließen Schranken und Autos warten, auch Streifen und Verfolger.
+
+- **Fracht:** `zugFracht {von, nach, menge}`: große Menge, billig, keine Straßenkontrolle, dafür nur zu festen Zeiten und Orten. Am Güterbahnhof wird stichprobenweise geprüft (mehr bei hoher Hitze in `industrie`), ein bestochener Lademeister hilft. Danach braucht es noch einen Laster bis zum Lager. Auch Ware aus dem `hochland` kann per Zug kommen.
+- **Personen:** Eigene Leute und der Spieler fahren mit dem Personenzug schnell zwischen Hafen, Zentrum und Umland; kleine Taschen.
+- **Überfall:** Banden und Spieler können die Fracht am Güterbahnhof abfangen.
+
+`welt.js`: `KARTEN.stadt.gleis: [{x,y},...]`, `schranken: [{x,y}]`, Orte `bahnhof`, `gueterbahnhof`. `logistik.js`: `zug: { x, y, winkel, wagen: [{x,y,winkel}], haelt }`, `zuege` nach Fahrplan aus Zeit (für alle gleich). `szene.zug`. Bilder: `bahnhof` (6x3), `gueterbahnhof` (6x4), `lok_s/_u/_o`, `gueterwagen_s/_u`, `personenwagen_s/_u`, `schranke`.
+
 ## Unterwegs: zu Fuß, Bus, Auto, Unfälle
 
 Schickt man jemanden weiter als etwa 25 Felder weg, wählt er selbst ein Verkehrsmittel (im Menü unter „Mehr“ festlegbar: `mittel: 'auto'|'bus'|'fuss'|'egal'`):

@@ -48,6 +48,16 @@ for (const [id, karte] of Object.entries(KARTEN)) {
     }
   });
 
+  test(`${id}: Äcker sind begehbar, erreichbar, frei von Hindernissen und nahe einem Weg`, () => {
+    for (const p of karte.felder) {
+      const [b, h] = p.felder.map((f) => f * FELD);
+      for (let y = 12; y < h; y += 24) for (let x = 12; x < b; x += 24) assert.ok(!blockiert(id, p.x - b / 2 + x, p.y - h + y), `${p.id} ${x},${y}`);
+      assert.ok(weg(id, karte.orte.versteck, { x: p.x, y: p.y - h / 2 }).length, `${p.id} unerreichbar`);
+      assert.ok(strassenpunkt(id, p.x, p.y - h / 2).d < 6 * FELD, `${p.id} zu weit vom Weg`);
+      for (const q of karte.felder) assert.ok(q === p || Math.abs(q.x - p.x) >= b || Math.abs(q.y - p.y) >= h, `${p.id} ${q.id}`);
+    }
+  });
+
   test(`${id}: jedes Viertel hat erreichbare Zufallspunkte im Viertel`, () => {
     for (const v of karte.viertel) {
       for (let i = 0; i < 30; i++) {
@@ -177,4 +187,10 @@ test('Häuser verdecken die Sicht, freie Straßen nicht', () => {
   const haus = KARTEN.stadt.objekte.find((o) => o.bild === 'rathaus');
   assert.equal(freieSicht('stadt', { x: haus.x, y: haus.y + 40 }, { x: haus.x, y: haus.y - 250 }), false);
   assert.equal(freieSicht('stadt', { x: haus.x, y: haus.y + 40 }, { x: haus.x + 60, y: haus.y + 40 }), true);
+});
+
+test('Es gibt 10 Äcker auf der Plantage und 8 größere im Hochland', () => {
+  assert.equal(KARTEN.plantage.felder.length, 10);
+  assert.equal(KARTEN.hochland.felder.length, 8);
+  assert.ok(KARTEN.hochland.felder[0].felder[0] > KARTEN.plantage.felder[0].felder[0]);
 });

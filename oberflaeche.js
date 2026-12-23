@@ -991,9 +991,9 @@ export class Oberflaeche {
       h('div.oben', null,
         h('span.countdown', { style: `--rest:${klemmen((rest || 0) / ganz, 0, 1).toFixed(2)}` }, rest > 0 ? h('b', null, Math.ceil(rest)) : ic('polizei')),
         h('span.text', null, h('b', null, titel), h('small', null, unten)),
-        f && h('button.klein', { type: 'button', onclick: () => { this.stapel = []; this.blatt = null; this.fahrzeugOeffnen(f.id); } }, ic('karte'), 'Karte')),
+        f && h('button.klein', { type: 'button', onclick: () => { this.stapel = []; this.blatt = null; this.fahrzeugOeffnen(f.id); } }, ic('karte'), h('span', null, 'Karte'))),
       taten.length > 0 && h('div.reaktionen', null, taten.map((t) => h('button.knopf', { key: t.befehl, type: 'button', klasse: t.haupt ? 'haupt' : '', onclick: () => this.tun(t.befehl, t.daten) }, ic(BEFEHL_ZEICHEN[t.befehl]), h('span', null, t.kurz)))),
-      bedroht.length > (eigene ? 0 : 1) && h('p.mehr', null, `Noch ${bedroht.length - (eigene ? 0 : 1)} weitere Kontrolle droht.`))]);
+      bedroht.length > (eigene ? 0 : 1) && h('p.mehr', null, `${bedroht.length - (eigene ? 0 : 1)} weitere Laster: hier droht dasselbe.`))]);
   }
 
   eigeneKontrolle(k) {
@@ -1095,6 +1095,7 @@ export class Oberflaeche {
   }
 
   zustaendigZeile(ziel) {
+    if (!this.imp.zustaendig?.get) return null;
     const f = this.figur(this.imp.zustaendig?.get?.(ziel) ?? this.leute().find((x) => x.zustaendig === ziel)?.id);
     if (!f && !this.leute().length) return null;
     return h('button.zeile.zustaendig', { key: 'zu', type: 'button', onclick: () => this.oeffnen({ art: 'zustaendig', ziel }) }, f ? this.portrait(f, 'klein') : h('span.ortzeichen', { key: 'o' }, ic('leute')),
@@ -1131,9 +1132,9 @@ export class Oberflaeche {
       : h('svg', { key: 'x', viewBox: '0 0 64 64', 'aria-hidden': 'true' }, h('path', { d: 'M8 64c1-16 10-21 24-21s23 5 24 21z', class: 'p1' }), h('circle', { cx: 32, cy: 28, r: 12, class: 'p2' }), h('path', { d: 'M12 23c6-3 8-3 9-8 1-7 21-7 22 0 1 5 3 5 9 8-10 5-30 5-40 0z', class: 'p1' })));
   }
 
-  bauBild(name) {
-    const b = eigen(atlas?.bilder ?? {}, name);
-    if (!b) return h('span.baubild', { key: 'b' }, ic('lager'));
+  bauBild(art) {
+    const b = eigen(atlas?.bilder ?? {}, BAUARTEN[art]?.bild);
+    if (!b) return h('span.baubild', { key: 'b' }, ic(eigen(BAUARTEN, art) ? art : 'besitz'));
     const m = Math.min(76 / b.w, 58 / b.h);
     return h('span.baubild', { key: 'b' }, h('i', { style: `width:${b.w * m}px;height:${b.h * m}px;background:url(bilder/bauten.webp) ${-b.x * m}px ${-b.y * m}px/${atlas.b * m}px ${atlas.h * m}px` }));
   }
@@ -1349,14 +1350,14 @@ export class Oberflaeche {
       const wahl = alle.filter((a) => a.befehl === 'bauen');
       return { titel: `Bauplatz ${v?.name ?? ''}`, zeichen: 'hammer', inhalt: [
         h('p.spruch', { key: 's' }, 'Gebaut wird nur mit sauberem Geld von der Bank. Der Notar will wissen, woher es kommt.'),
-        h('div.bauwahl', { key: 'b' }, wahl.map((a) => { const art = a.daten.art, i = this.bauinfo(b.id, art); return h('div.bauart', { key: art }, this.bauBild(BAUARTEN[art]?.bild), h('div', null, h('p', null, BAUARTEN[art]?.text ?? ''), this.bauzahlen(i)), this.tat({ ...a, text: bauname(art) }, b.id)); })),
+        h('div.bauwahl', { key: 'b' }, wahl.map((a) => { const art = a.daten.art, i = this.bauinfo(b.id, art); return h('div.bauart', { key: art }, this.bauBild(art), h('div', null, h('p', null, BAUARTEN[art]?.text ?? ''), this.bauzahlen(i)), this.tat({ ...a, text: bauname(art) }, b.id)); })),
         !wahl.length && h('p.leise', { key: 'n' }, 'Hier lässt sich gerade nichts bauen.'), this.taten(alle.filter((a) => a.befehl !== 'bauen'), b.id)] };
     }
     const i = this.bauinfo(b.id, g.art, g.stufe), bestand = this.imp.logistik?.bestand?.get(b.id), verdacht = this.imp.logistik?.verdacht?.get(b.id) ?? 0;
     const platz = this.imp.logistik?.frei?.(b.id), lager = mein && MIT_LAGER.has(g.art), schicken = mein && this.schickReihe({ platz: b.id }, alle, lager ? ['bringen', 'holen', 'beschuetzen'] : ['beschuetzen']);
     const satz = !mein ? `Gehört: ${this.besitzerName(g.besitzer)}.` : g.fertigIn > 0 ? `Im Bau, fertig in ${dauer(g.fertigIn)}.` : g.schaden > 0.05 ? 'Beschädigt. Bis zur Reparatur kommt nichts rein.' : verdacht >= 70 ? 'Läuft, aber die Nachbarn reden schon.' : verdacht >= 35 ? 'Läuft. Fällt langsam auf.' : lager ? `${n0(bestand)} Pakete liegen hier.` : 'Läuft ohne Probleme.';
     return { titel: this.ortName(b.id), zeichen: 'besitz', inhalt: [
-      h('div.gebaeude', { key: 'g' }, this.bauBild(BAUARTEN[g.art]?.bild), h('div', null, h('strong', null, `Stufe ${g.stufe}`), mein && this.bauzahlen(i))),
+      h('div.gebaeude', { key: 'g' }, this.bauBild(g.art), h('div', null, h('strong', null, `Stufe ${g.stufe}`), mein && this.bauzahlen(i))),
       this.sache({ id: b.id, satz, liste: alle, mehr: schicken, zustaendig: mein && b.id, bedarf: mein ? [['Zustand', 1 - (g.schaden || 0)], lager && platz >= 0 && ['Lager gefüllt', (bestand || 0) / Math.max(1, (bestand || 0) + platz)]].filter(Boolean) : [] }),
     ] };
   }
@@ -1425,7 +1426,7 @@ export class Oberflaeche {
       (lager || felder.length > 0) && this.wahl('Bereich', { haus: 'Gebäude', ...(lager && { laster: 'Laster', plan: 'Fahrplan' }), ...(felder.length && { feld: 'Felder' }) }, seite, (w) => { b.seite = w; }),
       seite === 'haus' && [
         g.length > 0 && h('p.summe', { key: 's' }, h('span', null, `Bringt ${dollar(summe.e)} am Tag`), h('b', null, `wäscht ${dollar(summe.w)}`)),
-        h('div.liste', { key: 'l' }, g.map(([id, x]) => h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'platz', id }) }, this.bauBild(BAUARTEN[x.art]?.bild), h('span.text', null, h('b', null, this.ortName(id)), h('small', null, x.fertigIn > 0 ? `Im Bau, noch ${dauer(x.fertigIn)}` : MIT_LAGER.has(x.art) && log ? `Stufe ${x.stufe}, ${n0(log.bestand?.get(id))} Pakete` : `Stufe ${x.stufe}`)), x.schaden > 0.05 && h('span.plakette.schlecht', { key: 'p' }, 'Beschädigt')))),
+        h('div.liste', { key: 'l' }, g.map(([id, x]) => h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'platz', id }) }, this.bauBild(x.art), h('span.text', null, h('b', null, this.ortName(id)), h('small', null, x.fertigIn > 0 ? `Im Bau, noch ${dauer(x.fertigIn)}` : MIT_LAGER.has(x.art) && log ? `Stufe ${x.stufe}, ${n0(log.bestand?.get(id))} Pakete` : `Stufe ${x.stufe}`)), x.schaden > 0.05 && h('span.plakette.schlecht', { key: 'p' }, 'Beschädigt')))),
         !g.length && h('p.leise', { key: 'n' }, 'Noch nichts gebaut. Leere Bauplätze stehen auf der Karte. Du brauchst dafür Geld auf der Bank.'), !g.length && this.knopf('karte', 'Bauplätze zeigen', () => this.oeffnen({ art: 'karte' }), { klasse: 'breit' })],
       seite === 'laster' && [h('div.liste', { key: 'la' }, laster.map((f) => h('button.zeile', { key: f.id, type: 'button', onclick: () => this.fahrzeugOeffnen(f.id) }, h('span.ortzeichen', null, ic('laster')), h('span.text', null, h('b', null, FAHRZEUGE[f.art] ?? 'Laster'), h('small', null, `${eigen(ZUSTAND, f.zustand) ?? 'wartet'}, ${n0(f.ladung)} Pakete, Ziel: ${this.lasterZiel(f)}`)), f.warnung > 0 && h('span.plakette.schlecht', { key: 'w' }, 'Kontrolle')))), !laster.length && h('p.leise', { key: 'n' }, 'Laster kaufst du in deinem Lager.')],
       seite === 'feld' && [this.markt.rohware > 0 && h('p.summe', { key: 'fr' }, h('span', null, 'Rohware fürs Labor'), h('b', null, n0(this.markt.rohware))),

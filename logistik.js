@@ -128,7 +128,7 @@ export class Logistik {
     this.haeufung = new Map();
     this.schmierpreis = 1;
     this.naechsteId = 1;
-    this.langsam = 0;
+    this.langsam = 0.5;              // der erste Takt räumt gleich auf
     this.reihe = 0;
     this.ueberfallAb = 60;
     this.durchsuchungAb = 0;
@@ -1324,6 +1324,10 @@ export class Logistik {
 
   #reiseTakt() {
     for (const h of this.heimkehrer) {
+      if (h.wache) {
+        this._mitfahren({ fahrzeug: h.fahrzeug, figur: h.wache });
+        continue;
+      }
       const p = this.imp.figuren.get(h.figur);
       if (p) Object.assign(p, { imFahrzeug: null, x: h.x, y: h.y });
       this.#autoZurueck(h.auto, h);
@@ -1616,7 +1620,7 @@ export class Logistik {
   #ueberfallPruefen(f) {
     if (f.viertel === f.geprueft) return;
     f.geprueft = f.viertel;
-    if (f.ladung < 10 || f.zustand !== 'faehrt' || f.gefahr || this.zeit < this.ueberfallAb) return;
+    if (f.ladung < 10 || f.zustand !== 'faehrt' || f.gefahr || this.zeit < this.ueberfallAb || laenge(f.route) < 800) return;
     const bande = this.imp.gebiete?.get(f.viertel)?.besitzer;
     if (typeof bande !== 'string' || !Object.hasOwn(RIVALEN, bande)) return;
     if (f.art === 'bus' || this.imp.zufall() > (0.1 + 0.15 * f.ladung / 100) * (bande === 'docks' ? 2 : 1)) return;
@@ -2171,7 +2175,7 @@ export class Logistik {
       fahrplaene: this.fahrplaene.map((p) => ({ ...p, rest: Math.round(p.rest) })),
       bilanz: { ...this.bilanz },
       laster: this.#eigene().map((f) => ({
-        id: f.id, art: f.art, x: Math.round(f.mx), y: Math.round(f.my), ladung: f.ladung, wache: f.wache,
+        id: f.id, art: f.art, x: Math.round(f.mx), y: Math.round(f.my), ladung: f.ladung, wache: f.wache ?? this.heimkehrer.find((h) => h.fahrzeug === f.id)?.wache ?? null,
         haelt: f.zustand === 'wartet' && f.grund === 'befehl', unfall: !!f.unfall, papiere: f.papiere,
         fahrer: [f.fahrer.koennen, f.fahrer.loyal, f.fahrer.mut], muede: Math.round(f.muede), wagenzustand: Math.round(f.wagenzustand),
         auftrag: f.auftrag && { von: f.auftrag.von, nach: f.auftrag.nach, menge: f.auftrag.menge, phase: f.auftrag.phase, plan: f.auftrag.plan },
@@ -2204,6 +2208,7 @@ export class Logistik {
       if (!Number.isFinite(v.x) || !Number.isFinite(v.y) || !(zahl(v.ware, 0, 1000, 0) >= 1)) continue;
       this.verstecke.set(`w${this.naechsteId++}`, { x: v.x, y: v.y, ware: Math.floor(zahl(v.ware, 1, 1000)), bis: zahl(v.bis, 0, this.zeit + 600, this.zeit + 600), nach: platz(v.nach) ? v.nach : null, ab: zahl(v.ab, 0, this.zeit + 45, 0) });
     }
+    // Die Leute lädt das Imperium erst nach uns, deshalb kommen sie im ersten Takt dran.
     this.heimkehrer = liste(s.reisen).slice(0, 20).map(objekt).filter((h) => typeof h.figur === 'string' && Number.isFinite(h.x) && Number.isFinite(h.y));
     for (const k of Object.keys(this.bilanz)) this.bilanz[k] = zahl(objekt(s.bilanz)[k], 0, 1e12, 0);
     for (const p of liste(s.fahrplaene).slice(0, MAX_FAHRPLAENE).map(objekt)) {
@@ -2229,7 +2234,7 @@ export class Logistik {
       const [koennen, loyal, mut] = liste(l.fahrer).map((n) => zahl(n, 1, 5, 3));
       if (mut) f.fahrer = { koennen, loyal, mut };
       if (l.unfall === true) this.#unfall(f, ['einen Moment nicht aufgepasst']);
-      if (typeof l.wache === 'string') this._mitfahren({ fahrzeug: f.id, figur: l.wache });
+      if (typeof l.wache === 'string') this.heimkehrer.push({ wache: l.wache, fahrzeug: f.id });
     }
   }
 

@@ -1,127 +1,240 @@
-// Das eigentliche Spiel. Hier könnt ihr alles umbauen.
-import { Spieler } from './spieler.js';
+// Verbindet alles: Regeln (Imperium), Zeichnen (Bühne), Menüs (Oberfläche, Geldspiele) und Netz.
+import { Buehne } from './buehne.js';
+import { Geldspiele } from './geldspiele.js';
+import { Imperium } from './imperium.js';
+import { Oberflaeche } from './oberflaeche.js';
+import { FELD, KARTEN, blockiert, weg } from './welt.js';
 
-const BREITE = 800;
-const HOEHE = 600;
-const FELD = 40;
-const FARBEN = ['#e4572e', '#2e86ab', '#3a9d5d', '#e0a100', '#8e5bd0', '#d6418f'];
 const TASTEN = {
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
+const VORSATZ = 'reich:'; // so heißen unsere Einträge im gemeinsamen Speicher des Raums
+const SPEICHERN = 20000;
+const NAH = 420; // so weit trägt die Stimme
 
 export class Spiel {
-  constructor(canvas, netz) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+  constructor(netz, raum) {
     this.netz = netz;
+    this.raum = raum;
+    this.platz = `reich:${netz.name}`;
     this.gedrueckt = new Set();
-    this.ziehen = null; // Finger oder Maus: { x0, y0, x, y, laeuft }
+    this.effekte = [];
+    this.auswahl = null;
+    this.zielWahl = null;
+    this.ziel = null;
+    this.route = [];
+    this.zustaende = new Map(); // Netz-ID -> zuletzt verarbeiteter Zustand
+    this.canvas = document.getElementById('feld');
+    this.buehne = new Buehne(this.canvas);
+    this.status = document.getElementById('status');
 
-    this.platz = `platz:${netz.name}`; // hier merkt sich der Raum deine Position
-    const farbe = FARBEN[[...netz.name].reduce((summe, c) => summe + c.charCodeAt(0), 0) % FARBEN.length];
-    this.ich = new Spieler({ x: BREITE / 2, y: HOEHE / 2, name: netz.name, farbe });
-    this.andere = new Map(); // ID -> Spieler
+    const bereit = new Promise((ok) => { netz.beiBereit = ok; });
+    this.starten(bereit);
+  }
 
-    let geladen = false;
-    netz.beiBereit = () => {
-      if (!geladen) Object.assign(this.ich, netz.welt.get(this.platz));
-      geladen = true;
-    };
-    setInterval(() => this.platzSpeichern(), 10000);
-    addEventListener('visibilitychange', () => { if (document.hidden) this.platzSpeichern(); });
+  async starten(bereit) {
+    const bilder = this.buehne.laden((anteil) => { this.status.textContent = `Lade Stadt … ${Math.round(anteil * 100)} %`; });
+    await bereit;
+    const stand = await this.standHolen();
+    await bilder;
+    this.status.textContent = '';
+
+    this.imperium = new Imperium({ name: this.netz.name, stand, saat: this.raum ?? `solo-${this.netz.name}` });
+    const befehl = (typ, daten) => this.imperium.befehl(typ, daten);
+    this.geldspiele = new Geldspiele(document.getElementById('geldspiele'), { befehl });
+    this.oberflaeche = new Oberflaeche(document.getElementById('oberflaeche'), {
+      befehl,
+      moeglich: (id) => this.imperium.moeglich(id),
+      auswahl: (id) => { this.auswahl = id; },
+      ortWaehlen: (id) => this.hingehen(id),
+      geldspiel: (ort) => { this.anhalten(); this.geldspiele.oeffnen(ort, this.imperium, this.imperium.saat); },
+      zielWaehlen: (wahl) => { this.zielWahl = wahl; },
+    });
+
+    this.allesAnwenden();
+    this.netz.beiBereit = () => { this.zustaende.clear(); this.allesAnwenden(); };
+    this.netz.beiWert = (name, wert) => this.wertAnwenden(name, wert);
+    this.netz.beiEreignis = (name, daten, id) => this.imperium.netzRein(name, daten, id);
 
     this.eingabeVerbinden();
+    setInterval(() => this.gebieteTeilen(), 1000);
+    setInterval(() => this.anzeigen(), 200);
+    setInterval(() => this.speichern(), SPEICHERN);
+    addEventListener('visibilitychange', () => { if (document.hidden) this.speichern(); });
+    addEventListener('pagehide', () => this.speichern());
+    this.anzeigen();
     this.letztesBild = performance.now();
     requestAnimationFrame((t) => this.bild(t));
   }
 
-  /** Läuft bei jedem Bild, meist 60-mal pro Sekunde. */
+  /** Ohne sicheren Stand nicht starten, sonst überschreibt ein leerer Anfang das alte Reich. */
+  async standHolen() {
+    for (;;) {
+      try { return await this.netz.holen(this.platz); } catch { await new Promise((ok) => setTimeout(ok, 1000)); }
+    }
+  }
+
+  speichern() {
+    this.netz.ablegen(this.platz, this.imperium.stand());
+  }
+
+  // --- Jedes Bild ---
+
   bild(jetzt) {
     const dt = Math.min(0.1, (jetzt - this.letztesBild) / 1000);
     this.letztesBild = jetzt;
-    if (this.netz.bereit) {
-      this.ich.laufen(...this.richtung(), dt, BREITE, HOEHE);
-      this.netz.senden(this.ich.daten());
+    const { imperium } = this;
+    this.mitspielerAnwenden();
+    imperium.tick(dt, { ...this.richtung(), vollgas: this.vollgas });
+    for (const e of imperium.abholen()) {
+      if (e.typ === 'meldung') this.oberflaeche.meldung(e);
+      else this.effekte.push(e);
     }
-    this.mitspielerAktualisieren(dt);
-    this.zeichnen();
+    for (const { name, daten } of imperium.netzRaus()) this.netz.rufen(name, daten);
+    this.netz.senden(imperium.sicht());
+    this.buehne.zeichnen(this.szene(), dt);
+    this.effekte = [];
     requestAnimationFrame((t) => this.bild(t));
   }
 
-  mitspielerAktualisieren(dt) {
-    for (const id of this.andere.keys()) if (!this.netz.mitspieler.has(id)) this.andere.delete(id);
-    for (const [id, daten] of this.netz.mitspieler) {
-      if (!this.andere.has(id)) this.andere.set(id, new Spieler({ ...daten, name: this.netz.namen.get(id) }));
-      this.andere.get(id).folgen(daten, dt);
+  szene() {
+    const { imperium } = this, { ich, fahren, logistik } = imperium, auto = fahren.auto ?? null, { karte } = ich;
+    const figuren = [];
+    for (const f of imperium.figuren.values()) if (f.karte === karte && !f.imFahrzeug && !(auto && f === ich)) figuren.push(f);
+    for (const { figuren: fremde = [] } of imperium.fremde.values()) for (const f of fremde) if (f.karte === karte) figuren.push(f);
+    const stadt = karte === 'stadt';
+    return {
+      karte, kamera: auto ?? ich, figuren, ich: ich.id, auto, auswahl: this.auswahl, ziel: this.ziel,
+      autos: stadt ? fahren.autos : null, buendel: fahren.buendel, fahrzeuge: stadt ? logistik.fahrzeuge : null,
+      strassen: logistik.strassen, sperren: stadt ? logistik.sperren : [], gebiete: imperium.gebiete, bauten: imperium.bauten,
+      felder: imperium.markt?.felder, tageszeit: imperium.konto.tageszeit, effekte: this.effekte,
+    };
+  }
+
+  anzeigen() {
+    const { imperium, netz } = this, { ich } = imperium;
+    const spieler = [...imperium.fremde].map(([id, p]) => {
+      const f = p.figuren?.find((x) => x.art === 'spieler');
+      return { id, name: p.name, klan: p.klan, nah: !!f && f.karte === ich.karte && Math.hypot(f.x - ich.x, f.y - ich.y) < NAH };
+    });
+    this.oberflaeche.aktualisieren(imperium, { bereit: netz.bereit, status: this.status.textContent, raum: this.raum, spieler });
+    if (this.geldspiele.offen) this.geldspiele.aktualisieren(imperium);
+  }
+
+  // --- Mitspieler ---
+
+  mitspielerAnwenden() {
+    const { imperium, netz } = this;
+    for (const id of [...imperium.fremde.keys()]) if (!netz.mitspieler.has(id)) { imperium.sichtRein(id, '', null); this.zustaende.delete(id); }
+    for (const [id, daten] of netz.mitspieler) {
+      if (this.zustaende.get(id) === daten) continue;
+      this.zustaende.set(id, daten);
+      imperium.sichtRein(id, netz.namen.get(id), daten);
     }
   }
 
-  /** Setzt oder entfernt einen Block. Alle sehen ihn, und er bleibt gespeichert. */
-  blockUmschalten(x, y) {
-    const name = `block:${Math.floor(x / FELD)},${Math.floor(y / FELD)}`;
-    this.netz.speichern(name, this.netz.welt.has(name) ? null : this.ich.farbe);
+  allesAnwenden() {
+    for (const [name, wert] of this.netz.welt) this.wertAnwenden(name, wert);
   }
 
-  platzSpeichern() {
-    const { x, y } = this.ich.daten();
-    const alt = this.netz.welt.get(this.platz);
-    if (alt?.x !== x || alt?.y !== y) this.netz.speichern(this.platz, { x, y });
+  wertAnwenden(name, wert) {
+    if (name.startsWith(VORSATZ)) this.imperium.gebietRein(name.slice(VORSATZ.length), wert);
   }
 
-  zeichnen() {
-    const { ctx } = this;
-    ctx.fillStyle = '#eef4ea';
-    ctx.fillRect(0, 0, BREITE, HOEHE);
-    ctx.strokeStyle = '#d5e0cf';
-    ctx.lineWidth = 1;
-    for (let x = FELD; x < BREITE; x += FELD) ctx.strokeRect(x, -1, 0, HOEHE + 2);
-    for (let y = FELD; y < HOEHE; y += FELD) ctx.strokeRect(-1, y, BREITE + 2, 0);
-    for (const [name, farbe] of this.netz.welt) {
-      if (!name.startsWith('block:')) continue;
-      const [x, y] = name.slice(6).split(',');
-      ctx.fillStyle = farbe;
-      ctx.fillRect(x * FELD + 1, y * FELD + 1, FELD - 2, FELD - 2);
-    }
-    for (const spieler of this.andere.values()) spieler.zeichnen(ctx);
-    this.ich.zeichnen(ctx);
+  gebieteTeilen() {
+    if (!this.netz.bereit) return; // die Änderungen bleiben im Imperium liegen
+    for (const { id, wert } of this.imperium.gebietRaus()) this.netz.speichern(VORSATZ + id, wert);
   }
 
+  // --- Eingabe ---
+
+  /** Tasten und Steuerkreis gehen vor, sonst läuft die Figur zum angetippten Punkt. */
   richtung() {
-    if (this.ziehen?.laeuft) return [this.ziehen.x - this.ziehen.x0, this.ziehen.y - this.ziehen.y0];
-    let dx = 0, dy = 0;
+    let { dx, dy } = this.oberflaeche.richtung();
     for (const taste of this.gedrueckt) { dx += TASTEN[taste][0]; dy += TASTEN[taste][1]; }
-    return [dx, dy];
+    if (dx || dy) { this.anhalten(); const l = Math.max(1, Math.hypot(dx, dy)); return { dx: dx / l, dy: dy / l }; }
+    return this.aufRoute();
+  }
+
+  aufRoute() {
+    const { ich, fahren } = this.imperium;
+    if (fahren.auto || ich.karte !== this.routenKarte) this.anhalten();
+    while (this.route.length && Math.hypot(this.route[0].x - ich.x, this.route[0].y - ich.y) < 14) this.route.shift();
+    const punkt = this.route[0];
+    if (!punkt) { if (this.route.gestartet) this.anhalten(); return { dx: 0, dy: 0 }; }
+    const x = punkt.x - ich.x, y = punkt.y - ich.y, l = Math.hypot(x, y);
+    return { dx: x / l, dy: y / l };
+  }
+
+  anhalten() {
+    if (this.route.length || this.route.gestartet) this.ziel = null;
+    this.route = [];
+  }
+
+  laufenZu(punkt) {
+    const { ich, fahren } = this.imperium;
+    this.anhalten();
+    this.ziel = { x: punkt.x, y: punkt.y };
+    if (fahren.auto) return; // im Auto zeigt der Pfeil nur die Richtung
+    this.route = weg(ich.karte, ich, punkt);
+    this.route.gestartet = true;
+    this.routenKarte = ich.karte;
+  }
+
+  hingehen(id) {
+    const { imperium } = this, karte = KARTEN[imperium.ich.karte];
+    const punkt = karte.orte[id] ?? karte.bauplaetze?.find((b) => b.id === id) ?? imperium.figuren.get(id);
+    if (!punkt) return;
+    this.oberflaeche.schliessen();
+    this.laufenZu(punkt);
+  }
+
+  tippen(x, y) {
+    const { buehne, imperium, oberflaeche } = this;
+    const figur = buehne.figurBei(x, y), fahrzeug = figur ? null : buehne.fahrzeugBei(x, y), ort = figur || fahrzeug ? null : buehne.ortBei(x, y);
+    const punkt = buehne.zuWelt(x, y);
+    if (this.zielWahl) {
+      const ziel = figur ? { figur } : ort ? { [/^b(\d|_)/.test(ort) ? 'platz' : 'ort']: ort } : punkt;
+      this.zielWahl.fertig(ziel);
+    } else if (figur && figur !== imperium.ich.id) oberflaeche.figurOeffnen(figur);
+    else if (fahrzeug) { if (imperium.fahren.autos.has(fahrzeug)) oberflaeche.ortOeffnen(fahrzeug); else oberflaeche.fahrzeugOeffnen(fahrzeug); }
+    else if (ort) oberflaeche.ortOeffnen(ort);
+    else if (!blockiert(imperium.ich.karte, punkt.x, punkt.y)) { oberflaeche.schliessen(); this.laufenZu(punkt); }
+  }
+
+  /** E: ins nächste Auto steigen oder aussteigen. */
+  auto() {
+    const { imperium } = this, { ich, fahren } = imperium;
+    if (fahren.auto) return this.melden(imperium.befehl('aussteigen', {}));
+    const nah = [...fahren.autos.values()].map((a) => ({ a, d: Math.hypot(a.x - ich.x, a.y - ich.y) })).sort((p, q) => p.d - q.d)[0];
+    if (nah && nah.d < 3 * FELD) this.melden(imperium.befehl('einsteigen', { auto: nah.a.id }));
+  }
+
+  melden(antwort) {
+    if (antwort?.text) this.oberflaeche.meldung({ text: antwort.text, art: antwort.ok ? 'info' : 'schlecht' });
   }
 
   eingabeVerbinden() {
     addEventListener('keydown', (e) => {
+      if (this.geldspiele.offen || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input, textarea, select')) return;
+      if (e.key === 'Shift') this.vollgas = true;
+      if (e.code === 'KeyE' && !e.repeat) this.auto();
       if (!TASTEN[e.code]) return;
       e.preventDefault();
       this.gedrueckt.add(e.code);
     });
-    addEventListener('keyup', (e) => this.gedrueckt.delete(e.code));
-    addEventListener('blur', () => { this.gedrueckt.clear(); this.ziehen = null; });
+    addEventListener('keyup', (e) => {
+      if (e.key === 'Shift') this.vollgas = false;
+      this.gedrueckt.delete(e.code);
+    });
+    addEventListener('blur', () => { this.gedrueckt.clear(); this.vollgas = false; });
 
-    // Tippen setzt einen Block, Ziehen läuft in diese Richtung.
-    this.canvas.addEventListener('pointerdown', (e) => {
-      this.canvas.setPointerCapture(e.pointerId);
-      this.ziehen = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, laeuft: false };
+    this.canvas.addEventListener('click', (e) => this.tippen(e.clientX, e.clientY));
+    // Rechte Maustaste schießt dorthin. Auf dem Handy geht das über das Menü der Person.
+    this.canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.melden(this.imperium.befehl('schiessen', this.buehne.zuWelt(e.clientX, e.clientY)));
     });
-    this.canvas.addEventListener('pointermove', (e) => {
-      const z = this.ziehen;
-      if (!z) return;
-      z.x = e.clientX;
-      z.y = e.clientY;
-      if (Math.hypot(z.x - z.x0, z.y - z.y0) > 12) z.laeuft = true;
-    });
-    this.canvas.addEventListener('pointerup', (e) => {
-      if (this.ziehen && !this.ziehen.laeuft) {
-        const r = this.canvas.getBoundingClientRect();
-        this.blockUmschalten(((e.clientX - r.left) / r.width) * BREITE, ((e.clientY - r.top) / r.height) * HOEHE);
-      }
-      this.ziehen = null;
-    });
-    this.canvas.addEventListener('pointercancel', () => { this.ziehen = null; });
   }
 }

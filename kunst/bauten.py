@@ -829,7 +829,7 @@ def blumen(x, y, z, bx, by, h, n=30, farben=("#ff5d73", "#ffd23f", "#ff9ed2", "#
         bluete(x + R.uniform(-bx, bx), y - R.uniform(0, by), z + R.uniform(.05, h), R.choice(farben), 0.04)
 
 
-def palmwedel(x, y, z, l=1.2, n=13, farben=("#1f6b3a", "#3fa04a", "#a5d455"), haengen=0.9, start=0.0):
+def palmwedel(x, y, z, l=1.2, n=13, farben=("#1f6b3a", "#3fa04a", "#a5d455"), haengen=0.9, start=0.0, fein=False):
     bl = []
     for i in range(n):
         a = start + i * 2 * PI / n + R.uniform(-.15, .15)
@@ -843,8 +843,9 @@ def palmwedel(x, y, z, l=1.2, n=13, farben=("#1f6b3a", "#3fa04a", "#a5d455"), ha
             t = k / 12
             pts.append(Vector((x, y, z)) + h * ll * (t * .96 - .1 * t * t) + Vector((0, 0, ll * (steig * t - haengen * t * t))))
         rohr(pts, [0.022 * l * (1 - .8 * k / 12) for k in range(13)], M("#8fb54a"))
-        for k in range(26):
-            t = 0.1 + 0.9 * k / 26
+        zahl, dicke = (44, 0.05) if fein else (26, 0.085)
+        for k in range(zahl):
+            t = 0.1 + 0.9 * k / zahl
             q = t * 12
             j = min(11, int(q))
             p = pts[j].lerp(pts[j + 1], q - j)
@@ -856,7 +857,7 @@ def palmwedel(x, y, z, l=1.2, n=13, farben=("#1f6b3a", "#3fa04a", "#a5d455"), ha
                 r = (seite * s * .95 + tan * .62 - Vector((0, 0, .38))).normalized()
                 nn = (up + seite * s * .25).normalized()
                 c = _mischen(farben, .28 + .2 * stufe + .22 * t + R.uniform(-.1, .1) + (.1 if (seite * s).x < 0 else 0))
-                bl.append((p, r, tan, nn, fl_l, 0.085 * l, c))
+                bl.append((p, r, tan, nn, fl_l, dicke * l, c))
     blattnetz(bl)
 
 
@@ -2251,24 +2252,29 @@ def huette_a():
             zyl(x, y, 0, .06, .5, h, ecken=10)
     for i in range(16):
         box(-1.2 + i * .16, 1.05, .42, .15, 1.6, .07, M("#b98a54", "holz", streu=.1), .01)
-    brett_wand(-.95, .95, .75, .49, 1.75, ("#c9955a", "#b98048", "#d6a86c"), .13)
-    box(-.35, .71, .49, .62, .05, 1.08, M("#4a3326"), .01)
-    platte([(-.62, 1.57), (-.12, 1.57), (-.05, .6), (-.4, .55), (-.6, .7)], .67, .02, M("#e4573d"), .0)
-    box(.5, .71, .95, .5, .05, .42, M("#4a3326"), .01)
-    box(.5, .62, 1.36, .58, .3, .03, M("#8a5a34", "holz"), .01, (.55, 0, 0))
+    brett_wand(-.95, .95, .75, .49, 2.15, ("#c9955a", "#b98048", "#d6a86c"), .13)
+    box(-.35, .71, .49, .62, .05, 1.3, M("#4a3326"), .01)
+    platte([(-.64, 1.79), (-.06, 1.79), (-.05, .6), (-.4, .55), (-.6, .7)], .67, .02, M("#e4573d"), .0)
+    box(.5, .71, 1.0, .5, .05, .5, M("#4a3326"), .01)
+    box(.5, .62, 1.48, .58, .3, .03, M("#8a5a34", "holz"), .01, (.55, 0, 0))
     box(.5, .7, .9, .6, .1, .05, h)
-    a, z, zf = .3, 1.62, 2.5
-    P, Q = (-.45, 1.1, zf), (.45, 1.1, zf)
-    e = [(-1.4, .28, z), (1.4, .28, z), (1.4, 1.95, z), (-1.4, 1.95, z)]
+    z, zf = 2.02, 2.72
+    P, Q = (-.55, 1.2, zf), (.55, 1.2, zf)
+    e = [(-1.35, .5, z), (1.35, .5, z), (1.35, 1.95, z), (-1.35, 1.95, z)]
     strohflaeche(e[2], e[3], P, Q)
     strohflaeche(e[1], e[2], Q, Q)
     strohflaeche(e[3], e[0], P, P)
     strohflaeche(e[0], e[1], Q, P)
-    rohr([(-.55, 1.1, zf + .04), (.55, 1.1, zf + .04)], .09, M("#b98a44", "holz"), False)
+    for p, q in ((e[0], P), (e[1], Q)):     # Grate abdecken
+        p, q = Vector(p), Vector(q)
+        s_ = Vector((.16 if p.x < 0 else -.16, 0, 0))
+        a, b, c, d = p - s_ * .6, p + s_, q + s_ * .5, q - s_ * .6
+        strohflaeche(*((a, b, c, d) if p.x < 0 else (b, a, d, c)), dichte=22)
+    rohr([(-.65, 1.2, zf + .04), (.65, 1.2, zf + .04)], .09, M("#b98a44", "holz"), False)
     for x in (-.4, 0, .4):
-        ring(x, 1.1, zf + .04, .095, .02, h, "x")
+        ring(x, 1.2, zf + .04, .095, .02, h, "x")
     for x in (-1.15, 1.15):
-        zyl(x, .38, .45, .05, 1.2, h, ecken=10)
+        zyl(x, .62, .45, .05, 1.6, h, ecken=10)
     for i in range(4):
         box(-.35, .28 - i * .07, .33 - i * .1, .5, .06, .04, h, .01)
     for s in (-1, 1):
@@ -2281,24 +2287,22 @@ def huette_a():
 @sprite(3, 2)
 def huette_b():
     """Bunte Bretterhütte mit geflicktem Blechdach."""
-    brett_wand(-1.15, 1.15, .5, .06, 1.75, ("#58b0b8", "#4fa3ad", "#69bfc4", "#7cc9c4"), .15)
+    brett_wand(-1.15, 1.15, .5, .06, 1.68, ("#58b0b8", "#4fa3ad", "#69bfc4", "#7cc9c4"), .15)
     box(0, 1.2, .0, 2.3, 1.3, 1.7, M("#4a8f98", "putz"))
     box(0, 1.1, 0, 2.45, 1.45, .08, M("#a8794a", "putz"))
     tuer(-.5, .47, .56, 1.25, "#f2a03a", "#fff0d2", 1, glasteil=False)
     fenster(.5, .47, .65, .5, .55, "#fff0d2", laden="#e4573d", kasten=True, vorhang="#ffd23f")
     for i, c in enumerate(("#d0683c", "#b9c0b8", "#c2553a", "#d98a4a", "#a9b5b0")):
         xa = -1.4 + i * .56
-        welle((xa, .2, 1.68 + (i % 2) * .03), (xa + .6, .2, 1.68 + (i % 2) * .03), (xa + .6, 1.98, 2.12), (xa, 1.98, 2.12), M(c, "putz", rauh=.55), .13, .028)
-    box(-.55, 1.0, 1.95, .55, .45, .03, M("#8fa4ac"), .01, (.24, 0, .2))
-    reifen(.75, 1.35, 1.98, .24, .08)
+        welle((xa, .22, 1.8 + (i % 2) * .03), (xa + .6, .22, 1.8 + (i % 2) * .03), (xa + .6, 1.9, 2.25), (xa, 1.9, 2.25), M(c, "putz", rauh=.55), .13, .028)
+    box(-.55, 1.0, 2.07, .55, .45, .03, M("#8fa4ac"), .01, (.24, 0, .2))
+    reifen(.75, 1.35, 2.12, .24, .08)
     for x, y in ((-.05, .7), (.25, 1.6)):
-        box(x, y, 1.84 + y * .16, .2, .14, .1, M("#c9826a"), .02)
-    rohr([(1.0, 1.6, 1.9), (1.0, 1.6, 2.5)], .05, M("#7a7078"), False)
-    zyl(1.0, 1.6, 2.5, .1, .07, M("#7a7078"), .02)
+        box(x, y, 1.94 + y * .18, .2, .14, .1, M("#c9826a"), .02)
+    rohr([(1.0, 1.6, 2.0), (1.0, 1.6, 2.65)], .05, M("#7a7078"), False)
+    zyl(1.0, 1.6, 2.65, .1, .07, M("#7a7078"), .02)
     ranke([(1.12, .42, .3), (1.15, .42, .6), (1.1, .42, .95), (1.12, .42, 1.25), (1.0, .4, 1.5)], r=.13, blueten=("#ffd23f", "#ffb03a", "#fff0a0"))
     tonne(1.35, .4, 0, .18, .5, "#3f8fb5")
-    box(-1.2, .3, .0, .1, .1, .5, M("#94582f", "holz"))
-    waescheleine((-1.2, .3, .9), (-1.35, .3, .9), 1) if False else None
     topf(-1.15, .15, "blumen", .8)
     gruenzeug(-.2, 1.0, .35, 5)
 
@@ -2362,7 +2366,7 @@ def kirche():
 def versteck():
     """Unterschlupf: rissige Werkstatt mit Rolltor, vernageltem Fenster, geflicktem Blechdach."""
     f = "#c9a98a"
-    x0, x1, y0, y1, h = -1.8, 1.8, .5, 2.7, 2.35
+    x0, x1, y0, y1, h = -1.8, 1.8, .5, 2.6, 2.7
     koerper(x0, x1, y0, y1, h, f, "#7a6a68")
     ziegelflecken(-.32, y0, .35, .5, .5)
     ziegelflecken(1.45, y0, 1.7, .55, .45)
@@ -2424,8 +2428,7 @@ def hotel():
         for s in (-1, 1):
             fenster(s * 1.38, y0, z - .05, .78, .78, WEISS, sims=False, vorhang="#fff0d2" if (s + z) % 2 > .95 else "#bfe8e6", licht=(s > 0 and z == 2.98))
             balkon(s * 1.38, y0, z - .13, 1.35, .42, WEISS, "#2f9fa3")
-        sonnen = z == 1.9
-        topf((-1.85 if sonnen else 1.85), y0 - .2, "blumen", .55, z=z - .13)
+        topf((-1.85 if z == 1.9 else 1.85), y0 - .2, "blumen", .55, z=z - .13)
     d = M(aq, "putz")
     box(0, y0 + .05, 0, 1.15, .5, 5.75, d, .06)    # Mittelturm
     box(0, y0 + .0, 0, .75, .56, 6.15, M(WEISS, "putz"), .06)
@@ -2434,6 +2437,8 @@ def hotel():
         zyl(0, y0 - .3, z - .02, .16, .08, glas(True), rot=(PI / 2, 0, 0), ecken=32)
     for s in (-1, 1):
         neon([(s * .5, y0 - .22, 1.95), (s * .5, y0 - .22, 5.7)], "#ff5fa8", .026)
+    zyl(0, y0 - .24, 4.95, .46, .08, M("#1f4f6a"), rot=(PI / 2, 0, 0), ecken=40)
+    ring(0, y0 - .3, 4.99, .46, .03, gold())
     n0 = gruppe()      # Zeichen: Sonne über Wellen
     neon([(a, 0, b) for a, b in bogen(0, 0, .2, 0, PI, 12)], "#ffc23d", .028)
     for i in range(5):
@@ -2441,10 +2446,9 @@ def hotel():
         neon([(math.cos(a) * .27, 0, math.sin(a) * .27), (math.cos(a) * .36, 0, math.sin(a) * .36)], "#ffc23d", .022)
     for z in (-.1, -.22):
         neon([(-.3 + i * .05, 0, z + .03 * math.sin(i * 1.05)) for i in range(13)], "#40d8ff", .022)
-    setzen(n0, lage(0, y0 - .32, 5.0))
+    setzen(n0, lage(0, y0 - .34, 4.95))
     ball(0, y0, 6.25, .12, gold())
-    for i in range(3):
-        drehkoerper([(1.15 - i * .02, 0), (1.15 - i * .02, .06)], M("#f0ddc8", "putz"), 0, .5, i * .05, 40) if i == 0 else None
+    drehkoerper([(1.0, 0), (1.0, .06)], M("#f0ddc8", "putz"), 0, .6, 0, 40)
     tuer(0, y0 - .28, .62, 1.3, aq, WEISS, 1, doppelt=True)
     markise(0, y0 - .28, 1.5, 1.9, .42, (aq, WEISS), .3, 9)
     for s in (-1, 1):
@@ -2669,8 +2673,8 @@ def radio():
 @sprite(3, 2)
 def piratensender():
     """Schwarzsender: schiefer Schuppen mit Antennenwald, Kabeln und Lautsprecher."""
-    brett_wand(-1.15, .95, .5, .04, 1.6, ("#8a6a52", "#7a5c48", "#9b7a5c", "#6f7a78"), .16)
-    box(-.1, 1.15, 0, 2.05, 1.25, 1.55, M("#6f5646", "putz"))
+    brett_wand(-1.15, .95, .5, .04, 1.42, ("#8a6a52", "#7a5c48", "#9b7a5c", "#6f7a78"), .16)
+    box(-.1, 1.15, 0, 2.05, 1.25, 1.45, M("#6f5646", "putz"))
     tuer(-.62, .47, .56, 1.2, "#5a7a72", "#4a3a34", 0, glasteil=False, z=.03)
     box(.35, .47, .68, .62, .05, .45, M("#ffb03a", leucht=.9), .01)
     for z, w in ((.72, .1), (1.0, -.12)):
@@ -2702,6 +2706,1054 @@ def piratensender():
         box(.3 + i * .32, .3, 0, .28, .22, .3, M("#4a4450"), .02)
         zyl(.3 + i * .32, .19, .08, .09, .03, M("#8a8690"), rot=(PI / 2, 0, 0))
     gruenzeug(-1.1, 1.1, .35, 7)
+
+
+
+def erdboden(b, t, farbe="#c4935c", y=None, h=.06, n=40, welligkeit=.06):
+    """Unregelmäßige Erdfläche mit weichem Rand."""
+    y = t / 2 if y is None else y
+    p = []
+    for i in range(n):
+        a = 2 * PI * i / n
+        q = 1 / max(abs(math.cos(a)), abs(math.sin(a))) ** .82 * (1 + math.sin(i * 2.3) * welligkeit * .5 + R.uniform(-welligkeit, 0))
+        p.append((math.cos(a) * b / 2 * min(q, 1.32), y + math.sin(a) * t / 2 * min(q, 1.32)))
+    m = M(farbe, "putz")
+    return flaechen([(a, c, 0) for a, c in p] + [(a * .985, y + (c - y) * .98, h) for a, c in p],
+                    [tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], m)
+
+
+def steinchen(x0, x1, y0, y1, n, z=.05, farben=("#a8988a", "#8f8078", "#c4b4a0")):
+    for _ in range(n):
+        r = R.uniform(.02, .06)
+        ball(R.uniform(x0, x1), R.uniform(y0, y1), z, r, M(R.choice(farben)), (1.2, 1, .7), (0, 0, R.uniform(0, 3)))
+
+
+@sprite(5, 3)
+def spielplatz():
+    """Spielplatz: Turm mit Rutsche, Schaukel, Sandkasten, Wippe, Bäumchen."""
+    erdboden(4.8, 2.8, "#e8c98a")
+    ro, ge, bl, gr = "#e8493f", "#ffc83a", "#3f8fd0", "#4fae6a"
+    h = M("#c98a4b", "holz", streu=.06)
+    tx, ty = -1.45, 1.95     # Turm
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            zyl(tx + sx * .42, ty + sy * .42, 0, .055, 2.0, M(bl), ecken=14)
+    box(tx, ty, 1.05, .95, .95, .08, h)
+    for i in range(5):
+        box(tx - .36 + i * .18, ty - .43, 1.13, .12, .04, .32, M((ro, ge, gr, bl, ro)[i]), .015)
+        box(tx - .43, ty - .3 + i * .15, 1.13, .04, .1, .32, M((ge, gr, bl, ro, ge)[i]), .015)
+    e = [(tx - .6, ty - .6, 2.0), (tx + .6, ty - .6, 2.0), (tx + .6, ty + .6, 2.0), (tx - .6, ty + .6, 2.0)]
+    sp = (tx, ty, 2.6)
+    for i, c in enumerate((ro, "#ff8a4a", ro, "#ff8a4a")):
+        flaechen([e[i], e[(i + 1) % 4], sp], [(0, 1, 2)], M(c))
+        rohr([e[i], e[(i + 1) % 4]], .035, M(ge), False)
+    ball(*sp, .09, M(ge))
+    pr = [(tx + .5 + t * 1.55, 1.13 - 1.02 * (t * t * (3 - 2 * t)) + .02) for t in [i / 14 for i in range(15)]]   # Rutsche
+    ev = [(x, ty + a, z + b) for x, z in pr for a, b in ((-.24, .13), (-.21, .0), (.21, .0), (.24, .13))]
+    flaechen(ev, [(i * 4 + k, i * 4 + 4 + k, i * 4 + 5 + k, i * 4 + 1 + k) for i in range(14) for k in range(3)], M(ge, rauh=.35))
+    for s in (-1, 1):
+        rohr([(x, ty + s * .24, z + .14) for x, z in pr], .035, M(ro), False)
+    zyl(tx + 1.3, ty, 0, .04, .5, M(bl))
+    for i in range(5):      # Leiter vorn
+        rohr([(tx - .16, ty - .5 - .06 * (5 - i), .15 + i * .2), (tx + .2, ty - .5 - .06 * (5 - i), .15 + i * .2)], .025, M(ge), False)
+    for s in (-.18, .22):
+        rohr([(tx + s, ty - .85, 0), (tx + s, ty - .47, 1.15)], .03, M(ro), False)
+    sx0, sx1, sy_ = .75, 2.15, 2.05     # Schaukel
+    for x in (sx0, sx1):
+        for s in (-1, 1):
+            rohr([(x, sy_ + s * .42, 0), (x, sy_, 1.75)], .05, M(ro), False)
+    rohr([(sx0 - .08, sy_, 1.75), (sx1 + .08, sy_, 1.75)], .055, M(bl), False)
+    for x, dy in ((1.12, -.18), (1.75, .12)):
+        for s in (-1, 1):
+            rohr([(x + s * .15, sy_, 1.72), (x + s * .15, sy_ + dy, .48)], .012, M("#6b6670"), False)
+        box(x, sy_ + dy, .44, .4, .18, .05, M(gr if x < 1.5 else ge), .02)
+    sx, sy, sr = 1.45, .72, .62     # Sandkasten
+    zyl(sx, sy, .02, sr, .12, M("#f7dfa0", "putz"), ecken=6)
+    for i in range(6):
+        a, b = i * PI / 3, (i + 1) * PI / 3
+        rohr([(sx + math.cos(a) * sr, sy + math.sin(a) * sr, .13), (sx + math.cos(b) * sr, sy + math.sin(b) * sr, .13)], .075, M((ro, ge, bl)[i % 3]), False)
+    drehkoerper([(.2, 0), (.12, .12), (.04, .17)], M("#f2d48f", "putz"), sx - .15, sy + .1, .13, 16)
+    drehkoerper([(.07, 0), (.1, .16), (.085, .16), (.06, .03)], M(bl), sx + .22, sy + .02, .14, 16)
+    rohr([(sx + .13, sy + .02, .3), (sx + .22, sy, .4), (sx + .31, sy + .02, .3)], .01, M(WEISS))
+    rohr([(sx - .05, sy - .25, .17), (sx + .18, sy - .2, .17)], .018, M(ro), False)
+    box(sx - .1, sy - .26, .145, .12, .1, .03, M(ro), .01)
+    n0 = gruppe()       # Wippe
+    box(0, 0, 0, 1.5, .17, .06, M(gr), .025)
+    for s in (-1, 1):
+        box(s * .62, 0, .06, .22, .22, .04, M(ge), .02)
+        rohr([(s * .46, -.09, .05), (s * .46, -.09, .22), (s * .46, .09, .22), (s * .46, .09, .05)], .018, M(ro), False)
+    setzen(n0, lage(-.45, .62, .33, (0, .22, 0)))
+    platte([(-.18, 0), (.18, 0), (.05, .34), (-.05, .34)], .5, .24, M(bl), .02, -.45)
+    fx = -1.85      # Federtier
+    rohr([(fx + .07 * math.cos(k * .9), .6 + .07 * math.sin(k * .9), .05 + k * .012) for k in range(24)], .016, M("#6b6670"))
+    ball(fx, .6, .48, .2, M(ge), (1.35, .75, .85))
+    ball(fx + .27, .6, .68, .13, M(ge))
+    ball(fx + .31, .48, .72, .025, M(DUNKEL))
+    platte([(0, 0), (.12, .03), (.0, .09)], .57, .07, M("#ff8a2d"), .01, fx + .37, .62)
+    box(fx - .05, .6, .62, .24, .2, .05, M(ro), .02)
+    for x, y in ((-2.25, 2.6), (2.35, 2.65)):
+        zyl(x, y, 0, .06, .6, M("#8a5a34", "holz"))
+        laub([(x, y, .95, .3), (x - .2, y, .8, .2), (x + .2, y, .82, .2), (x, y, 1.2, .2)], GRUEN, .11)
+    strauch(-2.3, .25, .17, blueten=("#ff5d73", "#ffd23f"))
+    strauch(2.3, .2, .17, blueten=("#ff5d73", "#ffffff"))
+    gruenzeug(-2.0, 2.2, .12, 10)
+    gruenzeug(-1.0, .4, 2.7, 5)
+
+
+@sprite(5, 4)
+def baustelle():
+    """Baustelle: halbhohe Backsteinmauern, Gerüst, Mischer, Sand, Bretter."""
+    erdboden(4.85, 3.8, "#bf8f5c")
+    box(-.1, 2.35, .03, 3.9, 2.3, .16, M("#b9b2aa", "putz"), .03)
+    st = M("#d0673f", streu=.13)
+    fug = M("#cdb9a4", "putz")
+
+    def mauer(xa, ya, xb, yb, hoehe):
+        l = math.hypot(xb - xa, yb - ya)
+        w = math.atan2(yb - ya, xb - xa)
+        n0 = gruppe()
+        box(l / 2, .0, 0, l, .15, max(.1, min(hoehe(0), hoehe(1)) - .02), fug, .01)
+        n = max(1, round(l / .27))
+        for r_ in range(20):
+            z = r_ * .12
+            for i in range(n + (r_ % 2)):
+                xm = (i + .5 - (.5 if r_ % 2 else 0)) * l / n
+                a, b = max(0, xm - l / n / 2), min(l, xm + l / n / 2)
+                if b - a > .05 and z + .06 < hoehe((a + b) / 2 / l):
+                    box((a + b) / 2, 0, z, b - a - .02, .22, .105, st, .015)
+        setzen(n0, lage(xa, ya, .19, (0, 0, w)))
+    mauer(-1.95, 3.35, 1.75, 3.35, lambda t: 1.9 - .7 * abs(t - .3))
+    mauer(-1.95, 3.3, -1.95, 1.3, lambda t: 1.75 - .6 * t)
+    mauer(1.75, 1.3, 1.75, 3.3, lambda t: .75 + .6 * t)
+    mauer(-1.95, 1.3, -1.1, 1.3, lambda t: 1.15 - .35 * t)
+    mauer(-.35, 1.3, .55, 1.3, lambda t: .8 if t < .7 else .55)
+    mauer(1.2, 1.3, 1.75, 1.3, lambda t: .55 + .2 * t)
+    mauer(-.1, 1.4, -.1, 3.3, lambda t: .7 + .5 * t)
+    h = M("#d6a25c", "holz", streu=.08)
+    for x in (.35, .8, 1.25):       # Stützen und Deckenbalken
+        rohr([(x, 2.3, .2), (x, 2.3, 1.75)], .035, M("#e8493f"), False)
+        box(x, 2.6, 1.75, .12, 1.7, .14, h, .015)
+    for i in range(5):
+        box(.8, 3.2 - i * .19, 1.89, 1.3, .17, .05, h, .012)
+    e = M("#8fa4b0", metall=.4, rauh=.4)    # Gerüst
+    for x in (-2.05, -1.05, -.05):
+        for y in (.72, 1.12):
+            rohr([(x, y, .03), (x, y, 2.45)], .03, e, False)
+        for z in (1.2, 2.05):
+            rohr([(x, .66, z), (x, 1.18, z)], .025, e, False)
+    for z in (1.2, 2.05):
+        for i in range(3):
+            box(-1.05, .78 + i * .14, z + .03, 2.2, .13, .045, h, .01)
+        rohr([(-2.05, .72, z + .38), (-.05, .72, z + .38)], .024, e, False)
+    for p, q in (((-2.05, .7, .1), (-1.05, .7, 1.2)), ((-.05, .7, 1.2), (-1.05, .7, 2.05)), ((-1.05, .7, .1), (-.05, .7, 1.2))):
+        rohr([p, q], .02, e, False)
+    for s in (-.12, .12):
+        rohr([(-.32 + s, .45, .05), (-.32 + s, .7, 1.3)], .025, M("#ffc23d"), False)
+    for i in range(6):
+        rohr([(-.44, .47 + i * .04, .18 + i * .19), (-.2, .47 + i * .04, .18 + i * .19)], .018, M("#ffc23d"), False)
+    zyl(-1.6, .92, 2.1, .11, .18, M("#3f8fd0"), .13)
+    for i in range(3):
+        box(-.75 + i * .02, .92, 2.1 + i * .1, .24, .13, .09, st, .012)
+    n0 = gruppe()       # Betonmischer
+    drehkoerper([(.1, 0), (.26, .1), (.34, .3), (.32, .48), (.2, .68), (.22, .72), (.18, .72), (.15, .6)], M("#ff9a2d", rauh=.45), ecken=28)
+    ring(0, 0, .38, .345, .025, M("#3d3540"), "z")
+    zyl(0, 0, .6, .15, .05, M("#8d8a86"))
+    setzen(n0, lage(1.35, .58, .5, (.55, .75, 0)))
+    for s in (-1, 1):
+        rohr([(1.4 + s * .32, .75, .1), (1.4, .7, .62)], .03, M("#3d3540"), False)
+        reifen(1.4 + s * .35, .55, .03, .14, .05, True)
+    box(1.05, .8, .25, .3, .28, .3, M("#3f6f9c"), .04)
+    drehkoerper([(.52, 0), (.42, .12), (.2, .33), (.04, .42)], M("#ecca86", "putz"), .5, .45, .03, 24)
+    rohr([(.6, .35, .3), (.9, .15, .95)], .022, h, False)
+    platte([(-.09, 0), (.09, 0), (.08, -.2), (0, -.27), (-.08, -.2)], .4, .02, M("#8d9aa4", metall=.3), .005, .58, .32)
+    for i in range(4):      # Bretterstapel
+        for j in range(3 - i // 2):
+            box(-1.35, .2 + j * .14, .05 + i * .06, 1.35, .13, .055, h, .01, (0, 0, .03 * (i - 1)))
+    for i in range(3):
+        sack(2.05, .95 + i * .02, .04 + i * .15, 1.05, "#d9d3c4")
+    for r_ in range(3):
+        for i in range(4 - r_):
+            box(2.02 - .24 + i * .16 + r_ * .08, 1.75, .05 + r_ * .1, .15, .3, .09, st, .012)
+    for x in (-2.2, 2.2):   # Hütchen
+        huetchen(x, .22)
+    steinchen(-2.2, 2.2, .1, .6, 14)
+    gruenzeug(-2.3, 2.3, .12, 5)
+
+
+def huetchen(x, y, s=1.0):
+    zyl(x, y, .0, .15 * s, .03, M("#ff7a2d"))
+    zyl(x, y, .03, .1 * s, .34 * s, M("#ff7a2d"), .025 * s)
+    zyl(x, y, .03 + .11 * s, .083 * s, .09 * s, M(WEISS), .062 * s, k=0)
+
+
+@sprite(5, 4)
+def bauplatz():
+    """Leerer Bauplatz: Erde, niedriger Zaun, Schild mit Haus und Münze."""
+    erdboden(4.8, 3.8, "#cf9c62")
+    m = M("#b9834f", "putz")
+    for _ in range(9):
+        ball(R.uniform(-1.8, 1.8), R.uniform(.8, 3.2), .04, R.uniform(.2, .42), m, (1.5, 1, .16))
+    for i in range(2):      # Reifenspuren
+        for k in range(16):
+            box(-.6 + i * .5 + math.sin(k * .3) * .1, .45 + k * .15, .055, .17, .05, .012, M("#a8743f"), .004, (0, 0, .15 * (-1) ** k))
+    steinchen(-2.1, 2.1, .4, 3.4, 34, .07)
+    h = M("#f3e4c4", "holz", streu=.06)
+
+    def zaunstueck(xa, ya, xb, yb):
+        n = max(1, round(math.hypot(xb - xa, yb - ya) / .62))
+        for i in range(n + 1):
+            box(xa + (xb - xa) * i / n, ya + (yb - ya) * i / n, 0, .1, .1, .52 + R.uniform(-.03, .03), h, .02, (0, R.uniform(-.05, .05), 0))
+        for z in (.2, .38):
+            rohr([(xa, ya, z), ((xa + xb) / 2, (ya + yb) / 2, z - .02), (xb, yb, z)], .03, h)
+    zaunstueck(-2.3, .2, -.65, .2)
+    zaunstueck(.65, .2, 2.3, .2)
+    zaunstueck(-2.3, 3.7, 2.3, 3.7)
+    zaunstueck(-2.3, .2, -2.3, 3.7)
+    zaunstueck(2.3, .2, 2.3, 3.7)
+    for s in (-1, 1):       # Schild
+        box(s * .5, 1.5, 0, .1, .1, 1.7, M("#94582f", "holz"), .02)
+    schildtafel(0, 1.42, 1.3, 1.5, 1.0, "#3a9a6a", WEISS)
+    n0 = gruppe()
+    platte([(-.24, -.26), (.24, -.26), (.24, .06), (.36, .06), (0, .38), (-.36, .06), (-.24, .06)], 0, .05, M(WEISS), .01)
+    box(.0, -.02, -.26, .13, .05, .22, M("#3a9a6a"), .005)
+    setzen(n0, lage(-.28, 1.31, 1.28))
+    zyl(.42, 1.31, 1.18, .2, .05, gold(), rot=(PI / 2, 0, 0))
+    stern(.42, 1.29, 1.2, .1, M("#fff0b8"), .03)
+    for x, y in ((-1.7, .6), (1.6, .8), (-1.4, 2.9), (1.3, 3.1), (-2.0, 2.0), (2.0, 2.3), (.9, .5)):
+        for k in range(3):
+            gras(x + k * .1, y + k * .05, 8, .2, .05)
+    strauch(1.85, 3.2, .22, z=.02)
+    strauch(-1.95, 3.25, .18, z=.02, blueten=("#ffd23f",))
+    stein(-1.2, 1.4, .2, "#a39a94", (1.3, 1, .8), 1)
+    stein(-.95, 1.3, .12, "#b9afa6", (1.2, 1, .8), 2)
+    stein(1.4, 2.0, .16, "#a39a94", (1.2, 1, .8), 3)
+
+
+def windsack(x, y, h, s=1):
+    rohr([(x, y, 0), (x, y, h)], .035, M(WEISS), False)
+    for i in range(5):
+        t = i * .17
+        zyl(x + s * (.16 + t), y, h - .25 - t * .25 - .08, .145 - i * .012, .17, M("#f2703a" if i % 2 == 0 else WEISS), .13 - i * .012,
+            rot=(0, s * (PI / 2 + .25), 0), k=.005)
+
+
+@sprite(14, 5)
+def landebahn():
+    """Private Landebahn: Piste mit Lichtern, Windsack, Schuppen und Treibstoff."""
+    erdboden(13.8, 4.8, "#a9b562", h=.03, n=90, welligkeit=.02)
+    box(0, 1.65, .0, 13.2, 2.1, .07, M("#c9a878", "putz"), .03)
+    box(0, 1.65, .02, 12.9, 1.8, .08, M("#6f7078", "putz"), .03)
+    for i in range(24):      # Flicken im Belag
+        box(R.uniform(-6, 6), 1.65 + R.uniform(-.65, .65), .088, R.uniform(.3, .9), R.uniform(.15, .4), .016,
+            M(R.choice(["#64656d", "#7a7b82", "#6a6b74"]), "putz"), .005)
+    w = M("#f7f3e6")
+    for i in range(9):
+        box(-4.4 + i * 1.1, 1.65, .09, .62, .1, .018, w, .004)
+    for s in (-1, 1):
+        for k in range(6):
+            box(s * 5.75, .95 + k * .28, .09, .8, .14, .018, w, .004)
+        box(s * 6.3, 1.65, .09, .1, 1.7, .018, w, .004)
+        box(0, 1.65 + s * .86, .09, 12.7, .05, .018, w, .004)
+        for i in range(13):
+            x = -6.3 + i * 1.05
+            zyl(x, 1.65 + s * 1.12, .02, .07, .12, M(DUNKEL), .05)
+            ball(x, 1.65 + s * 1.12, .17, .065, M("#ffd45a" if 0 < i < 12 else "#4fe08a", leucht=1.3))
+    x0, x1, y0, y1, h = -6.2, -4.1, 3.0, 4.5, 1.7       # Schuppen
+    xm = (x0 + x1) / 2
+    box(xm, (y0 + y1) / 2, 0, x1 - x0, y1 - y0, h, M("#4f9aa8", "putz"))
+    brett_wand(x0, x1, y0 - .01, .05, h - .1, ("#e8743d", "#dc683a"), .17)
+    box(xm, y0 - .05, .03, 1.2, .06, 1.4, M("#2a2630"))
+    for s in (-1, 1):
+        box(xm + s * .72, y0 - .08, .03, .55, .05, 1.38, M("#f3e4c4", "holz"), .02)
+        box(xm + s * .72, y0 - .11, .6, .6, .03, .08, M("#c9a878"), .01, (0, s * .9, 0))
+    holzkiste(xm - .2, y0 - .05, .04, .45, .2, .4)
+    holzkiste(xm + .25, y0 - .05, .04, .35, .2, .3, "#b5763c")
+    blechdach(x0 - .15, x1 + .15, y0 - .2, y1 + .1, h, .5, "#b9c9cf", .15, .028)
+    antenne(x1 - .2, y1 - .3, h + .2, 1.0)
+    n0 = gruppe()       # Tank
+    zyl(0, 0, -.7, .42, 1.4, M("#f3efe4", rauh=.45), rot=(0, PI / 2, 0))
+    for x in (-.45, .45):
+        ring(x, 0, 0, .425, .02, M("#e8493f"), "x")
+        box(x, 0, -.62, .12, .6, .3, M("#8d8a86"))
+    setzen(n0, lage(-3.0, 3.7, .62))
+    zyl(-3.0, 3.7, 1.02, .08, .1, M("#e8493f"))
+    tonne(-1.9, 3.4, 0, .2, .56, "#e8493f")
+    tonne(-1.55, 3.55, 0, .2, .56, "#3f8fb5")
+    tonne(-1.75, 3.8, 0, .2, .56, "#e8493f")
+    cx = .3     # Kontrollhäuschen
+    box(cx, 3.85, 0, 1.0, .9, 1.5, M("#fbe6bd", "putz"))
+    tuer(cx - .1, 3.4, .5, 1.1, "#2f6f7c", stufen=1)
+    box(cx, 3.85, 1.5, 1.2, 1.1, .1, M("#e8743d"))
+    box(cx, 3.85, 1.6, .95, .85, .5, glas(True), .02)
+    for sx in (-1, 0, 1):
+        box(cx + sx * .46, 3.42, 1.6, .06, .06, .5, M(WEISS))
+    box(cx, 3.85, 2.1, 1.25, 1.15, .12, M("#e8743d"), .04)
+    antenne(cx + .3, 4.0, 2.2, .7)
+    windsack(2.2, 3.6, 2.3)
+    for x, y in ((3.6, 4.0), (4.6, 4.2), (5.6, 3.8), (6.3, 4.3), (-6.6, 4.3), (1.6, 4.4), (-.9, 4.4)):
+        strauch(x, y, R.uniform(.22, .34), R.choice((GRUEN, TIEF)))
+    zyl(5.1, 3.9, 0, .09, 1.5, M("#9b7043", "holz"), .06)
+    palmwedel(5.1, 3.9, 1.5, 1.0, 13)
+    holzkiste(3.7, 3.35, 0, .45, .42, .4)
+    holzkiste(4.15, 3.4, 0, .4, .4, .36, "#b5763c")
+    for i in range(26):
+        gras(R.uniform(-6.7, 6.7), R.choice((R.uniform(.12, .38), R.uniform(2.95, 3.3))), 7, .15, .03)
+
+
+@sprite(2, 1)
+def strassensperre():
+    """Straßensperre: gestreifte Böcke mit Warnlampen und Hütchen."""
+    for s in (-1, 1):
+        for d in (-1, 1):
+            rohr([(s * .62, .45 + d * .22, 0), (s * .62, .45, .78)], .035, M("#5a5560"), False)
+    for z in (.32, .6):
+        for i in range(9):
+            platte([(-.1, 0), (.06, 0), (.1, .17), (-.06, .17)], .36, .06, M("#e8352f" if i % 2 == 0 else WEISS), .01, -.72 + i * .18, z)
+    for s in (-1, 1):
+        zyl(s * .62, .42, .8, .07, .06, M(DUNKEL))
+        ball(s * .62, .42, .92, .08, M("#ffb02d", leucht=1.2))
+        huetchen(s * .86, .15, .85)
+
+
+# ================================================================ Natur
+
+
+def stamm(x, y, h, r, farbe="#8f5c38", neig=0):
+    """Knorriger Stamm mit Wurzeln."""
+    m = M(farbe, "holz")
+    rohr([(x, y, -.05), (x + neig * .3, y, h * .4), (x + neig, y, h)], [r * 1.25, r * .9, r * .7], m)
+    for i in range(6):
+        c, s = math.cos(i * PI / 3 + .3), math.sin(i * PI / 3 + .3)
+        rohr([(x, y, r * 1.3), (x + c * r * 1.3, y + s * r, r * .5), (x + c * r * 2.4, y + s * r * 1.8, -.02)], [r * .7, r * .45, r * .12], m)
+
+
+@sprite(2, 1)
+def baum_a():
+    """Großer Laubbaum mit geschichteter Krone."""
+    stamm(0, .45, 1.3, .17)
+    for a, b in ((-.5, 1.7), (.5, 1.75), (0, 1.9)):
+        rohr([(0, .45, 1.0), (a * .5, .45, 1.4), (a, .45, b)], [.1, .08, .05], M("#8f5c38", "holz"))
+    laub([(0, .55, 2.35, .62), (-.55, .5, 1.95, .5), (.56, .5, 1.98, .5), (0, .2, 1.8, .5), (-.3, .3, 2.55, .42), (.36, .35, 2.5, .42), (0, .5, 2.9, .4),
+          (-.85, .55, 1.7, .32), (.86, .5, 1.72, .32), (-.45, .1, 1.62, .32), (.42, .1, 1.6, .33), (.05, .9, 2.2, .5)], GRUEN, .15, 270)
+    gruenzeug(-.35, .35, .15, 5)
+
+
+@sprite(2, 1)
+def baum_b():
+    """Flammenbaum: breite Schirmkrone mit roten Blüten."""
+    stamm(0, .45, 1.2, .15, "#7d5a48", .1)
+    for a, b in ((-.75, 1.75), (.8, 1.8), (.1, 1.9), (-.3, 1.9)):
+        rohr([(.05, .45, .9), (a * .5, .45, 1.45), (a, .45, b)], [.09, .07, .04], M("#7d5a48", "holz"))
+    k = [(0, .5, 2.2, .5), (-.62, .5, 2.02, .44), (.66, .5, 2.05, .44), (-.3, .15, 1.95, .4), (.34, .15, 1.93, .4), (-1.0, .5, 1.85, .28),
+         (1.03, .5, 1.88, .28), (.05, .85, 2.15, .45), (-.33, .55, 2.42, .33), (.36, .5, 2.42, .33)]
+    laub(k, ("#24603a", "#4a9440", "#8fbf45"), .13, 230)
+    laub([(x, y - .03, z + .1, r * .93) for x, y, z, r in k], ("#c22a1f", "#ff5a2a", "#ffa23d"), .13, 150)
+    for i in range(12):
+        a = R.uniform(0, 2 * PI)
+        ball(math.cos(a) * R.uniform(.3, .8), .35 + math.sin(a) * .3, .01, .035, M("#ff5a2a"), (1, 1, .3))
+
+
+def palmenstamm(p, r0, r1, n=15):
+    """Geringelter Stamm entlang der Punkte."""
+    p = [Vector(q) for q in p]
+    m = [M("#b98a58", "holz"), M("#a07247", "holz")]
+    l = sum((p[k + 1] - p[k]).length for k in range(len(p) - 1)) / n
+    for i in range(n):
+        t = i / n
+        q = t * (len(p) - 1)
+        j = min(len(p) - 2, int(q))
+        c = p[j].lerp(p[j + 1], q - j)
+        d = (p[j + 1] - p[j]).normalized()
+        r = r0 + (r1 - r0) * t
+        o = zyl(0, 0, 0, r, l * 1.25, m[i % 2], r * 1.18, .012, ecken=16)
+        o.matrix_world = Matrix.Translation(c + d * l / 2) @ d.to_track_quat("Z", "Y").to_matrix().to_4x4()
+
+
+def kurve(p0, p1, p2, n=9):
+    p0, p1, p2 = map(Vector, (p0, p1, p2))
+    return [p0 * (1 - t) ** 2 + p1 * 2 * t * (1 - t) + p2 * t * t for t in [i / (n - 1) for i in range(n)]]
+
+
+@sprite(1, 1)
+def palme_a():
+    """Hohe Kokospalme, leicht geneigt."""
+    p = kurve((0, .4, 0), (.05, .4, 1.3), (.42, .4, 2.7))
+    palmenstamm(p, .13, .085, 17)
+    x, y, z = p[-1]
+    palmwedel(x, y, z + .05, 1.35, 16, fein=True)
+    for i in range(5):
+        a = i * 1.25 + .4
+        ball(x + math.cos(a) * .14, y - .06 + math.sin(a) * .1, z - .06, .095, M("#9a6234" if i % 2 else "#7fae3f"))
+    gruenzeug(-.3, .3, .25, 5)
+
+
+@sprite(1, 1)
+def palme_b():
+    """Doppelpalme, eine kurz, eine länger."""
+    p = kurve((.05, .5, 0), (-.05, .5, 1.0), (-.42, .5, 1.95))
+    palmenstamm(p, .12, .08, 12)
+    q = kurve((.12, .4, 0), (.35, .4, .5), (.62, .4, 1.15))
+    palmenstamm(q, .11, .08, 8)
+    palmwedel(*(p[-1] + Vector((0, 0, .04))), 1.15, 14, fein=True)
+    palmwedel(*(q[-1] + Vector((0, 0, .04))), .85, 12, farben=("#26774a", "#4fae4a", "#b9dc5a"), fein=True)
+    for i in range(4):
+        ball(p[-1].x + math.cos(i * 1.5 + .4) * .12, .45, p[-1].z - .06, .085, M("#ffb03a"))
+    strauch(-.25, .3, .2, TIEF)
+    gruenzeug(-.3, .5, .2, 5)
+
+
+@sprite(1, 1)
+def busch_a():
+    """Runder Hibiskusbusch."""
+    laub([(0, .4, .38, .33), (-.27, .35, .27, .24), (.28, .35, .28, .24), (0, .15, .24, .23), (-.1, .45, .6, .2), (.17, .4, .55, .19)], GRUEN, .12, 260)
+    for x, y, z in ((-.25, .1, .42), (.2, .05, .4), (.0, .1, .62), (.36, .1, .33), (-.4, .15, .25), (.15, .2, .76), (-.18, .15, .75), (-.05, -.08, .3)):
+        bluete(x, y - .04, z, R.choice(("#ff3f6e", "#ff6f9c")), .075)
+
+
+@sprite(1, 1)
+def busch_b():
+    """Großblättrige Dschungelstaude."""
+    bl = []
+    for i in range(30):
+        a = i * 2.4
+        st = .25 + 1.15 * i / 30
+        r = Vector((math.cos(a) * math.cos(st), math.sin(a) * math.cos(st) * .8, math.sin(st)))
+        s = Vector((-math.sin(a), math.cos(a), 0))
+        nn = r.cross(s).normalized()
+        nn = nn if nn.z > 0 else -nn
+        l = R.uniform(.5, .72)
+        c = _mischen(TIEF, .25 + .5 * i / 30 + R.uniform(0, .3))
+        for k in range(3):   # Blatt aus drei überlappenden Segmenten, zur Spitze hängend
+            rr = (r - Vector((0, 0, .35 * k))).normalized()
+            bl.append((Vector((0, .4, .1)) + r * l * .42 * k - Vector((0, 0, .05 * k * k)), rr, s, nn, l * .62, .3 - .05 * k, c * (1 + .08 * k)))
+    blattnetz(bl)
+    for x in (-.15, .12):
+        rohr([(x * .5, .4, .2), (x, .3, .75)], .02, M("#7cbf55"))
+        for k in range(4):
+            ball(x + (k % 2 - .5) * .06, .27, .7 + k * .055, .05 - k * .006, M("#ff6a3a" if k % 2 else "#ffb03a"))
+    gruenzeug(-.35, .35, .15, 5)
+
+
+@sprite(1, 1)
+def blumen_():
+    """Blumenbeet."""
+    laub([(-.28 + i * .19, .35 + .1 * (i % 2), .1, .15) for i in range(4)] + [(0, .15, .08, .13), (.25, .12, .08, .12), (-.25, .13, .08, .12)], GRUEN, .1, 260)
+    farben = ("#ff4f6d", "#ffcf3a", "#ff8fd0", "#ffffff", "#a86ff0", "#ff8a3a")
+    for i in range(17):
+        x, y, h = R.uniform(-.4, .4), R.uniform(.05, .5), R.uniform(.22, .4)
+        rohr([(x, y, .05), (x + .02, y, h)], .012, M("#4f9a3f"), False)
+        bluete(x + .02, y - .03, h, farben[i % 6], .06)
+
+
+SPRITES["blumen"] = SPRITES.pop("blumen_")
+
+
+def stein(x, y, r, farbe, skala, saat):
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
+    zz = random.Random(saat)
+    for v in bm.verts:
+        v.co *= zz.uniform(.86, 1.08)
+        v.co.x = max(-.86, min(.86, v.co.x))
+        v.co.z = min(.82, v.co.z)
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=.05, segments=1, affect="EDGES")
+    return _objekt(_aus_bm(bm), M(farbe, "putz"), lage(x, y, r * skala[2] * .55) @ Matrix.Diagonal((r * skala[0], r * skala[1], r * skala[2], 1)))
+
+
+@sprite(1, 1)
+def fels():
+    """Felsgruppe mit Moos."""
+    stein(-.08, .5, .42, "#b3a59a", (1.05, .8, .95), 3)
+    stein(.36, .32, .25, "#a3958c", (1, .8, .8), 5)
+    stein(-.42, .22, .18, "#c2b4a6", (1.1, .8, .8), 8)
+    laub([(-.22, .42, .5, .13), (-.05, .5, .56, .13), (.4, .28, .27, .08)], ("#3f7a34", "#6aa83f", "#a9d154"), .07, 420)
+    gruenzeug(-.5, .5, .1, 6)
+
+
+@sprite(1, 1)
+def kaktus():
+    """Säulenkaktus mit Blüten."""
+    m, d = M("#4fa35a"), M("#3a8548")
+
+    def arm(p, r):
+        rohr(p, r, m)
+        ball(*p[-1], r * .99, m)
+        for k in range(7):
+            a = PI + PI * k / 6
+            rohr([(q[0] + math.cos(a) * r, q[1] + math.sin(a) * r, q[2]) for q in p], .014, d)
+    arm([(0, .4, 0), (0, .4, .6), (0, .4, 1.25)], .17)
+    arm([(.1, .4, .45), (.36, .4, .5), (.38, .4, .7), (.38, .4, .98)], .1)
+    arm([(-.1, .4, .62), (-.33, .4, .66), (-.35, .4, .85), (-.35, .4, 1.05)], .09)
+    for _ in range(26):
+        a = PI + R.uniform(.2, PI - .2)
+        ball(math.cos(a) * .175, .4 + math.sin(a) * .175, R.uniform(.1, 1.3), .014, M("#fff6d8"))
+    for x, z in ((0, 1.46), (.38, 1.1), (-.35, 1.16), (.12, 1.4)):
+        bluete(x, .3, z, "#ff4f8f", .06)
+    stein(.3, .2, .1, "#c2b4a6", (1.2, .8, .7), 4)
+    stein(-.25, .22, .08, "#b3a59a", (1.2, .8, .7), 6)
+    gruenzeug(-.35, .35, .2, 4)
+
+
+
+# ================================================================ Requisiten
+
+
+@sprite(1, 1)
+def laterne():
+    """Geschwungene Straßenlaterne."""
+    m = M("#2f4a4a", metall=.3, rauh=.45)
+    drehkoerper([(.16, 0), (.16, .06), (.11, .1), (.09, .3), (.05, .36), (.045, 1.95), (.07, 1.98), (.07, 2.03), (.03, 2.06), (.03, 2.4), (.0, 2.46)], m, 0, .3, 0, 20)
+    rohr([(-.42, .3, 2.12), (0, .3, 2.2), (.42, .3, 2.12)], .028, m)
+    for s in (-1, 1):
+        rohr([(s * .05, .3, 1.75), (s * .25, .3, 1.85), (s * .36, .3, 2.1)], .018, m)
+        zyl(s * .42, .3, 2.03, .07, .06, m, .03)
+        ball(s * .42, .3, 1.93, .13, M("#fff0b8", leucht=1.0))
+        zyl(s * .42, .3, 1.78, .035, .05, m)
+    ball(0, .3, 2.46, .05, gold())
+
+
+@sprite(2, 1)
+def bank():
+    """Parkbank."""
+    m = M("#2f4a4a", metall=.3, rauh=.45)
+    h = M("#c9793f", "holz", streu=.08)
+    for s in (-1, 1):
+        rohr([(s * .55, .22, 0), (s * .55, .26, .38), (s * .55, .6, .4), (s * .55, .72, .85)], .035, m, False)
+        rohr([(s * .55, .62, .4), (s * .55, .7, 0)], .035, m, False)
+        rohr([(s * .55, .24, .38), (s * .55, .22, .56), (s * .55, .42, .6), (s * .55, .63, .58)], .028, m)
+    for i in range(4):
+        box(0, .27 + i * .1, .4, 1.35, .085, .05, h, .015)
+    for i in range(3):
+        box(0, .63 + i * .035, .5 + i * .13, 1.35, .045, .11, h, .015, (-.26, 0, 0))
+
+
+@sprite(1, 1)
+def muell():
+    """Mülltonne mit Sack."""
+    m = M("#5d8a80", metall=.2, rauh=.45)
+    drehkoerper([(.2, 0), (.24, .52), (.25, .54)], m, -.08, .35, 0, 28)
+    for i in range(14):
+        c, s = math.cos(i * PI / 7), math.sin(i * PI / 7)
+        rohr([(-.08 + c * .205, .35 + s * .205, .04), (-.08 + c * .245, .35 + s * .245, .5)], .013, m, False)
+    drehkoerper([(.28, 0), (.28, .05), (.2, .12), (.05, .15)], M("#7aa89c", metall=.2, rauh=.4), -.1, .35, .54, 28, (0, .12, 0))
+    rohr([(-.18, .35, .69), (-.1, .35, .76), (-.02, .35, .68)], .02, m)
+    ball(.28, .28, .16, .2, M("#4a4458", rauh=.35), (1, .85, .85))
+    drehkoerper([(.05, 0), (.03, .06), (.08, .13), (.02, .12)], M("#4a4458", rauh=.35), .28, .28, .31, 10)
+    box(-.32, .1, 0, .13, .1, .02, M("#efe6d2"), .004, (0, 0, .4))
+    rohr([(.05, .06, .035), (.2, .1, .035)], .035, M("#7fb04a", rauh=.3), False)
+
+
+@sprite(1, 1)
+def hydrant():
+    """Roter Hydrant."""
+    m, k = M("#e4362e", rauh=.4), M("#ffc83a", rauh=.4)
+    drehkoerper([(.2, 0), (.2, .06), (.13, .08), (.13, .42), (.17, .44), (.17, .5), (.14, .52), (.12, .62), (.06, .68)], m, 0, .3, 0, 24)
+    zyl(0, .3, .66, .05, .07, k, ecken=6)
+    for s in (-1, 1):
+        zyl(s * .16, .3, .3, .06, .12, m, rot=(0, PI / 2, 0))
+        zyl(s * .21, .3, .32, .07, .05, k, rot=(0, PI / 2, 0), ecken=8)
+    zyl(0, .15, .24, .085, .1, k, rot=(PI / 2, 0, 0))
+    ring(0, .3, .44, .175, .018, k, "z")
+
+
+@sprite(1, 1)
+def zaun_h():
+    """Lattenzaun quer, ein Feld, nahtlos: Riegel laufen durch, Latten symmetrisch."""
+    for z in (.2, .46):
+        box(0, .13, z, 6.25, .05, .09, M("#eadbbd", ao=.3), .015)
+    for i in range(-10, 14):
+        platte([(-.085, 0), (.085, 0), (.085, .58), (0, .7), (-.085, .58)], .06, .05, M("#fbf1dc", ao=.3), .015, -.375 + i * .25)
+
+
+@sprite(1, 1)
+def zaun_v():
+    """Lattenzaun längs, ein Feld, nahtlos in y. Die Nachbarfelder werfen nur Schatten und bleiben unsichtbar."""
+    for feld in range(-2, 3):
+        n0 = gruppe()
+        for z in (.2, .46):
+            box(0, feld + .5, z, .05, 1.0, .09, M("#eadbbd", ao=.3), 0)
+        for i in range(4):
+            y = feld + .125 + i * .25
+            flaechen([(x, y + a, z) for x in (-.05, .05) for a, z in ((-.085, 0), (.085, 0), (.085, .58), (0, .7), (-.085, .58))],
+                     [(4, 3, 2, 1, 0), (5, 6, 7, 8, 9)] + [(k, (k + 1) % 5, 5 + (k + 1) % 5, 5 + k) for k in range(5)], M("#fbf1dc", ao=.3), k=.012)
+        if feld:
+            for o in list(bpy.context.scene.collection.objects)[n0:]:
+                o.visible_camera = False
+
+
+@sprite(1, 1)
+def kiste():
+    """Holzkiste."""
+    holzkiste(0, .42, 0, .74, .66, .62)
+
+
+@sprite(2, 1)
+def kisten():
+    """Kistenstapel."""
+    holzkiste(-.38, .5, 0, .72, .66, .6)
+    holzkiste(.4, .48, 0, .66, .62, .52, "#b5763c")
+    holzkiste(-.05, .5, .6, .6, .54, .5, "#d99a55", .1)
+    holzkiste(.62, .1, 0, .34, .3, .28, "#b5763c", -.2)
+    sack(-.62, .06, 0, 1.0)
+
+
+@sprite(1, 1)
+def fass():
+    """Blaues Fass."""
+    tonne(0, .35, 0, .28, .74, "#3f8fb5")
+
+
+def marktstand(farben, waren):
+    h = M("#b5763c", "holz", streu=.06)
+    for sx in (-1, 1):
+        zyl(sx * .82, .18, 0, .04, 1.62, h, ecken=10)
+        zyl(sx * .82, .95, 0, .04, 1.95, h, ecken=10)
+    box(0, .5, 0, 1.6, .75, .62, M("#a5683a", "holz"))
+    for i in range(9):
+        box(-.72 + i * .18, .12, .02, .165, .04, .6, M("#c98a4b", "holz", streu=.1), .01)
+    box(0, .08, .58, 1.72, .08, .08, h)
+    n = 8
+    w = 1.9 / n
+    for i in range(n):
+        xa = -.95 + i * w
+        m = M(farben[i % 2], rauh=.85)
+        ev = [(xa + d, y, z) for y, z in ((1.15, 2.05), (.9, 2.05), (.6, 1.95), (.3, 1.7)) for d in (0, w)]
+        flaechen(ev, [(2 * j + 2, 2 * j + 3, 2 * j + 1, 2 * j) for j in range(3)], m)
+        platte([(xa + w, 1.7), (xa, 1.7)] + bogen(xa + w / 2, 1.62, w / 2, PI, 2 * PI, 6), .28, .02, m, 0)
+    for i, (c, f) in enumerate(waren):
+        obstkiste(-.52 + (i % 3) * .52, .22 + .32 * (i // 3), .66 + .16 * (i // 3), c, .48, form=f)
+
+
+@sprite(2, 1)
+def stand_a():
+    """Obststand."""
+    marktstand(("#e8493f", WEISS), (("#ff8a2d", ""), ("#8fcf3f", ""), ("#ffd52f", "banane"), ("#e8352f", ""), ("#ffd23f", ""), ("#b8437a", "")))
+    drehkoerper([(.14, 0), (.17, .1), (.16, .24), (.1, .34)], M("#d99a3a"), 1.02, .15, 0, 14)   # Ananas
+    bl = []
+    for i in range(10):
+        a = i * 2.4
+        r = Vector((math.cos(a) * .5, math.sin(a) * .5, .9)).normalized()
+        bl.append((Vector((1.02, .15, .32)), r, Vector((-math.sin(a), math.cos(a), 0)), Vector((0, -.6, .8)), .24, .07, _mischen(GRUEN, .7)))
+    blattnetz(bl)
+
+
+@sprite(2, 1)
+def stand_b():
+    """Stoff- und Topfstand."""
+    marktstand(("#2f9c95", "#ffd98a"), ())
+    oben = ("#ffc23d", "#a86ff0", "#fff0d2", "#2f9c95", "#ff8a3a")
+    for i, c in enumerate(("#e8493f", "#ffc23d", "#3f8fd0", "#e87fb0", "#69b578")):
+        rohr([(-.68 + i * .17, .14, .72), (-.68 + i * .17, .62, .72)], .078, M(c), False)
+        rohr([(-.62 + i * .17, .2, .85), (-.62 + i * .17, .62, .85)], .07, M(oben[i]), False)
+    for x, y, s, c in ((.36, .2, 1.0, "#c9562f"), (.64, .22, .85, "#3f7fb5"), (.48, .48, .9, "#e8c26a")):
+        drehkoerper([(.06 * s, 0), (.13 * s, .1 * s), (.12 * s, .2 * s), (.06 * s, .28 * s), (.085 * s, .33 * s)], M(c), x, y, .64, 18)
+    for i, c in enumerate(("#e8493f", "#fff0d2", "#a86ff0")):
+        platte([(-.09, 0), (.09, 0), (.09, -.36), (-.09, -.36)], .06, .015, M(c), 0, -.5 + i * .22, .56)
+    drehkoerper([(.1, 0), (.18, .14), (.16, .28), (.08, .38), (.11, .44)], M("#c9562f"), 1.0, .15, 0, 18)
+
+
+@sprite(3, 3)
+def brunnen():
+    """Platzbrunnen mit drei Schalen."""
+    st = M("#eadcc4", "putz")
+    drehkoerper([(1.38, 0), (1.38, .12), (1.28, .14), (1.28, .4), (1.38, .44), (1.38, .54), (1.14, .54), (1.12, .3), (.2, .3)], st, 0, 1.45, 0, 48)
+    w = M("#46b9dc", rauh=.12, ao=.35)
+    for i in range(16):     # Kachelband
+        n0 = gruppe()
+        box(0, -1.285, .18, .2, .03, .18, M(("#2f7fb5", "#ffc23d", "#fbf6ea")[i % 3]), .01)
+        setzen(n0, lage(0, 1.45, 0, (0, 0, PI * (i + .5) / 16 - PI / 2)))
+    zyl(0, 1.45, .3, 1.13, .14, w, k=.005, ecken=48)
+    drehkoerper([(.34, .3), (.3, .5), (.16, .6), (.13, .95), (.3, 1.02), (.7, 1.1), (.74, 1.18), (.66, 1.18), (.12, 1.1), (.09, 1.6), (.2, 1.66),
+                 (.4, 1.72), (.43, 1.79), (.37, 1.79), (.08, 1.74), (.06, 2.0), (.12, 2.08), (.03, 2.2)], st, 0, 1.45, 0, 40)
+    zyl(0, 1.45, 1.12, .66, .035, w, k=.004, ecken=40)
+    zyl(0, 1.45, 1.73, .37, .035, w, k=.004, ecken=32)
+    s = M("#d8f4fb", rauh=.15, ao=0)
+
+    def strahl(a, *rz, d=.018):
+        rohr([(math.cos(a) * r, 1.45 + math.sin(a) * r, z) for r, z in rz], d, s)
+    for i in range(14):
+        a = i * PI / 7
+        strahl(a, (.72, 1.17), (.82, 1.02), (.86, .44))
+        ring(math.cos(a) * .86, 1.45 + math.sin(a) * .86, .445, .07, .01, s, "z", 12)
+        if i % 2:
+            strahl(a, (.41, 1.78), (.5, 1.66), (.52, 1.16), d=.015)
+        if i < 6:
+            strahl(i * PI / 3, (0, 2.2), (.15, 2.36), (.3, 1.78), d=.013)
+
+
+@sprite(1, 1)
+def schild():
+    """Wegweiser mit Pfeilen, ohne Schrift."""
+    zyl(0, .3, 0, .06, 1.5, M("#94582f", "holz"), .05, ecken=12)
+    ball(0, .3, 1.53, .075, gold())
+    for z, s, c in ((1.12, 1, "#e8693f"), (.78, -1, "#2f9c95")):
+        platte([(-.32 * s, 0), (.3 * s, 0), (.48 * s, .13), (.3 * s, .26), (-.32 * s, .26)], .2, .06, M(c, "holz"), .015, 0, z)
+        platte([(-.18 * s, .1), (.12 * s, .1), (.12 * s, .05), (.27 * s, .13), (.12 * s, .21), (.12 * s, .16), (-.18 * s, .16)], .185, .03, M(WEISS), .003, 0, z)
+    stein(.12, .15, .1, "#b3a59a", (1.2, .8, .7), 2)
+    gruenzeug(-.25, .25, .15, 5)
+
+
+@sprite(2, 1)
+def liegestuhl():
+    """Liegestuhl mit Sonnenschirm."""
+    sonnenschirm(.6, .75, 0, .62, ("#ffb53d", WEISS), 1.7, False)
+    h = M("#c98a4b", "holz")
+    zf = [Vector(q) for q in ((-.95, 0, .74), (-.62, 0, .32), (.18, 0, .3), (.45, 0, .26))]
+
+    def pkt(t):
+        j = min(2, int(t))
+        return zf[j].lerp(zf[j + 1], t - j)
+    for i in range(16):
+        p, q = pkt(i / 16 * 3), pkt((i + 1) / 16 * 3)
+        flaechen([(p.x, .12, p.z), (q.x, .12, q.z), (q.x, .58, q.z), (p.x, .58, p.z)], [(0, 1, 2, 3)], M(("#e8493f", WEISS)[i % 2], rauh=.9))
+    for y in (.1, .6):
+        rohr([(v.x, y, v.z) for v in zf], .03, h, False)
+        for x in (-.55, .32):
+            rohr([(x, y, .3), (x, y, 0)], .03, h, False)
+    ball(-.78, .35, .62, .12, M("#2f9c95"), (.7, 1.5, .5), (0, .9, 0))
+    zyl(-.35, 0, 0, .06, .14, M("#ff8a3a"), .07)
+    rohr([(-.35, 0, .1), (-.31, 0, .24)], .01, M(WEISS), False)
+
+
+@sprite(1, 1)
+def telefonzelle():
+    """Telefonzelle mit Hörersymbol."""
+    r = M("#e23f37", rauh=.45)
+    box(0, .42, 0, .8, .72, .1, M("#8f8a90"))
+    box(0, .72, .1, .72, .06, 1.75, M("#5aa0b8"))
+    box(0, .66, .75, .3, .12, .45, M("#4a4450"), .02)       # Apparat
+    rohr([(-.1, .56, .82), (-.13, .52, .95), (-.1, .56, 1.1)], .03, M(DUNKEL))
+    zyl(.05, .57, .98, .07, .03, M(WEISS), rot=(PI / 2, 0, 0))
+    for sx in (-1, 1):
+        for y in (.12, .72):
+            box(sx * .34, y, .1, .07, .07, 1.78, r)
+        for z in (.35, .85, 1.35):
+            box(sx * .34, .42, z, .04, .58, .04, r, .01)
+    for z in (.12, .42, 1.62):
+        box(0, .1, z, .66, .04, .05, r, .01)
+    box(0, .42, 1.85, .84, .76, .26, r, .05)
+    box(0, .03, 1.89, .66, .04, .18, M(WEISS), .01)
+    n0 = gruppe()
+    rohr([(-.14, 0, .0), (-.08, 0, .07), (.08, 0, .07), (.14, 0, .0)], .022, M("#2f6f8a"))
+    for s in (-1, 1):
+        ball(s * .14, 0, -.01, .035, M("#2f6f8a"))
+    setzen(n0, lage(0, 0, 1.95))
+    box(0, .42, 2.11, .6, .52, .07, r, .03)
+
+
+def container(farbe):
+    m, d = M(farbe, "putz", rauh=.5), M(nachbarn(farbe)[1], rauh=.5)
+    b, t, h, y = 2.75, 1.05, 1.15, .55
+    x0, x1, v, r = -b / 2 + .1, b / 2 - .1, y - t / 2, y + t / 2
+    box(0, y, .06, b - .1, t - .1, h - .1, m)
+    welle((x0, v + .04, .12), (x1, v + .04, .12), (x1, v + .04, h - .08), (x0, v + .04, h - .08), m, .17, .035)
+    welle((x0, v + .06, h - .02), (x1, v + .06, h - .02), (x1, r - .06, h - .02), (x0, r - .06, h - .02), m, .17, .018)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(sx * (b / 2 - .05), y + sy * (t / 2 - .05), 0, .12, .12, h, d, .02)
+            for z in (0, h - .1):
+                box(sx * (b / 2 - .05), y + sy * (t / 2 - .05), z, .15, .15, .11, d, .015)
+        box(sx * (b / 2 - .05), y, h - .08, .1, t - .1, .09, d, .02)
+        box(0, y + sx * (t / 2 - .05), h - .08, b - .1, .1, .09, d, .02)
+        box(0, y + sx * (t / 2 - .05), 0, b - .1, .1, .12, d, .02)
+
+
+@sprite(3, 1)
+def container_a():
+    """Roter Frachtcontainer."""
+    container("#d8513a")
+    platte([(-.16, -.16), (.16, -.16), (.16, .16), (-.16, .16)], -.03, .03, M(WEISS), .01, -.8, .62)
+    platte([(0, .11), (-.1, -.09), (.1, -.09)], -.05, .03, M("#d8513a"), .005, -.8, .62)
+
+
+@sprite(3, 1)
+def container_b():
+    """Blaugrüner Frachtcontainer mit Wellenzeichen."""
+    container("#2f8fa8")
+    for i in range(3):
+        rohr([(-.95 + k * .06, -.03, .75 - i * .13 + .03 * math.sin(k * 1.05)) for k in range(13)], .02, M(WEISS))
+
+
+@sprite(3, 2)
+def kran():
+    """Hafenkran: Portal, Kabine, Gitterausleger mit Haken und Kiste."""
+    gb, d = M("#ffb52d", rauh=.45), M("#3d4a58")
+    for sx in (-1, 1):
+        for y in (.35, 1.55):
+            box(sx * .85, y, 0, .3, .4, .2, d)
+            rohr([(sx * .85, y, .15), (sx * .6, y, 1.9)], .075, gb, False)
+        rohr([(sx * .82, .35, .5), (sx * .72, 1.55, 1.3)], .04, gb, False)
+    for y in (.35, 1.55):
+        rohr([(-.78, y, .75), (.78, y, .75)], .05, gb, False)
+        rohr([(-.78, y, .75), (.62, y, 1.85)], .035, gb, False)
+    box(0, .95, 1.85, 1.6, 1.5, .16, gb, .04)
+    zyl(0, .95, 2.0, .5, .16, d)
+    box(.1, .95, 2.15, 1.1, .85, .8, M("#e4573d"), .06)
+    box(-.36, .85, 2.35, .36, .72, .52, glas(True), .03)
+    box(.1, .95, 2.93, 1.2, .95, .09, M(WEISS), .03)
+    box(.85, .95, 2.2, .45, .75, .5, d, .05)
+    a, e = Vector((-.2, .95, 2.75)), Vector((-1.75, .55, 4.5))      # Ausleger
+    q = [Vector((0, s * .16, u * .16)) for s, u in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    for v in q:
+        rohr([a + v, e + v * .4], .035, gb, False)
+    for i in range(9):
+        t0, t1 = i / 9, (i + 1) / 9
+        for j in range(4):
+            rohr([a.lerp(e, t0) + q[j] * (1 - .6 * t0), a.lerp(e, t1) + q[(j + 1) % 4] * (1 - .6 * t1)], .018, gb, False)
+    rohr([(.75, .95, 2.9), (.3, .95, 3.6)], .05, gb, False)
+    rohr([(.3, .95, 3.6), e], .016, d, False)
+    rohr([(.3, .95, 3.6), (.95, .95, 2.7)], .02, d, False)
+    zyl(e.x, e.y, e.z - .1, .1, .1, d, rot=(PI / 2, 0, 0))
+    hx, hy = e.x - .08, e.y
+    rohr([(hx, hy, e.z), (hx, hy, 2.2)], .014, d, False)
+    zyl(hx, hy, 2.05, .07, .16, M("#e4573d"))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rohr([(hx, hy, 2.05), (hx + sx * .24, hy + sy * .2, 1.6)], .01, d, False)
+    holzkiste(hx, hy, 1.12, .55, .5, .48)
+
+
+@sprite(1, 1)
+def ampel():
+    """Verkehrsampel."""
+    m = M("#3a4048", metall=.2, rauh=.45)
+    drehkoerper([(.13, 0), (.13, .08), (.06, .12), (.045, 1.35)], m, 0, .3, 0, 18)
+    box(0, .3, 1.32, .34, .26, .92, m, .05)
+    for z, c, an in ((2.03, "#ff3b30", True), (1.77, "#ffb52d", False), (1.51, "#3fcf6a", False)):
+        zyl(0, .16, z - .02, .1, .04, M(c, leucht=1.2) if an else M(nachbarn(c)[1], rauh=.3), rot=(PI / 2, 0, 0))
+        rohr([(math.cos(a) * .12, .08, z + math.sin(a) * .12) for a in np.linspace(.1, PI - .1, 9)], .02, m)
+    box(0, .3, 2.24, .4, .32, .05, M("#ffc83a"), .02)
+
+
+@sprite(1, 1)
+def koffer():
+    """Lederkoffer."""
+    l, d = M("#a5612f", rauh=.5), M("#6e3c1c", rauh=.5)
+    n0 = gruppe()
+    box(0, 0, 0, .6, .18, .42, l, .05)
+    for x in (-.17, .17):
+        box(x, 0, -.005, .06, .195, .43, d, .02)
+        box(x, -.1, .24, .07, .02, .08, gold(), .008)
+    for sx in (-1, 1):
+        for z in (.03, .39):
+            ball(sx * .27, -.06, z, .05, gold(), (1, .8, .8))
+    rohr([(-.1, 0, .41), (-.09, 0, .5), (.09, 0, .5), (.1, 0, .41)], .025, d)
+    setzen(n0, lage(0, .2, .02, (-.25, 0, .12)))
+
+
+@sprite(1, 1)
+def paket():
+    """Verschnürtes Packpapierpaket."""
+    n0 = gruppe()
+    box(0, 0, 0, .56, .4, .3, M("#d9a866", "holz"), .04)
+    s = M("#fbf1dc")
+    box(0, 0, -.004, .05, .412, .31, s, .015)
+    box(0, 0, -.004, .572, .05, .31, s, .015)
+    for a in (.5, 2.4):
+        rohr([(0, 0, .31), (math.cos(a) * .12, -.05, .38), (math.cos(a) * .14, -.1, .32), (0, 0, .31)], .018, s)
+    setzen(n0, lage(0, .25, 0, (0, 0, .22)))
+
+
+@sprite(1, 1)
+def geld():
+    """Geldbündel mit Münzen."""
+    gr, d = M("#5fae6a"), M("#3f8450")
+    for x, y, z, w in ((-.08, .3, 0, .1), (.02, .28, .11, -.12), (-.06, .3, .22, .16)):
+        n0 = gruppe()
+        box(0, 0, 0, .46, .25, .1, gr, .015)
+        for k in range(3):
+            box(0, 0, .02 + k * .028, .468, .258, .008, M("#d8efc8"), .002)
+        box(0, 0, -.002, .1, .262, .106, M("#fff0d2"), .01)
+        for s in (-1, 1):
+            zyl(s * .14, 0, .1, .055, .006, d, k=0)
+        setzen(n0, lage(x, y, z, (0, 0, w)))
+    for x, y, n in ((.24, .12, 3), (.3, .24, 2), (.14, .06, 1), (-.2, .05, 1)):
+        for k in range(n):
+            zyl(x, y, k * .045, .075, .04, gold(), k=.01)
+
+
+@sprite(2, 1)
+def buendel():
+    """Zusammengerollte Plane mit Seil."""
+    ev, n, k = [], 28, 20
+    for i in range(n + 1):
+        t = i / n
+        r = .2 * (1 - max(0, abs(t - .5) * 2 - .82) / .18 * .55) * (1 + .05 * math.sin(i * 1.7))
+        for s in (.22, .5, .78):
+            r *= 1 - .22 * math.exp(-((t - s) / .025) ** 2)
+        for j in range(k):
+            a = 2 * PI * j / k
+            rr = r * (1 + .07 * math.sin(a * 3 + i * .4) + .03 * math.sin(a * 7 + i * .9))
+            ev.append((-.85 + 1.7 * t, .35 + math.cos(a) * rr * 1.1, .19 + math.sin(a) * rr * .9))
+    flaechen(ev, [(i * k + j, i * k + (j + 1) % k, i * k + k + (j + 1) % k, i * k + k + j) for i in range(n) for j in range(k)]
+             + [tuple(range(k)), tuple(n * k + j for j in range(k))], M("#5f86a8", rauh=.8))
+    seil = M("#d9b26a")
+    for t in (.22, .5, .78):
+        for q in (-.02, .02):
+            ring(-.85 + 1.7 * t + q, .35, .19, .175, .02, seil, "x")
+    for s in (-1, 1):
+        rohr([(0, .17, .3), (s * .08, .1, .22), (s * .11, .04, .05), (s * .2, .01, .02)], .018, seil)
+
+
+# ================================================================ Dorf und Felder
+
+
+def pflanze(stufe):
+    """Allgemeine Strauchkultur in Wachstumsstufen."""
+    drehkoerper([(.34, 0), (.3, .06), (.12, .1)], M("#8f5c38", "putz"), 0, .4, 0, 20)
+    if stufe == 1:
+        bl = []
+        for i in range(6):
+            a = i * 2.1 + .3
+            r = Vector((math.cos(a) * .7, math.sin(a) * .5, .7)).normalized()
+            s = Vector((-math.sin(a), math.cos(a), 0))
+            bl.append((Vector((0, .38, .12)), r, s, Vector((0, -.5, .85)), .2, .12, _mischen(("#5fae4a", "#a5dc5a"), R.random())))
+        blattnetz(bl)
+        rohr([(0, .38, .05), (0, .38, .2)], .015, M("#7fb04a"), False)
+    elif stufe == 2:
+        rohr([(0, .4, 0), (0, .4, .3)], .025, M("#8a6a3c"), False)
+        laub([(0, .38, .33, .17), (-.1, .36, .22, .11), (.11, .36, .24, .11)], ("#2f7a3c", "#5fb04a", "#a9dc5c"), .11, 300)
+    else:
+        h = .1 if stufe == 3 else .2
+        for x in (-.1, 0, .1):
+            rohr([(0, .4, 0), (x, .4, .3)], .025, M("#8a6a3c"), False)
+        k = [(0, .4, .42 + h, .24), (-.17, .38, .32, .19), (.18, .38, .33, .19), (0, .24, .28, .18)]
+        if stufe == 4:
+            k += [(-.24, .4, .5, .18), (.25, .4, .52, .18), (0, .42, .84, .17), (-.12, .25, .58, .16), (.14, .25, .56, .16)]
+        laub(k, ("#1f6b34", "#3f9c42", "#8fd04e"), .115, 300)
+        if stufe == 4:
+            for x, y, z in ((-.2, .15, .6), (.2, .14, .62), (0, .1, .42), (-.05, .25, .92), (.32, .3, .42), (-.34, .3, .4)):
+                ball(x, y, z, .035, M("#fff6e0"))
+
+
+for _st in (1, 2, 3, 4):
+    SPRITES[f"pflanze_{_st}"] = ((lambda s: lambda: pflanze(s))(_st), (1, 1), {})
+
+
+@sprite(1, 1)
+def pflanze_verbrannt():
+    """Verbrannter Strauch mit Asche."""
+    drehkoerper([(.38, 0), (.32, .05), (.12, .07)], M("#5a4a48", "putz"), 0, .4, 0, 20)
+    m = M("#3a3032")
+    for a, l in ((-.9, .3), (-.45, .42), (0, .5), (.4, .4), (.85, .32)):
+        e = Vector((math.sin(a) * l, .38, .08 + math.cos(a) * l))
+        rohr([(0, .4, .02), (math.sin(a) * l * .4, .4, .05 + math.cos(a) * l * .55), e], [.03, .022, .008], m)
+        rohr([Vector((0, .4, .05)).lerp(e, .6), e + Vector((.1 if a < 0 else -.1, 0, -.02))], .009, m, False)
+    for _ in range(9):
+        ball(R.uniform(-.32, .32), R.uniform(.12, .55), .05, R.uniform(.025, .05), M(R.choice(("#8a8280", "#6a6062", "#a39a96"))), (1.3, 1, .6))
+    for x, y in ((-.12, .2), (.15, .25)):
+        ball(x, y, .06, .025, M("#ff7a2d", leucht=1.0))
+
+
+@sprite(2, 2)
+def brunnen_dorf():
+    """Dorfbrunnen: Feldsteinring, Strohdach, Winde mit Eimer."""
+    y = .85
+    zyl(0, y, 0, .6, .5, M("#7a6e68", "putz"), ecken=32)
+    zyl(0, y, .44, .48, .08, M("#26343c"), ecken=32)
+    zyl(0, y, .47, .46, .06, M("#2f7f9c", rauh=.1, ao=.2), k=0, ecken=32)
+    for r_ in range(3):
+        for i in range(13):
+            a = 2 * PI * (i + .5 * (r_ % 2)) / 13
+            n0 = gruppe()
+            box(0, 0, 0, .29, .2, .19, M(R.choice(("#b3a59a", "#a3958c", "#c2b4a6", "#9a8c82")), "putz", streu=.06), .05)
+            setzen(n0, lage(math.sin(a) * .62, y - math.cos(a) * .62, r_ * .19, (0, 0, a)))
+    h = M("#9a6a3c", "holz")
+    for s in (-1, 1):
+        zyl(s * .68, y, 0, .06, 1.75, h, ecken=10)
+        rohr([(s * .68, y, 1.35), (s * .4, y, 1.7)], .035, h, False)
+    zyl(0, y, 1.18, .08, 1.5, h, rot=(0, PI / 2, 0), ecken=14).matrix_world = lage(0, y, 1.2, (0, PI / 2, 0))
+    for i in range(6):
+        ring(-.12 + i * .045, y, 1.2, .09, .02, M("#d9b26a"), "x")
+    rohr([(.78, y, 1.2), (.9, y, 1.2), (.9, y - .1, 1.02), (1.0, y - .1, 1.02)], .025, M("#5a5560"), False)
+    rohr([(0, y - .09, 1.2), (0, y - .09, .92)], .014, M("#d9b26a"), False)
+    drehkoerper([(.1, 0), (.14, .2), (.12, .2), (.09, .04)], M("#b5763c", "holz"), 0, y - .09, .66, 18)
+    ring(0, y - .09, .76, .125, .012, M("#5a5560"), "z")
+    rohr([(-.13, y - .09, .86), (0, y - .09, .95), (.13, y - .09, .86)], .01, M("#5a5560"))
+    z, f = 1.72, 2.2
+    strohflaeche((.95, y + .5, z), (-.95, y + .5, z), (-.8, y, f), (.8, y, f))
+    strohflaeche((-.95, y - .42, z), (.95, y - .42, z), (.8, y, f), (-.8, y, f))
+    rohr([(-.88, y, f + .03), (.88, y, f + .03)], .07, M("#b98a44", "holz"), False)
+    drehkoerper([(.1, 0), (.17, .12), (.15, .26), (.07, .34), (.1, .4)], M("#c9713f"), .85, .2, 0, 18)
+    gruenzeug(-.8, .6, .1, 7)
+
+
+@sprite(4, 3)
+def krankenstation():
+    """Dorfkrankenstation: weißes Häuschen, türkiser Sockel, Kreuz, Veranda."""
+    f, tk = "#fbf6ea", "#3fa89c"
+    x0, x1, y0, y1, h = -1.8, 1.8, .75, 2.6, 2.3
+    koerper(x0, x1, y0, y1, h, f, tk, None, .6)
+    blechdach(x0 - .2, x1 + .2, y0 - .1, y1 + .2, h + .05, .75, "#e0705a", .17, .03, wand=f)
+    tuer(0, y0, .85, 1.4, tk, WEISS, 1, doppelt=True)
+    for x in (-1.2, 1.2):
+        fenster(x, y0, .8, .62, .75, WEISS, laden=tk, vorhang="#ffffff", kasten=x > 0)
+    welle((-1.0, .18, 1.62), (1.0, .18, 1.62), (1.0, y0, 1.95), (-1.0, y0, 1.95), M("#e0705a", rauh=.5), .17, .03)
+    for s in (-1, 1):
+        zyl(s * .9, .24, 0, .05, 1.62, M(WEISS), ecken=12)
+        topf(s * .68, .2, "blumen", .75)
+    box(0, .42, 0, 2.1, .6, .07, M("#d8c3a5", "putz"), .02)
+    n0 = gruppe()       # Kreuz auf dem Dach
+    box(0, 0, -.42, .84, .1, .84, M(WEISS), .06)
+    for b, hh in ((.2, .6), (.6, .2)):
+        box(0, -.05, -hh / 2, b, .1, hh, M("#e23f37"), .015)
+    setzen(n0, lage(0, 1.0, h + .55, (-.25, 0, 0)))
+    bx = -1.45      # Bank und Trage
+    box(bx, .3, .28, .6, .24, .05, M("#c98a4b", "holz"), .015)
+    for s in (-1, 1):
+        box(bx + s * .24, .3, 0, .05, .2, .28, M("#94582f", "holz"), .01)
+    for i in range(2):
+        rohr([(1.1, .22 + i * .3, .18), (1.95, .22 + i * .3, .18)], .025, M("#94582f", "holz"), False)
+    box(1.52, .37, .16, .66, .28, .04, M("#e8e0cc"), .015)
+    ball(1.75, .37, .22, .1, M(WEISS), (.8, 1.2, .5))
+    for x in (1.25, 1.8):
+        box(x, .37, 0, .05, .3, .16, M("#5a5560"), .01)
+    wassertank(1.35, 2.25, h + .3, .28, .42, "#3f8fb5", .15)
+    antenne(-1.4, 2.2, h + .4, .8)
+    gruenzeug(-1.8, -1.0, .6, 4)
+
+
+@sprite(2, 2)
+def wachturm():
+    """Hölzerner Wachturm mit Palmdach und Leiter."""
+    h, y = M("#9a6a3c", "holz", streu=.08), .95
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rohr([(sx * .72, y + sy * .62, 0), (sx * .52, y + sy * .46, 2.35)], .065, h, False)
+            zyl(sx * .52, y + sy * .46, 2.3, .05, 1.1, h, ecken=10)
+    for z0, z1 in ((.12, 1.15), (1.15, 2.2)):
+        q0, q1 = .72 - z0 * .085, .72 - z1 * .085
+        for s in (-1, 1):
+            rohr([(-s * q0, y - q0 * .86, z0), (s * q1, y - q1 * .86, z1)], .035, h, False)
+            rohr([(s * q0, y - q0 * .86, z0), (s * q1, y + q1 * .86, z1)], .03, h, False)
+        rohr([(-q1, y - q1 * .86, z1), (q1, y - q1 * .86, z1)], .035, h, False)
+    for i in range(8):
+        box(-.62 + i * .177, y, 2.25, .165, 1.2, .07, M("#b98a54", "holz", streu=.1), .01)
+    for i in range(8):
+        box(-.6 + i * .171, y - .57, 2.32, .15, .04, .48, M("#c9955a", "holz", streu=.1), .01)
+    for s in (-1, 1):
+        for i in range(7):
+            box(s * .66, y - .48 + i * .16, 2.32, .04, .14, .48, M("#c9955a", "holz", streu=.1), .01)
+    box(0, y - .6, 2.8, 1.4, .1, .06, h)
+    box(0, y + .3, 2.35, .95, .05, .95, M("#4a3326"))
+    e = [(-.95, y - .7, 3.3), (.95, y - .7, 3.3), (.95, y + .75, 3.3), (-.95, y + .75, 3.3)]
+    sp = (0, y, 3.95)
+    for i in (2, 1, 3, 0):
+        strohflaeche(e[i], e[(i + 1) % 4], sp, sp, dichte=30)
+    laubk = Vector(sp)
+    for i in range(14):
+        a = i * PI / 7
+        rohr([laubk, laubk + Vector((math.cos(a) * .2, math.sin(a) * .16, -.12))], .03, M("#cfa04e", "holz"), False)
+    ball(*sp, .08, h)
+    for s in (-.17, .17):
+        rohr([(s, y - .98, 0), (s, y - .56, 2.4)], .032, h, False)
+    for i in range(9):
+        t = (i + .6) / 9.4
+        rohr([(-.17, y - .98 + .42 * t, 2.4 * t), (.17, y - .98 + .42 * t, 2.4 * t)], .024, h, False)
+    zyl(.4, y - .62, 2.86, .09, .14, M("#ffcf6a", leucht=1.0))
+    zyl(.4, y - .62, 2.99, .11, .05, M("#3d3540"), .03)
+    holzkiste(-.55, .16, 0, .36, .32, .32)
+    gruenzeug(-.8, .9, .12, 6)
 
 # ================================================================ Rendern und Packen
 
@@ -2752,15 +3804,17 @@ def nachbearbeiten(datei, a, name):
         for radius, staerke in ((5, .7), (18, .7)):
             schein = np.asarray(quelle.filter(ImageFilter.GaussianBlur(radius))).astype(np.float32) / 255 * staerke
             rgb = 1 - (1 - rgb) * (1 - schein)
+    if name == "zaun_v":
+        zeile = np.arange(al.shape[0])[:, None, None]
+        al = np.where(schatten & ((zeile < a["ay"] - 96) | (zeile >= a["ay"])), 0, al)
     aus = Image.fromarray((np.concatenate([rgb, al], -1) * 255 + .5).astype(np.uint8), "RGBA")
     farbe = aus.convert("RGB").filter(ImageFilter.UnsharpMask(1.2, 70, 2))
     farbe.putalpha(aus.getchannel("A"))
     kasten = farbe.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
     x0, y0 = max(0, kasten[0] - 2), max(0, kasten[1] - 2)
     x1, y1 = min(farbe.width, kasten[2] + 2), min(farbe.height, kasten[3] + 2)
-    if name in ("zaun_h", "zaun_v"):  # müssen nahtlos aneinanderpassen: exakt ein Feld
-        if name == "zaun_h":
-            x0, x1 = a["ax"] - 48, a["ax"] + 48
+    if name == "zaun_h":  # muss nahtlos sein: exakt ein Feld
+        x0, x1 = a["ax"] - 48, a["ax"] + 48
     farbe.crop((x0, y0, x1, y1)).save(datei)
     (CACHE / f"{name}.json").write_text(json.dumps({"ax": a["ax"] - x0, "ay": a["ay"] - y0}))
 

@@ -96,7 +96,7 @@ function lot(x, y, a, b) {
 class Bauplatz {
   constructor(id, name, breite, hoehe, grund, saat, ox = 0, oy = 0) {
     this.karte = {
-      id, name, breite, hoehe, boden: [], objekte: [], viertel: [], orte: {}, bauplaetze: [], strassen: null, ampeln: [], sperrgebiete: [],
+      id, name, breite, hoehe, boden: [], objekte: [], viertel: [], orte: {}, bauplaetze: [], felder: [], strassen: null, ampeln: [], sperrgebiete: [],
       linien: [], kreuzungen: [], fahrbahn: [], buchten: [],
     };
     this.feld = Array.from({ length: hoehe }, () => Array(breite).fill(grund));
@@ -209,6 +209,15 @@ class Bauplatz {
     }
   }
 
+  // Äcker sind begehbar, bleiben aber frei von Bäumen und Kram
+  aecker(text, groesse) {
+    for (const e of text.trim().split(/\s+/)) {
+      const [id, x, y] = e.split(',').map((w, i) => (i ? Number(w) : w)), [b, h] = groesse, px = this.px(x), py = this.py(y);
+      this.karte.felder.push({ id, x: px, y: py, viertel: this.karte.viertel.find((v) => drinnen(v, px, py - 1)).id, felder: groesse });
+      this.merke(px, py, [-b * 24 - 14, -h * FELD - 14, b * FELD + 28, h * FELD + 28]);
+    }
+  }
+
   platzFrei(bild, x, y, luft = 6) {
     const { breite, hoehe, orte } = this.karte;
     if (x < 6 || y < 10 || x > breite * FELD - 6 || y > hoehe * FELD - 2) return false;
@@ -229,7 +238,10 @@ class Bauplatz {
   }
 
   // Hohes direkt vor einer Fassade würde sie verdecken
-  vorFassade(x, y) { return this.gebaeude.some((g) => Math.abs(g.x - x) < g.b / 2 + 12 && y > g.y && y < g.y + 150); }
+  vorFassade(x, y) {
+    return this.karte.felder.some((p) => Math.abs(p.x - x) < p.felder[0] * 24 + 30 && y > p.y - 10 && y < p.y + 84)
+      || this.gebaeude.some((g) => Math.abs(g.x - x) < g.b / 2 + 12 && y > g.y && y < g.y + 150);
+  }
   verdecktOrt(x, y) { return Object.values(this.karte.orte).some((o) => Math.abs(o.x - x) < 70 && y > o.y && y < o.y + 150); }
 
   tuerwege(art = 'k') {
@@ -323,7 +335,7 @@ class Bauplatz {
         const hoch = /^(baum|palme)/.test(bild);
         if (w && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => 'kpaehwtq'.includes(this.art(px + i * w, py + j * w)))) continue;
         if (hoch && (this.vorFassade(px, py) || this.verdecktOrt(px, py))) continue;
-        if (this.platzFrei(bild, px, py, hoch ? 26 : 5)) this.setze(bild, px, py);
+        if (this.platzFrei(bild, px, py, hoch ? 26 : stellflaeche(bild) ? 18 : 5)) this.setze(bild, px, py);
       }
     }
   }
@@ -576,17 +588,17 @@ function baueStadt() {
 }
 
 function bauePlantage() {
-  const p = new Bauplatz('plantage', 'San Verde', 44, 34, 'd', 77);
-  p.viertel(`landebahn|Landebahn|0|18|23|16|1|
+  const p = new Bauplatz('plantage', 'San Verde', 64, 46, 'd', 77);
+  p.viertel(`landebahn|Landebahn|0|18|23|28|1|
     lager|Dschungellager|0|0|23|18|1|
-    labor|Oberlauf|23|0|21|16|1|vipern
-    dorf|Dorf am Fluss|23|16|21|18|1|`);
+    labor|Oberlauf|23|0|41|16|1|vipern
+    dorf|Dorf am Fluss|23|16|41|30|1|`);
   p.orte(`flugplatz|Landebahn|7.2|25.9
     labor|Labor|33|9.8
     dorf|Dorfplatz|34|24.4
     versteck|Unterschlupf|13|11.8
     kaserne|Militärposten|37.6|16.6`);
-  p.linie('w', 3.2, '28.5,-1 26.5,4 27.6,9 24.4,13 23.6,18 26,22 24.6,27 26.6,31 26,35', { nur: 'd' });
+  p.linie('w', 3.2, '28.5,-1 26.5,4 27.6,9 24.4,13 23.6,18 26,22 24.6,27 26.6,31 25.4,36 27,41 25.6,47', { nur: 'd' });
   p.ellipse('w', 5, 4.6, 3.2, 1.9);
   p.rechteck('e', 2.5, 26.5, 21, 29.5);
   p.ellipse('e', 34, 24.8, 5, 3);
@@ -599,24 +611,28 @@ function bauePlantage() {
   p.linie('e', 2, '11,27.6 20,27.6 23,24.4 27,24 31,24.6 34,24.6', piste);
   p.linie('e', 2, '34,24.6 34.2,20 36.4,17.4', piste);
   p.linie('e', 2, '33,11 33.2,14 33.8,17.2 36.4,17.4', piste);
+  p.linie('e', 2, '34,24.6 37,25.4 42,25.4 45,23 49,22.2 53.3,22.2', piste);
+  p.linie('e', 2, '53.3,2.6 53.3,12 53.3,22.2 53.3,29 50.6,34 44,35.7 34,35.7 25,35.7 14,35.8 10.4,33.4 11,27.6', piste);
   p.linie('e', 1.3, '10,12.6 6.4,10.6 5,7');
   p.linie('e', 1.3, '34,27.4 36,30 41,31');
   p.linie('e', 1.2, '18.6,14 18.4,8 20,4.6');
   p.rechteck('h', 22, 14, 27, 16, 'wde');
   p.rechteck('h', 22, 23, 28, 26, 'wde');
   p.rechteck('h', 5, 6, 6, 8);
+  p.rechteck('h', 22, 34, 29, 37, 'wde');
   p.strassennetz();
+  p.aecker('f1,49,8 f2,57.6,8 f3,49,14.6 f4,57.6,14.6 f5,49,21 f6,57.6,21 f7,49,27.6 f8,57.6,27.6 f9,8,41.6 f10,17,41.6', [6, 4]);
   p.liste(`hangar 7.2,25.2; versteck 13,11.1; labor 33,9.1; kaserne 37.6,15.9;
-    huette_a 30.4,21.6 39.8,24.2 18.4,23.6; huette_b 40,20.6 30.8,28.6 39.6,28.4 8.6,11.2 38.4,32.4 20.6,7.6;
-    flugzeug 16.4,30.3; stand_a 31.4,27; stand_b 36.8,26.8; brunnen 34.4,29; boot 25.4,20 6.6,5.4 25.6,29;
+    huette_a 30.4,21.6 39.8,24.2 18.4,23.6; huette_b 40,20.6 30.8,28.6 39.6,29.4 8.6,11.2 38.4,32.4 20.6,7.6;
+    flugzeug 16.4,30.3; stand_a 31.4,27; stand_b 33.6,27.2; brunnen 34.4,29; boot 25.4,20 6.6,5.4 25.6,29;
     kisten 13.6,25.6 36.4,9 16.6,11.6 38.8,18.2; kiste 15.2,25.9 29.8,10.4 10.6,12.4 37.6,23.4; fass 4,25.6 4.6,25.9 17,25.6 29.6,9.2 29.4,9.8 10.2,11.2 40.8,16.6 41.2,17.2;
     laterne 13.8,26.2 19.6,26.3 4,29.8 9,30 18,30 15.4,14.4 30.4,11.6 31.6,22.8 37.2,24.6 32.6,18.4 22.2,16.3 28.2,25.4 27.4,13.6;
-    auto_v 42,18; bank 32,28 38.6,24.8; schild 19.6,31 28.8,22.6; fels 23.6,17.2 27.8,20 22.6,29`);
+    auto_v 42,18; bank 32,28; schild 19.6,31 28.8,22.6; fels 23.6,17.2 27.8,20 22.6,29`);
   for (let x = 38; x < 41; x++) p.setze('zaun_h', (x + 0.5) * FELD, 19 * FELD);
   p.vorgaerten((g) => (/huette/.test(g.bild) ? ['blumen', 'busch_a', 'fass', null] : ['fass', 'kiste', 'busch_b', null]));
   p.streue(1.12, 0.65, (x, y, f, n) => {
     if (f !== 'd') return null;
-    const rand = x < 2 || x > 42 || y < 2 || y > 32.4;
+    const rand = x < 2 || x > 62 || y < 2 || y > 44.4;
     const dichte = rand ? 0.95 : 0.3 + 0.75 * Math.max(0, rauschen(x / 4, y / 4, 5) - 0.25);
     return n > dichte ? null : auswahl(['palme_a', 'baum_a', 'baum_b', 'palme_b', 'baum_b'], n / dichte);
   });
@@ -624,7 +640,52 @@ function bauePlantage() {
   return p.fertig();
 }
 
-export const KARTEN = { stadt: baueStadt(), plantage: bauePlantage() };
+// Neblige grüne Berge: Terrassen im Westen, Dorf am Hang, Täler im Südosten
+function baueHochland() {
+  const p = new Bauplatz('hochland', 'Alto Bruma', 60, 46, 'g', 4242);
+  p.viertel(`terrassen|Terrassen|0|0|28|26|1|
+    bergpiste|Bergpiste|0|26|28|20|1|
+    bergdorf|Bergdorf|28|0|32|24|1|
+    nebeltal|Nebeltal|28|24|32|22|1|krone`);
+  p.orte(`flugplatz|Bergpiste|8|35.3
+    labor|Berglabor|52.5|9.8
+    dorf|Alto Bruma|40.4|16.6
+    versteck|Berghütte|19.5|27.3`);
+  p.flaeche('d', (x, y) => rauschen(x / 7, y / 7, 61) > 0.5);
+  // Felsrücken am Nordrand und zwischen den Tälern
+  p.flaeche('f', (x, y) => y < 1.6 + rauschen(x / 4, 0, 7) * 1.6 || x > 58 + rauschen(y / 3, 1, 8) * 2 || (x > 32 && x < 58 && Math.abs(y - 24.6 - Math.sin(x / 5) * 0.7) < 0.9 && Math.abs(x - 46.75) > 2.4));
+  p.linie('w', 2.8, '34,-1 32,6 33,12 29.4,18 30,25 27,31 28,38 25,47', { nur: 'gdf' });
+  p.ellipse('e', 40.4, 16.4, 4, 2.2);
+  p.ellipse('e', 52.4, 10.4, 3.6, 1.6);
+  p.ellipse('e', 19.5, 27.8, 3, 1.4);
+  p.rechteck('e', 3, 36, 21, 39);
+  const piste = { strasse: 'feld' };
+  p.linie('e', 2, '13.25,3.6 13.25,12 13.25,20 14.4,25 13.6,31 14,37.5', piste);
+  p.linie('e', 2, '13.25,20 20,20.2 26,20.5 33,20.5 40,20.2 46.75,20.6', piste);
+  p.linie('e', 2, '46.75,20.6 46.75,30 46.75,42', piste);
+  p.linie('e', 2, '14,37.5 20,37.5 24,38.6 31,39 35,41.4 40,42.2 46.75,42', piste);
+  p.linie('e', 2, '46.75,20.6 46.2,15.6 47.4,11.8 52.6,10.9', piste);
+  p.linie('e', 1.3, '40.4,16.4 40.4,20'); p.linie('e', 1.2, '19.5,27.6 14.4,27.4');
+  p.rechteck('h', 26, 19, 33, 22, 'wgdef');
+  p.rechteck('h', 24, 37, 31, 40, 'wgdef');
+  p.strassennetz();
+  p.aecker('h1,7.5,9.4 h2,19,9.4 h3,7.5,16.8 h4,19,16.8 h5,41,32.4 h6,52.5,32.4 h7,41,40 h8,52.5,40', [8, 5]);
+  p.liste(`hangar 8,34.6; versteck 19.5,26.6; labor 52.5,9;
+    huette_a 37,12.6 36.4,17.8 50.6,18.6; huette_b 42.4,12.4 54.6,17.6;
+    flugzeug 8.4,41.6; brunnen 40.4,14.8; stand_a 43.4,16.4; boot 27.4,33.6;
+    kisten 12,34.4 55.8,10.2; kiste 22.2,27.4 49.4,9.4; fass 4.4,35 55.8,8.8 22.4,26.4 38.8,18; bank 38.6,18.4;
+    laterne 11.6,35.4 4,40 12,40 20,40 38,16 43,18.6 49.8,11.8 33.6,18.8 25.4,22.6 17,28; schild 15.2,23 45.2,18.8`);
+  p.vorgaerten((g) => (/huette/.test(g.bild) ? ['blumen', 'busch_a', null] : ['fass', 'busch_b', null]));
+  p.streue(1.2, 0.6, (x, y, f, n) => {
+    if (f === 'f') return n < 0.4 ? 'fels' : n > 0.93 ? 'baum_b' : null;
+    const rand = x < 2 || x > 57 || y < 3 || y > 44, dichte = rand ? 0.9 : f === 'd' ? 0.72 : f === 'g' ? 0.1 : 0;
+    return n < dichte ? auswahl(['baum_b', 'baum_a', 'baum_b', 'baum_a', 'palme_b'], n / dichte) : null;
+  });
+  p.streue(0.9, 0.2, (x, y, f, n) => (!'gd'.includes(f) ? null : n < 0.2 ? auswahl(['busch_a', 'busch_b'], n / 0.2) : n < 0.36 ? 'blumen' : n > 0.975 ? 'fels' : null));
+  return p.fertig();
+}
+
+export const KARTEN = { stadt: baueStadt(), plantage: bauePlantage(), hochland: baueHochland() };
 
 // ---------- Kollision ----------
 

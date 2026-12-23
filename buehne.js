@@ -13,13 +13,6 @@ function leinwand(b, h) {
   return c;
 }
 
-// Aus <img> zu zeichnen kann jedes Mal neu dekodieren (gemessen: 23 statt 1 ms je Bild), deshalb eigene Leinwände
-function ausschnitt(bild, x, y, b, h) {
-  const c = leinwand(b, h);
-  c.getContext('2d').drawImage(bild, x, y, b, h, 0, 0, b, h);
-  return c;
-}
-
 function zufallsfolge(saat) {
   let i = 0;
   return () => streuwert(++i, saat, 91);
@@ -312,6 +305,78 @@ function baueKleinkram() {
     if (i > 1) { g.fillStyle = '#ff9ecb'; for (let k = 0; k < 6; k++) { g.save(); g.translate(1, -1); g.rotate((k / 6) * TAU); g.translate(2.4, 0); fleck(g, 2.2, 1.2); g.restore(); } g.fillStyle = '#ffe27a'; g.translate(1, -1); fleck(g, 1.2, 1); }
   });
   return { stein, bueschel, waldbueschel, bluemchen, kiesel, muschel, seerose };
+}
+
+// ---------- Ackerbau: Beet als Unterlage, darüber je Pflanzenreihe ein Streifen ----------
+
+const reihen = (h) => { const n = Math.floor(h / 32); return Array.from({ length: n }, (_, i) => ((i + 0.72) * h) / n); };
+const FELDZUSTAND = { brach: 'brach', leer: 'brach', bestellt: 'bestellt', gesaet: 'bestellt', waechst: 'waechst', 'wächst': 'waechst', reif: 'reif', verbrannt: 'verbrannt', abgebrannt: 'verbrannt' };
+
+function beetbild(b, h, art) {
+  const c = leinwand((b + 16) * 2, (h + 16) * 2), g = c.getContext('2d'), z = zufallsfolge(b * 7 + h + art.length);
+  const tot = art === 'verbrannt', [rand, erde, dunkel, hell] = tot ? ['#4a3c33', '#3b3231', '#292324', '#5b504c'] : art === 'brach' ? ['#8d7044', '#a5824f', '#876639', '#bd9a63'] : ['#6d4a2b', '#82572f', '#5f3d21', '#a0713f'];
+  g.scale(2, 2); g.translate(8, 8);
+  // Ausgefranster Rand
+  g.fillStyle = rand; g.beginPath();
+  const n = 2 * Math.round((b + h) / 14);
+  for (let i = 0; i < n; i++) {
+    const u = (i / n) * 2 * (b + h), a = 2 + z() * 4;
+    const [x, y] = u < b ? [u, -a] : u < b + h ? [b + a, u - b] : u < 2 * b + h ? [2 * b + h - u, h + a] : [-a, 2 * (b + h) - u];
+    if (i) g.lineTo(x, y); else g.moveTo(x, y);
+  }
+  g.closePath(); g.fill();
+  g.fillStyle = erde; g.beginPath(); g.roundRect(1, 1, b - 2, h - 2, 9); g.fill(); g.save(); g.clip();
+  for (const y of reihen(h)) {
+    // Damm mit Licht oben und Furche darunter
+    for (const [dy, dick, farbe, a] of [[11, 9, dunkel, 0.75], [0, 15, hell, 0.5], [-4, 5, '#fff0cc', tot ? 0.05 : 0.16]]) {
+      g.globalAlpha = a; g.strokeStyle = farbe; g.lineWidth = dick; g.beginPath();
+      for (let x = -8; x <= b + 8; x += 12) { const w = y + dy + (rauschen(x / 30, y + dy, 9) - 0.5) * 5; if (x < 0) g.moveTo(x, w); else g.lineTo(x, w); }
+      g.stroke();
+    }
+  }
+  for (let i = 0; i < (b * h) / 260; i++) { g.globalAlpha = 0.35; g.fillStyle = z() < 0.5 ? dunkel : hell; g.beginPath(); g.ellipse(z() * b, z() * h, 1 + z() * 2.4, 0.8 + z() * 1.4, 0, 0, TAU); g.fill(); }
+  g.globalAlpha = 1;
+  if (tot) for (let i = 0; i < 26; i++) { g.globalAlpha = 0.3; g.fillStyle = i % 2 ? '#151214' : '#8b8380'; g.beginPath(); g.ellipse(z() * b, z() * h, 8 + z() * 22, 4 + z() * 9, 0, 0, TAU); g.fill(); }
+  g.restore();
+  return c;
+}
+
+// Stufe 0 Keimling … 4 reif, 5 Unkraut auf der Brache, 6 verkohlt
+function pflanzenstreifen(b, stufe, saat) {
+  const H = 52, c = leinwand(b * 2, H * 2), g = c.getContext('2d'), z = zufallsfolge(900 + stufe * 31 + saat);
+  g.scale(2, 2);
+  const abstand = [16, 18, 22, 25, 25, 34, 30][stufe], mass = [0.2, 0.42, 0.68, 0.95, 1, 0.4, 0.6][stufe];
+  const anzahl = Math.floor((b - 32) / abstand);
+  for (let i = 0; i <= anzahl; i++) {
+    const x = 16 + (i * (b - 32)) / anzahl;
+    if (stufe >= 5 && z() < 0.45) continue;
+    const px = x + (z() - 0.5) * 5, py = H - 7 + (z() - 0.5) * 3, r = 15 * mass * (0.88 + z() * 0.24);
+    if (stufe === 6) {
+      g.strokeStyle = '#1d1819'; g.lineWidth = 2.4; g.lineCap = 'round';
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(px, py); g.lineTo(px + (z() - 0.5) * 16, py - 7 - z() * 11); g.stroke(); }
+      continue;
+    }
+    g.fillStyle = 'rgba(38,24,12,.34)'; g.beginPath(); g.ellipse(px + r * 0.3, py + 1, r * 1.1, r * 0.36 + 1, 0, 0, TAU); g.fill();
+    if (stufe === 0 || stufe === 5) { g.save(); g.translate(px, py); halme(g, z, stufe ? 7 : 4, stufe ? 13 : 7, stufe ? 11 : 6, stufe ? ['#7d9447', '#96a855', '#b0b864'] : ['#6fae45', '#94cb58', '#bfe67c']); g.restore(); continue; }
+    // Busch aus Blättern: außen dunkel, zur Lichtseite links oben hell
+    const farben = [['#2c6a34', '#3f8a3d', '#5cab48', '#86cc5c'], ['#286132', '#37803a', '#54a245', '#7dc455']][saat % 2];
+    const blaetter = Math.round(12 + mass * 24);
+    g.fillStyle = farben[0]; g.beginPath(); g.ellipse(px, py - r * 0.8, r * 0.92, r * 0.86, 0, 0, TAU); g.fill();
+    for (let k = 0; k < blaetter; k++) {
+      const t = k / blaetter, a = z() * TAU, w = Math.sqrt(z()) * (1 - t * 0.42);
+      const bx = px + Math.cos(a) * r * w - t * r * 0.18, by = py - r * 0.86 + Math.sin(a) * r * 0.86 * w - t * r * 0.32;
+      g.save(); g.translate(bx, by); g.rotate(a + (z() - 0.5));
+      g.fillStyle = farben[Math.min(3, Math.floor(t * 3 + z() * 1.2))]; g.beginPath(); g.ellipse(0, 0, 4.6 * (0.6 + mass * 0.5), 2.4 * (0.6 + mass * 0.5), 0, 0, TAU); g.fill();
+      g.restore();
+    }
+    // Reif erkennt man von Weitem an hellen Tupfen
+    if (stufe === 4) for (let k = 0; k < 7; k++) {
+      const a = z() * TAU, w = Math.sqrt(z()) * 0.8, bx = px + Math.cos(a) * r * w, by = py - r * 0.95 + Math.sin(a) * r * 0.75 * w;
+      g.fillStyle = '#b8842a'; g.beginPath(); g.arc(bx + 0.4, by + 0.6, 2.3, 0, TAU); g.fill();
+      g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(bx, by, 1.9, 0, TAU); g.fill();
+    }
+  }
+  return c;
 }
 
 function lichtkegel(farbe, weich = 0.5) {
@@ -936,10 +1001,10 @@ export class Buehne {
     const blatt = (n) => blaetter.get(n) ?? blaetter.set(n, bild(`bilder/${n}`)).get(n);
     const atlas = Promise.all(Object.entries(bauten?.bilder ?? {}).map(async ([n, e]) => {
       const b = await blatt(e.datei ?? 'bauten.webp');
-      if (b) this.sprites.set(n, { ...e, bild: ausschnitt(b, e.x, e.y, e.w, e.h), x: 0, y: 0, s: bauten.massstab ?? 2, flach: n === 'landebahn' });
+      if (b) this.sprites.set(n, { bild: b, ...e, s: bauten.massstab ?? 2, flach: n === 'landebahn' });
     })).then(schritt);
     this.bogen = figuren ?? { breite: 96, hoehe: 144, ankerX: 48, ankerY: 128, massstab: 2, animationen: { gehen: [0, 8], stehen: [8, 1], zielen: [9, 1], liegen: [10, 1] }, zeilen: ['unten', 'links', 'rechts', 'oben'] };
-    await Promise.all([atlas, ...namen.map((n) => bild(`bilder/figuren/${n}.webp`).then((b) => { schritt(); if (b) this.figurenbilder.set(n, ausschnitt(b, 0, 0, b.width, b.height)); }))]);
+    await Promise.all([atlas, ...namen.map((n) => bild(`bilder/figuren/${n}.webp`).then((b) => { schritt(); if (b) this.figurenbilder.set(n, b); }))]);
     if (!this.gemalt) {
       this.gemalt = baueMuster();
       await new Promise((ok) => setTimeout(ok));
@@ -1032,7 +1097,7 @@ export class Buehne {
       const t = w.tuer[id];
       if (t && Math.abs(p.x - t.x) < t.haus[0] * 24 && p.y < t.y + 10 && p.y > t.y - t.haus[1] * FELD) return id;
     }
-    return karte.bauplaetze.find((b) => Math.abs(p.x - b.x) < b.felder[0] * 24 && p.y < b.y + 12 && p.y > b.y - b.felder[1] * FELD)?.id ?? null;
+    return [...karte.bauplaetze, ...karte.felder].find((b) => Math.abs(p.x - b.x) < b.felder[0] * 24 && p.y < b.y + 12 && p.y > b.y - b.felder[1] * FELD)?.id ?? null;
   }
 
   markenort(w, id, o) {
@@ -1074,6 +1139,7 @@ export class Buehne {
     grund();
     this.neueEffekte(szene);
     this.malEffekte(g, dt);
+    if (szene.karte === 'hochland') this.nebel(g);
     this.beleuchte(g, szene, grund);
     grund();
     this.leuchtendes(g, szene);
@@ -1324,6 +1390,7 @@ export class Buehne {
     }
     const beweglich = [];
     for (const p of KARTEN[szene.karte].bauplaetze) this.bauplatz(g, szene, p, beweglich);
+    for (const p of KARTEN[szene.karte].felder) this.acker(g, szene, p, beweglich);
     for (const l of this.leute) beweglich.push({ y: l.y, leute: l });
     for (const f of werteListe(szene.fahrzeuge)) if (this.sichtbar(f.x, f.y, 180)) beweglich.push(this.wagen(f, true));
     for (const f of werteListe(szene.autos)) if (f.id !== szene.auto?.id && this.sichtbar(f.x, f.y, 140)) beweglich.push(this.wagen(f, false));
@@ -1356,6 +1423,77 @@ export class Buehne {
       if (g.globalAlpha !== 1) g.globalAlpha = 1;
     }
     while (k < beweglich.length) this.malBeweglich(g, beweglich[k++], grund);
+  }
+
+  gemerkt(schluessel, bauen) {
+    this.ackerbilder ??= new Map();
+    if (!this.ackerbilder.has(schluessel)) this.ackerbilder.set(schluessel, bauen());
+    return this.ackerbilder.get(schluessel);
+  }
+
+  acker(g, szene, p, liste) {
+    const [b, h] = p.felder.map((f) => f * FELD), x0 = p.x - b / 2, y0 = p.y - h;
+    if (x0 > this.rechts + 60 || x0 + b < this.links - 60 || y0 > this.unten + 60 || p.y < this.oben - 90) return;
+    const f = szene.felder?.get?.(p.id), zustand = FELDZUSTAND[f?.zustand] ?? 'brach', reife = klemme(f?.reife ?? 0, 0, 1), aus = f?.ausbau ?? {};
+    const boden = zustand === 'brach' || zustand === 'verbrannt' ? zustand : 'bestellt';
+    g.drawImage(this.gemerkt(`${boden}${b}x${h}`, () => beetbild(b, h, boden)), x0 - 8, y0 - 8, b + 16, h + 16);
+    if (aus.bewaesserung && zustand !== 'verbrannt') {
+      g.lineCap = 'round';
+      for (const [dick, farbe] of [[6, '#5b4a37'], [3.4, '#5cc4d8']]) { g.strokeStyle = farbe; g.lineWidth = dick; g.beginPath(); g.moveTo(x0 + 7, y0 + 6); g.lineTo(x0 + 7, p.y - 7); g.lineTo(x0 + b - 8, p.y - 7); g.stroke(); }
+    }
+    const stufe = zustand === 'brach' ? 5 : zustand === 'verbrannt' ? 6 : zustand === 'bestellt' ? 0 : zustand === 'reif' ? 4 : reife < 0.34 ? 1 : reife < 0.67 ? 2 : 3;
+    let nr = 0;
+    for (const dy of reihen(h)) {
+      const saat = nr++ % 3, y = y0 + dy;
+      liste.push({ y: y + 2, reihe: this.gemerkt(`${stufe}:${b}:${saat}`, () => pflanzenstreifen(b, stufe, saat)), x0, b, wind: stufe < 6 ? nr : 0 });
+    }
+    if (aus.tarnung) for (let i = 0; i < 5; i++) { const s = this.sprite(i % 2 ? 'baum_b' : 'baum_a'); liste.push({ y: y0 + h * (0.24 + 0.36 * (i % 3)), s, x: x0 + b * (0.1 + i * 0.2) }); }
+    if (aus.waechter) liste.push({ y: y0 + 6, hochsitz: true, x: x0 + b - 22 });
+    if (f?.besitzer) liste.push({ y: p.y + 6, fahne: gruppenfarbe(f.besitzer) ?? '#fff', x: x0 + 2 });
+    if (zustand === 'reif' && f.besitzer === 'ich') liste.push({ y: p.y + 7, korb: true, x: p.x });
+  }
+
+  malAcker(g, d) {
+    if (d.reihe) {
+      const n = d.wind ? Math.sin(this.zeit * 1.3 + d.wind * 0.9 + d.x0) * 0.03 : 0;
+      g.transform(1, 0, n, 1, -n * d.y, 0); g.drawImage(d.reihe, d.x0, d.y - 47, d.b, 52); g.transform(1, 0, -n, 1, n * d.y, 0);
+      return;
+    }
+    const { x, y } = d;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    if (d.fahne) {
+      const n = Math.sin(this.zeit * 4 + x) * 3;
+      g.strokeStyle = '#4b3a30'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 66); g.stroke();
+      g.fillStyle = d.fahne; g.strokeStyle = 'rgba(50,30,20,.5)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y - 65); g.quadraticCurveTo(x + 14, y - 65 + n, x + 28, y - 62 + n); g.lineTo(x + 28, y - 46 + n); g.quadraticCurveTo(x + 14, y - 46 + n, x, y - 47); g.closePath(); g.fill(); g.stroke();
+    } else if (d.hochsitz) {
+      g.strokeStyle = '#6a4a2c'; g.lineWidth = 4;
+      for (const [a, b] of [[-15, -11], [15, 11]]) { g.beginPath(); g.moveTo(x + a, y); g.lineTo(x + b, y - 58); g.stroke(); }
+      g.lineWidth = 2.4; g.beginPath(); g.moveTo(x - 14, y - 12); g.lineTo(x + 12, y - 44); g.moveTo(x + 14, y - 12); g.lineTo(x - 12, y - 44); g.stroke();
+      g.fillStyle = '#93683d'; g.strokeStyle = '#573a20'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x - 17, y - 76, 34, 20, 2); g.fill(); g.stroke();
+      g.fillStyle = '#3b2a1c'; g.fillRect(x - 12, y - 84, 24, 9);
+      g.fillStyle = '#d9b45e'; g.beginPath(); g.moveTo(x - 23, y - 84); g.lineTo(x, y - 102); g.lineTo(x + 23, y - 84); g.closePath(); g.fill(); g.stroke();
+    } else if (d.korb) {
+      const h = Math.abs(Math.sin(this.zeit * 2.6)) * 5;
+      g.fillStyle = 'rgba(28,24,34,.82)'; g.strokeStyle = '#ffd24a'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 66 - h, 15, 0, TAU); g.fill(); g.stroke();
+      g.strokeStyle = '#ffe9b8'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 66 - h, 7, Math.PI, 0); g.stroke();
+      g.fillStyle = '#d69a4c'; g.beginPath(); g.moveTo(x - 9, y - 67 - h); g.lineTo(x + 9, y - 67 - h); g.lineTo(x + 6, y - 58 - h); g.lineTo(x - 6, y - 58 - h); g.closePath(); g.fill();
+    }
+  }
+
+  // Dunst zieht in zwei Lagen über das Hochland
+  nebel(g) {
+    this.nebelbild ??= lichtkegel('236,246,244', 0.35);
+    const w = 900, t = this.zeit;
+    for (const [lage, tempo, a] of [[0, 9, 0.5], [1, -6, 0.38]]) {
+      const dx = t * tempo;
+      for (let j = Math.floor(this.oben / 420) - 1; j <= this.unten / 420 + 1; j++) for (let i = Math.floor((this.links - dx) / 620) - 1; i <= (this.rechts - dx) / 620 + 1; i++) {
+        const n = streuwert(i, j, 81 + lage);
+        if (n < 0.45) continue;
+        g.globalAlpha = a * n * (1 - this.nacht * 0.6);
+        g.drawImage(this.nebelbild, i * 620 + dx + n * 200 - w / 2, j * 420 + n * 160 - 190, w, 380);
+      }
+    }
+    g.globalAlpha = 1;
   }
 
   bauplatz(g, szene, p, liste) {
@@ -1404,6 +1542,7 @@ export class Buehne {
   }
 
   malBeweglich(g, d) {
+    if (d.reihe || d.fahne || d.hochsitz || d.korb) return this.malAcker(g, d);
     if (d.leute) { this.malFigur(g, d.leute); return; }
     if (d.wagen) {
       const f = d.wagen, ruckeln = Math.abs(f.tempo ?? 60) > 10 ? Math.sin(this.zeit * 26 + d.x * 0.1) * 0.35 : 0;

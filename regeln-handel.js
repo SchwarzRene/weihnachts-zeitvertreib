@@ -39,7 +39,7 @@ export function verkauft(s, n, geld, viertel, dichte = 1) {
   s.zaehlen('geldVerdient', geld);
   s.konto.ruf += n * 0.06;
   s.fahndungPlus(n * 0.05);
-  if (viertel) { einflussBewegen(s, viertel, n * 0.22); hitzePlus(s, viertel, n * 0.055 * dichte); }
+  if (viertel) { einflussBewegen(s, viertel, n * 0.22); hitzePlus(s, viertel, n * 0.075 * dichte); }
 }
 
 /** Auftrag `verkaufen`: an einer Ecke im Viertel stehen, nie neben Schule oder Spielplatz. */

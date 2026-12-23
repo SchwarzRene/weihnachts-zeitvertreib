@@ -29,7 +29,7 @@ $('start').addEventListener('submit', (e) => {
 
   const netz = new Netz(name, alleine ? undefined : raum, relay);
   netz.beiStatus = (text) => { $('status').textContent = text; };
-  new Spiel($('feld'), netz);
+  new Spiel(netz, alleine ? null : raum);
 });
 
 $('einladen').addEventListener('click', async () => {

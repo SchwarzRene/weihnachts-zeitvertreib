@@ -10,12 +10,13 @@
 //   netz.beiEreignis = (name, daten, id) => { ... };
 //   netz.speichern('block:3,4', 'rot');      für alle und dauerhaft; null löscht
 //   netz.welt                                Map: Name -> gespeicherter Wert
+//   netz.beiWert = (name, wert) => { ... };  jemand anderes hat etwas gespeichert (wert null = gelöscht)
 //   netz.ablegen('karte:1', { ... });       für Großes (bis 100.000 Zeichen); wird nicht automatisch geladen
 //   await netz.holen('karte:1')              lädt es bei Bedarf; null, wenn es nichts gibt
 //   netz.beiBereit = () => { ... };          verbunden, die Welt ist geladen
 
 const RELAY = 'wss://spiel-relay.rene3-schwarz.workers.dev';
-const PRO_SEKUNDE = 10; // mehr verbraucht das kostenlose Cloudflare-Kontingent schneller
+const PRO_SEKUNDE = 5; // mehr verbraucht das kostenlose Cloudflare-Kontingent schneller
 
 export class Netz {
   constructor(name, raum, relay = RELAY) {
@@ -28,6 +29,7 @@ export class Netz {
     this.welt = new Map();
     this.beiEreignis = () => {};
     this.beiBereit = () => {};
+    this.beiWert = () => {};
     this.beiStatus = () => {}; // Text für die Anzeige, leer = alles gut
     this.anfragen = new Map(); // Nummer -> { ja, nein }, für holen()
     this.nummer = 0;
@@ -110,7 +112,10 @@ export class Netz {
       this.anfragen.delete(n.nr);
     }
     else if (n.typ === 'ereignis') this.beiEreignis(n.name, n.daten, n.id);
-    else if (n.typ === 'welt') for (const [name, wert] of n.werte) this.merken(name, wert);
+    else if (n.typ === 'welt') for (const [name, wert] of n.werte) {
+      this.merken(name, wert);
+      if (this.bereit) this.beiWert(name, wert);
+    }
     else if (n.typ === 'fehler') this.beiStatus(n.text);
     else if (n.typ === 'bereit') {
       this.bereit = true;
