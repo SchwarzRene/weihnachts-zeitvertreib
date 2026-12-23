@@ -134,6 +134,46 @@ export class Kreise {
 
 Weitere Befehle: `anwalt {figur}`, `freikaufen {figur}`, `befreien {figur}`, `familieVersorgen {figur}`, `verzeihen {figur}`, `umdrehen {figur}`. Das Menü „Leute“ zeigt die Kreise als Ringe um den Spieler.
 
+## Markt und eigene Felder
+
+**Der große Bogen:** kaufen und weiterverkaufen -> mehrere Lieferanten, eigene Preise -> eigene Felder im Ausland -> eigene Verarbeitung, Landebahn, Lager, Laster, Straße. Jede Stufe, die man selbst besitzt, spart die Marge der anderen und schafft ein neues Ziel, das man schützen muss.
+
+**Lieferanten** haben begrenzte Mengen: Jeder hat einen Vorrat, der nur langsam nachwächst (Hafenverkäufer klein und teuer, Großhändler mit Mindestmenge, Bauern im Ausland billig). Der Preis steigt, je leerer das Lager ist. Im Mehrspieler ist der Vorrat für alle derselbe: Wer früh kauft oder mehr zahlt, nimmt ihn den anderen weg. Stammkunden bekommen etwas zurückgelegt (Beziehung).
+
+**Preis setzen:** Je Viertel wählt man den Verkaufspreis (`preisSetzen {viertel, preis}`), einzelne Dealer können abweichen. Kunden vergleichen:
+
+- Jedes Viertel hat eine Zahl von **Stammkunden** je Anbieter (du, Vipern, Krone, Docks, Mitspieler) und einen üblichen Preis, der sich aus allen Angeboten ergibt.
+- Sie wechseln nach und nach zum besseren Angebot. Es zählen Preis, Qualität, Verlässlichkeit (war Ware da?), Nähe eines Dealers, Sicherheit (Hitze) und Gewohnheit. Zu teuer: Kunden gehen, zuerst wenige, dann schnell. **Verlorene Kunden kommen nur langsam zurück**, man muss sie mit besserem Angebot zurückholen.
+- Zu billig: viel Andrang, aber wenig Gewinn, mehr Hitze, und Rivalen empfinden es als Kampfansage (Preiskrieg). Reiche Viertel zahlen mehr und achten auf Qualität, arme auf den Preis.
+- Strecken der Ware ist nur ein abstrakter Regler `qualitaet` (1..3): mehr Menge, schlechterer Ruf, Kunden gehen. Keine Einzelheiten.
+- Den Preis der anderen kennt man nicht automatisch. Man fragt Kunden, schickt jemanden hin (`beobachten`) oder merkt es am Umsatz. Leere Regale sind schlimmer als hohe Preise.
+
+**Felder** (Karte `plantage`, 10 Parzellen, dazu eine zweite Gegend `hochland` mit 8 größeren): mit Bankgeld kaufen oder von Bauern pachten (bar).
+
+- Stufen: brach -> bestellt -> wächst (etwa 1 Spieltag) -> reif -> Ernte durch Arbeiter -> Rohware -> `labor` macht daraus Ware. Alles nur Symbole und Mengen, keine Pflanzenkunde, keine Verarbeitungsschritte.
+- Ausbau: Bewässerung, Wächter, Tarnung unter Bäumen, Wege, größeres Labor, eigener Feldflugplatz. Arbeiter brauchen Lohn und Unterkunft; behandelt man sie schlecht, gehen sie oder reden.
+- Gefahren: Militär sucht aus der Luft (Größe und Tarnung zählen) und brennt Felder ab, Wetter, Überfälle von Rivalen und Mitspielern, Bauern, die von zwei Seiten bezahlt werden, Zoll am Flugplatz.
+- Das Dorf nebenan: Wer dort Brunnen, Straße oder Krankenstation bezahlt (`dorfHelfen {was}`), bekommt Schweigen, Warnungen und Arbeiter. Wer es ausbeutet, bekommt Verrat.
+- Transport zurück: eigenes Flugzeug oder Boot, Ladung, Zeitpunkt und Strecke wählbar, kann abgefangen werden. Ankunft über `logistik.ankunft`.
+- Überproduktion drückt den Preis in der ganzen Stadt. Man kann auch an andere Banden oder Mitspieler **im Großen verkaufen** (`grosshandel {an, menge, preis}`) und wird so selbst zum Lieferanten, von dem andere abhängen.
+
+```js
+// markt.js (ohne DOM)
+export class Markt {
+  constructor(imperium, stand = null); tick(dt); neuerTag()
+  lieferanten   // Map id -> { name, ort, vorrat, preis, mindestmenge }
+  preise        // Map viertelId -> eigener Preis;  kunden: Map viertelId -> { ich, vipern, krone, docks, ... } (eigene Zahl sichtbar, fremde nie)
+  felder        // Map id -> { karte, besitzer, zustand, reife: 0..1, ausbau: {}, arbeiter: [] }
+  rohware
+  einkauf(lieferantId, menge) -> { preis, moeglich }            // von imperium.js bei wareKaufen benutzt
+  absatz(viertelId, dealer, dt) -> { menge, preis }             // von imperium.js beim Verkaufen benutzt, statt eigener Formel
+  befehl(typ, daten) -> {ok,text}|null; moeglich(id); stand()
+  netzRaus(); netzRein(name, daten, vonId); gebietRaus(); gebietRein(id, wert)   // IDs vorrat:*, feld:*, markt:<viertel>
+}
+```
+
+Befehle: `preisSetzen, qualitaetSetzen {stufe}, feldKaufen {feld}, feldPachten {feld}, feldBestellen {feld}, feldErnten {feld}, feldAusbauen {feld, was}, feldArbeiter {feld, figur}, dorfHelfen, grosshandel, flugPlanen {von, menge, zeit, strecke}`. Ernten und bestellen sind auch Schritte für eigene Leute. `welt.js`: Karte `hochland`, `KARTEN[k].felder: [{ id, x, y, felder: [6,4] }]`. `szene.felder` zeichnet die Zustände. Neue Zieltypen: `felder, geerntet, kunden, grosshandel`.
+
 ## Transport: Lager, Laster, Straßen, Kontrollen
 
 Ware kommt nicht mehr einfach im Versteck an, sie **fährt sichtbar durch die Stadt**: Ankunft (Bootssteg, Flugplatz, eigene Landebahn) -> Laster -> eigenes Lager -> Dealer und Läufer holen dort ab.
@@ -359,6 +399,7 @@ Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, 
 | `bank.js`, `rivalen.js` mit Tests | Kredite, Beteiligungen, Verhalten der Banden | Finanzen |
 | `spitzel.js` mit Test | Informanten, Gerüchte, Gefälligkeiten | Spitzel |
 | `kreise.js` mit Test | Vertrauen, Verrat, Verhör | Spitzel |
+| `markt.js` mit Test | Lieferanten, Preise, Kunden, Felder | Markt |
 | `fahren.js` mit Test | eigenes Auto, Verkehr, Kontrollen, Bündel | Fahren |
 | `boerse.js`, `kasino.js`, `geschaefte.js` | Kurse, Glücksspiel, Versteigerungen (ohne DOM), je mit Tests | Geldspiele |
 | `geldspiele.js`, `geldspiele.css` | Bildschirme für Arbeit, Börse, Kasino, Versteigerung | Geldspiele |
