@@ -305,6 +305,15 @@ Im Kasino und bei Versteigerungen geht beides. In der **Bank** (Ort `bank`, im `
 - **Kredithai:** zahlt sofort bar, ohne Fragen, mit hohem Zins. Wer nicht zahlt, bekommt Besuch von Schlägern.
 - **Beteiligungen:** ab 10 % der Anteile einer Aktiengesellschaft gibt es tägliche Gewinnausschüttung, ab 51 % gehört sie dir: Bonus je Branche (Reederei: Bootslieferungen billiger, Fluglinie: Flüge, Baufirma: Bauen und Straßen billiger, Spedition: Laster unauffälliger, Brauerei: Kundschaft im Klub, Zeitung: Ansehen). Im Mehrspieler sind die Anteile für alle zusammen begrenzt, man kann sich also gegenseitig aufkaufen. Eigene Käufe bewegen den Kurs nur in der Anzeige des Übernahmepreises, nicht im Chart.
 
+### Glück und Pech an der Börse
+
+Glück gehört ins Spiel. Der **Preis einer Firma folgt dem Markt**: Nach einem Absturz kann man sie billig übernehmen, im Hoch teuer verkaufen. Ob es weiter fällt, weiß niemand.
+
+- **Schicksale:** Jede Firma durchläuft Lebensläufe aus Zeit und Saat (für alle im Raum gleich): ruhig, Aufschwung, Krise, selten **Höhenflug** (das 5- bis 20-Fache) oder **Pleite**. Eine Pleite kündigt sich manchmal an (Gerüchte, Schlagzeilen, fallender Kurs), manchmal kommt sie plötzlich; oft erholt sich eine Firma in der Krise auch wieder. Häufigkeit: so, dass man in ein paar Spielstunden beides erlebt, etwa alle 1 bis 2 echten Stunden ein großes Ereignis im ganzen Markt.
+- **Pleite:** Aktien und Anteile sind wertlos, Hebelpositionen weg, Bonus und Ausschüttung enden. Danach geht eine Nachfolgerin derselben Branche (gleiche `id`, neuer Name) zu niedrigem Preis an die Börse. Wer Mehrheitseigner ist, kann vorher mit eigenem Geld **retten** (`firmaRetten {id, betrag}`), ohne Garantie.
+- **Übernahme:** Preis = Zahl der Anteile x splitbereinigter Marktwert, plus Aufschlag. Aktiensplits ändern den Firmenwert nicht.
+- **Fair bleibt es im Schnitt:** Der Erwartungswert einer Aktie ist etwa null, einzelne Ergebnisse liegen weit auseinander. Kein Muster aus alten Kursen verrät die Zukunft. Ein Insider-Tipp (`spitzel.js`, Thema `firma`) kann echt oder falsch sein.
+
 ## Rivalen, die mitspielen
 
 Vipern und Krone (und bei nur 1 oder 2 Spielern noch die Gruppe `docks`) wirtschaften nach **festen, durchschaubaren Regeln**, ohne KI-Dienst: eigene Kasse, Einnahmen je Gebiet, Ziele nach Charakter. Vipern: aggressiv, sparen auf Waffen. Krone: reich, bauen, kaufen Anteile, bestechen. Docks: Transport, Überfälle auf Laster. Jeder hält eine Reserve, bietet mit, baut, kauft, greift schwache Nachbarn an und verschont starke.
