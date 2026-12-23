@@ -29,6 +29,38 @@ Start: 200 $, keine Waffe, ein kleiner Unterschlupf und ein Verkäufer am Hafen,
 
 Waffen muss man kaufen (oder bei der Polizei rauben). Ohne Waffe kann man nur weglaufen oder zahlen.
 
+## Grundprinzip: eine Handlung, zwei Wege (geht allem anderen vor)
+
+Es gibt wenige **Grundhandlungen**. Jede kann der Spieler **selbst** tun (hingehen, antippen) oder **jemanden schicken** (derselbe Befehl, ausgeführt von einer eigenen Figur). Es gelten dieselben Regeln, Preise und Gefahren.
+
+| Handlung | Beispiel | Befehl dahinter |
+| --- | --- | --- |
+| `kaufen` | Ware, Waffen | `wareKaufen`, `waffeKaufen` |
+| `bringen` | Ware, Geld, Waffe zu Person oder Ort | `wareGeben`, `lagern`, `waffeGeben`, `lagerBringen` |
+| `holen` | Schulden, Ware | `einsammeln`, `entnehmen`, `lagerHolen` |
+| `bezahlen` | Lohn, Schmiergeld, Informant, Radio | `lohn`, `bestechen`, `informant`, `senderBieten` |
+| `reden` | fragen, anheuern, Nachricht, drohen | `fragen`, `anheuern`, `botschaft`, `drohen` |
+| `verkaufen` | in einem Viertel | Auftrag `verkaufen` |
+| `beschuetzen` | Person, Ort, Gebäude | Auftrag `bewachen` |
+| `angreifen` | Person, Viertel, Ort | `angreifen`, `ueberfallen` |
+| `beobachten` | Person, Ort | Auftrag `verfolgen` |
+
+**Technisch:** `imperium.ausfuehren(figur, schritt)` mit `schritt = { handlung, ziel: { figur | ort | platz | viertel }, was?, menge?, betrag?, text? }` ist die eine Stelle, die eine Handlung ausführt, egal wer handelt. Ein Auftrag ist eine Liste davon:
+
+`auftrag { figur, auftrag: { typ: 'liste', schritte: [schritt, ...], wiederholen: false|true, danach: 'zurueck'|'warten'|'folgen' } }`
+
+Die Figur geht zum ersten Ziel, führt aus, geht zum nächsten. `runde`, `zahlrunde` und `bote` sind nur noch fertige Listen, kein eigener Code. Was die Figur dafür braucht (Bargeld, Ware), muss sie bei sich haben; fehlt es, holt sie es zuerst aus dem Versteck, wenn der Spieler das erlaubt hat (`ausKasse: true`).
+
+**Bedienung (muss mit höchstens 3 Tippern gehen):**
+
+1. **Eigene Person antippen** -> Menü mit den Handlungen als große Knöpfe mit Symbol.
+2. **Handlung wählen** -> Ziel antippen, in der Welt, auf der Karte oder in einer kurzen Liste mit Vorschlägen.
+3. Menge ist sinnvoll vorbelegt -> **Los**. Mit **+ Schritt** hängt man die nächste Handlung an, mit **Wiederholen** wird eine Runde daraus.
+
+Umgekehrt geht es auch: Fremde Person oder Ort antippen -> Handlung wählen -> **Selbst machen** oder **Jemanden schicken** (Liste der freien Leute, der Geeignetste zuerst). Oben im Menü steht in einem Satz, was die Person gerade tut („Rico bringt 20 Ware zu Mira, dann zurück“), mit **Stopp**.
+
+`moeglich(id)` liefert deshalb für jeden Eintrag zusätzlich `handlung` und `schickbar: bool`, und `imperium.handlungenFuer(figurId) -> [{ handlung, text, ziele: [{ id, text, vorschlag }], gesperrt? }]` das Menü einer eigenen Person.
+
 ## Sauberes Geld, Häuser und Ansehen
 
 **Zwei Töpfe:** `konto.geld`/`konto.lagerGeld` ist Bargeld (heiß, kann geraubt und beschlagnahmt werden), `konto.bank` ist sauberes Geld (sicher). Lohn aus dem Laden, Börse, Mieten: Bank. Schnee: Bargeld. Das Kasino nimmt beides und zahlt auf die Bank aus.
