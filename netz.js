@@ -1,7 +1,7 @@
 // Verbindung zu den Mitspielern. Normalerweise müsst ihr hier nichts ändern, nur benutzen:
 //
-//   const netz = new Netz(konto, 'mein-raum');   mit Freunden
-//   const netz = new Netz(konto);                 alleine, mit eigenem privatem Spielstand
+//   const netz = new Netz('anna', 'mein-raum');   mit Freunden
+//   const netz = new Netz('anna');                alleine, mit eigenem Spielstand
 //   netz.name                                eigener Name
 //   netz.namen                               Map: ID -> Name aller anderen im Raum
 //   netz.senden({ x: 5, y: 2 });             eigener Zustand, darf in jedem Bild aufgerufen werden
@@ -14,14 +14,14 @@
 //   await netz.holen('karte:1')              lädt es bei Bedarf; null, wenn es nichts gibt
 //   netz.beiBereit = () => { ... };          verbunden, die Welt ist geladen
 
+const RELAY = 'wss://spiel-relay.rene3-schwarz.workers.dev';
 const PRO_SEKUNDE = 10; // mehr verbraucht das kostenlose Cloudflare-Kontingent schneller
 
 export class Netz {
-  constructor(konto, raum) {
-    this.konto = konto;
-    this.adresse = `${konto.relay.replace(/^http/, 'ws')}/${raum ? `raum/${raum}` : 'solo'}`;
+  constructor(name, raum, relay = RELAY) {
+    this.adresse = `${relay}/${raum ? `raum/${raum}` : 'solo'}?name=${encodeURIComponent(name)}`;
     this.id = null;
-    this.name = konto.name;
+    this.name = name;
     this.bereit = false;
     this.namen = new Map();
     this.mitspieler = new Map();
@@ -29,7 +29,6 @@ export class Netz {
     this.beiEreignis = () => {};
     this.beiBereit = () => {};
     this.beiStatus = () => {}; // Text für die Anzeige, leer = alles gut
-    this.beiAbgemeldet = () => {};
     this.anfragen = new Map(); // Nummer -> { ja, nein }, für holen()
     this.nummer = 0;
 
@@ -79,7 +78,7 @@ export class Netz {
 
   verbinden() {
     this.beiStatus('Verbinde …');
-    this.ws = new WebSocket(this.adresse, ['spiel', this.konto.token]);
+    this.ws = new WebSocket(this.adresse);
     this.ws.onmessage = ({ data }) => { if (data !== 'pong') this.empfangen(JSON.parse(data)); };
     this.ws.onclose = ({ code, reason }) => {
       this.bereit = false;
@@ -87,7 +86,6 @@ export class Netz {
       this.namen.clear();
       for (const { nein } of this.anfragen.values()) nein(new Error('Verbindung verloren'));
       this.anfragen.clear();
-      if (code === 4004) return this.beiAbgemeldet();
       this.beiStatus(code === 4001 ? reason : 'Verbindung verloren, neuer Versuch …');
       setTimeout(() => this.verbinden(), code === 4001 ? 10000 : 2000);
     };

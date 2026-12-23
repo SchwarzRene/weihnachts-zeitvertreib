@@ -17,9 +17,6 @@
   input { width: 100%; }
   button { background: #2f7d4a; color: #fff; border: 0; font-weight: 600; cursor: pointer; }
   button.zweit { background: #fff; color: #1b2a3a; border: 1px solid #6b7c93; }
-  button:disabled { opacity: .5; }
-  #fehler { color: #b3202c; }
-  #fehler:empty { display: none; }
   /* so breit wie möglich, ohne dass die Höhe übersteht */
   #spielbereich { width: min(100vw, (100dvh - 60px) * 4 / 3); }
   #leiste { height: 52px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -27,22 +24,14 @@
 </style>
 </head>
 <body>
-<form id="anmeldung" class="karte" hidden>
+<form id="start" class="karte">
   <h1>Unser Spiel</h1>
-  <label>Name <input id="name" minlength="2" maxlength="12" pattern="[A-Za-z0-9_\-]+" title="Buchstaben, Zahlen, - oder _" required autocapitalize="none" autocomplete="username"></label>
-  <label>Passwort <input id="passwort" type="password" minlength="8" required autocomplete="current-password"></label>
-  <p id="fehler" role="alert"></p>
-  <button value="anmelden">Anmelden</button>
-  <button value="registrieren" class="zweit">Neues Konto erstellen</button>
-  <p>Mindestens 8 Zeichen. Nimm ein Passwort, das du sonst nirgends benutzt.</p>
-</form>
-<div id="menue" class="karte" hidden>
-  <h1 id="hallo"></h1>
-  <button id="alleine" type="button">Alleine spielen</button>
-  <button id="freunde" type="button"></button>
-  <button id="abmelden" type="button" class="zweit">Abmelden</button>
+  <label>Dein Name <input id="name" maxlength="12" pattern="\s*[\p{L}\p{N}_\-]+\s*" title="Buchstaben, Zahlen, - oder _, ohne Leerzeichen" required autofocus autocomplete="off"></label>
+  <button id="freunde">Mit Freunden spielen</button>
+  <button id="alleine" class="zweit">Alleine spielen</button>
+  <p>Mit demselben Namen findest du beim nächsten Mal deinen Spielstand wieder.</p>
   <p>Laufen: WASD, Pfeiltasten oder ziehen. Block setzen und entfernen: klicken oder tippen.</p>
-</div>
+</form>
 <div id="spielbereich" hidden>
   <div id="leiste"><span id="status" role="status"></span><button id="einladen" type="button">Freunde einladen</button></div>
   <canvas id="feld" width="800" height="600" aria-label="Spielfeld"></canvas>

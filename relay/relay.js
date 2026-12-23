@@ -1,11 +1,8 @@
-// Das Relay auf Cloudflare: verwaltet Konten, leitet Nachrichten zwischen den Spielern eines Raums
-// weiter und speichert Spielstände. Es kennt keine Spielregeln, die stehen alle im Browser-Code.
+// Das Relay auf Cloudflare: leitet Nachrichten zwischen den Spielern eines Raums weiter und
+// speichert Spielstände. Es kennt keine Spielregeln, die stehen alle im Browser-Code.
 import { DurableObject } from 'cloudflare:workers';
 
 const ERLAUBT = /^(https:\/\/schwarzrene\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
-const MAX_KONTEN = 200;
-const MAX_VERSUCHE = 10; // falsche Anmeldungen und neue Konten pro Anschluss in 15 Minuten
-const ANMELDUNG_TAGE = 90;
 const MAX_SPIELER = 20; // pro Raum
 const MAX_ZEICHEN = 4096; // pro Nachricht
 const MAX_ZEICHEN_ABLAGE = 100_000; // pro Eintrag in der Ablage
@@ -15,123 +12,19 @@ const MAX_SPEICHER = 200_000_000; // Bytes pro Raum; kostenlos sind 5 GB für al
 const MAX_STILLE = 120_000; // ms ohne Lebenszeichen
 
 export default {
-  async fetch(req, env) {
-    const herkunft = req.headers.get('Origin') ?? '';
-    if (!ERLAUBT.test(herkunft)) return new Response('Nicht erlaubt', { status: 403 });
-    const pfad = new URL(req.url).pathname;
-    const konten = env.KONTEN.get(env.KONTEN.idFromName('alle'));
-
-    const aktion = pfad.match(/^\/konto\/(registrieren|anmelden|abmelden)$/)?.[1];
-    if (aktion && req.method === 'POST') {
-      const text = await req.text();
-      let daten;
-      try { daten = JSON.parse(text.slice(0, 1000)); } catch { /* bleibt undefined */ }
-      const antwort = await konten[aktion](daten ?? {}, req.headers.get('CF-Connecting-IP') ?? '');
-      return Response.json(antwort, {
-        status: antwort.fehler ? 400 : 200,
-        headers: { 'Access-Control-Allow-Origin': herkunft, Vary: 'Origin' },
-      });
-    }
-
-    const raum = pfad.match(/^\/(solo|raum\/[a-z0-9-]{1,30})$/)?.[1];
+  fetch(req, env) {
+    if (!ERLAUBT.test(req.headers.get('Origin') ?? '')) return new Response('Nicht erlaubt', { status: 403 });
+    const adresse = new URL(req.url);
+    const raum = adresse.pathname.match(/^\/(solo|raum\/[a-z0-9-]{1,30})$/)?.[1];
     if (!raum) return new Response('Nicht gefunden', { status: 404 });
+    const name = adresse.searchParams.get('name') ?? '';
+    if (!/^[\p{L}\p{N}_-]{1,12}$/u.test(name)) return new Response('Ungültiger Name', { status: 400 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket erwartet', { status: 426 });
-    // Browser können bei WebSockets nur auf diesem Weg etwas mitschicken: "spiel, <token>"
-    const token = req.headers.get('Sec-WebSocket-Protocol')?.split(',')[1]?.trim();
-    const name = await konten.pruefen(token);
-    if (!name) return ablehnen(4004, 'Bitte neu anmelden');
-    const weiter = new Request(req);
-    weiter.headers.set('X-Name', name);
-    // Der private Raum hängt am Konto, nicht an der Adresse: Niemand kann einen fremden öffnen.
-    return env.RAUM.get(env.RAUM.idFromName(raum === 'solo' ? `solo:${name}` : raum.slice(5))).fetch(weiter);
+    return env.RAUM.get(env.RAUM.idFromName(raum === 'solo' ? `solo:${name}` : raum.slice(5))).fetch(req);
   },
 };
 
-const verbunden = (browser) =>
-  new Response(null, { status: 101, webSocket: browser, headers: { 'Sec-WebSocket-Protocol': 'spiel' } });
-
-/** Den Grund kann ein Browser nur lesen, wenn die Verbindung erst zustande kommt. */
-function ablehnen(code, grund) {
-  const [browser, ws] = Object.values(new WebSocketPair());
-  ws.accept();
-  ws.close(code, grund);
-  return verbunden(browser);
-}
-
-const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
-const zufall = () => hex(crypto.getRandomValues(new Uint8Array(32)));
-const sha256 = async (text) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-
-/** Alle Konten, genau einmal vorhanden. Das Passwort selbst kommt nie an, siehe konto.js. */
-export class Konten extends DurableObject {
-  constructor(ctx, env) {
-    super(ctx, env);
-    this.sql = ctx.storage.sql;
-    this.sql.exec('CREATE TABLE IF NOT EXISTS konten (name TEXT PRIMARY KEY, salz TEXT NOT NULL, hash TEXT NOT NULL)');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS anmeldungen (hash TEXT PRIMARY KEY, name TEXT NOT NULL, bis INTEGER NOT NULL)');
-    this.versuche = new Map(); // Anschluss -> { ab, anzahl }
-  }
-
-  async registrieren({ name, schluessel }, anschluss) {
-    if (typeof name !== 'string' || !/^[a-z0-9_-]{2,12}$/.test(name))
-      return { fehler: 'Der Name braucht 2 bis 12 Zeichen: Kleinbuchstaben, Zahlen, - oder _' };
-    if (typeof schluessel !== 'string' || !/^[0-9a-f]{64}$/.test(schluessel)) return { fehler: 'Ungültige Anfrage' };
-    if (this.zuViele(anschluss)) return { fehler: 'Zu viele Versuche, bitte in 15 Minuten noch einmal.' };
-    const salz = zufall();
-    const hash = await sha256(salz + schluessel);
-    if (this.sql.exec('SELECT 1 FROM konten WHERE name = ?', name).toArray().length)
-      return { fehler: 'Diesen Namen gibt es schon.' };
-    if (this.sql.exec('SELECT COUNT(*) AS n FROM konten').one().n >= MAX_KONTEN)
-      return { fehler: 'Es sind keine neuen Konten mehr möglich.' };
-    this.sql.exec('INSERT INTO konten VALUES (?, ?, ?)', name, salz, hash);
-    this.zaehlen(anschluss);
-    return this.neueAnmeldung(name);
-  }
-
-  async anmelden({ name, schluessel }, anschluss) {
-    if (this.zuViele(anschluss)) return { fehler: 'Zu viele Versuche, bitte in 15 Minuten noch einmal.' };
-    this.zaehlen(anschluss); // vor dem Prüfen, damit gleichzeitige Versuche mitzählen
-    const [konto] = this.sql.exec('SELECT salz, hash FROM konten WHERE name = ?', String(name)).toArray();
-    if (!konto || (await sha256(konto.salz + schluessel)) !== konto.hash)
-      return { fehler: 'Name oder Passwort ist falsch.' };
-    this.versuche.delete(anschluss);
-    return this.neueAnmeldung(name);
-  }
-
-  async abmelden({ token }) {
-    this.sql.exec('DELETE FROM anmeldungen WHERE hash = ?', await sha256(String(token)));
-    return {};
-  }
-
-  /** Gibt den Namen zum Token zurück oder null. */
-  async pruefen(token) {
-    if (!token) return null;
-    const hash = await sha256(token);
-    return this.sql.exec('SELECT name FROM anmeldungen WHERE hash = ? AND bis > ?', hash, Date.now()).toArray()[0]?.name ?? null;
-  }
-
-  async neueAnmeldung(name) {
-    const token = zufall();
-    const hash = await sha256(token);
-    this.sql.exec('DELETE FROM anmeldungen WHERE bis < ?', Date.now());
-    this.sql.exec('INSERT INTO anmeldungen VALUES (?, ?, ?)', hash, name, Date.now() + ANMELDUNG_TAGE * 86_400_000);
-    return { name, token };
-  }
-
-  zuViele(anschluss) {
-    const v = this.versuche.get(anschluss);
-    if (v && Date.now() - v.ab > 15 * 60_000) this.versuche.delete(anschluss);
-    return (this.versuche.get(anschluss)?.anzahl ?? 0) >= MAX_VERSUCHE;
-  }
-
-  zaehlen(anschluss) {
-    const v = this.versuche.get(anschluss) ?? { ab: Date.now(), anzahl: 0 };
-    v.anzahl++;
-    this.versuche.set(anschluss, v);
-  }
-}
-
-/** Ein Raum: ein privater Spielstand oder ein gemeinsames Spiel. */
+/** Ein Raum: der Spielstand eines Spielers oder ein gemeinsames Spiel. */
 export class Raum extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -146,11 +39,16 @@ export class Raum extends DurableObject {
   fetch(req) {
     this.aufraeumen();
     const andere = this.ctx.getWebSockets().filter((a) => a.readyState === WebSocket.OPEN);
-    if (andere.length >= MAX_SPIELER) return ablehnen(4001, 'Raum ist voll');
     const [browser, ws] = Object.values(new WebSocketPair());
+    const antwort = new Response(null, { status: 101, webSocket: browser });
+    if (andere.length >= MAX_SPIELER) {
+      ws.accept();
+      ws.close(4001, 'Raum ist voll');
+      return antwort;
+    }
     this.ctx.acceptWebSocket(ws);
 
-    const name = req.headers.get('X-Name');
+    const name = new URL(req.url).searchParams.get('name');
     const id = crypto.randomUUID().slice(0, 8);
     ws.serializeAttachment({ id, name, seit: Date.now() });
     const spieler = andere.map((a) => a.deserializeAttachment()).filter(Boolean);
@@ -163,7 +61,7 @@ export class Raum extends DurableObject {
     }
     if (werte.length) this.senden(ws, { typ: 'welt', werte });
     this.senden(ws, { typ: 'bereit' });
-    return verbunden(browser);
+    return antwort;
   }
 
   webSocketMessage(ws, text) {

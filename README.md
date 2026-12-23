@@ -3,7 +3,7 @@
 Ein kleines Multiplayer-Spiel für den Browser, an dem alle mitbauen können.
 
 **Spielen:** https://schwarzrene.github.io/weihnachts-zeitvertreib/
-Zuerst ein Konto erstellen. Wer denselben Link mit `?raum=...` öffnet, kann demselben Raum beitreten (Knopf „Freunde einladen“).
+Namen eingeben und loslegen. Wer denselben Link mit `?raum=...` öffnet, kann demselben Raum beitreten (Knopf „Freunde einladen“).
 
 ## Mitbauen
 
@@ -25,22 +25,51 @@ Dann http://localhost:8000 öffnen. Zum Testen denselben Link in zwei Fenstern �
 | --- | --- |
 | `spiel.js` | Klasse `Spiel`: Spielregeln, Steuerung, Zeichnen. **Hier fangt ihr an.** |
 | `spieler.js` | Klasse `Spieler`: Aussehen, Tempo und was über eine Figur verschickt wird |
-| `start.js` | Anmeldung, Menü und Start |
-| `konto.js` | Klasse `Konto`: Anmelden, fertig zum Benutzen |
+| `start.js` | Name eingeben und Spiel starten |
 | `netz.js` | Klasse `Netz`: Verbindung zu den anderen, fertig zum Benutzen |
 | `index.html` | die Seite drumherum |
 | `relay/` | der Cloudflare-Teil, muss normalerweise nie geändert werden |
 
 ## Alleine oder zusammen
 
-Jeder Spieler meldet sich mit einem Konto an. Danach gibt es zwei Möglichkeiten, die beide dieselbe Klasse benutzen:
+Man gibt nur einen Namen ein, ohne Passwort. Danach gibt es zwei Möglichkeiten, die beide dieselbe Klasse benutzen:
 
 ```js
-new Netz(konto);               // alleine: privater Spielstand, nur für dieses Konto
-new Netz(konto, 'mein-raum');  // zusammen: alle im selben Raum, bis zu 20 Spieler
+new Netz('anna');               // alleine: der Spielstand, der zu diesem Namen gehört
+new Netz('anna', 'mein-raum');  // zusammen: alle im selben Raum
 ```
 
-Wird es ein reines Singleplayer- oder Multiplayer-Spiel, einfach den anderen Knopf in `index.html` und `start.js` entfernen.
+Wird es ein reines Singleplayer- oder Multiplayer-Spiel, einfach den anderen Knopf in `index.html` entfernen.
+
+## Spezifikation
+
+„Spiel“ heißt hier: ein gemeinsamer Raum oder der Spielstand eines einzelnen Spielers.
+
+| Was | Grenze |
+| --- | --- |
+| Spieler gleichzeitig in einem Raum | 20 |
+| Speicher pro Spiel | 200 MB |
+| Speicher für alle Spiele zusammen | 5 GB (kostenloses Cloudflare-Kontingent) |
+| Größe einer Nachricht (`senden`, `rufen`, `speichern`) | 4096 Zeichen, also etwa 4 KB |
+| Größe eines Eintrags mit `ablegen` | 100.000 Zeichen, also etwa 100 KB |
+| Einträge mit `speichern` pro Spiel | 20.000 |
+| Einträge mit `ablegen` pro Spiel | beliebig viele, bis der Speicher voll ist |
+| Positionen verschicken | automatisch höchstens 10-mal pro Sekunde |
+| Nachrichten pro Spieler | 60 pro Sekunde, darüber wird die Verbindung getrennt |
+| Spielername | 1 bis 12 Buchstaben oder Zahlen, auch `-` und `_`; groß und klein ist egal |
+| Raumname | 1 bis 30 Zeichen: `a-z`, `0-9`, `-` |
+
+**Spielzeit pro Tag** (grob geschätzt, kostenloses Kontingent für alle zusammen, neu ab 0 Uhr UTC):
+
+| Spieler, die sich im selben Raum ständig bewegen | Spielzeit |
+| --- | --- |
+| alleine | praktisch unbegrenzt |
+| 4 | etwa 14 Stunden |
+| 20 | knapp 3 Stunden |
+
+**Bilder und Töne** gehören als Dateien ins Repository, nicht in Nachrichten. Verschickt wird nur der Dateiname.
+
+**Keine Passwörter:** Wer denselben Namen eingibt, bekommt denselben Spielstand. Also nichts Geheimes speichern. Das Relay prüft auch nicht, ob jemand mogelt.
 
 ## Daten senden und speichern
 
@@ -64,9 +93,7 @@ await netz.holen('karte:1');
 Gut zu wissen:
 
 - `senden` darf in jedem Bild aufgerufen werden, verschickt wird höchstens 10-mal pro Sekunde.
-- `speichern` nur bei echten Änderungen aufrufen, nicht in jedem Bild. Mehr als 60 Nachrichten pro Sekunde trennen die Verbindung.
-- Grenzen pro Raum: 20 Spieler, 20.000 Einträge mit `speichern`, insgesamt 200 MB. Pro Nachricht 4096 Zeichen, bei `ablegen` 100.000.
-- Das Relay prüft, wer jemand ist, aber nicht, ob gemogelt wird. Hier also nichts Geheimes verschicken oder speichern.
+- `speichern` nur bei echten Änderungen aufrufen, nicht in jedem Bild.
 
 ## Relay (nur für den Besitzer des Cloudflare-Accounts)
 
