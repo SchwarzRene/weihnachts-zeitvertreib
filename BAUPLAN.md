@@ -29,6 +29,30 @@ Start: 200 $, keine Waffe, ein kleiner Unterschlupf und ein Verkäufer am Hafen,
 
 Waffen muss man kaufen (oder bei der Polizei rauben). Ohne Waffe kann man nur weglaufen oder zahlen.
 
+## Sauberes Geld, Häuser und Ansehen
+
+**Zwei Töpfe:** `konto.geld`/`konto.lagerGeld` ist Bargeld (heiß, kann geraubt und beschlagnahmt werden), `konto.bank` ist sauberes Geld (sicher). Die 200 $ zum Start liegen auf der Bank. Lohn aus dem Laden, Börse, Mieten: Bank. Schnee: Bargeld. Auf der Straße zahlt man mit Bargeld, reicht es nicht, automatisch mit dem Rest von der Bank. Grundstücke, Gebäude und Aktien gehen **nur** mit Bankgeld. Das Kasino nimmt beides und zahlt auf die Bank aus.
+
+**Geldwäsche** bleibt ein abstrakter Spielwert, ohne echte Methoden: Jedes Geschäft wäscht pro Tag automatisch Bargeld aus dem Versteck bis zu seiner Grenze, abzüglich 15 %. Viel ungewaschenes Bargeld (über 5.000 $) oder mehr Waschen als die Grenze (`waschen` mit `eilig`) erhöht die Fahndung und kann eine Steuerprüfung auslösen.
+
+**Bauen** auf festen Bauplätzen, die über die Viertel verteilt sind (Preis nach Wohlstand):
+
+| `art` | Bild | Wirkung |
+| --- | --- | --- |
+| `wohnhaus` | `haus_a`/`haus_b` | Miete, kleine sichere Einnahme |
+| `laden` | `laden_a`/`laden_b` | Einnahme, wäscht wenig |
+| `hotel` | `hotel` | hohe Einnahme, wäscht viel, teuer |
+| `spielplatz` | `spielplatz` | keine Einnahme, Ansehen im Viertel |
+| `schule` | `schule` | keine Einnahme, viel Ansehen |
+
+Stufen 1 bis 3. `konto.ansehen` (0..100) senkt den Anstieg der Fahndung, macht Polizei und Politik billiger und lässt Bewohner vor Razzien warnen. Schießereien und Handel neben Schule oder Spielplatz kosten viel Ansehen; Dealer verkaufen dort nicht. Gebäude können von Rivalen beschädigt werden (Einnahme steht still, bis repariert ist) und lassen sich bewachen. Kinder kommen nicht als Figuren vor.
+
+- `welt.js`: `KARTEN[k].bauplaetze: [{ id: 'b1', x, y, viertel, felder: [5,4] }]`, 16 in `stadt`, Anker wie bei Gebäuden, ringsum begehbar. Bauplätze sind immer Hindernis (leer: Zaun mit Schild).
+- `Imperium.bauten`: Map bauplatzId -> `{ art, stufe, besitzer: 'ich'|'vipern'|'krone'|<Spielername>, schaden: 0..1, fertigIn: Sekunden }`. Befehle: `bauen {platz, art}`, `ausbauen {platz}`, `reparieren {platz}`, `verkaufen {platz}`, `waschen {betrag, eilig}`. Bauplatz-IDs gehen auch in `moeglich()`. Im Mehrspieler laufen sie über `gebietRaus/gebietRein` mit der ID `bau:<id>`.
+- `buehne.js`: `szene.bauten` (dieselbe Map) zeichnet leer, `baustelle` oder fertig, Stufe an Fähnchen oder Größe sichtbar; `ortBei` liefert auch Bauplatz-IDs.
+- Neue Bilder: `hotel` (5x4), `schule` (5x4), `spielplatz` (5x3), `baustelle` (5x4), `bauplatz` (5x4, leer mit Zaun und Schild).
+- Neue Zieltypen: `gebaut`, `gewaschen`, `ansehen`. Neue Wirkungen: `ansehen`, `bank`. Neue Bedingung: `abAnsehen`.
+
 ## Technik
 
 Statische Seite auf GitHub Pages: ES-Module, kein Build, keine Abhängigkeiten, keine externen URLs (keine CDNs, Fonts, Tracker). Deutsch in Bezeichnern, Oberfläche und Kommentaren. Kommentare nur, wo der Code das Warum nicht zeigt. Muss auf einem Mittelklasse-Handy mit 60 fps laufen.
