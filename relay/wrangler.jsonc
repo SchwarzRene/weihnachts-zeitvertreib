@@ -3,6 +3,12 @@
   "name": "spiel-relay",
   "main": "relay.js",
   "compatibility_date": "2026-12-01",
-  "durable_objects": { "bindings": [{ "name": "RAUM", "class_name": "Raum" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Raum"] }]
+  "durable_objects": { "bindings": [
+    { "name": "RAUM", "class_name": "Raum" },
+    { "name": "KONTEN", "class_name": "Konten" }
+  ] },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Raum"] },
+    { "tag": "v2", "new_sqlite_classes": ["Konten"] }
+  ]
 }

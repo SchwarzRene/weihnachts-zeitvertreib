@@ -1,5 +1,4 @@
 // Das eigentliche Spiel. Hier könnt ihr alles umbauen.
-import { Netz } from './netz.js';
 import { Spieler } from './spieler.js';
 
 const BREITE = 800;
@@ -12,18 +11,16 @@ const TASTEN = {
 };
 
 export class Spiel {
-  constructor(canvas, netz, name) {
+  constructor(canvas, netz) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.netz = netz;
     this.gedrueckt = new Set();
     this.ziehen = null; // Finger oder Maus: { x0, y0, x, y, laeuft }
 
-    // Eine feste Kennung pro Browser, damit deine Position beim nächsten Mal wieder da ist.
-    const kennung = (localStorage.kennung ??= crypto.randomUUID());
-    this.platz = `platz:${kennung}`;
-    const farbe = FARBEN[parseInt(kennung.slice(0, 4), 16) % FARBEN.length];
-    this.ich = new Spieler({ x: BREITE / 2, y: HOEHE / 2, name, farbe });
+    this.platz = `platz:${netz.name}`; // hier merkt sich der Raum deine Position
+    const farbe = FARBEN[[...netz.name].reduce((summe, c) => summe + c.charCodeAt(0), 0) % FARBEN.length];
+    this.ich = new Spieler({ x: BREITE / 2, y: HOEHE / 2, name: netz.name, farbe });
     this.andere = new Map(); // ID -> Spieler
 
     let geladen = false;
@@ -31,7 +28,8 @@ export class Spiel {
       if (!geladen) Object.assign(this.ich, netz.welt.get(this.platz));
       geladen = true;
     };
-    setInterval(() => this.platzSpeichern(), 5000);
+    setInterval(() => this.platzSpeichern(), 10000);
+    addEventListener('visibilitychange', () => { if (document.hidden) this.platzSpeichern(); });
 
     this.eingabeVerbinden();
     this.letztesBild = performance.now();
@@ -54,7 +52,7 @@ export class Spiel {
   mitspielerAktualisieren(dt) {
     for (const id of this.andere.keys()) if (!this.netz.mitspieler.has(id)) this.andere.delete(id);
     for (const [id, daten] of this.netz.mitspieler) {
-      if (!this.andere.has(id)) this.andere.set(id, new Spieler(daten));
+      if (!this.andere.has(id)) this.andere.set(id, new Spieler({ ...daten, name: this.netz.namen.get(id) }));
       this.andere.get(id).folgen(daten, dt);
     }
   }
@@ -127,37 +125,3 @@ export class Spiel {
     this.canvas.addEventListener('pointercancel', () => { this.ziehen = null; });
   }
 }
-
-// --- Start ---
-
-const $ = (id) => document.getElementById(id);
-const adresse = new URL(location.href);
-// Jeder Link hat einen eigenen Raum: ?raum=abc123. Ohne Angabe entsteht ein neuer.
-let raum = (adresse.searchParams.get('raum') ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30);
-if (!raum) {
-  raum = crypto.randomUUID().slice(0, 8);
-  adresse.searchParams.set('raum', raum);
-  history.replaceState(null, '', adresse);
-}
-
-$('name').value = localStorage.name ?? '';
-$('start').addEventListener('submit', (e) => {
-  e.preventDefault();
-  localStorage.name = $('name').value;
-  $('start').hidden = true;
-  $('spielbereich').hidden = false;
-  // ?relay=ws://localhost:8787 benutzt ein Relay auf dem eigenen Computer
-  const netz = new Netz(raum, adresse.searchParams.get('relay') ?? undefined);
-  netz.beiStatus = (text) => { $('status').textContent = text; };
-  new Spiel($('feld'), netz, $('name').value);
-});
-
-$('einladen').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(location.href);
-    $('status').textContent = 'Link kopiert';
-    setTimeout(() => { if ($('status').textContent === 'Link kopiert') $('status').textContent = ''; }, 2000);
-  } catch {
-    prompt('Diesen Link an Freunde schicken:', location.href);
-  }
-});

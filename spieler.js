@@ -20,13 +20,12 @@ export class Spieler {
     const anteil = 1 - Math.exp(-15 * dt);
     this.x += (daten.x - this.x) * anteil;
     this.y += (daten.y - this.y) * anteil;
-    this.name = daten.name;
     this.farbe = daten.farbe;
   }
 
-  /** Das wird an die anderen geschickt. Neue Eigenschaften hier ergänzen. */
+  /** Das wird an die anderen geschickt, den Namen kennen sie schon. Neue Eigenschaften hier ergänzen. */
   daten() {
-    return { x: Math.round(this.x), y: Math.round(this.y), name: this.name, farbe: this.farbe };
+    return { x: Math.round(this.x), y: Math.round(this.y), farbe: this.farbe };
   }
 
   zeichnen(ctx) {
