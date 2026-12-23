@@ -314,6 +314,20 @@ Glück gehört ins Spiel. Der **Preis einer Firma folgt dem Markt**: Nach einem 
 - **Übernahme:** Preis = Zahl der Anteile x splitbereinigter Marktwert, plus Aufschlag. Aktiensplits ändern den Firmenwert nicht.
 - **Fair bleibt es im Schnitt:** Der Erwartungswert einer Aktie ist etwa null, einzelne Ergebnisse liegen weit auseinander. Kein Muster aus alten Kursen verrät die Zukunft. Ein Insider-Tipp (`spitzel.js`, Thema `firma`) kann echt oder falsch sein.
 
+**Arten von Aktien** (vereinfachte Wirklichkeit, 10 Firmen, `AKTIEN[i].klasse`):
+
+| Klasse | Firmen | Schwankung | Größe (ganze Firma) | Schicksal |
+| --- | --- | --- | --- | --- |
+| `riese` | `bank`, `strom` | sehr klein, zahlt kleine Dividende | 50 bis 100 Mio. $ | geht fast nie pleite, kein Höhenflug |
+| `solide` | `reederei`, `brauerei`, `spedition` | klein | 2 bis 8 Mio. $ | selten Krise, sehr selten Pleite |
+| `wechselhaft` | `baufirma`, `fluglinie`, `zeitung` | mittel bis groß | 300.000 bis 1,5 Mio. $ | Krise und Aufschwung gehören dazu, Pleite möglich |
+| `zock` | `mine`, `funk` | sehr groß | 40.000 bis 200.000 $ | oft Pleite, selten das 5- bis 20-Fache |
+
+- Sicher heißt langweilig: Mit Riesen wird man nicht reich, verliert aber kaum. Viel gewinnen kann nur, wer viel riskiert.
+- Große Firmen kauft man nicht nebenbei. Je mehr Anteile man will, desto teurer werden sie (Aufschlag steigt bis zur Mehrheit auf etwa 50 %), und höchstens 5 % der Firma sind je Spieltag zu haben. Die Bank zu besitzen ist ein Ziel für das Ende des Spiels: bessere Kredite, mehr Geld unauffällig einzahlen.
+- Hebel: Riesen bis 10x, solide 5x, wechselhaft 2x, `zock` keiner.
+- Die Börse zeigt die Klasse in einem Wort und mit Symbol („sicher“, „solide“, „wechselhaft“, „Zockerpapier“).
+
 ## Rivalen, die mitspielen
 
 Vipern und Krone (und bei nur 1 oder 2 Spielern noch die Gruppe `docks`) wirtschaften nach **festen, durchschaubaren Regeln**, ohne KI-Dienst: eigene Kasse, Einnahmen je Gebiet, Ziele nach Charakter. Vipern: aggressiv, sparen auf Waffen. Krone: reich, bauen, kaufen Anteile, bestechen. Docks: Transport, Überfälle auf Laster. Jeder hält eine Reserve, bietet mit, baut, kauft, greift schwache Nachbarn an und verschont starke.
