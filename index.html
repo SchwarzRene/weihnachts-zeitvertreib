@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unser Spiel</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: #1b2a3a; color: #fff; font: 16px/1.5 system-ui, sans-serif; }
+  form { width: min(340px, 90vw); padding: 24px; display: grid; gap: 12px; background: #fff; color: #1b2a3a; border-radius: 12px; }
+  h1, p { margin: 0; }
+  h1 { font-size: 24px; }
+  p { font-size: 14px; }
+  input, button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #6b7c93; }
+  input { width: 100%; }
+  button { background: #2f7d4a; color: #fff; border: 0; font-weight: 600; cursor: pointer; }
+  /* so breit wie möglich, ohne dass die Höhe übersteht */
+  #spielbereich { width: min(100vw, (100dvh - 60px) * 4 / 3); }
+  #leiste { height: 52px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  canvas { display: block; width: 100%; aspect-ratio: 4 / 3; touch-action: none; user-select: none; -webkit-user-select: none; }
+</style>
+</head>
+<body>
+<form id="start">
+  <h1>Unser Spiel</h1>
+  <label>Dein Name <input id="name" maxlength="12" required autofocus autocomplete="off"></label>
+  <button>Mitspielen</button>
+  <p>Laufen: WASD, Pfeiltasten oder ziehen. Block setzen und entfernen: klicken oder tippen.</p>
+</form>
+<div id="spielbereich" hidden>
+  <div id="leiste"><span id="status" role="status"></span><button id="einladen" type="button">Freunde einladen</button></div>
+  <canvas id="feld" width="800" height="600" aria-label="Spielfeld"></canvas>
+</div>
+<script type="module" src="spiel.js"></script>
+</body>
+</html>

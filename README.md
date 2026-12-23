@@ -1,44 +1,60 @@
-# Schneeballschlacht
+# Unser Spiel
 
-Ein weihnachtliches Multiplayer-Spiel für den Browser, für 2 bis 8 Spieler pro Raum. Wer zuerst 10 Gegner ausschaltet, gewinnt die Runde.
+Ein kleines Multiplayer-Spiel für den Browser, an dem alle mitbauen können.
 
-- **Computer:** laufen mit WASD oder Pfeiltasten, zielen und werfen mit der Maus
-- **Handy:** links ziehen zum Laufen, rechts ziehen zum Werfen
-- **Freunde einladen:** Knopf oben rechts. Wer denselben Link öffnet, landet im selben Raum.
+**Spielen:** https://schwarzrene.github.io/weihnachts-zeitvertreib/
+Wer denselben Link mit `?raum=...` öffnet, landet im selben Raum (Knopf „Freunde einladen“).
 
-## Auf dem eigenen Computer starten
+## Mitbauen
 
-Du brauchst [Node.js](https://nodejs.org) ab Version 22.19.
+Nach jedem Push auf `main` aktualisiert GitHub das Spiel von selbst, das dauert etwa eine Minute. Danach die Seite neu laden, notfalls mit Strg+F5. Ein Cloudflare-Zugang ist nicht nötig.
+
+Am schnellsten geht es direkt auf GitHub: Datei öffnen, auf den Stift klicken, ändern, „Commit changes“.
+
+Auf dem eigenen Computer:
 
 ```bash
 git clone https://github.com/SchwarzRene/weihnachts-zeitvertreib.git
 cd weihnachts-zeitvertreib
-npm install
-npm start
+python3 -m http.server 8000
 ```
 
-Dann http://localhost:8787 öffnen, zum Ausprobieren in zwei Fenstern mit demselben Link. Änderungen am Code werden automatisch übernommen, die Seite danach neu laden. Einen Cloudflare-Account braucht man dafür nicht.
+Dann http://localhost:8000 öffnen. Zum Testen denselben Link in zwei Fenstern öffnen. (Doppelklick auf `index.html` reicht nicht, es muss ein kleiner Webserver laufen.)
 
-## Wo ändere ich was?
-
-| Ich möchte … | Datei |
+| Datei | Inhalt |
 | --- | --- |
-| Tempo, Leben, Punkte zum Sieg ändern | `einstellungen.js` |
-| die Karte umbauen | `karte.js` |
-| neue Spielregeln einbauen | `spiel.js` |
-| das Aussehen oder die Steuerung ändern | `public/client.js`, `public/index.html` |
-| Räume, Verbindungen, Siegerliste ändern | `server.js` |
+| `spiel.js` | Klasse `Spiel`: Spielregeln, Steuerung, Zeichnen. **Hier fangt ihr an.** |
+| `spieler.js` | Klasse `Spieler`: Aussehen, Tempo und was über eine Figur verschickt wird |
+| `netz.js` | Klasse `Netz`: Verbindung zu den anderen, fertig zum Benutzen |
+| `index.html` | die Seite drumherum |
+| `relay/` | der Cloudflare-Teil, muss normalerweise nie geändert werden |
 
-Einen Überblick mit Diagrammen gibt es in `overview/index.html` (lokal im Browser öffnen).
+## Daten senden und speichern
 
-## Zusammen daran arbeiten
+```js
+netz.senden({ x: 5, y: 2 });            // mein Zustand, geht an alle
+netz.mitspieler;                        // Map: ID -> Zustand der anderen
 
-1. Eigenen Branch anlegen: `git switch -c meine-idee`
-2. Ändern, ausprobieren und `npm test` laufen lassen
-3. `git add -A`, `git commit -m "Was ich geändert habe"`, `git push -u origin meine-idee`
-4. Auf GitHub einen Pull Request öffnen
+netz.rufen('hupen', { laut: true });    // einmaliges Ereignis an alle anderen
+netz.beiEreignis = (name, daten, id) => { /* ... */ };
 
-## Online
+netz.speichern('block:3,4', 'rot');     // für alle im Raum, bleibt gespeichert; null löscht
+netz.welt.get('block:3,4');
+```
 
-Das Spiel läuft als Cloudflare Worker. Jeder Raum ist ein Durable Object und speichert seine Siegerliste selbst.
-Jeder Push auf `main` wird automatisch gebaut und veröffentlicht. Von Hand geht es mit `npm run deploy` (mit Zugang zum Cloudflare-Account).
+Gut zu wissen:
+
+- `senden` darf in jedem Bild aufgerufen werden, verschickt wird höchstens 15-mal pro Sekunde.
+- `speichern` nur bei echten Änderungen aufrufen, nicht in jedem Bild. Mehr als 60 Nachrichten pro Sekunde trennen die Verbindung.
+- Das Relay glaubt jedem Browser alles. Hier also nichts Geheimes verschicken oder speichern.
+
+## Relay (nur für den Besitzer des Cloudflare-Accounts)
+
+Änderungen in `relay/` werden absichtlich nicht automatisch veröffentlicht, so kann kein Push den Cloudflare-Account verändern. Testen und veröffentlichen:
+
+```bash
+cd relay
+npm install
+npm test
+npx wrangler deploy
+```

@@ -1,14 +1,13 @@
-OV.main({title:"Schneeballschlacht",
-classes:["Client","Raum","Spiel"],
-relations:`Client --> Raum : WebSocket
-Raum --> Spiel : steuert`,
+OV.main({title:"Unser Spiel",
+classes:["Spiel","Spieler","Netz","Raum"],
+relations:`Spiel --> Spieler : zeichnet und bewegt
+Spiel --> Netz : sendet und speichert
+Netz --> Raum : WebSocket`,
 flow:`flowchart TD
- A["Link mit ?raum=abc öffnen"] --> B["Client verbindet sich mit /ws/abc"]
- B --> C["Raum nimmt Spieler auf"]
- C --> D["30x pro Sekunde: Spiel.tick()"]
- D --> E["Zustand an alle Clients"]
- E --> F["Client zeichnet und schickt Eingaben"]
- F --> D
- D --> G{Sieger?}
- G -->|ja| H["Sieg speichern, neue Runde"]
- H --> D`});
+ A["Link mit ?raum=abc öffnen"] --> B["Netz verbindet sich mit dem Raum"]
+ B --> C["Raum schickt Mitspieler und Welt"]
+ C --> D["Spiel läuft: eigene Figur bewegen"]
+ D --> E["Netz schickt den Zustand 15x pro Sekunde"]
+ E --> F["Raum leitet an alle anderen weiter"]
+ F --> G["Andere Browser zeichnen die Figur"]
+ D --> H["Block gesetzt: Raum speichert und verteilt"]`});

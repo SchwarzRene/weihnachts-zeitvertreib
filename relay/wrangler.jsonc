@@ -1,9 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "weihnachts-zeitvertreib",
-  "main": "server.js",
+  "name": "spiel-relay",
+  "main": "relay.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "public" },
   "durable_objects": { "bindings": [{ "name": "RAUM", "class_name": "Raum" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Raum"] }]
 }

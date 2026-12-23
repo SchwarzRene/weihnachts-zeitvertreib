@@ -1,139 +1,163 @@
-// Spielregeln. Läuft nur auf dem Server und kennt weder Netzwerk noch Browser.
-import standard from './einstellungen.js';
+// Das eigentliche Spiel. Hier könnt ihr alles umbauen.
+import { Netz } from './netz.js';
+import { Spieler } from './spieler.js';
 
-export const FELD = 40;
-export const SPIELER_RADIUS = 14;
-export const BALL_RADIUS = 6;
-
-const abstand = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const BREITE = 800;
+const HOEHE = 600;
+const FELD = 40;
+const FARBEN = ['#e4572e', '#2e86ab', '#3a9d5d', '#e0a100', '#8e5bd0', '#d6418f'];
+const TASTEN = {
+  KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
+  KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
+};
 
 export class Spiel {
-  constructor(karte, einstellungen = standard) {
-    this.karte = karte.trim().split(/\r?\n/);
-    this.e = einstellungen;
-    if (this.karte.some((z) => z.length !== this.karte[0].length))
-      throw new Error('karte.js: Alle Zeilen müssen gleich lang sein.');
-    this.startpunkte = this.karte.flatMap((zeile, y) =>
-      [...zeile].flatMap((c, x) => (c === 'S' ? [{ x: (x + 0.5) * FELD, y: (y + 0.5) * FELD }] : [])));
-    if (!this.startpunkte.length) throw new Error('karte.js: Es fehlt ein Startpunkt (S).');
-    this.spieler = new Map();
-    this.baelle = [];
-    this.naechsteId = 1;
-    this.sieger = null;
-    this.pause = 0;
-  }
+  constructor(canvas, netz, name) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.netz = netz;
+    this.gedrueckt = new Set();
+    this.ziehen = null; // Finger oder Maus: { x0, y0, x, y, laeuft }
 
-  /** Gibt die Spieler-ID zurück oder null, wenn das Spiel voll ist. */
-  beitreten(name) {
-    if (this.spieler.size >= this.e.maxSpieler) return null;
-    const id = this.naechsteId++;
-    const s = {
-      id, name: String(name ?? '').trim().slice(0, 12) || 'Wichtel', punkte: 0,
-      eingabe: { x: 0, y: 0, winkel: 0, wirft: false },
+    // Eine feste Kennung pro Browser, damit deine Position beim nächsten Mal wieder da ist.
+    const kennung = (localStorage.kennung ??= crypto.randomUUID());
+    this.platz = `platz:${kennung}`;
+    const farbe = FARBEN[parseInt(kennung.slice(0, 4), 16) % FARBEN.length];
+    this.ich = new Spieler({ x: BREITE / 2, y: HOEHE / 2, name, farbe });
+    this.andere = new Map(); // ID -> Spieler
+
+    let geladen = false;
+    netz.beiBereit = () => {
+      if (!geladen) Object.assign(this.ich, netz.welt.get(this.platz));
+      geladen = true;
     };
-    this.starten(s);
-    this.spieler.set(id, s);
-    return id;
+    setInterval(() => this.platzSpeichern(), 5000);
+
+    this.eingabeVerbinden();
+    this.letztesBild = performance.now();
+    requestAnimationFrame((t) => this.bild(t));
   }
 
-  verlassen(id) {
-    this.spieler.delete(id);
-    this.baelle = this.baelle.filter((b) => b.von !== id);
-  }
-
-  /** Eingaben kommen aus dem Browser und können beliebigen Unsinn enthalten. */
-  eingabe(id, { x, y, winkel, wirft }) {
-    const s = this.spieler.get(id);
-    if (!s || ![x, y, winkel].every(Number.isFinite)) return;
-    const laenge = Math.max(1, Math.hypot(x, y));
-    s.eingabe = { x: x / laenge, y: y / laenge, winkel, wirft: wirft === true };
-  }
-
-  tick(dt) {
-    if (this.sieger) {
-      this.pause -= dt;
-      if (this.pause <= 0) this.neueRunde();
-      return;
+  /** Läuft bei jedem Bild, meist 60-mal pro Sekunde. */
+  bild(jetzt) {
+    const dt = Math.min(0.1, (jetzt - this.letztesBild) / 1000);
+    this.letztesBild = jetzt;
+    if (this.netz.bereit) {
+      this.ich.laufen(...this.richtung(), dt, BREITE, HOEHE);
+      this.netz.senden(this.ich.daten());
     }
-    for (const s of this.spieler.values()) this.bewegen(s, dt);
-    this.baelle = this.baelle.filter((b) => this.fliegen(b, dt));
+    this.mitspielerAktualisieren(dt);
+    this.zeichnen();
+    requestAnimationFrame((t) => this.bild(t));
   }
 
-  zustand() {
-    return {
-      spieler: [...this.spieler.values()].map((s) => ({
-        id: s.id, name: s.name, x: Math.round(s.x), y: Math.round(s.y),
-        winkel: s.eingabe.winkel, leben: s.leben, punkte: s.punkte, geschuetzt: s.schutz > 0,
-      })),
-      baelle: this.baelle.map((b) => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y) })),
-      sieger: this.sieger,
-    };
-  }
-
-  /** Setzt den Spieler auf den Startpunkt, der am weitesten von allen anderen weg ist. */
-  starten(s) {
-    const andere = [...this.spieler.values()].filter((a) => a !== s);
-    const platz = (p) => Math.min(...andere.map((a) => abstand(a, p)));
-    const ort = this.startpunkte.reduce((a, b) => (platz(b) > platz(a) ? b : a));
-    Object.assign(s, { x: ort.x, y: ort.y, leben: this.e.leben, schutz: this.e.schutzNachStart, wurfPause: 0 });
-  }
-
-  neueRunde() {
-    this.sieger = null;
-    this.baelle = [];
-    for (const s of this.spieler.values()) {
-      s.punkte = 0;
-      this.starten(s);
+  mitspielerAktualisieren(dt) {
+    for (const id of this.andere.keys()) if (!this.netz.mitspieler.has(id)) this.andere.delete(id);
+    for (const [id, daten] of this.netz.mitspieler) {
+      if (!this.andere.has(id)) this.andere.set(id, new Spieler(daten));
+      this.andere.get(id).folgen(daten, dt);
     }
   }
 
-  bewegen(s, dt) {
-    s.schutz -= dt;
-    s.wurfPause -= dt;
-    // Achsen einzeln prüfen, damit man an Wänden entlanggleitet.
-    const x = s.x + s.eingabe.x * this.e.tempo * dt;
-    if (!this.blockiert(x, s.y, SPIELER_RADIUS)) s.x = x;
-    const y = s.y + s.eingabe.y * this.e.tempo * dt;
-    if (!this.blockiert(s.x, y, SPIELER_RADIUS)) s.y = y;
-
-    if (s.eingabe.wirft && s.wurfPause <= 0) {
-      s.wurfPause = this.e.wurfPause;
-      this.baelle.push({
-        id: this.naechsteId++, von: s.id, x: s.x, y: s.y, rest: this.e.ballReichweite,
-        dx: Math.cos(s.eingabe.winkel), dy: Math.sin(s.eingabe.winkel),
-      });
-    }
+  /** Setzt oder entfernt einen Block. Alle sehen ihn, und er bleibt gespeichert. */
+  blockUmschalten(x, y) {
+    const name = `block:${Math.floor(x / FELD)},${Math.floor(y / FELD)}`;
+    this.netz.speichern(name, this.netz.welt.has(name) ? null : this.ich.farbe);
   }
 
-  /** Gibt false zurück, wenn der Ball verschwindet. */
-  fliegen(b, dt) {
-    const weg = this.e.ballTempo * dt;
-    b.x += b.dx * weg;
-    b.y += b.dy * weg;
-    b.rest -= weg;
-    if (b.rest <= 0 || this.sieger || this.blockiert(b.x, b.y, BALL_RADIUS)) return false;
-    for (const s of this.spieler.values()) {
-      if (s.id === b.von || abstand(s, b) > SPIELER_RADIUS + BALL_RADIUS) continue;
-      if (s.schutz <= 0) this.treffen(s, this.spieler.get(b.von));
-      return false;
-    }
-    return true;
+  platzSpeichern() {
+    const { x, y } = this.ich.daten();
+    const alt = this.netz.welt.get(this.platz);
+    if (alt?.x !== x || alt?.y !== y) this.netz.speichern(this.platz, { x, y });
   }
 
-  treffen(opfer, werfer) {
-    if (--opfer.leben > 0) return;
-    werfer.punkte++;
-    if (werfer.punkte >= this.e.punkteZumSieg) {
-      this.sieger = werfer.name;
-      this.pause = this.e.siegerPause;
+  zeichnen() {
+    const { ctx } = this;
+    ctx.fillStyle = '#eef4ea';
+    ctx.fillRect(0, 0, BREITE, HOEHE);
+    ctx.strokeStyle = '#d5e0cf';
+    ctx.lineWidth = 1;
+    for (let x = FELD; x < BREITE; x += FELD) ctx.strokeRect(x, -1, 0, HOEHE + 2);
+    for (let y = FELD; y < HOEHE; y += FELD) ctx.strokeRect(-1, y, BREITE + 2, 0);
+    for (const [name, farbe] of this.netz.welt) {
+      if (!name.startsWith('block:')) continue;
+      const [x, y] = name.slice(6).split(',');
+      ctx.fillStyle = farbe;
+      ctx.fillRect(x * FELD + 1, y * FELD + 1, FELD - 2, FELD - 2);
     }
-    this.starten(opfer);
+    for (const spieler of this.andere.values()) spieler.zeichnen(ctx);
+    this.ich.zeichnen(ctx);
   }
 
-  blockiert(x, y, r) {
-    return [[x - r, y - r], [x + r, y - r], [x - r, y + r], [x + r, y + r]].some(([px, py]) => {
-      const feld = this.karte[Math.floor(py / FELD)]?.[Math.floor(px / FELD)];
-      return feld === undefined || feld === '#' || feld === 'T';
+  richtung() {
+    if (this.ziehen?.laeuft) return [this.ziehen.x - this.ziehen.x0, this.ziehen.y - this.ziehen.y0];
+    let dx = 0, dy = 0;
+    for (const taste of this.gedrueckt) { dx += TASTEN[taste][0]; dy += TASTEN[taste][1]; }
+    return [dx, dy];
+  }
+
+  eingabeVerbinden() {
+    addEventListener('keydown', (e) => {
+      if (!TASTEN[e.code]) return;
+      e.preventDefault();
+      this.gedrueckt.add(e.code);
     });
+    addEventListener('keyup', (e) => this.gedrueckt.delete(e.code));
+    addEventListener('blur', () => { this.gedrueckt.clear(); this.ziehen = null; });
+
+    // Tippen setzt einen Block, Ziehen läuft in diese Richtung.
+    this.canvas.addEventListener('pointerdown', (e) => {
+      this.canvas.setPointerCapture(e.pointerId);
+      this.ziehen = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, laeuft: false };
+    });
+    this.canvas.addEventListener('pointermove', (e) => {
+      const z = this.ziehen;
+      if (!z) return;
+      z.x = e.clientX;
+      z.y = e.clientY;
+      if (Math.hypot(z.x - z.x0, z.y - z.y0) > 12) z.laeuft = true;
+    });
+    this.canvas.addEventListener('pointerup', (e) => {
+      if (this.ziehen && !this.ziehen.laeuft) {
+        const r = this.canvas.getBoundingClientRect();
+        this.blockUmschalten(((e.clientX - r.left) / r.width) * BREITE, ((e.clientY - r.top) / r.height) * HOEHE);
+      }
+      this.ziehen = null;
+    });
+    this.canvas.addEventListener('pointercancel', () => { this.ziehen = null; });
   }
 }
+
+// --- Start ---
+
+const $ = (id) => document.getElementById(id);
+const adresse = new URL(location.href);
+// Jeder Link hat einen eigenen Raum: ?raum=abc123. Ohne Angabe entsteht ein neuer.
+let raum = (adresse.searchParams.get('raum') ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30);
+if (!raum) {
+  raum = crypto.randomUUID().slice(0, 8);
+  adresse.searchParams.set('raum', raum);
+  history.replaceState(null, '', adresse);
+}
+
+$('name').value = localStorage.name ?? '';
+$('start').addEventListener('submit', (e) => {
+  e.preventDefault();
+  localStorage.name = $('name').value;
+  $('start').hidden = true;
+  $('spielbereich').hidden = false;
+  // ?relay=ws://localhost:8787 benutzt ein Relay auf dem eigenen Computer
+  const netz = new Netz(raum, adresse.searchParams.get('relay') ?? undefined);
+  netz.beiStatus = (text) => { $('status').textContent = text; };
+  new Spiel($('feld'), netz, $('name').value);
+});
+
+$('einladen').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    $('status').textContent = 'Link kopiert';
+    setTimeout(() => { if ($('status').textContent === 'Link kopiert') $('status').textContent = ''; }, 2000);
+  } catch {
+    prompt('Diesen Link an Freunde schicken:', location.href);
+  }
+});

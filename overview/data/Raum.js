@@ -1,10 +1,8 @@
-OV.cls("Raum",{file:"server.js",purpose:"Durable Object: ein Raum mit Verbindungen und Siegerliste",
-members:["+fetch() Response","+nachricht(ws, daten)","+tick()","+siegerliste()","+anAlle(inhalt)","+senden(ws, inhalt)","+trennen(ws)"],
+OV.cls("Raum",{file:"relay/relay.js",purpose:"Cloudflare Durable Object: leitet weiter und speichert",
+members:["+fetch() Response","+webSocketMessage(ws, text)","+webSocketClose(ws)","-zuSchnell(ws) bool","-aufraeumen()","-anAndere(ich, inhalt)"],
 flow:`flowchart TD
- A["tick()"] --> B["Spiel.tick()"]
- B --> C{Neuer Sieger?}
- C -->|ja| D["Sieg in SQLite speichern"] --> E
- C -->|nein| E["Stille Browser trennen"]
- E --> F["Zustand an alle"]
- E --> G{Raum leer?}
- G -->|ja| H["Uhr anhalten"]`});
+ A["Nachricht"] --> B{Gültig und nicht zu schnell?}
+ B -->|nein| X["verwerfen oder trennen"]
+ B -->|zustand| C["merken und weiterleiten"]
+ B -->|ereignis| D["weiterleiten"]
+ B -->|speichern| E["in SQLite sichern und weiterleiten"]`});
