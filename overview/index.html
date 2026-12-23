@@ -1,0 +1,28 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code Overview</title>
+<style>body{font:15px system-ui;margin:0 auto;max-width:1100px;padding:16px}.box{border:1px solid #ccc;border-radius:8px;padding:12px;margin:12px 0;overflow:auto}button{margin:0 6px 6px 0;padding:6px 12px;cursor:pointer}g.node{cursor:pointer}</style></head><body>
+<h2 id="title"></h2>
+<h3>1. Classes (tap one)</h3><div class="box" id="uml"></div><div id="chips"></div>
+<div id="detail" hidden><h3 id="dname"></h3><p id="dinfo"></p><div class="box" id="dflow"></div></div>
+<h3>2. General flow</h3><div class="box" id="flow"></div>
+<script>const OV={m:null,c:{},main(d){this.m=d},cls(n,d){this.c[n]=d}};</script>
+<!--DATA-->
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);let n=0;
+const load=s=>new Promise(r=>{const e=document.createElement('script');e.src=s;e.onload=e.onerror=r;document.head.append(e)});
+async function draw(el,src){try{el.innerHTML=(await mermaid.render('m'+n++,src)).svg}catch(e){el.textContent='Diagram error: '+e.message}}
+async function show(name){const c=OV.c[name];$('detail').hidden=false;$('dname').textContent=name;
+ $('dinfo').textContent=c.purpose+' ('+c.file+')';await draw($('dflow'),c.flow);$('detail').scrollIntoView({behavior:'smooth'})}
+(async()=>{
+ if(!OV.m){await load('data/main.js');for(const k of OV.m.classes)await load('data/'+k+'.js')}
+ mermaid.initialize({startOnLoad:false});
+ const names=OV.m.classes.filter(k=>OV.c[k]);
+ $('title').textContent=OV.m.title;
+ const uml='classDiagram\n'+names.map(k=>'class '+k+'{\n'+OV.c[k].members.join('\n')+'\n}').join('\n')+'\n'+OV.m.relations;
+ await draw($('uml'),uml);await draw($('flow'),OV.m.flow);
+ for(const k of names){const b=document.createElement('button');b.textContent=k;b.onclick=()=>show(k);$('chips').append(b)}
+ for(const g of $('uml').querySelectorAll('g.node')){const k=names.find(k=>g.id.includes('classId-'+k+'-'));if(k)g.onclick=()=>show(k)}
+ const missing=OV.m.classes.filter(k=>!OV.c[k]);if(missing.length)$('title').textContent+=' (missing: '+missing.join(', ')+')';
+})();
+</script></body></html>
