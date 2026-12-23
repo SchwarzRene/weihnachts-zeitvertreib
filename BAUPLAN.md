@@ -16,6 +16,18 @@ Ton: Krimi-Drama mit trockenem Humor, comichafte Grafik. Erfundene Orte, Persone
 - **Dichte:** wie im dritten Vorbild: Natur und Kleinkram überall, nichts ist leer, aber jedes Teil gut lesbar.
 - **Figuren:** erwachsene Proportionen (etwa 5 Köpfe hoch), ernste Gesichter, Kleidung der 80er: Raglanshirt, Jeans, Trainingsjacke, Goldkette, Rucksack, Kappe, Sonnenbrille.
 
+### Pixelkunst (gilt für alles, was in der Welt zu sehen ist)
+
+Die Welt oben, aber als **Pixelkunst** wie im fünften Vorbild: klare Pixel, dunkler farbiger Umriss, 3 bis 5 Farbstufen je Material, viel Kleinkram, Laub aus Büscheln. Keine Weichzeichnung, keine Verläufe, keine halbtransparenten Kanten.
+
+- **Raster:** 1 Kunstpixel = 2 Weltpixel, 1 Feld = **24x24 Kunstpixel**. Alle Bilder in Kunstpixeln, `massstab: 0.5` (Bildpixel je Weltpixel). Nie gedreht, nie krumm skaliert; Fahrzeuge in 8 Richtungen oder 3 Ansichten statt Drehung.
+- **Farben:** nur aus `kunst/palette.json`. Umriss: dunkelste Stufe des Materials oder `umriss`, nie reines Schwarz.
+- **Licht** von links oben, Schatten nach rechts unten als einfarbige Fläche (`umriss[0]`, 35 % deckend, harte Kante).
+- **Figuren:** 24 breit, 40 hoch je Bild, Figur etwa 30 Pixel hoch. Wenig Detail, aber sofort unterscheidbar an Umriss, Haaren, Kopfbedeckung und einer Hauptfarbe. `figuren.json`: `{ "breite": 24, "hoehe": 40, "ankerX": 12, "ankerY": 37, "massstab": 0.5, "spalten": 9, "animationen": { "gehen": [0,6], "stehen": [6,1], "zielen": [7,1], "liegen": [8,1] }, ... }`.
+- **Portraits:** 64x64 Pixelkunst, in den Menüs scharf vergrößert (`image-rendering: pixelated`).
+- **Bühne:** Welt in Kunstpixeln zeichnen und mit ganzzahligem Faktor vergrößern, `imageSmoothingEnabled = false`. Der Boden folgt demselben Raster und derselben Palette. Schrift, Namen und Menüs bleiben scharf in voller Auflösung.
+- **Menüs** bleiben im jetzigen Stil, Symbole passend.
+
 ## Spielgefühl
 
 1. **Laufen und reden.** Man klickt Leute auf der Straße an, sieht ihre Werte (Sterne) und heuert sie an: Dealer, Kämpfer, Läufer, Arbeiter.
