@@ -164,10 +164,10 @@
  *      zeuge         hat etwas gesehen                    entlassen    wurde weggeschickt
  *      betrogen      hat durch dich Geld verloren         geholfen     dem hast du geholfen
  *      verraten      hat dich verraten. Erst merken, wenn der Spieler es sicher weiß
- *      umgekommen    der tote Mensch selbst (im Ereignis erscheinen andere)
+ *      umgekommen    jemand aus der Familie, nie der tote Mensch selbst (so liefert es erinnerungFuer() in leumund.js)
  *      brand         ein Haus hat gebrannt, {person} wird nicht benutzt
  *      versprechen   dem hast du etwas versprochen
- *      nichtZurueck  wurde festgehalten und ist nicht wiedergekommen. Ob geredet wurde, spielt keine Rolle
+ *    Die Arten heißen wie in leumund.js. Dessen eigene {damals}-Sätze (mit Ort und Name) passen ebenfalls in alle Texte.
  */
 
 export function betrag(wert, topf) {
@@ -966,10 +966,9 @@ export const ERINNERUNGEN = {
   betrogen: ['als du beim Teilen falsch gezählt hast', 'als die Rechnung nicht stimmte und du es wusstest', 'als du das Geld genommen und dich nicht mehr gemeldet hast'],
   geholfen: ['als du stehen geblieben bist und alle anderen weitergingen', 'als du geholfen hast, ohne nach dem Grund zu fragen', 'als du einmal nicht weggesehen hast'],
   verraten: ['als Fremde auf einmal alles über dich wussten', 'als dein Vertrauen plötzlich einen Preis hatte', 'als jemand geredet hat, der bei dir am Tisch saß'],
-  umgekommen: ['als es zu spät war, noch etwas zu rufen', 'als niemand mehr etwas sagen wollte', 'als es auf einmal so still wurde'],
+  umgekommen: ['als am Abend ein Stuhl frei blieb', 'als niemand mehr etwas sagen wollte', 'als alle noch dachten, es dauere nur eine Nacht'],
   brand: ['als der Himmel über den Dächern rot war', 'als die halbe Straße mit Eimern dastand', 'als es drei Tage lang nach Rauch roch'],
   versprechen: ['als du die Hand darauf gegeben hast', 'als du „versprochen“ gesagt hast, so nebenbei', 'als du dein Wort gegeben hast, weil es gerade gut klang'],
-  nichtZurueck: ['als es hieß, es seien nur ein paar Fragen', 'als alle noch dachten, es dauere eine Nacht', 'als am Tisch ein Stuhl frei blieb'],
 };
 
 export const EREIGNISSE = [
@@ -2147,7 +2146,7 @@ export const EREIGNISSE = [
   },
   {
     id: 'entlassen_kneipe', titel: 'Eigene Theke', bild: 'passant_h', bildVonPerson: true, gewicht: 6, bedingung: { erinnerung: { art: 'entlassen', nachTagen: 6 } },
-    text: 'Über der Tür hängt ein frisch gemaltes Schild, drinnen riecht es nach Farbe. Hinter der Theke steht {person}. Zuletzt habt ihr geredet, {damals}. „Das Beste, was mir passiert ist“, sagt {person} und stellt dir ein Glas hin. „Wütend bin ich trotzdem. Meistens vormittags.“',
+    text: 'Über der Tür hängt ein frisch gemaltes Schild, drinnen riecht es nach Farbe. Hinter der Theke steht {person}. Zuletzt habt ihr euch gesehen, {damals}. „Das Beste, was mir passiert ist“, sagt {person} und stellt dir ein Glas hin. „Wütend bin ich trotzdem. Meistens vormittags.“',
     wahl: [
       { text: 'Eine Runde für alle', kosten: { anteil: 0.02, min: 50, max: 800 }, gut: { text: 'Es sind nur sechs Gäste, aber sie singen wie sechzig. {person} schreibt dir trotzdem einen Bierdeckel. „Hier bist du Kundschaft“, steht darauf.', wirkung: { ansehen: 3, fairness: 3 } } },
       { text: 'Dich entschuldigen', gut: { text: '{person} poliert ein Glas, das längst sauber ist. „Das hat noch keiner gemacht, bei dem ich gegangen bin.“ Das zweite Glas geht aufs Haus.', wirkung: { fairness: 5, stimmung: 3 } } },
@@ -2239,9 +2238,9 @@ export const EREIGNISSE = [
   },
   {
     id: 'umgekommen_teller', titel: 'Ein Teller zu viel', bild: 'passant_e', gewicht: 7, bedingung: { erinnerung: { art: 'umgekommen', nachTagen: 5 } },
-    text: 'Im Lokal am Markt deckt die Wirtin einen Tisch für einen Gast, der nicht kommt. Heute wäre der Geburtstag von {person}. Du weißt, warum der Stuhl leer bleibt. Du warst dabei, {damals}. Die Wirtin weiß es nicht. „Setzen Sie sich doch dazu“, sagt sie.',
+    text: 'Im Lokal am Markt deckt die Wirtin einen Tisch für einen Gast, der nicht kommt. Es wäre heute ein Geburtstag. {person} hat die ganze Familie eingeladen, zum ersten Mal seit damals, {damals}. Du weißt mehr darüber als alle hier. „Setzen Sie sich doch dazu“, sagt die Wirtin.',
     wahl: [
-      { text: 'Dich hinsetzen und zuhören', gut: { text: 'Man erzählt von {person}: der schlechten Singstimme, dem guten Eintopf. Alle lachen, du auch, und dann merkst du, worüber. Du isst auf. Alles andere wäre aufgefallen.', wirkung: { stimmung: -6, ansehen: 2 } } },
+      { text: 'Dich hinsetzen und zuhören', gut: { text: '{person} erzählt von früher: von der schlechten Singstimme, vom guten Eintopf. Alle lachen, du auch, und dann merkst du, worüber. Du isst auf. Alles andere wäre aufgefallen.', wirkung: { stimmung: -6, ansehen: 2 } } },
       { text: 'Sagen, was du weißt', chance: 0.5,
         gut: { text: 'Keiner schreit. Die Wirtin nimmt den Teller weg, wäscht ihn ab und stellt ihn in den Schrank. „Jetzt weiß ich wenigstens, wie viele ich decken muss“, sagt sie.', wirkung: { stimmung: -3, wort: 5, fahndung: 6 } },
         schlecht: { text: 'Es wird so leise, dass man die Straßenbahn hört. Es gibt hier keine Straßenbahn. Jemand hat draußen schon das Auto der Polizei gehört.', wirkung: { fahndung: 18, ansehen: -4 } } },
@@ -2250,7 +2249,7 @@ export const EREIGNISSE = [
   },
   {
     id: 'umgekommen_name', titel: 'Der Name auf der Liste', bild: 'passant_b', gewicht: 5, bedingung: { erinnerung: { art: 'umgekommen', nachTagen: 4 }, mindLeute: 2 },
-    text: 'Ein junger Mann will bei dir anfangen. Stark, höflich, gute Augen. Als du nach dem Nachnamen fragst, ist es derselbe wie bei {person}. Er weiß offenbar nicht, vor wem er steht. Er weiß nichts von damals, {damals}.',
+    text: 'Ein junger Mann will bei dir anfangen. Stark, höflich, gute Augen. „{person} und ich sind verwandt“, sagt er, und da kennst du den Nachnamen. Er weiß offenbar nicht, vor wem er steht. Er weiß nicht, wo du warst, {damals}.',
     wahl: [
       { text: 'Einstellen und schweigen', gut: { text: 'Er ist gut. Er ist der Beste, den du seit Langem hattest. Jedes Mal, wenn er „danke“ sagt, zählst du innerlich bis zehn.', wirkung: { figur: 'kaempfer', stimmung: -3 } } },
       { text: 'Ihm eine Stelle woanders besorgen', kosten: { anteil: 0.03, min: 80, max: 1000 }, gut: { text: 'Eine Werkstatt, zwei Städte weiter, ehrlich und langweilig. „Warum tun Sie das für mich?“, fragt er. „Ich kannte mal jemanden, der so hieß“, sagst du.', wirkung: { fairness: 5 } } },
@@ -2381,12 +2380,12 @@ export const EREIGNISSE = [
     ],
   },
   {
-    id: 'nicht_zurueck_mantel', titel: 'Ein Mantel am Haken', bild: 'passant_c', gewicht: 9, bedingung: { erinnerung: { art: 'nichtZurueck', nachTagen: 2 } },
-    text: 'Der Mantel von {person} hängt noch da. Seit damals, {damals}, hat ihn niemand angefasst. Heute steht die Schwester im Flur und möchte ihn abholen. „Man sagt mir nicht, wie es war“, sagt sie. „Nur, dass ich jetzt die Miete allein zahle.“',
+    id: 'nicht_zurueck_mantel', titel: 'Ein Mantel am Haken', bild: 'passant_c', gewicht: 9, bedingung: { erinnerung: { art: 'umgekommen', nachTagen: 2 } },
+    text: 'Am Haken im Flur hängt noch ein Mantel. Seit damals, {damals}, hat ihn niemand angefasst. Heute steht {person} davor und möchte ihn abholen, für die Familie. „Man sagt mir nicht, wie es war“, sagt {person}. „Nur, dass ich jetzt die Miete allein zahle.“',
     wahl: [
-      { text: 'Die Familie dauerhaft versorgen', kosten: { anteil: 0.12, min: 400, max: 12000 }, gut: { text: 'Sie nimmt es an, mit geradem Rücken. Den Mantel lässt sie hängen. „Dann vergessen Sie es nicht“, sagt sie. Abends geht jeder deiner Leute einmal daran vorbei.', wirkung: { loyalitaet: 0.6, fairness: 8 } } },
-      { text: 'Ihr den Mantel geben und dabeistehen', gut: { text: 'In der Tasche ist noch ein Busfahrschein, hin und zurück. Sie steckt ihn wieder hinein. Du suchst einen Satz, und sie wartet höflich, bis du es aufgibst.', wirkung: { stimmung: -5, loyalitaet: -0.1 } } },
-      { text: 'Sagen, dass jeder wusste, worauf er sich einlässt', gut: { text: '„Nein“, sagt die Schwester. „Das wussten nur Sie.“ Am nächsten Morgen fehlen am Haken noch zwei andere Mäntel. Die Leute kommen wieder. Aber sie hängen nichts mehr auf.', wirkung: { loyalitaet: -0.7, stimmung: -12, fairness: -8 } } },
+      { text: 'Die Familie dauerhaft versorgen', kosten: { anteil: 0.12, min: 400, max: 12000 }, gut: { text: '{person} nimmt es an, mit geradem Rücken. Der Mantel bleibt hängen. „Dann vergessen Sie es nicht“, sagt {person}. Abends geht jeder deiner Leute einmal daran vorbei.', wirkung: { loyalitaet: 0.6, fairness: 8 } } },
+      { text: 'Den Mantel geben und dabeistehen', gut: { text: 'In der Tasche ist noch ein Busfahrschein, hin und zurück. {person} steckt ihn wieder hinein. Du suchst einen Satz, und {person} wartet höflich, bis du es aufgibst.', wirkung: { stimmung: -5, loyalitaet: -0.1 } } },
+      { text: 'Sagen, dass jeder wusste, worauf er sich einlässt', gut: { text: '„Nein“, sagt {person}. „Das wussten nur Sie.“ Am nächsten Morgen fehlen am Haken noch zwei andere Mäntel. Die Leute kommen wieder. Aber sie hängen nichts mehr auf.', wirkung: { loyalitaet: -0.7, stimmung: -12, fairness: -8 } } },
     ],
   },
   {
