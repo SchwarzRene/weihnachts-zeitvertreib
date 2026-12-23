@@ -328,6 +328,15 @@ Glück gehört ins Spiel. Der **Preis einer Firma folgt dem Markt**: Nach einem 
 - Hebel: Riesen bis 10x, solide 5x, wechselhaft 2x, `zock` keiner.
 - Die Börse zeigt die Klasse in einem Wort und mit Symbol („sicher“, „solide“, „wechselhaft“, „Zockerpapier“).
 
+**Zwei Kryptowährungen** (`KRYPTO` in `boerse.js`: `palmcoin`, `mausmark`) für den schnellen Zufall am Anfang. Bewusst nicht zeitgemäß: Ein Bastler betreibt sie in seiner Garage auf drei Heimcomputern, die Stadt lacht darüber.
+
+- Sehr wild: Verdopplung oder Halbierung innerhalb von Minuten ist normal, ab und zu ein Absturz um 90 % oder kurzer Rausch. Erwartungswert etwa null, abzüglich Gebühr.
+- **Kleiner Markt:** höchstens 1.000 $ Einsatz je Währung. Verkaufen drückt den Kurs, ausgezahlt werden höchstens 5.000 $ je Verkauf, und mehr als etwa **8.000 $ Gewinn insgesamt je Spieler** gibt der Markt nicht her („Der Bastler hat kein Geld mehr“). Verlieren kann man nur den Einsatz. Danach bleibt es ein Spaß mit Kleingeld (Einsatz bis 100 $).
+- Kaufen und verkaufen überall über das Menü der Börse, bar oder Bank (Gewinn auf die Bank). Kein Hebel, keine Anteile.
+- Zweck: Jeder startet anders. Einer hat nach zehn Minuten 4.000 $ für die erste große Lieferung, ein anderer steht wieder im Laden. Das Ziel bleibt das Imperium.
+
+Allgemein gilt: Börse, Krypto und Kasino sind Anschub und Nebenschauplatz. Auf Dauer bringt der Handel mit eigenen Leuten, Lagern und Feldern deutlich mehr.
+
 ## Rivalen, die mitspielen
 
 Vipern und Krone (und bei nur 1 oder 2 Spielern noch die Gruppe `docks`) wirtschaften nach **festen, durchschaubaren Regeln**, ohne KI-Dienst: eigene Kasse, Einnahmen je Gebiet, Ziele nach Charakter. Vipern: aggressiv, sparen auf Waffen. Krone: reich, bauen, kaufen Anteile, bestechen. Docks: Transport, Überfälle auf Laster. Jeder hält eine Reserve, bietet mit, baut, kauft, greift schwache Nachbarn an und verschont starke.
