@@ -11,7 +11,7 @@
 //   Das Imperium ruft: tick, neuerTag, befehl, moeglich (Figuren und die Orte polizei, kaserne, rathaus, klub, radio, pirat), stand,
 //            netzRaus/netzRein (Ereignisse 'sender', 'schmiergeld', 'spitzel'), gebietRaus/gebietRein (IDs 'sender:*', 'person:*'),
 //            ereignis('verrat', { figur }), ereignis('blitzer', { x, y }), ereignis('gewalt', { viertel }), ereignis('hilfe', { figur }),
-//            dienstAktiv('wegschauen'|'durchfahrt', { viertel, ziel }) vor jeder Kontrolle oder dienstVerbraucht(dienst) -> bool beim Einlösen.
+//            dienstAktiv('wegschauen'|'durchfahrt', { viertel, ziel }) -> Dienst oder null, dann dienstVerbraucht(dienst) -> bool, erst wenn wirklich kontrolliert würde: Das löst ihn ein.
 //            frage(figur, thema, betrag, vonFigur) und zahlungErhalten(figur|ort, betrag, zweck, vonFigur) für geschickte Leute.
 //            Figuren in `informanten` dürfen nicht wie Passanten aufgeräumt werden.
 //
@@ -807,9 +807,9 @@ export class Spitzel {
     this.#melden(`${d.name} sagt, die Akte sei erledigt.`, 'info');
   }
 
-  /** Hat jemand für diese Stelle versprochen wegzuschauen, und hält er sich daran? */
+  /** Hat jemand für diese Stelle etwas versprochen? Liefert den Dienst oder null. Ob das Versprechen gilt, zeigt erst dienstVerbraucht(dienst). */
   dienstAktiv(art, { viertel, ziel } = {}) {
-    return this.dienste.some((d) => d.art === art && d.rest > 0 && this.#haelt.get(d) && (!d.ziel || d.ziel === ziel || d.ziel === viertel));
+    return this.dienste.find((d) => d.art === art && d.rest > 0 && (!d.ziel || d.ziel === ziel || d.ziel === viertel)) ?? null;
   }
 
   /** Für logistik.js und fahren.js: löst die Gefälligkeit ein. false = er hat das Geld genommen und schaut trotzdem hin. */

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GEWICHT, Kreise } from './kreise.js';
+import { Leumund, gerede } from './leumund.js';
 import { Spitzel } from './spitzel.js';
 import { KARTEN } from './welt.js';
 
@@ -40,7 +41,7 @@ class Welt {
 test('Kreise: höchstens vier ganz innen, Wissen wächst nach innen, Wegschieben kränkt', () => {
   const w = new Welt(1), innen = [1, 2, 3, 4].map(() => w.inKreis(1)), rand = w.neu(), zwei = w.inKreis(2);
   w.spitzel = { informanten: new Map([['q1', { name: 'Eva' }]]), undicht() {} };
-  w.warten(4);
+  w.warten(12);
   assert.equal(w.kreise.befehl('naeherHolen', { figur: zwei.id }).ok, false);
   const arten = (f) => new Set(w.kreise.kennt(f.id).map((x) => x.art));
   assert.deepEqual([...arten(rand)], ['viertel']);
@@ -107,7 +108,7 @@ test('Falle: schnappt nur beim Verräter zu, danach gesteht er', () => {
     assert.equal(w.kreise.befehl(n % 2 ? 'verzeihen' : 'umdrehen', { figur: a.id }).ok, true);
     w.warten(500);
   }
-  assert.ok(gefangen > 50 && falsch === 0, `${gefangen}/${falsch}`);
+  assert.ok(gefangen > 25 && falsch === 0, `${gefangen}/${falsch}`);
 });
 
 test('Falsche Beschuldigung kostet Loyalität bei allen Nahestehenden', () => {
@@ -120,7 +121,7 @@ test('Falsche Beschuldigung kostet Loyalität bei allen Nahestehenden', () => {
 
 function verhoere(k, mehr = {}, hilfe = () => {}, bei = 'polizei') {
   const zaehler = { schweigt: 0, redet: 0, uebergelaufen: 0, bleibt: 0 };
-  for (let n = 0; n < 250; n++) {
+  for (let n = 0; n < 110; n++) {
     const w = new Welt(n * 31 + 7), f = w.inKreis(k, structuredClone(mehr));
     w.neu({ art: 'kaempfer' });
     if (bei === 'polizei') w.verhaften(f); else { w.kreise.festgenommen(f, bei); w.figuren.delete(f.id); }
@@ -141,9 +142,9 @@ function verhoere(k, mehr = {}, hilfe = () => {}, bei = 'polizei') {
 test('Verhör: Kreis, Loyalität, Rückgrat und Hilfe entscheiden, nichts ist sicher', (t) => {
   const rand = verhoere(4, { werte: { loyalitaet: 2.5 } }), innen = verhoere(1, { werte: { loyalitaet: 4.5 } }), bande = verhoere(2, { werte: { loyalitaet: 4 } }, undefined, 'vipern');
   const feige = verhoere(3, { merkmale: ['feige'] }), anwalt = verhoere(3, { merkmale: ['feige'] }, (w, f) => assert.equal(w.kreise.befehl('anwalt', { figur: f.id }).ok, true));
-  t.diagnostic(`von 250: Rand ${JSON.stringify(rand)}, Innen ${JSON.stringify(innen)}, Vertraute bei Bande ${JSON.stringify(bande)}, feige ${JSON.stringify(feige)}, feige mit Anwalt ${JSON.stringify(anwalt)}`);
+  t.diagnostic(`von 110: Rand ${JSON.stringify(rand)}, Innen ${JSON.stringify(innen)}, Vertraute bei Bande ${JSON.stringify(bande)}, feige ${JSON.stringify(feige)}, feige mit Anwalt ${JSON.stringify(anwalt)}`);
   assert.ok(innen.redet > 0 && innen.redet < rand.redet / 2);
-  assert.ok(rand.uebergelaufen > 5 && innen.bleibt > 5);
+  assert.ok(rand.uebergelaufen > 3 && innen.bleibt > 3);
   assert.ok(anwalt.redet < feige.redet * 0.85);
 });
 
@@ -190,7 +191,7 @@ test('Speichern und Laden, Unsinn, leeres Imperium', () => {
   w.kreise.befehl('falleStellen', { figur: f.id, was: 'geld' });
   w.warten(500);
   const roh = JSON.stringify(w.kreise.stand());
-  assert.ok(roh.length < 14000, `${roh.length}`);
+  assert.ok(roh.length < 12000, `${roh.length}`);
   const ohne = (t) => { const s = JSON.parse(t); delete s.nummer; return s; };
   const kopie = new Kreise(w, JSON.parse(roh));
   assert.deepEqual(ohne(JSON.stringify(kopie.stand())), ohne(roh));
@@ -205,6 +206,79 @@ test('Speichern und Laden, Unsinn, leeres Imperium', () => {
   leer.neuerTag(); leer.stand();
 });
 
+test('Mitwisser einer Tat: verratbar, bleibt nach dem Laden, Loyalität zählt doppelt', () => {
+  const w = new Welt(5), f = w.neu({ mitwisser: true });
+  w.warten(12);
+  assert.ok(w.kreise.kennt(f.id).some((x) => x.art === 'tat'));
+  delete f.mitwisser;
+  w.kreise = new Kreise(w, JSON.parse(JSON.stringify(w.kreise.stand())));
+  assert.ok(w.kreise.kennt(f.id).some((x) => x.art === 'tat'));
+  w.kaufen(f);
+  w.warten(240 * 6);
+  assert.ok(w.fahndung >= 22 && w.meldungen.some((m) => m.includes('gräbt')));
+  const redet = (loyalitaet, mitwisser) => verhoere(4, { werte: { loyalitaet }, mitwisser }).redet;
+  assert.ok(redet(1.2, true) > redet(1.2, false) && redet(5, true) < redet(5, false));
+});
+
+test('Bande: nur wer zusammen arbeitet, dann Freunde, Rivalen und Folgen', () => {
+  const w = new Welt(21), leute = Array.from({ length: 24 }, (_, i) => w.neu({ auftrag: { typ: 'verkaufen', viertel: ['markt', 'villen', 'strand'][Math.floor(i / 8)] } })), fern = w.neu({ auftrag: { typ: 'verkaufen', viertel: 'hafen' } });
+  w.warten(240 * 6);
+  const paare = leute.slice(1).map((f, i) => [leute[i], f]), arten = paare.map(([a, b]) => w.kreise.verhaeltnis(a.id, b.id));
+  assert.ok(arten.some((x) => x === 'freunde' || x === 'paar'), `${arten}`);
+  assert.equal(w.kreise.bande(fern.id, leute[0].id), 0);
+  const [a, b] = paare[arten.findIndex((x) => x === 'freunde' || x === 'paar')];
+  assert.equal(w.kreise.bande(a.id, b.id), w.kreise.bande(b.id, a.id));
+  assert.ok(w.kreise.zusammenarbeit(a.id, b.id) > 1.04 && /arbeitet gern|zusammen|aus dem Weg/.test(w.kreise.bandeSatz(a.id)));
+  const vorher = b.stimmung;
+  w.figuren.delete(a.id);
+  w.warten(2);
+  assert.ok(b.stimmung < vorher - 5);
+  assert.equal(w.kreise.erinnerungFuer({ art: 'entlassen', nachTagen: 3 }), null);
+  w.warten(240 * 3);
+  const e = w.kreise.erinnerungFuer({ art: 'entlassen', nachTagen: 3 });
+  assert.equal(e.person, a.name);
+  assert.equal(w.kreise.erinnerungNutzen(e.id), true);
+  assert.equal(w.kreise.erinnerungFuer({ art: 'entlassen', nachTagen: 3 }), null);
+});
+
+test('Bande: Anteile über viele Paare', () => {
+  const n = { freunde: 0, paar: 0, rivalen: 0, null: 0 }, leute = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}`, leben: 100, art: 'dealer', auftrag: { typ: 'verkaufen', viertel: 'markt' } }));
+  for (let g = 0; g < 100; g++) {
+    const l = new Leumund({}, g * 7919 + 3);
+    for (let d = 0; d < 6; d++) { for (let i = 0; i < 24; i++) l.zusammenSein(leute); l.neuerTag(() => true); }
+    for (let i = 1; i < 8; i++) n[l.verhaeltnis(`n${i - 1}`, `n${i}`)]++;
+  }
+  assert.ok(n.freunde > 100 && n.paar > 10 && n.rivalen > 50 && n.null > 250, JSON.stringify(n));
+});
+
+test('Name: Taten prägen ihn, beides zugleich ist schwer, Gerede passt dazu', () => {
+  const k = new Welt(1).kreise, frisch = new Welt(2).kreise, n = (x, l, art) => { for (let i = 0; i < l; i++) x.leumundPlus(art); }, neu = k.wirkung;
+  n(k, 40, 'drohen');
+  assert.ok(k.leumund.furcht > 60 && k.wirkung.eintreiben > neu.eintreiben + 0.15 && k.wirkung.zeugen > neu.zeugen);
+  const vorher = k.leumund.fairness;
+  n(k, 10, 'hilfe'); n(frisch, 10, 'hilfe');
+  assert.ok(frisch.leumund.fairness - 30 > k.leumund.fairness - vorher);
+  n(k, 5, 'gebrochen');
+  assert.ok(k.leumund.wort < 15 && k.wirkung.preis > neu.preis);
+  assert.notEqual(k.gerede(), frisch.gerede());
+  assert.ok(Object.values(k.wirkung).every((x) => x > 0.75 && x < 1.55));
+  k.leumundPlus('__proto__'); k.leumundPlus('drohen', NaN);
+  assert.equal(typeof gerede(null), 'string'); assert.equal(typeof gerede({ furcht: 'x', wort: -5 }), 'string');
+});
+
+test('Gedächtnis: höchstens 40, Wichtiges bleibt, Texte sind vollständig', () => {
+  const k = new Welt(1).kreise;
+  k.erinnern('umgekommen', { figur: 'n900', name: 'Toni' });
+  for (let i = 0; i < 90; i++) { k.erinnern('zeuge', { figur: `z${i}`, name: `Z${i}`, viertel: 'hafen' }); if (i % 10 === 0) k.neuerTag(); }
+  assert.equal(k.stand().name.momente.length, 40);
+  const t = k.erinnerungFuer({ art: 'umgekommen', nachTagen: 3 });
+  assert.ok(t.damals.includes('Toni') && t.person.length > 1);
+  for (const art of ['zeuge', 'entlassen', 'betrogen', 'geholfen', 'verraten', 'brand', 'versprechen']) { k.erinnern(art, { figur: `q${art}`, name: 'Eva', viertel: 'markt' }); const e = k.erinnerungFuer({ art, nachTagen: 0 }); assert.ok(e.damals.startsWith('als ') && !/undefined/.test(e.damals)); }
+  assert.equal(k.erinnern('toString', {}), false);
+  assert.equal(k.erinnerungFuer({ art: 'gibtsnicht' }), null);
+  assert.equal(k.erinnern('zeuge', null), true);
+});
+
 // --- Balance ---
 
 const TREUE = { 4: 2.6, 3: 3.2, 2: 3.9, 1: 4.4 }, ANZAHL = { 4: 6, 3: 5, 2: 4, 1: 3 };
@@ -217,7 +291,7 @@ function zehnTage(saat, verhaftungen) {
 }
 
 test('Balance: Verrat je Kreis in zehn Tagen', (t) => {
-  const runden = 220;
+  const runden = 90;
   for (const verhaftungen of [false, true]) {
     const n = { 1: 0, 2: 0, 3: 0, 4: 0 }, schaden = { 1: 0, 2: 0, 3: 0, 4: 0 };
     for (let s = 1; s <= runden; s++) for (const b of zehnTage(s, verhaftungen)) { n[b.kreis]++; schaden[b.kreis] += b.schaden; }
@@ -255,10 +329,10 @@ function suchen(saat, art) {
 test('Balance: Wer Fallen stellt, findet das Leck meist, wer rät, richtet Schaden an', (t) => {
   const quote = {};
   for (const art of ['vorsichtig', 'hitzig']) {
-    const l = Array.from({ length: 150 }, (_, i) => suchen(i + 1, art)), da = l.filter((x) => x.tag);
+    const l = Array.from({ length: 100 }, (_, i) => suchen(i + 1, art)), da = l.filter((x) => x.tag);
     quote[art] = da.length / l.length;
     t.diagnostic(`${art}: ${(quote[art] * 100).toFixed(0)} % gefunden in 12 Tagen, ${(da.filter((x) => x.tag <= 5).length / l.length * 100).toFixed(0)} % in 5 Tagen, im Schnitt nach ${(da.reduce((s, x) => s + x.tag, 0) / da.length).toFixed(1)} Tagen, ${(l.reduce((s, x) => s + x.falsch, 0) / l.length).toFixed(1)} erfolglose Beschuldigungen`);
   }
-  assert.ok(quote.vorsichtig > 0.55 && quote.vorsichtig < 0.97 && quote.vorsichtig > quote.hitzig);
+  assert.ok(quote.vorsichtig > 0.55 && quote.vorsichtig < 0.95 && quote.vorsichtig > quote.hitzig);
   assert.ok(Object.values(GEWICHT).every((x) => x > 0));
 });

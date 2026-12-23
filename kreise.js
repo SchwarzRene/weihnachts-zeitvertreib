@@ -1,10 +1,10 @@
 // Vier Kreise des Vertrauens, Verrat und Verhör. Ohne DOM, gehört zu einem Imperium.
 //
 // Vom Imperium gebraucht (fehlt etwas davon, läuft es ohne weiter):
-//   lesen:   zufall(), zeit [s, vor `new Kreise` gesetzt], ich, figuren, figur(id), listen.eigene, maxLeute, konto, haft [Einträge aus verhaften()],
+//   lesen:   zufall(), zeit [s, vor `new Kreise` gesetzt], ich, figuren, figur(id), konto, haft [Einträge aus verhaften()],
 //            razzia { ziel, viertel, bis }, bauten, gunst.polizei, logistik { verdacht, fahrplaene, entnehmen(platz, n), bestand }, spitzel, rivalen.gruppen
-//            Figuren: werte.loyalitaet 1..5, merkmale, stimmung 0..100, auftrag, vorarbeiter
-//   rufen:   zahlen(betrag, 'bar'|'bank'), melden(text, art), fahndungPlus(n, grund), hitzePlus(viertel, n, grund), nahe(ort), zaehlen(typ, n),
+//            Figuren: werte.loyalitaet 1..5, merkmale, stimmung 0..100, auftrag, lohn, mitwisser [von fahren.js: hat geholfen, etwas verschwinden zu lassen]
+//   rufen:   zahlen(betrag, 'bar'|'bank'), melden(text, art), fahndungPlus(n, grund), hitzePlus(viertel, n, grund), zaehlen(typ, n),
 //            zurueck(haftEintrag) -> Figur          Figur wieder in die Stadt setzen, wie beim Freikaufen
 //            razziaPlanen(ziel, wartezeit)          ziel = 'versteck' oder figurId
 //            truppe(bande, { figur }, anzahl)       Schläger vorbeischicken
@@ -13,20 +13,25 @@
 //            festgenommen(figur|haftEintrag, bei)   Einträge in `haft` findet kreise.js auch selbst; nötig ist der Ruf, wenn eine Bande jemanden verschleppt
 //            ereignis('tot', { figur }), ereignis('tat', { figuren }) [gemeinsam gekämpft, geliefert], ereignis('gewissen', { figuren }) [jemand kam um], ereignis('absage', { figur })
 //
+//            erinnern(art, { figur, name, viertel })  zeuge, entlassen, betrogen, geholfen, verraten, umgekommen, brand, versprechen
+//            leumundPlus(art, mal)                  drohen, gewalt, tot, unbeteiligte, zahltag, saeumig, hilfe, gehalten, gebrochen, betrogen
+//   Andere Regeln dürfen lesen: wirkung (Faktoren um 1), zusammenarbeit(a, b), verhaeltnis(a, b), leumund, gerede()
+//
 // Wer undicht ist, steht nur in privaten Feldern und im Spielstand. `undicht(id)` ist allein für spitzel.js da, nie für die Oberfläche.
 
 import { KARTEN } from './welt.js';
 import { wuerfel } from './bank.js';
+import { Leumund, gerede } from './leumund.js';
 import { EIGENE, TAG, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text as saubererText, wert, zahl } from './regeln-werte.js';
 
 export const INNEN = 4;
-const HOECHSTENS = { personen: 50, wissen: 14, fallen: 3, vorfaelle: 12, buch: 30 };
+const HOECHSTENS = { personen: 60, wissen: 14, fallen: 3, vorfaelle: 12, buch: 30 };
 const ABSCHNITT = 60;           // so oft entscheidet sich im Verhör etwas
 const NAMEN = { 4: 'Rand', 3: 'Leute', 2: 'Vertraute', 1: 'Innerer Kreis' };
 // Verrat je Spieltag ohne besonderen Grund. Klein, aber nie null.
 const GRUNDCHANCE = { 4: 0.0085, 3: 0.0045, 2: 0.0018, 1: 0.0008 };
 const HALT = { 4: 0, 3: 0.06, 2: 0.15, 1: 0.24 };
-export const GEWICHT = { viertel: 1, kontakt: 2, plan: 4, route: 5, informant: 5, lager: 6, kasse: 7, versteck: 10 };
+export const GEWICHT = { viertel: 1, kontakt: 2, plan: 4, route: 5, informant: 5, lager: 6, kasse: 7, tat: 8, versteck: 10 };
 const GRUENDE = ['geldnot', 'angebot', 'kraenkung', 'angst', 'gewissen', 'ehrgeiz', 'druck'];
 const BANDEN = { vipern: 'die Vipern', krone: 'die Krone', docks: 'die Docks' };
 const WO = { hafen: 'am Hafen', altstadt: 'in der Altstadt', markt: 'im Marktviertel', villen: 'auf dem Villenhügel', industrie: 'im Industrieviertel', strand: 'am Strand', siedlung: 'in der Siedlung', zentrum: 'im Zentrum', umland: 'im Umland' };
@@ -64,6 +69,7 @@ export class Kreise {
   #verhoere = new Map();    // figurId -> { abschnitt, druck, gebrochen: 0..3, anwalt, familie, eintrag }
   #fallen = [];             // { id, figur, was, viertel, bis, zu }
   #folgen = [];             // Verratenes, das bald Folgen hat: { an, art, bezug, wer, ab }
+  #name;                    // leumund.js: Bande, Name, Gedächtnis
   #buch = [];               // was wirklich geschah: { id, kreis, grund, zeit, schaden, an }, für Auflösung und Tests
 
   constructor(imperium, stand = null) {
@@ -76,6 +82,7 @@ export class Kreise {
     const s = istObjekt(stand) ? stand : {}, jetzt = this.zeit;
     this.geheim = ganz(s.geheim, 0, 1e9, Math.floor(this.zufall() * 1e9));
     this.tag = ganz(s.tag, 0, 1e6);
+    this.#name = new Leumund(imperium, this.geheim, s.name);
     this.nummer = ganz(s.nummer, 0, 1e9);
     for (const p of liste(s.leute).slice(0, HOECHSTENS.personen)) {
       if (!istObjekt(p) || !kurzeId(p.id)) continue;
@@ -99,6 +106,7 @@ export class Kreise {
     for (const v of liste(s.vorfaelle).slice(-HOECHSTENS.vorfaelle)) if (istObjekt(v) && saubererText(v.text, 220)) this.vorfaelle.push({ id: `v${++this.nummer}`, text: saubererText(v.text, 220), art: wert(GEWICHT, v.art) ? v.art : 'viertel', bezug: kurzeId(v.bezug) ?? '', zeit: jetzt - zahl(v.alter, 0, 1e6), mitwisser: liste(v.mitwisser).filter(kurzeId).slice(0, 12) });
     for (const b of liste(s.buch).slice(-HOECHSTENS.buch)) if (istObjekt(b) && GRUENDE.includes(b.grund)) this.#buch.push({ nr: ganz(b.nr, 0, 1e9), id: kurzeId(b.id) ?? '', kreis: ganz(b.kreis, 1, 4, 4), grund: b.grund, tag: ganz(b.tag, 0, 1e6), schaden: ganz(b.schaden, 0, 1e6), an: kurzeId(b.an) ?? 'polizei', dauerhaft: b.dauerhaft === true });
     this.letzteRazzia = 0;
+    this.takt = 2;          // gleich beim ersten Tick alle Leute ansehen
   }
 
   #paare(x) { return liste(x).filter((e) => Array.isArray(e) && wert(GEWICHT, e[0]) && typeof e[1] === 'string' && e[1].length <= 40).slice(0, HOECHSTENS.wissen).map(([art, bezug]) => [`${art}:${bezug}`, { art, bezug }]); }
@@ -112,6 +120,42 @@ export class Kreise {
   #ist(p, merkmal) { return p.merkmale.includes(merkmal); }
   #wo(platz) { return WO[KARTEN.stadt.bauplaetze.find((b) => b.id === platz)?.viertel] ?? 'in der Stadt'; }
 
+  // --- Name, Bande, Gedächtnis (leumund.js) ---
+
+  get leumund() { return { ...this.#name.name }; }
+  get wirkung() { return this.#name.wirkung; }
+  gerede() { return gerede(this.#name.name, `${this.imperium.name ?? ''}|${Math.floor(this.tag / 2)}`); }
+  leumundPlus(art, mal) { this.#name.tat(art, mal); }
+  bande(a, b) { return this.#name.band(a, b); }
+  verhaeltnis(a, b) { return this.#name.verhaeltnis(a, b); }
+  zusammenarbeit(a, b) { return this.#name.zusammenarbeit(a, b); }
+  /** Halber Satz fürs Menü: „arbeitet gern mit Mira“, oder leer. */
+  bandeSatz(id) { return this.#name.satz(id, (x) => this.#figur(x)?.name ?? this.#leute.get(x)?.name); }
+  erinnern(art, daten) { return this.#name.erinnern(art, daten, this.tag); }
+  /** { id, art, person, damals, figur, viertel, vorTagen } oder null. Reine Abfrage, danach erinnerungNutzen(id). */
+  erinnerungFuer(bedingung) { return this.#name.erinnerungFuer(bedingung, this.tag); }
+  erinnerungNutzen(id) { return this.#name.erinnerungNutzen(id); }
+
+  #streit = (a, b) => {
+    if (this.zufall() > 0.004) return;
+    this.#stimmungPlus(a.id, -5); this.#stimmungPlus(b.id, -5);
+    this.#name.bandPlus(a.id, b.id, -4);
+    this.#melden(`${a.name} und ${b.name} streiten. Zusammen schickt man die beiden besser nicht.`, 'info');
+  };
+
+  /** Jemand ist fort: Freunde trauern, Partner denken selbst ans Gehen, Rivalen atmen auf. */
+  #abschied(id, name, { tot = false, schuld = true } = {}) {
+    for (const { id: x, verhaeltnis } of this.#name.verbundene(id)) {
+      const p = this.#leute.get(x);
+      if (!p || p.weg) continue;
+      if (verhaeltnis === 'rivalen') { this.#stimmungPlus(x, 3); continue; }
+      const mal = verhaeltnis === 'paar' ? 2 : 1;
+      this.#stimmungPlus(x, -10 * mal);
+      if (schuld) { this.#grundPlus(p, tot ? 'gewissen' : 'kraenkung', 18 * mal); this.#loyalPlus(x, -0.12 * mal); }
+      if (verhaeltnis === 'paar') this.#melden(`${p.name} spricht seit der Sache mit ${name} kaum noch.`, 'info');
+    }
+  }
+
   // --- Personen ---
 
   #person(f) {
@@ -121,6 +165,7 @@ export class Kreise {
       this.#leute.set(f.id, p);
       if (this.#leute.size > HOECHSTENS.personen) { const alt = [...this.#leute].find(([id, x]) => x.weg && !this.gefangen.has(id)); if (alt) this.#leute.delete(alt[0]); }
     }
+    p.name = saubererText(f.name, 30) || p.name;
     p.loyal = zahl(f.werte?.loyalitaet, 1, 5, 3);
     p.stimmung = zahl(f.stimmung, 0, 100, 60);
     p.merkmale = liste(f.merkmale).slice(0, 4);
@@ -131,6 +176,9 @@ export class Kreise {
   #rueckgrat(id, p) {
     return klemme(wuerfel(`${this.geheim}|${id}|rueckgrat`) + (this.#ist(p, 'mutig') ? 0.2 : 0) + (this.#ist(p, 'treu') ? 0.15 : 0) - (this.#ist(p, 'feige') ? 0.35 : 0) - (this.#ist(p, 'verraeter') ? 0.15 : 0), 0, 1);
   }
+
+  /** Wer bei einer Tat geholfen hat, dessen Loyalität zählt doppelt, in beide Richtungen. */
+  #mitwisser(p) { return p.weiss.has('tat:'); }
 
   #loyalPlus(id, n) {
     const f = this.#figur(id), p = this.#leute.get(id);
@@ -145,15 +193,16 @@ export class Kreise {
 
   /** Loyalität und Laune in Worten. Wer verrät, spielt weiter, was er vorher war. */
   eindruck(id) {
-    const p = this.#leute.get(id);
+    const p = this.#da(id) ?? this.#leute.get(id);
     if (!p) return 'Kennst du kaum.';
-    const spielt = Boolean(p.leck) && !p.enttarnt, t = (p.loyal - 1) / 4 * 0.7 + p.stimmung / 100 * 0.3 + (spielt ? 0.12 : 0);
+    // Wo man sich fürchtet, verrät man heimlicher.
+    const spielt = Boolean(p.leck) && !p.enttarnt, auffaellig = 0.4 - this.#name.name.furcht * 0.0025, t = (p.loyal - 1) / 4 * 0.7 + p.stimmung / 100 * 0.3 + (spielt ? 0.12 : 0);
     const satz = t > 0.8 ? 'Würde für dich durchs Feuer gehen.' : t > 0.6 ? 'Steht zu dir.' : t > 0.42 ? 'Macht seine Arbeit.' : t > 0.25 ? 'Bleibt, solange es sich lohnt.' : 'Hat innerlich schon gepackt.';
     const w = (n) => wuerfel(`${this.geheim}|${id}|${n}|${Math.floor(this.tag / 2)}`);
     // Sorgen bemerkt man eher bei Leuten, die einem nahe sind; nervös wirken auch Unschuldige.
     const sorge = GRUENDE.reduce((a, b) => (p.gruende[b] > p.gruende[a] ? b : a));
     if (p.gruende[sorge] >= 30 && w('sorge') < 0.75 - 0.12 * p.kreis) return `${satz} ${p.name} ${nimm(SORGEN[sorge], () => w('welche'))}.`;
-    if (w('nervoes') < (spielt ? 0.4 : 0.1)) return `${satz} ${p.name} ${nimm(NERVOES, () => w('wie'))}.`;
+    if (w('nervoes') < (spielt ? auffaellig : 0.1)) return `${satz} ${p.name} ${nimm(NERVOES, () => w('wie'))}.`;
     if (p.kreis > 1 && !spielt && p.tage >= [0, 0, 12, 6, 2][p.kreis] && p.loyal >= 3.5) return `${satz} Bereit für mehr Vertrauen.`;
     return satz;
   }
@@ -188,10 +237,11 @@ export class Kreise {
   }
 
   /** Was man in seinem Kreis erzählt bekommt. */
-  #einweihen(f, p) {
+  #einweihen(f, p, eigene = this.#eigene()) {
     const i = this.imperium;
     if (f.auftrag?.viertel) this.#lernt(p, 'viertel', f.auftrag.viertel);
-    if (p.kreis <= 3) for (const g of this.#eigene().filter((g) => g !== f && g.art === 'dealer' && g.auftrag?.viertel && g.auftrag.viertel === f.auftrag?.viertel).slice(0, 2)) this.#lernt(p, 'kontakt', g.id);
+    if (f.mitwisser === true) this.#lernt(p, 'tat');
+    if (p.kreis <= 3) for (const g of f.auftrag?.viertel ? eigene.filter((g) => g !== f && g.art === 'dealer' && g.auftrag?.viertel === f.auftrag.viertel).slice(0, 2) : []) this.#lernt(p, 'kontakt', g.id);
     if (p.kreis <= 2) {
       for (const [platz, b] of i.bauten?.entries?.() ?? []) if (b?.besitzer === 'ich' && b.art === 'lager') this.#lernt(p, 'lager', platz);
       for (const r of liste(i.logistik?.fahrplaene).slice(0, 4)) this.#lernt(p, 'route', r.id);
@@ -199,7 +249,7 @@ export class Kreise {
     }
     if (p.kreis === 1) {
       this.#lernt(p, 'versteck'); this.#lernt(p, 'kasse');
-      for (const g of this.#eigene()) if (g.auftrag?.typ === 'angreifen' && g.auftrag.viertel) this.#lernt(p, 'plan', g.auftrag.viertel);
+      for (const g of eigene) if (g.auftrag?.typ === 'angreifen' && g.auftrag.viertel) this.#lernt(p, 'plan', g.auftrag.viertel);
     }
   }
 
@@ -222,18 +272,19 @@ export class Kreise {
     this.uhr += dt;
     if ((this.takt += dt) < 2) return;
     this.takt = 0;
-    const i = this.imperium, jetzt = this.zeit, da = new Set();
-    for (const f of this.#eigene()) {
+    const i = this.imperium, jetzt = this.zeit, da = new Set(), eigene = this.#eigene(), gross = Math.floor(this.uhr / 10) !== this.zehner;
+    if (gross) { this.zehner = Math.floor(this.uhr / 10); this.#name.zusammenSein(eigene, this.#streit); }
+    for (const f of eigene) {
       const p = this.#person(f);
       da.add(f.id);
       p.tot = !lebt(f);
       p.weg = 0;
-      this.#einweihen(f, p);
+      if (gross || !p.bekannt) { p.bekannt = true; this.#einweihen(f, p, eigene); }
       this.#sehen(f, p);
       if (i.ich && (i.ich.karte ?? 'stadt') === (f.karte ?? 'stadt') && abstand(i.ich, f) < 250) p.naehe = (p.naehe ?? 0) + 2;
     }
     for (const h of liste(i.haft)) if (istObjekt(h) && kurzeId(h.id) && !this.gefangen.has(h.id)) this.festgenommen(h, 'polizei');
-    for (const [id, p] of this.#leute) if (!da.has(id) && !this.gefangen.has(id) && !p.weg) { if (p.tot) this.#leute.delete(id); else p.weg = 1; }
+    for (const [id, p] of this.#leute) if (!da.has(id) && !this.gefangen.has(id) && !p.weg) { this.#fort(id, p, p.tot); }
     for (const [id, g] of [...this.gefangen]) this.#verhoer(id, g);
     this.#razziaMerken();
     for (const [id, p] of this.#leute) if (p.leck && !p.fuerMich && !p.enttarnt && !this.gefangen.has(id) && jetzt >= p.leck.naechste) this.#weitersagen(id, p);
@@ -243,8 +294,15 @@ export class Kreise {
     this.#fallen = this.#fallen.filter((x) => jetzt < x.bis && this.#leute.has(x.figur));
   }
 
+  #fort(id, p, tot) {
+    this.#abschied(id, p.name, { tot, schuld: !p.enttarnt });
+    this.erinnern(tot ? 'umgekommen' : 'entlassen', { figur: id, name: p.name });
+    if (tot) this.#leute.delete(id); else { p.weg = 1; this.leumundPlus('weggeschickt'); }
+  }
+
   neuerTag() {
     this.tag++;
+    this.#name.neuerTag((id) => this.#leute.has(id) && !this.#leute.get(id).weg);
     for (const [id, p] of [...this.#leute]) {
       if (this.gefangen.has(id)) continue;
       if (p.weg && ++p.weg > 5) { this.#leute.delete(id); continue; }
@@ -257,6 +315,7 @@ export class Kreise {
       if (p.fuerMich) this.#doppelspiel(id, p); else if (!p.leck) this.#versuchung(id, p);
     }
     for (const v of this.verlorene.filter((x) => x.bis < this.tag)) {
+      this.leumundPlus('gebrochen', 0.7);
       this.#melden(`Um die Familie von ${v.name} hat sich niemand gekümmert. Deine Leute reden darüber.`, 'schlecht');
       for (const f of this.#eigene()) { this.#loyalPlus(f.id, -0.35); this.#stimmungPlus(f.id, -12); }
     }
@@ -270,19 +329,21 @@ export class Kreise {
     for (const n of GRUENDE) g[n] *= n === 'kraenkung' || n === 'ehrgeiz' ? 0.88 : 0.75;
     if (z() < 0.03 * (this.#ist(p, 'gierig') ? 2 : 1)) this.#grundPlus(p, 'geldnot', 40 + 40 * z());
     if (z() < 0.02 + 0.01 * (4 - p.kreis)) this.#grundPlus(p, 'angebot', 25 + 50 * z());
+    // Wer mit einem Verräter befreundet ist, hört auch dessen Angebote.
+    if (this.#name.verbundene(id).some((x) => x.verhaeltnis !== 'rivalen' && this.undicht(x.id))) this.#grundPlus(p, 'angebot', 12);
     if (z() < 0.012 * (this.#ist(p, 'feige') ? 2.5 : 1)) this.#grundPlus(p, 'angst', 40 + 30 * z());
     if (p.stimmung < 40) this.#grundPlus(p, 'kraenkung', (40 - p.stimmung) * 0.7);
     if (p.stimmung > 75) g.geldnot *= 0.6;
     // Wer lange wartet und gut ist, will weiter nach innen.
     if (p.kreis > 1 && p.tage > [0, 0, 25, 14, 8][p.kreis] && wuerfel(`${this.geheim}|${id}|ehrgeiz`) > 0.6) this.#grundPlus(p, 'ehrgeiz', 9);
-    if (p.versprochen && this.tag > p.versprochen) { p.versprochen = 0; this.#grundPlus(p, 'kraenkung', 35); this.#grundPlus(p, 'ehrgeiz', 25); }
+    if (p.versprochen && this.tag > p.versprochen) { p.versprochen = 0; this.#grundPlus(p, 'kraenkung', 35); this.#grundPlus(p, 'ehrgeiz', 25); this.leumundPlus('saeumig', 0.5); }
   }
 
   /** Chance je Spieltag. Kein Kreis erreicht null, aber jeder Schritt nach innen senkt sie deutlich. */
   #chance(id, p) {
     const werte = GRUENDE.map((g) => p.gruende[g]).sort((a, b) => b - a), motiv = (werte[0] + 0.3 * (werte[1] + werte[2])) / 100;
-    return klemme(GRUNDCHANCE[p.kreis] * (1 + 9 * motiv ** 1.3) * (1.9 - 0.3 * p.loyal) * (1.4 - 0.8 * this.#rueckgrat(id, p))
-      * (this.#ist(p, 'verraeter') ? 2.5 : 1) * (this.#ist(p, 'treu') ? 0.5 : 1) * (p.weg ? 1.5 : 1), 0.0001, 0.5);
+    return klemme(GRUNDCHANCE[p.kreis] * (1 + 9 * motiv ** 1.3) * (1.9 - 0.3 * p.loyal) ** (this.#mitwisser(p) ? 2 : 1) * (1.4 - 0.8 * this.#rueckgrat(id, p))
+      * (this.#ist(p, 'verraeter') ? 2.5 : 1) * (this.#ist(p, 'treu') ? 0.5 : 1) * (p.weg ? 1.5 : 1) * (1.06 - this.#name.name.fairness * 0.002), 0.0001, 0.5);
   }
 
   #versuchung(id, p) {
@@ -308,7 +369,7 @@ export class Kreise {
     const z = this.zufall, l = p.leck;
     l.naechste = this.zeit + TAG * (0.6 + 0.9 * z());
     const falle = this.#fallen.find((f) => f.figur === id && !f.zu);
-    if (falle && z() < 0.75) { this.#zuschnappen(falle, l.an); return; }
+    if (falle && z() < 0.3) { this.#zuschnappen(falle, l.an); return; }
     this.#verraten(id, p, l.an, 1, l.buch);
     if (--l.rest <= 0) { p.leck = null; return; }
     // Wer für andere arbeitet, füttert dich nebenbei mit Falschem.
@@ -352,6 +413,7 @@ export class Kreise {
     }
     if (art === 'informant') { i.spitzel?.verpfiffen?.(bezug, an); text = `${name} steht plötzlich unter Beobachtung. Woher wussten sie von euch beiden?`; }
     if (art === 'kasse') { if (polizei) i.fahndungPlus?.(12, 'Hinweise'); else this.#stehlen(0.12); text = polizei ? 'Die Fahnder kennen auf einmal Zahlen, die nur in deinem Buch stehen.' : 'In der Kasse fehlt Geld, sauber abgezählt.'; }
+    if (art === 'tat') { i.fahndungPlus?.(polizei ? 22 : 12, 'Hinweise'); text = polizei ? 'Die Polizei gräbt an einer Stelle, von der niemand wissen dürfte.' : 'Ein Umschlag ohne Absender. Darin ein Foto von einer Stelle, die du kennst.'; }
     if (art === 'versteck') { if (polizei) { if (i.razziaPlanen?.('versteck', 80 + 80 * z()) !== undefined) return; i.fahndungPlus?.(15, 'Hinweise'); text = 'Vor dem Versteck steht jemand, der keine Zeitung liest, obwohl er eine hält.'; } else { this.#stehlen(0.25); text = 'Im Versteck war jemand. Mit Schlüssel.'; } }
     this.#vorfall(text, art, bezug);
   }
@@ -389,9 +451,11 @@ export class Kreise {
     if (!innen.length) return;
     const andere = [...this.#leute].filter(([id, p]) => !p.weg && !p.enttarnt && !this.gefangen.has(id) && !innen.some(([x]) => x === id));
     if (!andere.length) return;
-    const undicht = andere.filter(([, p]) => p.leck && !p.fuerMich);
-    const wen = undicht.length && z() < 0.07 * innen.length ? nimm(undicht, z) : z() < 0.02 ? nimm(andere, z) : null;
-    if (wen) this.#melden(`${nimm(innen, z)[1].name} sagt leise: „Bei ${wen[1].name} hab ich ein komisches Gefühl.“`, 'info');
+    const [wer, melder] = nimm(innen, z), v = (id) => this.verhaeltnis(wer, id);
+    // Freunde decken einander, Rivalen sehen Gespenster.
+    const undicht = andere.filter(([id, p]) => p.leck && !p.fuerMich && !['freunde', 'paar'].includes(v(id))), rivale = andere.find(([id]) => v(id) === 'rivalen');
+    const wen = undicht.length && z() < 0.07 * innen.length * this.wirkung.warnungen ? nimm(undicht, z) : rivale && z() < 0.05 ? rivale : z() < 0.02 ? nimm(andere, z) : null;
+    if (wen) this.#melden(`${melder.name} sagt leise: „Bei ${wen[1].name} hab ich ein komisches Gefühl.“`, 'info');
   }
 
   // --- Verhör: ein verborgener Ablauf aus Wahrscheinlichkeiten ---
@@ -427,9 +491,9 @@ export class Kreise {
     if (jetzt >= g.bis) this.#entscheiden(id, g, v, p);
   }
 
-  #halt(id, p) { return 0.33 * this.#rueckgrat(id, p) + 0.07 * p.loyal + HALT[p.kreis] + (this.#ist(p, 'treu') ? 0.12 : 0) - Math.max(0, 45 - p.stimmung) / 200; }
+  #halt(id, p) { return 0.33 * this.#rueckgrat(id, p) + 0.07 * p.loyal + (this.#mitwisser(p) ? 0.07 * (p.loyal - 3) : 0) + HALT[p.kreis] + (this.#ist(p, 'treu') ? 0.12 : 0) - Math.max(0, 45 - p.stimmung) / 200; }
   #redet(id, p, g, v) {
-    const druck = 0.4 + 0.07 * v.abschnitt + (g.bei === 'polizei' ? 0 : 0.1) + v.druck - (v.anwalt ? 0.2 : 0) - (v.familie ? 0.08 : 0) - (g.bei === 'polizei' && this.imperium.gunst?.polizei > 0 ? 0.12 : 0);
+    const druck = 0.4 + 0.07 * v.abschnitt + (g.bei === 'polizei' ? 0 : 0.1) + v.druck - (v.anwalt ? 0.1 : 0) - (v.familie ? 0.08 : 0) - (g.bei === 'polizei' && this.imperium.gunst?.polizei > 0 ? 0.12 : 0);
     return klemme((druck - this.#halt(id, p)) * 0.6 + 0.02, 0.004, 0.75);
   }
 
@@ -440,6 +504,8 @@ export class Kreise {
     if (z() < bleibt) {
       this.#ausHaft(id);
       this.gefangen.delete(id); this.#verhoere.delete(id); this.#leute.delete(id);
+      this.#abschied(id, p.name, { tot: true });
+      this.erinnern('umgekommen', { figur: id, name: p.name });
       const preis = 400 * (6 - p.kreis);
       this.verlorene.push({ id, name: p.name, preis, bis: this.tag + 2 });
       if (this.verlorene.length > 8) this.verlorene.shift();
@@ -456,7 +522,7 @@ export class Kreise {
     this.gefangen.delete(id); this.#verhoere.delete(id);
     if (!this.#figur(id) && eintrag && this.imperium.zurueck) {
       const neu = this.imperium.zurueck(eintrag);
-      if (neu?.id && neu.id !== id) { this.#leute.delete(id); this.#leute.set(neu.id, p); id = neu.id; for (const b of this.#buch) if (b.nr === v.buch) b.id = id; }
+      if (neu?.id && neu.id !== id) { this.#leute.delete(id); this.#leute.set(neu.id, p); this.#name.umbenennen(id, neu.id); id = neu.id; for (const b of this.#buch) if (b.nr === v.buch) b.id = id; }
     }
     p.weg = 0;
     if (v.gebrochen >= 2 && z() < (v.gebrochen === 3 ? 0.85 : 0.3)) {
@@ -498,14 +564,15 @@ export class Kreise {
   }
 
   ereignis(typ, daten) {
-    const d = istObjekt(daten) ? daten : {}, wen = [d.figur, ...liste(d.figuren)].filter((id) => this.#leute.has(id));
+    const d = istObjekt(daten) ? daten : {}, wen = [...new Set([d.figur, ...liste(d.figuren)])].filter((id) => this.#leute.has(id)).slice(0, 8);
+    if (typ === 'tat') for (let i = 1; i < wen.length; i++) this.#name.bandPlus(wen[i - 1], wen[i], 5);
     for (const id of wen) {
       const p = this.#leute.get(id);
-      if (typ === 'tot') { this.#leute.delete(id); this.gefangen.delete(id); this.#verhoere.delete(id); }
+      if (typ === 'tot') { this.#fort(id, p, true); this.gefangen.delete(id); this.#verhoere.delete(id); }
       if (typ === 'tat') { p.taten++; if (p.taten <= 40) this.#loyalPlus(id, 0.04); }
       if (typ === 'gewissen') this.#grundPlus(p, 'gewissen', 35 * (1 - 0.5 * this.#rueckgrat(id, p)));
       if (typ === 'absage') this.#grundPlus(p, 'kraenkung', 20);
-      if (typ === 'dank') { p.versprochen = 0; p.gruende.kraenkung *= 0.5; }
+      if (typ === 'dank') { if (p.versprochen) this.leumundPlus('gehalten', 0.5); p.versprochen = 0; p.gruende.kraenkung *= 0.5; }
     }
   }
 
@@ -528,7 +595,7 @@ export class Kreise {
     }
   }
 
-  #da(id) { const f = this.#figur(id), p = this.#leute.get(id) ?? (f?.besitzer === 'ich' && EIGENE.includes(f.art) ? this.#person(f) : null); return p && f?.besitzer === 'ich' && lebt(f) && !this.gefangen.has(id) ? p : null; }
+  #da(id) { const f = this.#figur(id), p = f?.besitzer === 'ich' && EIGENE.includes(f.art) ? this.#person(f) : null; return p && f?.besitzer === 'ich' && lebt(f) && !this.gefangen.has(id) ? p : null; }
   #innen() { return [...this.#leute.values()].filter((p) => p.kreis === 1 && !p.weg).length; }
 
   #naeher(id) {
@@ -537,6 +604,7 @@ export class Kreise {
     if (p.kreis === 1) return nein(`${p.name} weiß schon alles.`);
     if (p.kreis === 2 && this.#innen() >= INNEN) return nein('Mehr als vier Leuten vertraut man nicht alles an.');
     p.kreis--;
+    if (p.versprochen) this.leumundPlus('gehalten', 0.5);
     p.versprochen = 0;
     p.gruende.ehrgeiz *= 0.3; p.gruende.kraenkung *= 0.6;
     this.#stimmungPlus(id, 8);
@@ -577,12 +645,18 @@ export class Kreise {
       const an = p.leck.an === 'polizei' ? 'Polizei' : BANDEN[p.leck.an]?.replace(/^die /, '') ?? 'anderen Leuten';
       this.imperium.spitzel?.ereignis?.('verrat', { figur: id });
       this.imperium.zaehlen?.('enttarnt', 1);
+      this.erinnern('verraten', { figur: id, name: p.name });
       return ja(`${p.name} gibt es zu. Es ging an: ${an}. ${nimm(WARUM[p.leck.grund], z)}`);
     }
     // Ein Schuldiger, der leugnet, sieht genauso aus wie ein Unschuldiger, und kostet genauso viel.
     this.#grundPlus(p, 'kraenkung', 50);
     this.#loyalPlus(id, -0.8); this.#stimmungPlus(id, -25);
-    for (const [x, q] of this.#leute) if (x !== id && !q.weg && Math.abs(q.kreis - p.kreis) <= 1) { this.#loyalPlus(x, -0.15); this.#stimmungPlus(x, -6); }
+    for (const [x, q] of this.#leute) {
+      if (x === id || q.weg) continue;
+      const v = this.verhaeltnis(id, x), nah = v === 'freunde' || v === 'paar';
+      if (nah || (v !== 'rivalen' && Math.abs(q.kreis - p.kreis) <= 1)) { this.#loyalPlus(x, nah ? -0.35 : -0.15); this.#stimmungPlus(x, nah ? -14 : -6); }
+    }
+    this.leumundPlus('beschuldigt');
     return ja(`${p.name}: ${nimm(LEUGNEN, z)} Die anderen haben es gehört.`);
   }
 
@@ -592,6 +666,7 @@ export class Kreise {
     const dankbar = this.zufall() < 0.45 + 0.35 * this.#rueckgrat(id, p);
     Object.assign(p, { leck: null, enttarnt: false, beweis: false });
     p.kreis = Math.max(3, p.kreis);
+    this.leumundPlus('verziehen');
     for (const g of GRUENDE) p.gruende[g] *= dankbar ? 0.2 : 0.7;
     this.#loyalPlus(id, dankbar ? 0.8 : 0.1);
     for (const [x, q] of this.#leute) if (x !== id && q.kreis <= 2) this.#stimmungPlus(x, -4);
@@ -630,6 +705,7 @@ export class Kreise {
     const preis = this.#loesegeld(x.p);
     if (!this.imperium.zahlen?.(preis, 'bar')) return nein(`Sie wollen ${dollar(preis)} in bar.`);
     this.#heimkehr(id, x.g, x.v, x.p, true);
+    this.leumundPlus('freigekauft');
     return ja(`${x.p.name} steht eine Stunde später an der Straßenecke.`);
   }
 
@@ -654,6 +730,7 @@ export class Kreise {
     if (!this.imperium.zahlen?.(preis, 'bar')) return nein(`Dafür brauchst du ${dollar(preis)} in bar.`);
     if (x) x.v.familie = true; else this.verlorene.splice(this.verlorene.indexOf(v), 1);
     for (const f of this.#eigene()) { this.#loyalPlus(f.id, v ? 0.12 : 0.04); this.#stimmungPlus(f.id, v ? 6 : 2); }
+    this.leumundPlus('familie');
     return ja('Miete, Schulgeld, ein voller Kühlschrank. So etwas spricht sich herum.');
   }
 
@@ -686,19 +763,28 @@ export class Kreise {
 
   // --- Spielstand ---
 
+  /** Erfährt die Person das nach dem Laden ohnehin wieder? Dann muss es nicht in den Spielstand. */
+  #kommtWieder(p, id, art) { return art !== 'tat' && !p.weg && !this.gefangen.has(id) && (p.kreis === 1 || (p.kreis === 2 && ['lager', 'route', 'informant'].includes(art))); }
+
   stand() {
-    const jetzt = this.zeit, runde = Math.round;
-    return {
+    const jetzt = this.zeit, runde = Math.round, da = (id) => this.#figur(id)?.besitzer === 'ich', nochDa = (x) => { const [art, bezug] = x.split(':'); return this.#gilt({ art, bezug }); };
+    const s = {
       geheim: this.geheim, tag: this.tag, nummer: this.nummer,
       leute: [...this.#leute].map(([id, p]) => ({
-        id, n: p.name, k: p.kreis, t: p.tage, a: p.taten || undefined, l: rund(p.loyal, 2), s: runde(p.stimmung), m: p.merkmale, g: Object.fromEntries(GRUENDE.filter((g) => p.gruende[g] >= 1).map((g) => [g, runde(p.gruende[g])])),
-        w: [...p.weiss.values()].filter((w) => this.#gilt(w)).map((w) => [w.art, w.bezug]), x: [...p.gesagt], leck: p.leck ? { an: p.leck.an, grund: p.leck.grund, rest: p.leck.rest, in: Math.max(0, runde(p.leck.naechste - jetzt)), buch: p.leck.buch } : undefined,
+        // Wer in der Stadt ist, bringt Name, Laune und Treue selbst mit.
+        id, k: p.kreis, t: p.tage || undefined, a: p.taten || undefined, ...(!da(id) && { n: p.name, l: rund(p.loyal, 2), s: runde(p.stimmung), m: p.merkmale }), g: Object.fromEntries(GRUENDE.filter((g) => p.gruende[g] >= 3).map((g) => [g, runde(p.gruende[g])])),
+        w: [...p.weiss.values()].filter((w) => this.#gilt(w) && !this.#kommtWieder(p, id, w.art)).map((w) => [w.art, w.bezug]), x: [...p.gesagt].filter(nochDa), leck: p.leck ? { an: p.leck.an, grund: p.leck.grund, rest: p.leck.rest, in: Math.max(0, runde(p.leck.naechste - jetzt)), buch: p.leck.buch } : undefined,
         f: p.fuerMich ?? undefined, e: p.enttarnt || undefined, weg: p.weg || undefined, v: p.versprochen || undefined, b: p.beweis || undefined,
       })),
       gefangen: [...this.gefangen].map(([id, g]) => { const v = this.#verhoere.get(id); return { id, bei: g.bei, seit: runde(jetzt - g.seit), bis: Math.max(0, runde(g.bis - jetzt)), a: v.abschnitt, n: Math.max(0, runde(v.naechster - jetzt)), d: v.druck, b: v.gebrochen, w: v.anwalt, f: v.familie, v: v.versucht, e: v.eintrag, nr: v.buch }; }),
       fallen: this.#fallen.map((f) => ({ figur: f.figur, was: f.was, viertel: f.viertel, bis: runde(f.bis - jetzt), zu: f.zu })),
       folgen: this.#folgen.map((f) => ({ ...f, ab: Math.max(0, runde(f.ab - jetzt)) })),
-      verlorene: this.verlorene, vorfaelle: this.vorfaelle.map(({ id, zeit, ...v }) => ({ ...v, alter: runde(jetzt - zeit) })), buch: this.#buch,
+      verlorene: this.verlorene, vorfaelle: this.vorfaelle.map(({ id, zeit, ...v }) => ({ ...v, alter: runde(jetzt - zeit) })), buch: this.#buch.map((b) => ({ ...b })), name: this.#name.stand(),
     };
+    for (const p of s.leute) for (const k of ['m', 'g', 'w', 'x']) if (p[k] && !Object.keys(p[k]).length) delete p[k];
+    // Der Spielstand hat eine Obergrenze: Unwichtiges zuerst weglassen.
+    let laenge = JSON.stringify(s).length;
+    for (const [l, mindestens] of [[s.name.bande, 20], [s.buch, 8], [s.vorfaelle, 4], [s.name.momente, 15], [s.name.bande, 0], [s.vorfaelle, 0]]) while (laenge > 11800 && l.length > mindestens) laenge -= JSON.stringify(l === s.name.bande ? l.pop() : l.shift()).length + 1;
+    return s;
   }
 }

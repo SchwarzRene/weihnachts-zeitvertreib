@@ -274,8 +274,11 @@ test('Dienste laufen ab und halten nicht immer, was sie versprechen', () => {
     let a = w.spitzel.befehl('dienst', { figur: f.id, art: 'wegschauen' });
     if (!a.ok) a = w.spitzel.befehl('dienst', { figur: f.id, art: 'wegschauen' });
     if (!a.ok) continue;
-    alle++; haelt += w.spitzel.dienstAktiv('wegschauen', { viertel: 'markt' });
-    assert.equal(w.spitzel.dienstAktiv('wegschauen', { viertel: 'hafen' }), false);
+    alle++;
+    assert.equal(w.spitzel.dienstAktiv('wegschauen', { viertel: 'hafen' }), null);
+    const d = w.spitzel.dienstAktiv('wegschauen', { viertel: 'markt' });
+    assert.ok(d && !('h' in d) && !('haelt' in d));
+    if (n % 2) { haelt += w.spitzel.dienstVerbraucht(d) * 2; assert.equal(w.spitzel.dienstAktiv('wegschauen', { viertel: 'markt' }), null); }
     w.warten(125);
     assert.equal(w.spitzel.dienste.length, 0);
   }
@@ -392,4 +395,18 @@ test('Balance: ein Netz lohnt sich für Große und ist Verschwendung für Kleine
   assert.ok(mittel['gross netz'] > mittel['gross keine'] * 1.1);
   assert.ok(mittel['gross netz'] > mittel['gross ab und zu']);
   assert.ok(mittel['klein netz'] < mittel['klein keine'] - 1000);
+});
+
+test('Gleicher Lohn noch einmal ist eine Lohnzahlung, keine Erhöhung (Boten zahlen so)', () => {
+  let geprueft = 0;
+  for (let n = 0; n < 40 && geprueft < 5; n++) {
+    const w = new Welt(n), f = w.neu('passant');
+    if (!w.spitzel.befehl('informant', { figur: f.id, lohnProTag: 200 }).ok || !w.spitzel.informanten.has(f.id)) continue;
+    const vorher = w.spitzel.informanten.get(f.id).guthaben, geld = w.konto.geld;
+    const a = w.spitzel.befehl('informant', { figur: f.id, lohnProTag: 200 });
+    if (!a.ok) continue;
+    geprueft++;
+    assert.ok(w.konto.geld < geld && w.spitzel.informanten.get(f.id).guthaben > vorher, a.text);
+  }
+  assert.ok(geprueft > 0);
 });
