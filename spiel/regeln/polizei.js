@@ -32,15 +32,15 @@ export function laerm(s, x, y, staerke, vonMir = false) {
   const h = s.bewohner.hoeren(x, y, staerke, { vonMir });
   if (!(s.zeit - l.zuletzt < 60)) l.heiss = 0;
   l.zuletzt = s.zeit;
-  const heiss = Math.min(stark * (0.08 + 1.1 * h.aufsehen) + (h.anruf ? 3 : 0), HITZE_VORFALL - l.heiss);
+  const heiss = Math.min(stark * (0.5 + 1.3 * h.aufsehen) + (h.anruf ? 3 : 0), HITZE_VORFALL - l.heiss);
   l.heiss += heiss;
   hitzePlus(s, id, heiss);
   if (vonMir) tatMerken(s, x, y, h.ohren > 0);
   if (!h.anruf || s.zeit < l.ruhe) return;
   l.ruhe = s.zeit + 60;
-  const anzahl = ganz(1 + l.pegel / 15, 1, 4), dauer = Math.round(h.anruf.in + 4 + s.zufall() * 8 + (s.gunst.polizei > 0 || geschmiert(s, id) ? 15 : 0));
+  const anzahl = ganz(1 + l.pegel / 15, 1, 4), dauer = ganz(h.anruf.in + 4 + s.zufall() * 8 + (s.gunst.polizei > 0 || geschmiert(s, id) ? 15 : 0), 15, 38);
   const wagen = s.logistik.einsatz?.(x, y, anzahl, dauer) || 0;
-  s.einsaetze.push({ x, y, karte: 'stadt', viertel: id, ab: s.zeit + dauer + (wagen ? 25 : 8), anzahl, wagen, gehoert: false });
+  s.einsaetze.push({ x, y, karte: 'stadt', viertel: id, ab: s.zeit + ganz(dauer + (wagen ? 25 : 8), 15, 40), anzahl, wagen, gehoert: false });
 }
 
 /** Die Polizei ist am Ort: Wer mit Waffe oder neben einem Bündel dort steht, ist verdächtig. */
@@ -242,7 +242,7 @@ export function zivilTick(s, f, dt) {
 
 /** Jemand greift den Spieler an: Beamte in der Nähe gehen dazwischen, manche Täter rennen sofort. */
 export function eingreifen(s, taeter) {
-  if (!['raeuber', 'rivale'].includes(taeter.art) || s.polizeiAlarm > s.zeit) return;
+  if (['polizist', 'soldat'].includes(taeter.art) || taeter.besitzer === 'ich' || taeter.netz || s.polizeiAlarm > s.zeit) return;
   const helfer = [...s.figuren.values()].filter((p) => (p.art === 'polizist' || p.art === 'soldat') && lebt(p) && nah(p, s.ich, 400));
   if (!helfer.length) return;
   for (const p of helfer) if (!p.k.hilft) { p.k.hilft = { id: taeter.id, bis: s.zeit + 25 }; p.k.jagd = 0; p.spruch = 'Polizei! Waffe weg!'; p.k.spruchBis = s.zeit + 3; }

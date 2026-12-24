@@ -7,6 +7,7 @@ import { einstellen } from '../spiel/regeln/handlungen.js';
 import { rivale } from '../spiel/regeln/gefahr.js';
 import { NAMEN } from '../spiel/leute/geschichten.js';
 import { TAG } from '../spiel/regeln/werte.js';
+import { laerm, polizist } from '../spiel/regeln/polizei.js';
 import { Raumzeit, TAKT } from '../spiel/regeln/raumzeit.js';
 import { wuerfel } from '../spiel/geld/bank.js';
 
@@ -268,4 +269,36 @@ test('Raumzeit: ein Imperium rechnet nur mit ihr, Pausen bringen keinen neuen Ta
   r.vor(30 * STUNDE, STUNDE);
   const b = r.rein('Anna', 0, stand), t = new Imperium({ name: 'Anna', saat: 'rz', jetzt: b.uhr.jetzt, stand: JSON.parse(JSON.stringify(s.stand())) });
   assert.ok(Math.abs(t.uhr - uhr) < 0.02, `${t.uhr - uhr}`);
+});
+
+// --- Lärm und Polizei ---
+
+test('Drei bis fünf Schüsse am Tag im Zentrum: 6 bis 12 Hitze, die Streife kommt 15 bis 40 s nach dem Anruf', () => {
+  for (let k = 0; k < 6; k++) {
+    const s = welt(`l${k}`), p = s.punktIn('zentrum'), schuesse = 3 + (k % 3);
+    Object.assign(s.ich, { karte: 'stadt', x: p.x, y: p.y });
+    s.weiter(5);
+    const vorher = s.hitze.get('zentrum');
+    let i = 0, ruf = null, da = null;
+    s.weiter(60, () => {
+      if (i % 10 === 0 && i < schuesse * 10) laerm(s, p.x, p.y, 1, true);
+      if (ruf === null && s.einsaetze.length) ruf = i / 10;
+      else if (ruf !== null && da === null && !s.einsaetze.length) da = i / 10;
+      i++;
+    });
+    const plus = s.hitze.get('zentrum') - vorher;
+    assert.ok(plus >= 5.5 && plus <= 12.01, `Hitze +${plus} bei ${schuesse} Schüssen`);
+    assert.ok(ruf !== null && da - ruf >= 13.5 && da - ruf <= 41, `Anruf ${ruf}, da ${da}`);
+  }
+});
+
+test('Bedroht dich ein Räuber neben der Polizei, geht sie dazwischen', () => {
+  const s = welt('pz'), p = s.punktIn('zentrum');
+  Object.assign(s.ich, { karte: 'stadt', x: p.x, y: p.y });
+  polizist(s, beiMir(s, 90), { typ: 'verteidigen' });
+  const r = neueFigur(s, 'raeuber', 'stadt', beiMir(s, 30));
+  r.auftrag = { typ: 'angriff', ziel: 'ich' }; r.k.bis = s.zeit + 60; r.k.folgtAb = 1; r.k.zugriff = 0; // er ist schon dran
+  s.weiter(2);
+  assert.ok(s.texte.some((t) => t.includes('dazwischen')), s.texte.join('|'));
+  assert.ok(!s.texte.some((t) => t.includes('geraubt')));
 });

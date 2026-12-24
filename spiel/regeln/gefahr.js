@@ -6,6 +6,7 @@ import { entfernen, freierPunkt, gehen, imWagen, neueFigur, ort, punktIn, sprich
 import { platzDaten } from './bauten.js';
 import { geben, umladen } from '../handel/waren.js';
 import { bandeSchlaegtZu, ausrauben, kaempfen, naechsterVonMir } from './kampf.js';
+import { eingreifen } from './polizei.js';
 
 /** Trupps starten außer Sicht, aber nicht am anderen Ende der Welt. */
 function startpunkt(s, ziel, von = 550, bis = 1100) {
@@ -97,6 +98,7 @@ function stellen(s, f, dt, z) {
     if (ich) s.raubFrage(f);
   }
   if (ich) {
+    eingreifen(s, f); // steht die Polizei daneben, bleibt es nicht beim Drohen
     if (s.zeit - k.droht < 4.5) return;
     if (f.art !== 'raeuber' && f.besitzer !== 'hai' || z.waffe !== 'keine') { k.gegner = 'ich'; return; }
     if (f.besitzer === 'hai') s.melden(loesegeld(s, f), 'schlecht'); else ausrauben(s, f, z);
