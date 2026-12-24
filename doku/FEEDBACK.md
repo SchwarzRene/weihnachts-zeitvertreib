@@ -5,34 +5,34 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 ## Runde 1: Ärger und Fehler
 
 **Straße und Leute** (bewohner.js, logistik.js, fahren.js)
-- [ ] Leute laufen über Straßen vor Autos und durch Autos hindurch. Sie nehmen Zebrastreifen oder schauen, warten auf Lücken und gehen um Autos herum. Fremde Autos bremsen für Leute.
-- [ ] Wer angetippt wird und in der Nähe ist, bleibt stehen, dreht sich her und redet, bis das Fenster zu ist.
-- [ ] Schüsse werden in der großen Stadt gehört, Leute fliehen, jemand ruft die Polizei.
+- [x] Leute laufen über Straßen vor Autos und durch Autos hindurch. Sie nehmen Zebrastreifen oder schauen, warten auf Lücken und gehen um Autos herum. Fremde Autos bremsen für Leute.
+- [x] Wer angetippt wird und in der Nähe ist, bleibt stehen, dreht sich her und redet, bis das Fenster zu ist.
+- [x] Schüsse werden in der großen Stadt gehört, Leute fliehen, jemand ruft die Polizei.
 
 **Aufträge** (regeln/)
-- [ ] Geschickte Läufer gehen erst zu mir nach Hause und dann ans Ziel. Sie gehen direkt.
-- [ ] Nach einem Einkauf bringt der Läufer die Ware nach Hause ins Lager, wenn nichts anderes gesagt ist.
+- [x] Geschickte Läufer gehen erst zu mir nach Hause und dann ans Ziel. Sie gehen direkt.
+- [x] Nach einem Einkauf bringt der Läufer die Ware nach Hause ins Lager, wenn nichts anderes gesagt ist.
 - [ ] Arbeiten im Eckladen Esperanza geht nicht (man steht davor und muss nichts tun).
 - [ ] Prämie für „Geld plus Ware“: Liste wird immer länger.
 - [ ] Schnee anbieten: immer man selbst, keine Nachfrage „ich oder Dealer“.
-- [ ] Polizei in der Nähe greift ein, wenn auf mich geschossen wird. Mit viel Ware neben einem Polizisten droht eine Kontrolle.
-- [ ] Vipern und Krone reagieren, wenn sie mich in ihrem Gebiet verkaufen sehen: erst Warnung, dann Folgen.
+- [x] Polizei in der Nähe greift ein, wenn auf mich geschossen wird. Mit viel Ware neben einem Polizisten droht eine Kontrolle.
+- [x] Vipern und Krone reagieren, wenn sie mich in ihrem Gebiet verkaufen sehen: erst Warnung, dann Folgen.
 - [ ] Alles etwas langsamer und am Anfang schwerer: Verkauf ist nicht so leicht, Kunden nehmen weniger, Miete hat einen festen Termin.
 
 **Menü** (oberflaeche.js)
 - [ ] Karte auf dem Handy ganz im Bild und richtig bedienbar.
-- [ ] Bar, Bank und Vermögen immer oben links. Ware immer oben rechts, auch „0 g“.
+- [x] Bar, Bank und Vermögen immer oben links. Ware immer oben rechts, auch „0 g“.
 - [ ] Mengen mit Schieberegler: Geld mitnehmen, Ware mitnehmen, kaufen (mit Preis für die gewählte Menge).
-- [ ] Eigenes Zuhause auf jeder Karte, das der anderen klar anders oder gar nicht.
+- [x] Eigenes Zuhause auf jeder Karte, das der anderen klar anders oder gar nicht.
 - [ ] Minikarte: kleine Gesichter der eigenen Leute statt roter Punkte.
-- [ ] Bei einer Person sieht man Geld und Ware, die sie dabeihat.
+- [x] Bei einer Person sieht man Geld und Ware, die sie dabeihat.
 - [ ] Leute übersichtlich nach Aufgabe: Läufer, Dealer, Beschützer, Arbeiter.
-- [ ] Lager zu Hause auf einen Blick.
-- [ ] Fällige Dinge am Rand („Miete in 2 Tagen“), antippen und bezahlen.
+- [x] Lager zu Hause auf einen Blick.
+- [x] Fällige Dinge am Rand („Miete in 2 Tagen“), antippen und bezahlen.
 - [ ] Absage beim Anheuern: kein Text, die Person schüttelt den Kopf und das Fenster geht zu. Überall weniger Text.
-- [ ] Kurze Anleitung im Startmenü. Bank und „Wie wehre ich mich?“ müssen verständlich sein.
-- [ ] Nachrichten an Freunde kommen an (prüfen mit zwei Spielern).
-- [ ] Hinweis, wenn es eine neue Version gibt, mit Knopf zum Neuladen.
+- [x] Kurze Anleitung im Startmenü. Bank und „Wie wehre ich mich?“ müssen verständlich sein.
+- [x] Nachrichten an Freunde kommen an (prüfen mit zwei Spielern).
+- [x] Hinweis, wenn es eine neue Version gibt, mit Knopf zum Neuladen.
 
 **Einheiten:** 1 Paket = 100 g. Angezeigt wird nur in g und kg („300 g“, „1,2 kg“). Innen bleibt `ware` eine ganze Zahl von Paketen. Höchstens 2 kg auf einmal. Kontakte auf der Straße haben wenig Vorrat je Tag, wer mehr will, braucht eigene Wege.
 
@@ -44,7 +44,7 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 
 - **Treffer mit Folgen: gestrichen.** Der Nutzer will Herzen und Kampf so lassen, wie sie sind (24.12.).
 - [x] **Schießen mit der Leertaste** statt Rechtsklick: man zielt selbst mit der Maus, Schüsse streuen. Auf dem Handy roter Knopf zum Ziehen, sichtbar sobald man eine Waffe trägt.
-- [ ] **Taten an beliebigen Leuten und ihre Folgen** (tat.js, fahren.js):
+- [x] **Taten an beliebigen Leuten und ihre Folgen** (tat.js, fahren.js):
   - Man kann jede erwachsene Person angreifen, mit Schuss oder Messer. Nie von selbst: nur, wer wirklich im Ziel ist. Auch danebengegangene Kugeln treffen, wer dahintersteht.
   - **Schuss:** laut. Alle hören es, die Straße leert sich, fast immer ruft jemand an, die Polizei kommt.
   - **Messer:** leise. Gerufen wird nur, wenn jemand es **sieht** (Blickrichtung, Entfernung, Wände, Nacht, Laternen, Fenster). Ohne Zeugen passiert erst einmal nichts.
@@ -76,37 +76,37 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 ## Runde 3 (Heiligabend, beim Spielen mit Freunden)
 
 **Fehler**
-- [ ] „Neue Version“ erscheint ständig ohne neue Version.
-- [ ] Rennen abschalten (vielleicht später wieder).
-- [ ] Yachthafen: Es stehen immer Leute davor, man trifft nie das Ortsschild. Schilder gehen vor Leuten.
-- [ ] Automatisch laufen bricht an Laternen und Ähnlichem ab. Hindernisse umgehen.
+- [x] „Neue Version“ erscheint ständig ohne neue Version.
+- [x] Rennen abschalten (vielleicht später wieder).
+- [x] Yachthafen: Es stehen immer Leute davor, man trifft nie das Ortsschild. Schilder gehen vor Leuten.
+- [x] Automatisch laufen bricht an Laternen und Ähnlichem ab. Hindernisse umgehen.
 - [ ] Angreifen sagt „Du brauchst eine Waffe“, obwohl man eine Pistole in der Hand hat.
-- [ ] Zu Hause lässt sich die Waffe nicht ablegen oder nehmen.
-- [ ] War ein Dealer auf der Wache, heißt er danach „Polizeiwache“.
-- [ ] Vorladungen: deutlich mehr Zeit.
-- [ ] Ware mit einem Läufer zu einem Restaurant schicken geht nicht.
+- [x] Zu Hause lässt sich die Waffe nicht ablegen oder nehmen.
+- [x] War ein Dealer auf der Wache, heißt er danach „Polizeiwache“.
+- [x] Vorladungen: deutlich mehr Zeit.
+- [x] Ware mit einem Läufer zu einem Restaurant schicken geht nicht.
 
 **Aufträge**
-- [ ] Vor dem Losschicken sieht man, was es kostet und ob es reicht („2 kg für etwa 3.400 $, du hast 2.100 $“).
-- [ ] Schritt **Warten**: feste Zeit oder „bis der Dealer verkauft hat“.
-- [ ] **Alle X Stunden** wiederholen.
-- [ ] **Alles holen**, was da ist. Ist nichts da, einfach weiter zum nächsten Schritt.
-- [ ] Ziel wählen: zwei Knöpfe, **Karte** und **Personen**. Personen nach Dealer, Läufer, Beschützer, Mannschaft sortiert, mit Namen, Bild und Bestand.
-- [ ] Person auf der Karte antippen: Knopf „Hingehen“.
+- [x] Vor dem Losschicken sieht man, was es kostet und ob es reicht („2 kg für etwa 3.400 $, du hast 2.100 $“).
+- [x] Schritt **Warten**: feste Zeit oder „bis der Dealer verkauft hat“.
+- [x] **Alle X Stunden** wiederholen.
+- [x] **Alles holen**, was da ist. Ist nichts da, einfach weiter zum nächsten Schritt.
+- [x] Ziel wählen: zwei Knöpfe, **Karte** und **Personen**. Personen nach Dealer, Läufer, Beschützer, Mannschaft sortiert, mit Namen, Bild und Bestand.
+- [x] Person auf der Karte antippen: Knopf „Hingehen“.
 
 **Lieferungen und Lager**
-- [ ] Im Hafen legen wirklich Boote an, laden aus und fahren ab. Am Flughafen Flugzeuge, am Bahnsteig der Zug.
-- [ ] Man versteht, wohin geliefert wird: in eine kleine Lagerhalle am Hafen (Flugplatz, Bahnhof ebenso). Von dort holt man selbst oder schickt jemanden.
-- [ ] Zu Hause ist nur begrenzt Platz. Mehr gibt es in Lagerhallen und Ausbauten.
+- [x] Im Hafen legen wirklich Boote an, laden aus und fahren ab. Am Flughafen Flugzeuge, am Bahnsteig der Zug.
+- [x] Man versteht, wohin geliefert wird: in eine kleine Lagerhalle am Hafen (Flugplatz, Bahnhof ebenso). Von dort holt man selbst oder schickt jemanden.
+- [x] Zu Hause ist nur begrenzt Platz. Mehr gibt es in Lagerhallen und Ausbauten.
 
 **Mannschaften**
-- [ ] Wer eine Mannschaft führt, ist kein Dealer mehr, sondern „Führt Mannschaft“.
-- [ ] Die Mannschaft wächst um eine Person, nicht in 5er-Schritten. Jedes Mitglied läuft sichtbar im Viertel herum.
-- [ ] Rufen: Er kommt mit seinen Leuten.
-- [ ] Man legt fest, woher die Mannschaft ihre Ware holt (Lager, Hafenhalle, Zuhause). Ohne Quelle keine Ware.
-- [ ] Leute umbenennen und mit einem kurzen Vermerk versehen.
-- [ ] Beschützer: im Menü sehen, auf wen sie aufpassen. Streife in einem Viertel.
-- [ ] Polizisten bezahlen, damit sie einen beschützen.
+- [x] Wer eine Mannschaft führt, ist kein Dealer mehr, sondern „Führt Mannschaft“.
+- [x] Die Mannschaft wächst um eine Person, nicht in 5er-Schritten. Jedes Mitglied läuft sichtbar im Viertel herum.
+- [x] Rufen: Er kommt mit seinen Leuten.
+- [x] Man legt fest, woher die Mannschaft ihre Ware holt (Lager, Hafenhalle, Zuhause). Ohne Quelle keine Ware.
+- [x] Leute umbenennen und mit einem kurzen Vermerk versehen.
+- [x] Beschützer: im Menü sehen, auf wen sie aufpassen. Streife in einem Viertel.
+- [x] Polizisten bezahlen, damit sie einen beschützen.
 
 ### Schnittstellen Runde 3
 

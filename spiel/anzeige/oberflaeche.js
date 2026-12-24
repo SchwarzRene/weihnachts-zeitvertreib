@@ -22,7 +22,14 @@ function h(name, eig, ...kinder) {
   if (klasse) klassen.push(klasse);
   if (klassen.length) rest.class = klassen.join(' ');
   const flach = kinder.flat(Infinity).filter((k) => k != null && k !== false && k !== true && k !== '');
-  return { marke, key, eig: rest, kinder: flach.map((k) => (typeof k === 'object' ? k : String(k))) };
+  return { marke, key, eig: rest, kinder: flach.map((k) => (typeof k === 'object' ? k : inKilo(String(k)))) };
+}
+
+/** Die Regeln zählen in Paketen zu 100 g. Auf dem Bildschirm stehen nur Gramm und Kilo. */
+function inKilo(satz) {
+  if (!/\d (?:\S+ )?(?:Paket|Ware\b)/.test(satz)) return satz;
+  const zahl = (n) => Number(n.replace(/\./g, ''));
+  return satz.replace(/(\d[\d.]*) Pakete?n?(?![a-zäöü])/g, (_, n) => gewicht(zahl(n))).replace(/(\d[\d.]*) ((?:fremde |versteckte )?Ware)\b/g, (_, n, w) => `${gewicht(zahl(n))} ${w}`);
 }
 
 function erzeugen(v) {
@@ -759,7 +766,7 @@ export class Oberflaeche {
   beschriftung(a, rg = this.reglerVon(a)) {
     if (a.befehl === 'anheuern' && Object.hasOwn(ROLLENGRUPPEN, a.daten?.als ?? '')) return `Als ${ROLLEN[a.daten.als]} anheuern`;
     if (a.befehl === 'lagern' && !rg) return 'Einlagern';
-    return rg ? a.text.replace(/\s*\([^)]*\)$/, '').replace(/^[\d.,]+\s*(Pakete?|Ware|\$|k?g)\s+/, (_, w) => (w === 'Ware' ? 'Ware ' : w === '$' ? 'Geld ' : '')) : a.text;
+    return rg ? a.text.replace(/\s*\([^)]*\)$/, '').replace(/^[\d.,]+\s*(Pakete?|Ware|\$|k?g)\s+/, (_, w) => (w === 'Ware' || w.startsWith('Paket') ? 'Ware ' : w === '$' ? 'Geld ' : '')) : a.text;
   }
 
   /** Einnahme, Wäsche und Ansehen eines Gebäudes, wie in den Regeln gerechnet. */
