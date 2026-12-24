@@ -76,7 +76,7 @@ export function ausfuehren(s, f, schritt, test = false) {
     const { preis, zahlart } = test ? VERBEN[schritt.handlung](s, f, schritt, z, true) : {};
     return nein(f === s.ich ? 'Geh näher ran.' : `${f.name} ist zu weit weg.`, { zuWeit: true, ...(preis && { preis, zahlart }) });
   }
-  return VERBEN[schritt.handlung](s, f, schritt, z, test);
+  return !test && Object.hasOwn(GEBUCHT, schritt.handlung) ? ausgefuehrt(s, f, schritt, z) : VERBEN[schritt.handlung](s, f, schritt, z, test);
 }
 
 /** Was der Lieferant für `n` Pakete will, höchstens für das vorhandene Geld. Mein Ruf als Partner zählt mit. */
@@ -364,6 +364,18 @@ const VERBEN = {
     return ja(`${f.name} behält ${z.name} im Auge.`);
   },
 };
+
+// Was Leute unterwegs für einen ausgeben, steht im Kassenbuch unter der richtigen Art
+const GEBUCHT = {
+  kaufen: (st) => (st.was && Object.hasOwn(WAFFEN, st.was) ? 'waffen' : 'ware'),
+  bezahlen: (st, z) => (z.feld ? 'felder' : istEigen(z.g) ? 'lohn' : 'schmieren'),
+  reden: (st) => (st.was === 'anheuern' ? 'anwerben' : 'schmieren'),
+};
+function ausgefuehrt(s, f, st, z) {
+  const b = beutel(s, f), vorher = b.geld, r = VERBEN[st.handlung](s, f, st, z, false);
+  if (b.geld < vorher) s.buch.buchen(GEBUCHT[st.handlung](st, z), b.geld - vorher, st.handlung === 'kaufen' ? (f === s.ich ? 'Selbst gekauft' : f.name) : null);
+  return r;
+}
 
 // --- einzelne Verben, die mehr Platz brauchen ---
 

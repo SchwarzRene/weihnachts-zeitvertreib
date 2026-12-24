@@ -93,6 +93,29 @@ function linie(g, x0, y0, x1, y1, dick = 1) {
 
 const formen = new Map();
 // Ellipse in Kunstpixeln; dick = 0 füllt, phase lässt den Ring als laufende Striche erscheinen
+// Wer auslädt, sieht aus wie ein Hafenarbeiter; dazu ein paar andere, damit nicht alle gleich sind
+const TRAEGER = ['arbeiter_a', 'laeufer_a', 'arbeiter_a', 'dealer_b'], TRAGETEMPO = 125;
+const punktAuf = (weg, s) => {
+  for (let i = 1; i < weg.length; i++) {
+    const [ax, ay] = weg[i - 1], [bx, by] = weg[i], l = Math.hypot(bx - ax, by - ay);
+    if (s <= l || i === weg.length - 1) { const u = l ? klemme(s / l, 0, 1) : 1; return { x: ax + (bx - ax) * u, y: ay + (by - ay) * u, dx: bx - ax, dy: by - ay }; }
+    s -= l;
+  }
+};
+/** Motoryacht, von der Seite, Bug rechts. */
+function yachtbild() {
+  const b = 118, h = 56, c = leinwand(b, h), g = c.getContext('2d'), U = PALETTE.umriss[0];
+  const r = (f, x, y, w, t) => { g.fillStyle = f; g.fillRect(x, y, w, t); };
+  for (let i = 0; i < 17; i++) { const ein = Math.round(i * 0.35), bug = Math.round((16 - i) ** 1.25 * 0.62); r(U, 3 + ein, 34 + i, 80 + bug - ein, 1); r(i < 3 ? '#fffaf0' : i < 10 ? '#f2e9d8' : i < 13 ? '#c23b32' : '#22405a', 4 + ein, 34 + i, 78 + bug - ein, 1); }
+  r('#d9c7a6', 6, 32, 92, 2); r(U, 3, 33, 1, 3); r(U, 5, 31, 96, 1);
+  r(U, 22, 17, 56, 15); r('#fffaf0', 23, 18, 54, 13); r('#d8cfbd', 23, 28, 54, 3);
+  for (let x = 27; x < 72; x += 9) { r('#1d3c52', x, 21, 7, 5); r('#5cabab', x, 21, 7, 1); r('#a4d8c4', x + 1, 22, 2, 1); }
+  r(U, 32, 6, 32, 12); r('#fffaf0', 33, 7, 30, 10); r('#1d3c52', 50, 9, 12, 5); r('#5cabab', 50, 9, 12, 1); r('#d8cfbd', 33, 15, 30, 2);
+  r(U, 40, 0, 2, 7); r('#c23b32', 42, 1, 6, 3); r(U, 28, 5, 40, 2); r('#e0a640', 29, 5, 38, 1);
+  for (let x = 82; x < 106; x += 5) { r('#8a96a0', x, 26 + (x > 98 ? 1 : 0), 1, 6); } r('#b9c4cc', 80, 26, 24, 1);
+  r(PALETTE.holz[3], 6, 29, 14, 3); r(PALETTE.holz[1], 8, 26, 5, 3);
+  return c;
+}
 // Wo die Halle neben ihrem Steg steht, dort liegt sonst kein Boot
 const STEGPLATZ = [['bootssteg', -134, -34], ['bootssteg_2', 134, 10], ['bootssteg_3', -134, -60]];
 /** Kleine Lagerhalle auf Pfählen im Wasser. Ohne Halle: leere Plattform mit Schild. */
@@ -1439,6 +1462,7 @@ export class Buehne {
     if (szene.auto) beweglich.push(this.wagen(szene.auto));
     if (szene.zug && karte.gleis.length) [szene.zug, ...(szene.zug.wagen ?? [])].forEach((z, i) => { if (this.sichtbar(z.x, z.y, 260)) beweglich.push(this.wagen({ id: `zug${i}`, zug: true, x: z.x, y: z.y, winkel: z.winkel, art: i ? z.art ?? 'gueterwagen' : 'lok' })); });
     for (const a of werteListe(szene.ankuenfte)) if (a.art !== 'zug' && this.sichtbar(a.x, a.y, 320)) { const hoch = this.flughoehe(a); beweglich.push({ y: hoch > 6 ? 1e9 : a.y + 24, ankunft: a, hoch }); }
+    for (const a of werteListe(szene.ankuenfte)) if (this.sichtbar(a.x, a.y, 700)) this.ausladen(a, szene, beweglich);
     this.schranken(beweglich, szene);
     for (const u of werteListe(szene.unfaelle)) if (this.sichtbar(u.x, u.y, 140)) beweglich.push({ y: u.y + 30, unfall: u });
     for (const s of werteListe(szene.sperren)) if (this.sichtbar(s.x, s.y, 140)) beweglich.push({ y: s.y, s: this.sprite('strassensperre'), x: s.x });
@@ -1500,6 +1524,7 @@ export class Buehne {
     } else if (d.leute) this.malFigur(g, d.leute);
     else if (d.schranke !== undefined) this.malSchranke(g, d);
     else if (d.unfall) this.malUnfall(g, d.unfall);
+    else if (d.traeger) this.malTraeger(g, d);
     else if (d.ankunft) this.malAnkunft(g, d.ankunft, d.hoch);
     else if (d.wagen) this.malWagen(g, d);
     else {
@@ -1511,6 +1536,62 @@ export class Buehne {
   // ---------- Ankunft von Booten und Flugzeugen ----------
 
   /** Höhe über dem Boden in Kunstpixeln: sinkt beim Anflug, bleibt beim Ausladen null, steigt nach dem Anrollen. */
+  /** Vom Schiff, Flugzeug oder Waggon zu Fuß bis ans Hallentor: [[x, y], …] */
+  ladeweg(a, szene) {
+    const o = KARTEN.stadt.orte;
+    if (a.art === 'flugzeug') return [[a.x - 34, a.y - 26], [o.flugplatz.x + 40, o.flugplatz.y + 60], [o.flugplatz.x, o.flugplatz.y + 4]];
+    if (a.art === 'zug') {
+      const w = (szene.zug?.wagen ?? []).filter((z) => (z.art ?? 'gueterwagen') === 'gueterwagen').sort((p, q) => Math.abs(p.x - o.gueterbahnhof.x) - Math.abs(q.x - o.gueterbahnhof.x))[0];
+      return w ? [[w.x, w.y - 26], [o.gueterbahnhof.x + 40, o.gueterbahnhof.y + 26], [o.gueterbahnhof.x + 40, o.gueterbahnhof.y - 6]] : null;
+    }
+    const steg = STEGPLATZ.find(([id]) => Math.abs(o[id].x - a.x) < 60 && a.y > o[id].y);
+    if (!steg) return null;
+    const [id, dx, dy] = steg, { x, y } = o[id];
+    return szene.hallen?.includes(id) ? [[x + 6, a.y - 18], [x + 6, y + dy + 2], [x + dx, y + dy + 2]] : [[x + 6, a.y - 18], [x + 6, y - 60]];
+  }
+
+  /** Solange entladen wird: Träger gehen mit Kisten zur Halle und mit leeren Händen zurück. Wer fremd anlegt, vertritt sich nur die Beine. */
+  ausladen(a, szene, liste) {
+    if (a.phase !== 'laedt') { this.liegezeit?.delete(a.id); return; }
+    this.liegezeit ??= new Map();
+    if (!this.liegezeit.has(a.id)) this.liegezeit.set(a.id, a.dauer || a.rest || 1);
+    const dauer = this.liegezeit.get(a.id), t = dauer - a.rest, weg = this.ladeweg(a, szene);
+    if (!weg) return;
+    const lang = weg.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - weg[i][0], p[1] - weg[i][1]), 0), hin = lang / TRAGETEMPO, runde = hin * 2 + 1.1, eigen = a.menge > 0;
+    // Wer keine ganze Runde mehr schafft, geht nicht noch einmal los
+    const n = eigen ? klemme(Math.ceil(a.menge / 25) + 1, 2, 4) : 1;
+    for (let i = 0; i < n; i++) {
+      const s = t - 0.8 - i * 1.25;
+      if (s < 0) continue;
+      const u = s % runde;
+      if (s - u + runde > dauer - 0.8 - i * 1.25) continue;
+      const vor = u < hin + 0.5, strecke = vor ? Math.min(lang, u * TRAGETEMPO) : Math.max(0, lang - (u - hin - 0.5) * TRAGETEMPO), p = punktAuf(weg, strecke), z = vor ? 1 : -1, dx = p.dx * z, dy = p.dy * z;
+      const steht = vor ? strecke >= lang : strecke <= 0, richtung = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'rechts' : 'links') : dy > 0 ? 'unten' : 'oben';
+      if (this.sichtbar(p.x, p.y)) liste.push({ y: p.y + (a.art === 'zug' ? 30 : 0), x: p.x, traeger: { x: p.x, y: p.y, richtung, weg: strecke, steht, last: eigen && vor, aussehen: TRAEGER[(i + a.id.length) % TRAEGER.length] } });
+    }
+  }
+
+  malTraeger(g, { traeger: p }) {
+    const b = this.bogen, bild = this.figurenbogen(p.aussehen), [erste, anzahl] = b.animationen[p.steht ? 'stehen' : 'gehen'], spalte = erste + (anzahl > 1 ? Math.floor((p.weg / 54) * anzahl) % anzahl : 0);
+    const x = kunst(p.x), y = kunst(p.y), k = this.sprite('kiste'), kiste = () => g.drawImage(k.bild, k.x, k.y, k.w, k.h, x + ({ rechts: 6, links: -6 }[p.richtung] ?? 0) - Math.round(k.w * 0.3), y - 24, Math.round(k.w * 0.6), Math.round(k.h * 0.6));
+    g.globalAlpha = 0.35; mittig(g, ellipse(8, 3, PALETTE.umriss[0]), x + 1, y); g.globalAlpha = 1;
+    if (p.last && p.richtung === 'oben') kiste();
+    g.drawImage(bild, spalte * b.breite, Math.max(0, b.zeilen.indexOf(p.richtung)) * b.hoehe, b.breite, b.hoehe, x - b.ankerX, y - b.ankerY, b.breite, b.hoehe);
+    if (p.last && p.richtung !== 'oben') kiste();
+  }
+
+  /** Über allem, was für einen selbst kommt oder ablädt: wie viel, und wie weit es ist. */
+  ladetafeln(g, szene, X, Y) {
+    for (const a of werteListe(szene.ankuenfte)) {
+      if (!(a.menge > 0) || a.phase === 'faehrt' || !this.sichtbar(a.x, a.y, 40)) continue;
+      const kg = (n) => (n < 10 ? `${Math.ceil(n) * 100} g` : `${(Math.ceil(n) / 10).toLocaleString('de-DE')} kg`), name = { boot: 'Dein Boot', flugzeug: 'Dein Flugzeug', zug: 'Dein Güterzug' }[a.art] ?? 'Lieferung';
+      const dauer = this.liegezeit?.get(a.id) ?? a.rest, u = a.phase === 'laedt' ? klemme(1 - a.rest / (dauer || 1), 0, 1) : 0, s = this.schild(a.phase === 'laedt' ? `${name} lädt ab: ${kg(a.menge)}` : `${name} kommt: ${kg(a.menge)}`, { art: 'tafel', farbe: '#e0a640', groesse: 13 });
+      const x = X(a.art === 'zug' && a.phase === 'laedt' ? KARTEN.stadt.orte.gueterbahnhof.x : a.x), y = Y(a.y) + (a.art === 'boot' ? 74 : a.art === 'zug' ? 60 : 130) * this.zoom;
+      this.stelle(g, s, x, y);
+      if (a.phase === 'laedt') { g.fillStyle = 'rgba(38,27,38,.86)'; g.fillRect(x - 46, y + 2, 92, 8); g.fillStyle = '#7fc46b'; g.fillRect(x - 44, y + 4, 88 * u, 4); }
+    }
+  }
+
   flughoehe(a) {
     if (a.art !== 'flugzeug' || a.phase === 'laedt') return 0;
     this.phasen ??= new Map();
@@ -1546,15 +1627,17 @@ export class Buehne {
       if (faehrt && Math.floor(this.zeit * 24) % 2) { g.fillStyle = 'rgba(255,248,224,.75)'; for (const y of [-41, 13]) g.fillRect(px + (links ? -33 : 32), py - hoch + y, 1, 25); }
     } else {
       if (faehrt) for (let i = 0; i < 9; i++) { const u = (this.zeit * 1.1 + i / 9) % 1, quer = (i % 2 ? 1 : -1) * (2 + u * 11), x = px - c * (30 + u * 62) - sn * quer, y = py + 11 - sn * (30 + u * 62) + c * quer * 0.6; g.globalAlpha = 0.85 * (1 - u); g.fillStyle = '#f2fbf4'; g.fillRect(Math.round(x), Math.round(y), 3 + Math.round((1 - u) * 7), 2); }
-      g.globalAlpha = 1; mal(s.bild, s.x, s.y, px, py + wiegt);
+      g.globalAlpha = 1;
+      // Festgemacht: Brett zum Steg und zwei Leinen
+      if (!faehrt) {
+        for (const l of [-26, 28]) { g.fillStyle = '#e8d8ae'; for (let i = 0; i < 12; i++) g.fillRect(px + 3 + Math.round((l - 6) * (1 - i / 12)) + (l > 0 ? 6 : 0), py - 8 - i * 2 + Math.round(Math.sin((i / 12) * Math.PI) * 4), 1, 2); }
+        g.fillStyle = PALETTE.umriss[0]; g.fillRect(px - 3, py - 32, 12, 26); g.fillStyle = PALETTE.holz[3]; g.fillRect(px - 2, py - 32, 10, 25); g.fillStyle = PALETTE.holz[2]; for (let i = 0; i < 6; i++) g.fillRect(px - 2, py - 30 + i * 4, 10, 1);
+      }
+      // Im Yachthafen und mit viel Ware kommt eine Yacht statt des kleinen Boots
+      if (a.id === 'boot_yacht' || a.menge >= 80) { const y = (this.yacht ??= yachtbild()); g.save(); g.translate(px, py + wiegt); if (links) g.scale(-1, 1); g.drawImage(y, -y.width >> 1, 17 - y.height); g.restore(); }
+      else mal(s.bild, s.x, s.y, px, py + wiegt);
       if (faehrt) for (let i = 0; i < 3; i++) { const u = (this.zeit * 0.9 + i / 3) % 1; g.globalAlpha = 0.4 * (1 - u); mittig(g, ellipse(2 + Math.round(u * 4), 2 + Math.round(u * 3), '#8d8a88'), px - (links ? -36 : 36) - Math.round(c * u * 16), py - 8 - Math.round(u * 14)); }
       g.globalAlpha = 1;
-    }
-    // Ausladen: eine Kiste nach der anderen fliegt im Bogen an Land, dort wächst der Stapel
-    if (!faehrt) {
-      const k = this.sprite('kiste'), land = luft ? 50 : -34, u = (this.zeit * 0.7) % 1, kiste = (x, y) => g.drawImage(k.bild, k.x, k.y, k.w, k.h, Math.round(x) - k.ax, Math.round(y) - k.ay + 10, k.w, k.h), n = klemme(Math.ceil((a.menge || 0) / 40), 1, 4);
-      for (let i = 0; i < n; i++) kiste(px + 44 + (i % 2) * 20, py + land + (i >> 1) * 9);
-      kiste(px + 8 + u * 36, py + land * u - Math.sin(u * Math.PI) * 18);
     }
   }
 
@@ -2007,6 +2090,7 @@ export class Buehne {
       if (nah < 230) this.stelle(g, this.schild(o.name, { groesse: 13 }), X(m.x), y - 22 * s, 1);
     }
 
+    if (szene.karte === 'stadt') this.ladetafeln(g, szene, X, Y);
     for (const { t, d } of w.wohnen) {
       const da = szene.haeuser?.get?.(t.id);
       if (!da || !this.sichtbar(d.x, t.y - 96, 60)) continue;

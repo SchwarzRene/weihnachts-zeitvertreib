@@ -128,3 +128,6 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Hafenhalle bauen:** Am Bootssteg baut man erst eine eigene Halle, dann können Boote anlegen. Sie steht sichtbar links neben dem Steg. Wer schon ein Boot oder Ware dort hat, hat sie bereits.
 - [x] Großhandel zeigte im Knopf den halben Preis.
 - [x] **Hallen an allen Stegen:** Auch am Yachthafen und am Pier Ost kann man eine Halle bauen. Bei mehreren wählt man, wo die eigenen Boote anlegen.
+- [x] **Angreifen** bei eigenen Leuten nicht mehr vorne, sondern unter „Mehr“.
+- [x] **Entladen sieht man:** Boot, Yacht, Flugzeug und Güterzug legen an, Träger bringen Kisten zu Fuß in die Halle. Ein Schild zeigt Menge und Fortschritt.
+- [x] **Dein Geld:** Tippen auf Bar, Bank oder Vermögen zeigt Einnahmen und Ausgaben nach Art und Person, heute, gestern und fünf Tage.

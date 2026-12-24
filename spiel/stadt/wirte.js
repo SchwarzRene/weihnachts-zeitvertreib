@@ -162,7 +162,7 @@ export class Wirte {
       const geld = meins ? this.ladenpreis(l) : l.preis;
       l.bestand -= 1; l.heute += 1; l.offen = rund(l.offen + geld, 2);
       l.auffaellig = klemme(l.auffaellig + (160 / l.ort.tag) * Math.max(0, l.heute / (l.ort.tag * (u.wochenende ? 1.7 : 1)) - 0.8), 0, 100);
-      s.zaehlen?.('wareVerkauft', 1); s.zaehlen?.('geldVerdient', geld);
+      s.zaehlen?.('wareVerkauft', 1); s.zaehlen?.('geldVerdient', geld); s.buch?.buchen('wirte', geld, l.name ?? l.ort?.name ?? l.wirt?.name);
       if (s.konto) s.konto.ruf = zahl(s.konto.ruf, 0, 1e9, 0) + 0.06;
       s.hitzePlus?.(l.viertel, 0.045); s.fahndungPlus?.(meins ? 0.05 : 0.025);
       this.#razziaPruefen(l);
