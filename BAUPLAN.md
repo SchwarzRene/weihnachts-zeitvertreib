@@ -375,6 +375,13 @@ Die bisherige Stadt (116x95 Felder, 9 Viertel) ist so groß wie **ein** Reich. D
 - Der Anfang fühlt sich je Gegend anders an (Nachbarn, Kundschaft, Preise, Banden in der Nähe), ist aber gleich schwer.
 - 2.500 Bewohner statt 1.000. Bodenbilder nur in Stücken um die Kamera herum im Speicher, Wege weiterhin schnell.
 
+### Häuser kaufen und umziehen
+
+- **Kaufen:** Wohnhäuser mit Schild „Zu verkaufen“ (`karte.tueren` mit `kaeuflich: true`, mindestens 40, in jedem Viertel, von der Hütte bis zur Villa) gehören danach dem Käufer: `hausKaufen {haus, zahlart}`. Preis nach Art, Viertel und Ruhe dort; er steigt und fällt mit der Gegend, verkaufen geht jederzeit (`hausVerkaufen`). Teure Häuser nur mit Bankgeld, billige auch bar mit Aufpreis. Im Raum gehört jedes Haus nur einem.
+- **Umziehen:** `umziehen {haus}` macht ein eigenes Haus zum Zuhause (`versteck`). Man wählt, ob Ware und Geld im Auto mitfahren (selbst oder durch Leute, unterwegs angreifbar) oder zurückbleiben. Mutter und Familie ziehen mit und haben dazu eine Meinung. Der alte Ort bleibt eigener Besitz, die gemietete erste Wohnung wird frei. Wer umzieht, macht alte Hinweise auf seine Adresse wertlos: Razzien und Räuber stehen vor der falschen Tür, bis die neue bekannt wird.
+- **Weitere Häuser nutzen** (eine Wahl je Haus): vermieten (kleines sauberes Einkommen), Leute unterbringen (mehr Platz für Mannschaft), Versteck (Ware und Geld verteilen, unauffällig, wenig Platz), Unterschlupf (Aufwachen, Untertauchen bei Fahndung).
+- **Stufen des Zuhauses:** Hütte -> Haus -> Stadthaus -> Villa mit Tor und Wachen. Größer heißt mehr Platz, Ansehen und Schutz, aber auch Fragen, woher das Geld kommt, wenn kein sauberes Einkommen da ist. Der bisherige Ausbau des Zuhauses gilt je Haus.
+
 ## Ausbaustufen
 
 **Stufe 1 (jetzt): eine Stadt, spielbar.** Alles bisher Beschriebene verbunden, getestet und online. Bis dahin kommen keine neuen Systeme dazu.
