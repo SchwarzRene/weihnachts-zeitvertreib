@@ -8,6 +8,7 @@ import { einflussBewegen } from './gebiete.js';
 import { schussZeugen } from './passanten.js';
 import { eingreifen, hitzePlus, laerm } from './polizei.js';
 import { trefferSenden } from './netz.js';
+import { gewoehnlich, personGetroffen } from './tat.js';
 import { geben, nehmen, umladen } from '../handel/waren.js';
 
 const imKrieg = (s, f) => (s.krieg.get(f.besitzer) ?? 0) > s.zeit && !s.imKlan(f.besitzer);
@@ -339,8 +340,36 @@ export function notwehr(s, f, dt) {
 
 const BLICK = { links: [-1, 0], rechts: [1, 0], oben: [0, -1], unten: [0, 1] };
 
-/** Angriff des Spielers auf einen Punkt; die nächste Figur am Zielpunkt wird anvisiert. */
-export function schiessen(s, x, y) {
+const HALB = 13; // halbe Breite eines Körpers
+
+/** Die vorderste gewöhnliche Person, die vor `weite` wirklich auf der Linie steht. `schub` ist die Zielhilfe: Ohne sie muss man auch treffen. */
+function aufDerLinie(s, winkel, weite, reichweite, schub = 0) {
+  const { ich } = s;
+  let wer = null, d = weite;
+  for (const f of s.figuren.values()) {
+    if (!gewoehnlich(f) || f.karte !== ich.karte) continue;
+    const e = abstand(f, ich), a = Math.atan2(f.y - ich.y, f.x - ich.x) - winkel;
+    if (e < d && Math.cos(a) > 0 && Math.abs(Math.sin(a)) * e < HALB && Math.abs(Math.sin(a + schub)) * e < HALB && sieht(ich, f, reichweite)) { d = e; wer = f; }
+  }
+  return wer;
+}
+
+/** Eine gewöhnliche Person ist getroffen: keine Übung, keine Beute, die Folgen regelt tat.js. */
+function zivilGetroffen(s, f) {
+  const { ich } = s, w = WAFFEN[ich.waffe];
+  if (w.reichweite > 60) {
+    s.effekt({ typ: 'schuss', x: ich.x, y: ich.y, zuX: f.x, zuY: f.y, karte: ich.karte });
+    if (ich.karte === 'stadt') laerm(s, ich.x, ich.y, w.laerm, true);
+    schussFolgen(s, ich);
+    schussZeugen(s, ich, null, true);
+  }
+  s.effekt({ typ: 'treffer', x: f.x, y: f.y - 30, karte: f.karte });
+  personGetroffen(s, f, ich);
+  return 'treffer';
+}
+
+/** Angriff des Spielers auf einen Punkt; die nächste Figur am Zielpunkt wird anvisiert. `gezielt` ist die Richtung [dx, dy], wenn selbst gezielt wurde. */
+export function schiessen(s, x, y, gezielt) {
   const { ich } = s, w = WAFFEN[ich.waffe];
   if (s.zeit < ich.k.feuer) return 'warte';
   const punkt = { x: zahl(x, -1e5, 1e5), y: zahl(y, -1e5, 1e5) };
@@ -357,6 +386,11 @@ export function schiessen(s, x, y) {
     if (ziel.art === 'rivale') alarm(s, ziel);
     if (ziel.art === 'polizist' || ziel.art === 'soldat') { s.polizeiAlarm = s.zeit + 40; s.fahndungPlus(3); }
     return angriff(s, ich, ziel) ? 'treffer' : 'daneben';
+  }
+  // Messer und Fäuste treffen gewöhnliche Leute nur, wenn man selbst auf sie zielt
+  if (gezielt && w.reichweite <= 60) {
+    const wer = aufDerLinie(s, Math.atan2(gezielt[1], gezielt[0]), w.reichweite + 1, w.reichweite);
+    if (wer) return zivilGetroffen(s, wer);
   }
   if (w.reichweite > 60) {
     s.effekt({ typ: 'schuss', x: ich.x, y: ich.y, zuX: punkt.x, zuY: punkt.y, karte: ich.karte });
@@ -389,8 +423,6 @@ export function streuung(s) {
   return (w.streuung + unruhe + (ich.rennt ? 0.2 : ich.animation === 'gehen' || ich.k.gehtBis > s.zeit ? 0.09 : 0)) * (1.25 - 0.1 * klemme(ich.werte.kampf, 1, 5));
 }
 
-const HALB = 13; // halbe Breite eines Körpers
-
 /**
  * Der Spieler zielt selbst: Die Kugel fliegt in Richtung (dx, dy), mit Streuung, und trifft, wer auf der Linie steht.
  * Ohne Richtung schießt man aus der Hüfte ungefähr auf den nächsten Gegner. `hilfe` rückt knapp daneben Gezieltes zurecht (Finger statt Maus).
@@ -402,7 +434,7 @@ export function abdruecken(s, dx = 0, dy = 0, hilfe = false) {
     const z = zielVoraus(s), b = BLICK[ich.richtung] ?? BLICK.unten;
     [dx, dy] = z ? [z.x - ich.x, z.y - ich.y] : b;
   }
-  if (w.reichweite <= 60) { const n = Math.hypot(dx, dy) || 1, weit = Math.min(n, w.reichweite); return schiessen(s, ich.x + dx / n * weit, ich.y + dy / n * weit); }
+  if (w.reichweite <= 60) { const n = Math.hypot(dx, dy) || 1, weit = Math.min(n, w.reichweite); return schiessen(s, ich.x + dx / n * weit, ich.y + dy / n * weit, huefte ? null : [dx, dy]); }
 
   const moeglich = [];
   const pruefe = (f) => { if (f !== ich && f.karte === ich.karte && lebt(f) && f.besitzer !== 'ich' && abstand(f, ich) < w.reichweite) moeglich.push(f); };
@@ -411,9 +443,10 @@ export function abdruecken(s, dx = 0, dy = 0, hilfe = false) {
 
   let winkel = Math.atan2(dy, dx);
   const abweichung = (f) => { const a = Math.atan2(f.y - ich.y, f.x - ich.x) - winkel; return Math.atan2(Math.sin(a), Math.cos(a)); };
+  let schub = 0;
   if (hilfe) {
     const nah = moeglich.filter((f) => f.feind || f.art === 'rivale').map(abweichung).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
-    if (Math.abs(nah) < 0.14) winkel += nah;
+    if (Math.abs(nah) < 0.14) winkel += schub = nah;
   }
   const weit = streuung(s) + (huefte ? 0.14 : 0);
   winkel += (s.zufall() + s.zufall() - 1) * weit;
@@ -423,6 +456,8 @@ export function abdruecken(s, dx = 0, dy = 0, hilfe = false) {
     const e = abstand(f, ich), a = abweichung(f);
     if (e < d && Math.abs(a) < Math.PI / 2 && Math.abs(Math.sin(a)) * e < HALB && sieht(ich, f, w.reichweite)) { d = e; ziel = f; }
   }
+  // Gewöhnliche Leute nur, wenn sie wirklich auf der Linie stehen: nie aus der Hüfte, nie durch die Zielhilfe. Auch wer hinter einem Verfehlten steht
+  const zivil = huefte ? null : aufDerLinie(s, winkel, d, w.reichweite, schub);
   ich.k.unruhe = Math.min(0.25, Math.max(0, (ich.k.unruhe ?? 0) - Math.max(0, s.zeit - (ich.k.unruheSeit ?? 0)) * 0.12) + 0.05);
   ich.k.unruheSeit = s.zeit;
   ich.k.feuer = s.zeit + w.pause;
@@ -430,7 +465,8 @@ export function abdruecken(s, dx = 0, dy = 0, hilfe = false) {
   ich.animation = 'zielen';
   schaue(ich, dx, dy);
   // Wer knapp verfehlt wird, merkt es auch
-  for (const f of moeglich) if (f.art === 'rivale' && (f === ziel || (abstand(f, ich) < d && Math.abs(abweichung(f)) < 0.3))) alarm(s, f);
+  for (const f of moeglich) if (f.art === 'rivale' && ((f === ziel && !zivil) || (abstand(f, ich) < d && Math.abs(abweichung(f)) < 0.3))) alarm(s, f);
+  if (zivil) return zivilGetroffen(s, zivil);
   if (ziel) {
     if (ziel.netz) s.krieg.set(ziel.netz, s.zeit + 60);
     if (ziel.art === 'polizist' || ziel.art === 'soldat') { s.polizeiAlarm = s.zeit + 40; s.fahndungPlus(3); }

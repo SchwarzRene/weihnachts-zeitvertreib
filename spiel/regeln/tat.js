@@ -66,7 +66,8 @@ export class Taten {
       if (this.vermisst.length >= MAX_VERMISST) this.vermisst.shift();
       this.vermisst.push({ figur: f.id, name: text(f.name) || 'Jemand', viertel: this.fahren._viertel(f), haushalt: text(f.haushalt), familie: familie.length > 0, ab: this.fahren._tag(), stufe: 0, bekannt: false });
     }
-    if (s.bewohner?.tot?.(f.id)) return;
+    // Auch wenn bewohner.js die Figur gerade nicht führt, verschwindet sie
+    if (s.bewohner?.tot?.(f.id)) { s.figuren.delete(f.id); return; }
     if (f.nr !== undefined || f.mannschaft) { f.verletzt = true; f.animation = 'liegen'; if (f.k) f.k.abholung = 0; } else s.figuren.delete(f.id);
   }
   geklaert(name) { const i = this.vermisst.findIndex((v) => v.name === name); return i < 0 ? null : this.vermisst.splice(i, 1)[0]; }

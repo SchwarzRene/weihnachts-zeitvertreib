@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Fahren } from '../spiel/handel/fahren.js';
 import { fundRein, gewoehnlich, personGetroffen, traegt } from '../spiel/regeln/tat.js';
+import { Imperium } from '../spiel/regeln/imperium.js';
+import { KARTEN, blockiert, untergrund } from '../spiel/stadt/welt.js';
+import { neueFigur } from '../spiel/regeln/figuren.js';
+import { abstand } from '../spiel/regeln/werte.js';
 
 function spiel({ zufall = 0.5, figuren = [], mauern = [], grund = 'gras', nacht = false, objekte = [], tueren = [], fenster = null, stand = null, besitzer = null, orte = {} } = {}) {
   const i = {
@@ -166,4 +170,160 @@ test('Alte und kaputte Stände laden', () => {
   assert.equal(alt.fahren.buendel.size, 1); assert.equal(alt.fahren.verborgen.length, 0); assert.equal(alt.fahren.traegt, null); alt.lauf(2);
   const s = spiel({ stand: { verborgen: [null, 5, { id: 'x' }, { id: 'bu7', x: 'a' }], taten: { nr: 'x', vermisst: [1, {}, { name: 'Ada', ab: 'x' }], zeugen: [{}, { zustand: 'fordert', tat: {} }] } } });
   assert.equal(s.taten.vermisst.length, 1); assert.equal(s.taten.zeugen.length, 0); s.lauf(2);
+});
+
+// ---------- Mit dem echten Imperium ----------
+const wuerfeln = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+let uhr = 1.8e12;
+const imperium = (mehr = {}) => new Imperium({ name: 'Rosa', saat: 'tat', zufall: wuerfeln(7), jetzt: () => uhr, wohnung: 'zuhause_1', ...mehr });
+const kopie = (x) => JSON.parse(JSON.stringify(x));
+
+/** Ich stehe an `ort`, vor mir ein Bewohner, auf Wunsch weiter weg ein zweiter, der herschaut. */
+function echt({ ort = 'wald', waffe = 'messer', zeuge = false, saat = 7 } = {}) {
+  const s = imperium({ zufall: wuerfeln(saat) });
+  s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
+  s.weiter = (sek) => { for (let i = 0; i < sek * 20; i++) { s.tick(0.05, { dx: 0, dy: 0 }); uhr += 50; } };
+  s.texte = () => s._ausgabe.filter((a) => a.typ === 'meldung').map((a) => a.text);
+  const hin = (o) => { const p = KARTEN.stadt.orte[o]; s.ich.x = p.x; s.ich.y = p.y; };
+  hin('klub'); s.weiter(8);
+  const leute = [...s.figuren.values()].filter((f) => gewoehnlich(f) && f.nr !== undefined);
+  // Jemand aus einem Haushalt mit Angehörigen, damit später gesucht wird
+  const v = leute.find((f) => s.bewohner.angehoerige(f.id).length) ?? leute[0], w = leute.find((f) => f !== v);
+  hin(ort); if (ort !== 'klub') s.weiter(1);
+  s.ich.waffe = waffe; s.ich.richtung = 'rechts';
+  const stellen = (f, dx) => { Object.assign(f, { x: s.ich.x + dx, y: s.ich.y, richtung: 'links', drinnen: false }); Object.assign(f.k, { ruhe: 1e9, ziel: null }); f.k.pfad.length = 0; s.figuren.set(f.id, f); };
+  if (ort !== 'klub') for (const f of [...s.figuren.values()]) if (f.art === 'passant' && abstand(f, s.ich) < 600) s.figuren.delete(f.id);
+  stellen(v, 32); if (zeuge) stellen(w, 160);
+  s.opfer = v; s.zeuge = w;
+  s.stich = (mehr) => s.befehl('schiessen', { dx: v.x - s.ich.x, dy: v.y - s.ich.y, ...mehr });
+  return s;
+}
+const tot = (s, id) => !s.figuren.has(id) && s.bewohner.vergeben(id) === '';
+
+test('Echt: Schuss auf offener Straße: Panik, Anruf, die Polizei kommt', () => {
+  const s = echt({ ort: 'klub', waffe: 'pistole' }), { opfer } = s;
+  s.stich();
+  assert.ok(tot(s, opfer.id) && s.fahren.buendel.size === 1);
+  assert.ok([...s.figuren.values()].some((f) => f.art === 'passant' && (f.k.angstBis > s.zeit || f.k.panikBis > s.zeit)), 'Panik');
+  let anruf = false, polizei = false;
+  for (let i = 0; i < 90; i++) { s.weiter(1); anruf ||= s.einsaetze.length > 0; polizei ||= [...s.figuren.values()].some((f) => f.art === 'polizist' || f.art === 'soldat'); }
+  assert.ok(anruf && polizei && s.konto.fahndung > 0, `${anruf} ${polizei} ${s.konto.fahndung}`);
+});
+
+test('Echt: Messer ohne Zeugen bleibt still, mit Zeugen kommt die Polizei', () => {
+  const still = echt();
+  still.stich();
+  assert.ok(tot(still, still.opfer.id));
+  still.weiter(15);
+  assert.equal(still.fahren.taten.zeugen.length, 0); assert.equal(still.einsaetze.length, 0); assert.equal(still.konto.fahndung, 0);
+  assert.equal(still.konto.ruf, 0, 'keine Belohnung');
+  const laut = echt({ zeuge: true });
+  laut.stich();
+  assert.equal(laut.fahren.taten.zeugen.length, 1);
+  laut.fahren.taten._traut = () => 1;
+  laut.weiter(12);
+  assert.equal(laut.einsaetze.length, 1);
+  assert.ok(laut.texte().some((t) => /ruft die Polizei/.test(t)));
+});
+
+test('Echt: Zeugen bezahlen oder ihnen drohen', () => {
+  for (const befehl of ['zeugeBezahlen', 'zeugeDrohen']) {
+    const s = echt({ zeuge: true });
+    s.stich();
+    s.konto.geld = 5000; s.zeuge.x = s.ich.x + 90; s.zeuge.boese = false;
+    assert.ok(s.moeglich(s.zeuge.id).some((m) => m.befehl === befehl), befehl);
+    s.zufall = () => 0.01;
+    assert.ok(s.befehl(befehl, { figur: s.zeuge.id }).ok, befehl);
+    s.weiter(12);
+    assert.equal(s.einsaetze.length, 0);
+    assert.equal(s.konto.geld < 5000, befehl === 'zeugeBezahlen');
+  }
+});
+
+test('Echt: tragen, Kofferraum, vergraben; tot bleibt tot nach dem Laden und für andere', () => {
+  const s = echt(), { opfer } = s, familie = s.bewohner.angehoerige(opfer.id);
+  assert.ok(familie.length, 'hat Angehörige');
+  s.stich();
+  const [id] = s.fahren.buendel.keys(), auto = [...s.fahren.autos.values()][0];
+  Object.assign(auto, { x: s.ich.x, y: s.ich.y + 60 });
+  assert.ok(s.befehl('buendelTragen', { id }).ok);
+  assert.ok(s.befehl('buendelLaden', { id }).ok); s.weiter(4.5);
+  assert.equal(auto.kofferraum.buendel.length, 1);
+  assert.ok(s.befehl('buendelAusladen', { auto: auto.id }).ok);
+  // Wiese abseits der bekannten Verstecke
+  let wiese = null;
+  for (let r = 400; !wiese && r < 3000; r += 40) for (let w = 0; w < 6.28; w += 0.3) { const p = { x: s.ich.x + Math.cos(w) * r, y: s.ich.y + Math.sin(w) * r }; if (untergrund('stadt', p.x, p.y) === 'gras' && !blockiert('stadt', p.x, p.y)) { Object.assign(s.ich, p); if (!s.fahren._versteckBei()) { wiese = p; break; } } }
+  s.fahren.taten.gesehen = () => 0;
+  const r = s.befehl('buendelVergraben'); assert.ok(r.ok, r.text); s.weiter(13);
+  assert.equal(s.fahren.verborgen.length, 1);
+  const st = kopie(s.stand()), neu = imperium({ stand: st });
+  assert.equal(neu.fahren.verborgen.length, 1);
+  assert.equal(neu.bewohner.vergeben(opfer.id), '');
+  assert.equal(neu.fahren.taten.vermisst[0].name, opfer.name);
+  const ben = imperium({ name: 'Ben' });
+  s.weiter(4);
+  for (const e of s.gebietRaus()) ben.gebietRein(e.id, kopie(e.wert));
+  assert.equal(ben.bewohner.vergeben(opfer.id), '', 'auch bei anderen im Raum');
+  // Die Familie hängt Zettel auf und fragt herum
+  const t = s.fahren.taten, verwandt = [...s.figuren.values()].filter((f) => f.art === 'passant').slice(0, 1)[0] ?? s.zeuge;
+  s.figuren.set(verwandt.id, verwandt); Object.assign(verwandt, { haushalt: opfer.haushalt, x: s.ich.x + 100, y: s.ich.y, drinnen: false, verletzt: false, spruch: '' });
+  t.vermisst[0].ab -= 0.6;
+  s.zufall = () => 0.01; t.sekunde(); t.sekunde();
+  assert.ok(s.texte().some((x) => /vermisst/.test(x)));
+  assert.ok(verwandt.spruch.includes(opfer.name), verwandt.spruch);
+});
+
+test('Echt: ins Wasser werfen, und der Fundort entscheidet', () => {
+  const s = echt();
+  s.stich();
+  const [id] = s.fahren.buendel.keys();
+  assert.ok(s.befehl('buendelTragen', { id }).ok);
+  assert.ok(s.fahren._fundChance({ ...s.fahren.traegt, offen: 1 }) < s.fahren._fundChance({ ...s.fahren.traegt, ...KARTEN.stadt.orte.klub, offen: 1 }) / 5, 'Wald gegen Markt');
+  const steg = KARTEN.stadt.orte.bootssteg;
+  let ufer = null;
+  for (let r = 0; !ufer && r < 600; r += 12) for (let w = 0; w < 6.28; w += 0.3) { const p = { x: steg.x + Math.cos(w) * r, y: steg.y + Math.sin(w) * r, karte: 'stadt' }; if (!blockiert('stadt', p.x, p.y) && s.fahren._wasserBei(p)) { ufer = p; break; } }
+  Object.assign(s.ich, ufer); s.weiter(0.1);
+  for (const f of [...s.figuren.values()]) if (f.art === 'passant') s.figuren.delete(f.id);
+  s.fahren.taten.gesehen = () => 0;
+  assert.ok(s.befehl('buendelVersenken').ok); s.weiter(3.5);
+  assert.equal(s.fahren.verborgen[0].im, 'wasser');
+});
+
+test('Echt: nie durch Zielhilfe oder aus der Hüfte, aber wer hinter dem Ziel steht', () => {
+  for (const waffe of ['pistole', 'messer']) {
+    const s = echt({ waffe }), { opfer } = s;
+    s.befehl('schiessen', { huefte: true });
+    assert.ok(s.figuren.has(opfer.id), `${waffe}: Hüfte`);
+    s.ich.k.feuer = 0;
+    s.befehl('schiessen', { dx: 0, dy: -1, hilfe: true });
+    assert.ok(s.figuren.has(opfer.id), `${waffe}: vorbeigezielt`);
+  }
+  // Zielhilfe zieht auf den Rivalen und damit auch über jemanden daneben: Der bleibt verschont
+  const h = echt({ waffe: 'pistole' }), r = neueFigur(h, 'rivale', 'stadt', { x: h.ich.x + 200, y: h.ich.y }, { besitzer: 'vipern' });
+  h.zufall = () => 0.5; h.opfer.x = h.ich.x + 100; h.opfer.y = h.ich.y; r.y = h.ich.y;
+  h.befehl('schiessen', { dx: Math.cos(0.135), dy: Math.sin(0.135), hilfe: true });
+  assert.ok(h.figuren.has(h.opfer.id), 'Zielhilfe');
+  assert.ok(r.leben < r.maxLeben, 'der Rivale ist getroffen');
+  // Selbst gezielt: Die Person steht davor und wird getroffen
+  h.ich.k.feuer = 0; h.ich.k.unruhe = 0; const vorher = r.leben;
+  h.befehl('schiessen', { dx: 1, dy: 0 });
+  assert.ok(tot(h, h.opfer.id)); assert.equal(r.leben, vorher);
+  // Danebengegangen: am Rivalen vorbei trifft die Kugel, wer dahinter auf der Linie steht
+  const d = echt({ waffe: 'pistole' }), vorn = neueFigur(d, 'rivale', 'stadt', { x: d.ich.x + 100, y: d.ich.y + 40 }, { besitzer: 'vipern' });
+  d.zufall = () => 0.5; d.opfer.x = d.ich.x + 200; d.opfer.y = d.ich.y;
+  d.befehl('schiessen', { dx: 1, dy: 0 });
+  assert.ok(tot(d, d.opfer.id)); assert.equal(vorn.leben, vorn.maxLeben);
+});
+
+test('Echt: ein Fund auf dem Grund eines Mitspielers kommt dort an, höchstens zweimal', () => {
+  const a = imperium({ name: 'Ada' }), b = imperium({ name: 'Ben' });
+  a.sichtRein('B', 'Ben', kopie(b.sicht())); b.sichtRein('A', 'Ada', kopie(a.sicht()));
+  b.fahren.taten.grundVon = () => 'ich';
+  a.raus('fund', { an: 'B', x: 100, y: 100, opfer: 'Tito' });
+  const [e] = a.netzRaus().filter((x) => x.name === 'fund');
+  b.netzRein(e.name, kopie(e.daten), 'A');
+  const einmal = b.konto.fahndung;
+  assert.ok(einmal > 8 && einmal <= 12, `${einmal}`);
+  for (let i = 0; i < 5; i++) b.netzRein('fund', kopie(e.daten), 'A');
+  assert.ok(b.konto.fahndung > einmal && b.konto.fahndung <= einmal * 2 + 0.1, `${b.konto.fahndung}`);
 });
