@@ -87,7 +87,7 @@ export class Spiel {
     this.letztesBild = jetzt;
     const { imperium } = this;
     this.mitspielerAnwenden();
-    imperium.tick(dt, { ...this.richtung(), vollgas: this.vollgas });
+    imperium.tick(dt, { ...this.richtung(), vollgas: this.vollgas, rennen: this.vollgas || this.oberflaeche.richtung().rennen === true });
     for (const e of imperium.abholen()) {
       if (e.typ === 'meldung') this.oberflaeche.meldung(e);
       else this.effekte.push(e);
