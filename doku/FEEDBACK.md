@@ -119,3 +119,7 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - `umbenennen { figur, name, vermerk }` (Name höchstens 24, Vermerk 30 Zeichen; `figur.vermerk`).
 - **Beschützer:** `figur.beschuetzt` -> Figur-ID, `'ich'` oder `{ viertel }`. Auftrag `streife { viertel }`.
 - `polizeiSchutz { figur, tage }`: Ein Polizist begleitet einen. Kostet viel, kann auffliegen.
+
+### Nachtrag 25. Dezember
+- [x] Karte auf kleinen Handys: Laufkreis lag über dem Knopf „Karte“, Reiter abgeschnitten, Fenster im Querformat unten abgeschnitten.
+- [ ] **Vom Selbermachen zum Manager:** Am Anfang schickt man jeden selbst (Läufer holt Ware, bringt sie zum Dealer, der verkauft, ein anderer holt das Geld). Später stellt man einen **Manager** ein (der bisherige „Vorarbeiter“), der das von allein erledigt: einkaufen, verteilen, Geld einsammeln, nach Hause oder ins Lager bringen. Man sagt ihm nur, welche Leute, woher die Ware, wie viel Geld er ausgeben darf und wohin das Geld soll.
