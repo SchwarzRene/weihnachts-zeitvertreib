@@ -1,3 +1,4 @@
 node_modules/
 .wrangler/
 overview/overview.html
+__pycache__/
