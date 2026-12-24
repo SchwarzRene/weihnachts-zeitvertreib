@@ -1146,7 +1146,7 @@ export class Oberflaeche {
   fristText(v) {
     if (v.ueberfaellig || v.frist <= 0) return 'Frist verpasst';
     const n = Math.ceil(v.frist * 24);
-    return n >= 24 ? 'Frist: noch ein Tag' : n === 1 ? 'Frist: noch eine Stunde' : `Frist: noch ${n} Stunden`;
+    return n >= 48 ? `Frist: noch ${Math.floor(n / 24)} Tage` : n >= 24 ? 'Frist: noch ein Tag' : n === 1 ? 'Frist: noch eine Stunde' : `Frist: noch ${n} Stunden`;
   }
 
   // ----- Erste Schritte -----

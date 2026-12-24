@@ -6,6 +6,7 @@ import { neueFigur } from '../spiel/regeln/figuren.js';
 import { einstellen } from '../spiel/regeln/handlungen.js';
 import { rivale } from '../spiel/regeln/gefahr.js';
 import { NAMEN } from '../spiel/leute/geschichten.js';
+import { TAG } from '../spiel/regeln/werte.js';
 import { wuerfel } from '../spiel/geld/bank.js';
 
 function welt(saat = 'r3', mehr = {}) {
@@ -72,4 +73,18 @@ test('Kaputte Stände: „Polizeiwache“ bekommt wieder einen passenden Namen',
   for (const n of namen) assert.ok(NAMEN.vor.includes(n), n);
   assert.equal(NAMEN.vor.indexOf(namen[0]) % 2, 1, 'Frauenname');
   assert.deepEqual(welt('r3', { stand }).figuren.get(a.id).name, namen[0], 'bei jedem Laden derselbe');
+});
+
+test('Vorladung: drei Spieltage Zeit, der Rest steht dabei', () => {
+  const s = welt(), tage = (w, n) => { for (let i = 0; i < n; i++) { w.vor(TAG * 1000); w.weiter(2); } };
+  s.fahren._neueVorladung(100, 'geblitzt');
+  const v = s.fahren.vorladungen[0];
+  assert.equal(v.frist, 3);
+  tage(s, 2);
+  assert.ok(!v.ueberfaellig && v.frist > 0.9 && v.frist < 1.01, `${v.frist}`);
+  const t = welt('r3', { stand: JSON.parse(JSON.stringify(s.stand())) });
+  t.weiter(2);
+  assert.ok(t.fahren.vorladungen[0].frist > 0.9 && !t.fahren.vorladungen[0].ueberfaellig);
+  tage(s, 2);
+  assert.ok(v.ueberfaellig && v.frist === 0);
 });

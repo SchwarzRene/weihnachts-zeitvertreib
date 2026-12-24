@@ -419,7 +419,7 @@ test('Vorladung: zahlen, schmieren, Durchsuchung, Frist', () => {
   i.fahren.befehl('bussgeldZahlen', { id: i.fahren.vorladungen[0].id });
   assert.equal(i.konto.ware, 0); assert.equal(i.ich.waffe, 'keine'); assert.ok(i.konto.fahndung > 15);
   i = neu(); const alt = i.fahren.vorladungen[0].bussgeld;
-  i.konto.tag = 2; i.konto.tageszeit = 0.4; i.lauf(1.1);
+  i.konto.tag = 4; i.konto.tageszeit = 0.4; i.lauf(1.1);
   assert.ok(i.fahren.vorladungen[0].ueberfaellig && i.fahren.vorladungen[0].bussgeld > alt && i.konto.fahndung === 10);
   i.lauf(5); assert.equal(i.konto.fahndung, 10, 'nur einmal');
 });
