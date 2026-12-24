@@ -12,7 +12,7 @@ const zufall = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a
 function neu(saat = 1, mehr = {}) {
   let uhr = 1.8e12;
   const s = new Imperium({ name: 'Rosa', zufall: zufall(saat), saat: `h${saat}`, jetzt: () => uhr, wohnung: 'zuhause_1', ...mehr });
-  s.wege.halle = true;
+  s.wege.hallen = ['bootssteg'];
   s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
   s.weiter = (sek) => { for (let i = 0; i < sek * 20; i++) { s.tick(0.05, { dx: 0, dy: 0 }); uhr += 50; } };
   s.meldungen = [];
@@ -218,7 +218,7 @@ test('Der Güterzug steht in der Liste, wenn er am Güterbahnhof ist, und bringt
 });
 
 test('Hafenhalle: ohne sie kommt kein Boot, bauen am Steg, alte Stände mit Boot oder Ware haben sie schon', () => {
-  const s = neu(31); s.wege.halle = false;
+  const s = neu(31); s.wege.hallen = [];
   assert.equal(s.logistik.hallen.has('bootssteg'), false);
   assert.equal(s.logistik.ankunft('bootssteg', 20), false);
   s.konto.lagerWare = 0;
@@ -228,15 +228,45 @@ test('Hafenhalle: ohne sie kommt kein Boot, bauen am Steg, alte Stände mit Boot
   zu(s, 'bootssteg');
   assert.equal(s.befehl('wegAusbauen', { art: 'boot' }).ok, false);
   assert.ok(s.moeglich('bootssteg').some((x) => x.befehl === 'halleBauen' && !x.gesperrt));
-  gut(s.befehl('halleBauen', {}));
+  gut(s.befehl('halleBauen', { ort: 'bootssteg' }));
   assert.equal(s.konto.geld, 1200);
   gut(s.befehl('wegAusbauen', { art: 'boot' }));
   assert.ok(s.logistik.hallen.has('bootssteg'));
   const stand = JSON.parse(JSON.stringify(s.stand()));
-  assert.equal(new Imperium({ name: 'Rosa', stand }).wege.halle, true);
-  delete stand.wege.halle;
-  assert.equal(new Imperium({ name: 'Rosa', stand }).wege.halle, true, 'hat schon ein Boot');
+  assert.equal(new Imperium({ name: 'Rosa', stand }).wege.hallen.length, 1);
+  delete stand.wege.hallen;
+  assert.equal(new Imperium({ name: 'Rosa', stand }).wege.hallen.length, 1, 'hat schon ein Boot');
   stand.wege.boot = 0;
-  assert.equal(new Imperium({ name: 'Rosa', stand }).wege.halle, false);
-  assert.equal(new Imperium({ name: 'Rosa' }).wege.halle, false);
+  assert.equal(new Imperium({ name: 'Rosa', stand }).wege.hallen.length, 0);
+  assert.equal(new Imperium({ name: 'Rosa' }).wege.hallen.length, 0);
+});
+
+test('Yachthafen und Pier Ost: eigene Halle, Boote legen dort an, umstellen, abholen und Speichern', () => {
+  const s = neu(32); s.wege.hallen = [];
+  s.konto.geld = 5000; s.konto.bank = 5000;
+  zu(s, 'bootssteg');
+  assert.equal(s.befehl('halleBauen', { ort: 'bootssteg_2' }).ok, false, 'nur vor Ort');
+  for (const id of ['bootssteg_2', 'bootssteg_3']) {
+    zu(s, id);
+    assert.ok(s.moeglich(id).some((x) => x.befehl === 'halleBauen' && !x.gesperrt));
+    gut(s.befehl('halleBauen', { ort: id }));
+    s.logistik.ankunft('bootssteg', 20);
+    assert.equal(s.logistik.vorrat(id), 20, 'die Ware liegt am gewählten Steg');
+    const holen = s.moeglich(id).find((x) => x.befehl === 'lagerHolen' && !x.gesperrt);
+    assert.ok(holen, 'abholen geht');
+    s.konto.ware = 0;
+    gut(s.befehl(holen.befehl, holen.daten));
+    assert.equal(s.konto.ware, 20);
+    assert.equal(s.logistik.vorrat(id), 0);
+    s.konto.ware = 0;
+  }
+  assert.ok(s.moeglich('bootssteg_2').some((x) => x.befehl === 'hafenWaehlen'));
+  gut(s.befehl('hafenWaehlen', { ort: 'bootssteg_2' }));
+  gut(s.befehl('wegAusbauen', { art: 'boot' }));
+  s.logistik.ankunft('bootssteg', 30, null, true);
+  const b = new Imperium({ name: 'Rosa', stand: JSON.parse(JSON.stringify(s.stand())) });
+  assert.deepEqual([b.wege.hallen, b.wege.hafen], [['bootssteg_2', 'bootssteg_3'], 'bootssteg_2']);
+  assert.equal(b.logistik.anbord[0].halle, 'bootssteg_2');
+  s.weiter(200);
+  assert.ok(s.logistik.vorrat('bootssteg_2') >= 30);
 });

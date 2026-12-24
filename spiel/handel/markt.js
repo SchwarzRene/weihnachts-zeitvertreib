@@ -13,7 +13,7 @@
 
 import { KARTEN, viertelBei } from '../stadt/welt.js';
 import { wuerfel } from '../geld/bank.js';
-import { OHNE_HALLE, halleDa } from './hallen.js';
+import { OHNE_HALLE, zielhafen } from './hallen.js';
 import { ALLE_SORTEN, SORTEN, davon, geben, istSorte, menge as summeVon, mischung, nehmen, passen, sortenLaden, sortenRaus } from './waren.js';
 import { EIGENE, STRASSE, TAG, WEGE, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text as saubererText, wert, zahl } from '../regeln/werte.js';
 
@@ -1410,7 +1410,7 @@ const BEFEHLE = {
     if (!k || !st) return nein('Von wo, und wie?');
     const mittel = wert(MITTEL, d.mittel) ? d.mittel : ['flugzeug', 'boot', 'miete'].find((y) => x.platz(y) && x.frei(y)) ?? 'miete', w = MITTEL[mittel], platz = x.platz(mittel, k), sorte = istSorte(d.sorte) ? d.sorte : null;
     if (!platz) return nein(`${w.name}: hast du noch nicht.`);
-    if (!halleDa(s, w.ort)) return nein(OHNE_HALLE);
+    if (mittel === 'boot' && !zielhafen(s)) return nein(OHNE_HALLE);
     if (!x.frei(mittel)) return nein(`${w.name} ist noch unterwegs.`);
     const halle = m.auslandsware, menge = Math.min(ganz(d.menge, 0, 1e6, 0), passen({ menge: 0 }, platz, sorte ?? mischung(halle, k), 'menge'), Math.floor(davon(halle, sorte, k)));
     if (menge < 1) return nein('Hier liegt keine fertige Ware.');

@@ -221,7 +221,7 @@ const BEFEHL_ZEICHEN = {
   entnehmen: 'einsammeln', bestechen: 'schmieren', ueberfallen: 'angreifen', schiessen: 'angreifen', reisen: 'flugzeug', sagen: 'reden', botschaft: 'bote', klan: 'klan',
   drohen: 'warnung', befoerdern: 'ruf', bauen: 'hammer', ausbauen: 'hoch', reparieren: 'hammer', verkaufen: 'geld', waschen: 'waschen',
   lasterKaufen: 'laster', lasterVerkaufen: 'geld', fahren: 'laster', umleiten: 'ueber', anhalten: 'halt', weiterfahren: 'weiter', abwerfen: 'abwerfen', fliehen: 'fliehen',
-  schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', halleBauen: 'lager', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
+  schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', halleBauen: 'lager', hafenWaehlen: 'boot', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
   fragen: 'ohr', informant: 'ohr', informantEntlassen: 'entlassen', informantBezahlen: 'geld', autoVerkaufen: 'geld', vollgas: 'fliehen', arbeiten: 'laden', helfen: 'ansehen', versorgen: 'ansehen', ausspaehen: 'auge', praemie: 'geld', wareNehmen: 'einsammeln', verkaufenAn: 'verkaufen', grossverkauf: 'verkaufen', uebergeben: 'geld', klubKasse: 'geld', klubAusbauen: 'klub', versteckAusbauen: 'hoch', plantageHolen: 'einsammeln', freikaufen: 'geld', filiale: 'flugzeug', auftrag: 'auftrag',
   feldPachten: 'baum', feldKaufen: 'baum', feldBestellen: 'baum', feldErnten: 'einsammeln', feldAbgeben: 'entlassen', feldArbeiter: 'leute', feldUeberfall: 'angreifen', feldAusbauen: 'hammer', dorfHelfen: 'dorf', flugPlanen: 'flugzeug', einkaufen: 'ware', grosshandel: 'verkaufen', beliefern: 'ware', wirtKasse: 'geld', wirtKuendigen: 'entlassen', wirtDruck: 'warnung', hausKaufen: 'wohnhaus', hausVerkaufen: 'geld', hausNutzen: 'wohnhaus', umziehen: 'laster', mannschaftGruenden: 'runde', mannschaftWerben: 'leute', mannschaftVerlegen: 'folgen', mannschaftAufloesen: 'entlassen', kundenFragen: 'ohr', kredithai: 'geld', naeherHolen: 'hoch', beschuldigen: 'warnung', wegschieben: 'runter', falleStellen: 'lupe', anwalt: 'rathaus', befreien: 'fliehen', familieVersorgen: 'wohnhaus', verzeihen: 'reden', umdrehen: 'runde', unfallAnweisung: 'warnung', dienst: 'schmieren', revierSchmieren: 'schmieren', senderBieten: 'geld', senderMeldung: 'radio',
   einsteigen: 'auto', aussteigen: 'folgen', autoKaufen: 'auto', kofferraum: 'ware', bussgeldZahlen: 'bank', bussgeldSchmieren: 'schmieren', kontrolleHalten: 'halt', kontrolleSchmieren: 'schmieren', kontrolleFliehen: 'fliehen',
@@ -2023,6 +2023,7 @@ export class Oberflaeche {
     const alle = this.moeglich(x.id), nah = alle.some((a) => !a.gesperrt), voll = x.ware >= 1;
     return [h('p', { key: 'was' }, voll ? `${gewicht(x.ware)} ${x.ware < 2 ? 'liegt' : 'liegen'} hier für dich.` : `Hier landet, was du ${{ hafen: 'mit dem Boot', flugplatz: 'mit dem Flugzeug', bahnhof: 'mit dem Zug' }[x.art] ?? ''} bestellst.`),
       x.platz > 0 && this.platzBalken('Platz', x.ware, x.platz, `${gewicht(x.ware)} von ${gewicht(x.platz)}`),
+      this.lieferantTeil(x.id),
       alle.length > 0 && this.taten(alle, x.id),
       h('div.reihe', { key: 'r' }, !nah && this.knopf('folgen', voll ? 'Abholen' : 'Hingehen', () => this.hingehen(x.id), { klasse: 'haupt' }),
         voll && this.leute().length > 0 && this.knopf('leute', 'Jemanden schicken', () => this.oeffnen({ art: 'wer', handlung: 'holen', ziel: { ort: x.id }, was: 'ware' })))];
@@ -2042,7 +2043,7 @@ export class Oberflaeche {
 
   /** Vorrat und Preis derer, die hier verkaufen. */
   lieferantTeil(id) {
-    const l = [...(this.markt?.lieferanten ?? [])].filter(([k, x]) => x.ort === id || k === id);
+    const l = [...(this.markt?.lieferanten ?? [])].filter(([k, x]) => x.ort === ortsart(id) || k === id);
     return l.map(([k, x]) => h('p.kassenzettel', { key: `l-${k}` }, h('span', null, `${text(x.name, 24)}: ${x.vorrat >= 1 ? `noch ${gewicht(x.vorrat)} da` : 'gerade ausverkauft'}${x.mindestmenge > 1 ? `, ab ${gewicht(x.mindestmenge)}` : ''}`), h('b', null, `${komma.format(x.preis)} $ je 100 g`)));
   }
 
@@ -2189,7 +2190,7 @@ export class Oberflaeche {
   }
 
   planBauen(b) {
-    const lager = this.lagerplaetze(), quellen = ['bootssteg', 'flugplatz', ...(this.imp.bauten?.get('b_flug')?.besitzer === 'ich' ? ['b_flug'] : [])];
+    const lager = this.lagerplaetze(), quellen = [...new Set(['flugplatz', ...this.hallen().map((x) => x.id)]), ...(this.imp.bauten?.get('b_flug')?.besitzer === 'ich' ? ['b_flug'] : [])];
     if (!lager.length) return h('p.leise', { key: 'pn' }, 'Für einen Fahrplan brauchst du ein eigenes Lager als Ziel.');
     const p = (b.neu ??= { von: quellen[0], nach: new Set(lager), abstand: 60, verteilt: true });
     return h('fieldset', { key: 'pb' }, h('legend', null, 'Neuer Fahrplan'),

@@ -93,6 +93,8 @@ function linie(g, x0, y0, x1, y1, dick = 1) {
 
 const formen = new Map();
 // Ellipse in Kunstpixeln; dick = 0 füllt, phase lässt den Ring als laufende Striche erscheinen
+// Wo die Halle neben ihrem Steg steht, dort liegt sonst kein Boot
+const STEGPLATZ = [['bootssteg', -134, -34], ['bootssteg_2', 134, 10], ['bootssteg_3', -134, -60]];
 /** Kleine Lagerhalle auf Pfählen im Wasser. Ohne Halle: leere Plattform mit Schild. */
 function hallenbild(halle) {
   const b = 84, h = 74, c = leinwand(b, h), g = c.getContext('2d'), U = PALETTE.umriss[0], H = PALETTE.holz, Z = PALETTE.ziegel, W = PALETTE.schindel;
@@ -1428,7 +1430,7 @@ export class Buehne {
     for (const d of w.flach) if (d.x0 < this.ox + this.kb && d.x0 + d.b > this.ox && d.y0 < this.oy + this.kh && d.y0 + d.h > this.oy) this.malSprite(g, d.s, d.x, d.y);
     const beweglich = [];
     this.haustafeln(szene, w, beweglich);
-    if (szene.karte === 'stadt') this.hafenhalle(szene, beweglich);
+    if (szene.karte === 'stadt') this.steghallen(szene, beweglich);
     for (const p of karte.bauplaetze) this.bauplatz(g, szene, p, beweglich);
     for (const p of karte.felder) this.acker(g, szene, p, beweglich);
     for (const l of this.leute) beweglich.push({ y: l.y, leute: l });
@@ -1671,14 +1673,13 @@ export class Buehne {
     return this.gemerkt('korb', () => { const c = leinwand(17, 17), g = c.getContext('2d'), P = PALETTE; mittig(g, ellipse(8, 8, P.umriss[0]), 8, 8); mittig(g, ellipse(8, 8, EIGEN, 1), 8, 8); mittig(g, ellipse(4, 4, P.holz[4], 1), 8, 7); g.fillStyle = P.holz[3]; g.fillRect(4, 8, 9, 4); g.fillStyle = P.holz[1]; for (const x of [5, 7, 9, 11]) g.fillRect(x, 9, 1, 3); return c; });
   }
 
-  /** Links neben dem Bootssteg: die eigene Halle auf Pfählen oder, solange keine steht, nur die Plattform mit Schild. */
-  hafenhalle(szene, liste) {
-    const o = KARTEN.stadt.orte.bootssteg, x = o.x - 134, y = o.y - 34, da = !!szene.hafenhalle;
-    if (!this.sichtbar(x, y, 260)) return;
-    this.hallenbilder ??= new Map();
-    if (!this.hallenbilder.has(da)) this.hallenbilder.set(da, hallenbild(da));
-    const s = this.hallenbilder.get(da);
-    liste.push({ y, x, bild: s, x0: kunst(x) - (s.width >> 1), y0: kunst(y) - s.height + 10 });
+  /** Neben jedem Steg: die eigene Halle auf Pfählen oder, solange keine steht, nur die Plattform mit Schild. */
+  steghallen(szene, liste) {
+    this.hallenbilder ??= [hallenbild(false), hallenbild(true)];
+    for (const [id, dx, dy] of STEGPLATZ) {
+      const o = KARTEN.stadt.orte[id], x = o.x + dx, y = o.y + dy, s = this.hallenbilder[szene.hallen?.includes(id) ? 1 : 0];
+      if (this.sichtbar(x, y, 260)) liste.push({ y, x, bild: s, x0: kunst(x) - (s.width >> 1), y0: kunst(y) - s.height + 10 });
+    }
   }
 
   bauplatz(g, szene, p, liste) {

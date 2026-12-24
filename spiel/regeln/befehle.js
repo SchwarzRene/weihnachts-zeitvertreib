@@ -4,7 +4,7 @@ import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
 import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
-import { HALLEN, OHNE_HALLE, halleDa, heimFrei } from '../handel/hallen.js';
+import { HALLEN, OHNE_HALLE, STEGE, halleDa, heimFrei, zielhafen } from '../handel/hallen.js';
 import { SORTEN, ALLE_SORTEN, davon, istSorte, mischung, nehmen, passen, umladen } from '../handel/waren.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert, zahl } from './werte.js';
 import { entfernen, freierPunkt, imGespraech, istEigen, ort, sieht, sprich, viertelName, viertelVon } from './figuren.js';
@@ -346,16 +346,26 @@ export const BEFEHLE = {
     return ja(`${f.name} ist frei und dir etwas schuldig.`);
   },
 
-  /** Die eigene Halle neben dem Bootssteg. Erst danach legen Boote mit Ware für einen an. */
+  /** Eine eigene Halle an einem der Stege. Erst danach legen Boote mit Ware für einen an. */
   halleBauen(s, d, test) {
-    const { preis } = HALLEN.bootssteg, mehr = { preis, zahlart: 'bar' };
-    if (s.wege.halle) return nein('Die Halle steht schon.');
-    if (!s.nahe('bootssteg')) return nein('Dafür musst du zum Bootssteg im Hafen.', mehr);
+    if (!STEGE.includes(d.ort)) return nein('Hier geht das nicht.');
+    const { preis, name } = HALLEN[d.ort], mehr = { preis, zahlart: 'bar' }, steg = KARTEN.stadt.orte[d.ort];
+    if (halleDa(s, d.ort)) return nein('Die Halle steht schon.');
+    if (!nah(s.ich, { ...steg, karte: 'stadt' }, ORT_NAH)) return nein(`Dafür musst du zum Ort: ${steg.name}.`, mehr);
     if (s.konto.geld < preis) return nein(`Dafür brauchst du ${dollar(preis)} bar.`, mehr);
     if (test) return ja('', mehr);
     s.zahlen(preis, 'bar');
-    s.wege.halle = true;
-    return ja('Deine Hafenhalle steht, gleich links neben dem Steg. Jetzt können Boote für dich anlegen.');
+    s.wege.hallen = [...s.wege.hallen, d.ort];
+    s.wege.hafen = d.ort;
+    return ja(`${name} steht, gleich neben dem Steg. ${s.wege.hallen.length > 1 ? 'Deine Boote legen ab jetzt hier an.' : 'Jetzt können Boote für dich anlegen.'}`);
+  },
+  /** Bei mehreren Hallen: an welchem Steg die eigenen Boote anlegen. */
+  hafenWaehlen(s, d, test) {
+    if (!STEGE.includes(d.ort) || !halleDa(s, d.ort)) return nein(OHNE_HALLE);
+    if (zielhafen(s) === d.ort) return nein('Deine Boote legen schon hier an.');
+    if (test) return ja('');
+    s.wege.hafen = d.ort;
+    return ja(`Deine Boote legen ab jetzt hier an: ${KARTEN.stadt.orte[d.ort].name}.`);
   },
 
   // Ausbau
@@ -365,7 +375,7 @@ export const BEFEHLE = {
     if (n >= 3) return nein('Mehr geht nicht.');
     const preis = w.stufen[n].preis, mehr = { preis, zahlart: 'bank' };
     if (!s.nahe(w.ort)) return nein(`Dafür musst du zum Ort: ${ort('stadt', w.ort).name}.`, mehr);
-    if (!halleDa(s, w.ort)) return nein(OHNE_HALLE, mehr);
+    if (d.art === 'boot' && !zielhafen(s)) return nein(OHNE_HALLE, mehr);
     const zu = bank(s, preis);
     if (zu) return zu;
     if (test) return ja('', mehr);
@@ -549,8 +559,14 @@ export function moeglich(s, id) {
   }
   else if (f?.art === 'polizist' && !f.k.zivil) dazu('polizeiSchutz', { figur: id, tage: 1 }, 'Begleitschutz für einen Tag');
   else if (platzDaten(id)) { moeglichBau(s, id, dazu); if (s.zustaendig.has(id)) dazu('zustaendig', { ziel: id, figur: null }, 'Selbst darum kümmern'); }
-  else if (ort(s.ich.karte, id)) moeglichOrt(s, id, dazu);
-  for (const n of [s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.fahren, s.kreise, s.bewohner]) for (const e of n.moeglich?.(id) ?? []) liste.push(e);
+  else if (ort(s.ich.karte, id)) {
+    if (STEGE.includes(tuer) && s.ich.karte === 'stadt') {
+      if (!halleDa(s, tuer)) dazu('halleBauen', { ort: tuer }, 'Halle bauen');
+      else if (zielhafen(s) !== tuer) dazu('hafenWaehlen', { ort: tuer }, 'Boote hier anlegen lassen');
+    }
+    moeglichOrt(s, id, dazu);
+  }
+  for (const n of [s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.fahren, s.kreise, s.bewohner]) for (const e of n.moeglich?.(n === s.logistik && STEGE.includes(tuer) ? tuer : id) ?? []) liste.push(e);
   liste.push(...s.wohnen.moeglich(tuer));
   // Ob gerade jemand hingehen könnte, hängt nicht davon ab, wo der Spieler steht.
   const frei = s.listen.eigene.some((g) => lebt(g));
@@ -611,7 +627,6 @@ function moeglichFremd(s, f, dazu) {
 
 function moeglichOrt(s, id, dazu) {
   const { konto } = s;
-  if (id === 'bootssteg' && s.ich.karte === 'stadt' && !s.wege.halle) dazu('halleBauen', {}, 'Hafenhalle bauen');
   if (id === 'versteck') {
     dazu('lagern', { geld: Math.floor(konto.geld), ware: Math.floor(konto.ware) }, 'Alles einlagern');
     if (s.ich.karte === 'stadt' && s.faellig().some((x) => x.id === 'miete' && x.inTagen < 2)) dazu('mieteZahlen', {}, 'Miete zahlen');

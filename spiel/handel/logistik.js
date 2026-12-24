@@ -25,7 +25,7 @@
 // Drei Sorten (waren.js): `was` ist eine Sorte, eine Mischung oder nur { gras?, lsd? }, dann ist der Rest Schnee.
 // Fehlt es, wird anteilig von allem genommen. Platz zählt nach Raum: Gras 2, Schnee 1, LSD 0,25.
 import { KARTEN, ampelPhase, strassenpunkt, strassenweg, viertelBei } from '../stadt/welt.js';
-import { HALLEN, ankuenfteBei, halleDa, liegegeld, linieZur, linienLage } from './hallen.js';
+import { HALLEN, ankuenfteBei, halleDa, liegegeld, linieZur, linienLage, zielhafen } from './hallen.js';
 import { TAG } from '../regeln/werte.js';
 import { ALLE_SORTEN, SORTEN, geben, istSorte, leer, menge as summe, mischung, mixText, nehmen, raumVon, sortenLaden } from './waren.js';
 
@@ -427,7 +427,7 @@ export class Logistik {
       this.bilanz.rein += menge;
       return true;
     }
-    const nachPlatz = ort === 'landebahn' ? 'b_flug' : ort;
+    const nachPlatz = ort === 'landebahn' ? 'b_flug' : ort === 'bootssteg' ? zielhafen(this.imp) ?? ort : ort;   // Boote fahren zum gewählten Steg
     const landebahn = nachPlatz === 'b_flug';
     if (landebahn ? this.eigener('b_flug')?.art !== 'landebahn' : !ANKUNFTSORTE.includes(ort)) return false;
     if (menge <= 0) return true;
@@ -3036,7 +3036,7 @@ export class Logistik {
     if (ANKUNFTSORTE.includes(id)) {
       const n = this.vorrat(id);
       const holen = n ? this.#holen(id, this.mischungVon(id), `${wareText(this.mischungVon(id))} mitnehmen`) : [];
-      return [...holen, ...(Object.hasOwn(HALLEN, id) && halleDa(this.imp, id) ? this.#moeglichBringen(id) : []), ...(id === 'flugplatz' ? [] : this.#moeglichBahnhof(id))];
+      return [...holen, ...(Object.hasOwn(HALLEN, id) && halleDa(this.imp, id) ? this.#moeglichBringen(id) : []), ...(FRACHTORTE.includes(id) ? this.#moeglichBahnhof(id) : [])];
     }
     if (this.#halt(id)) return this.#moeglichBahnhof(id);
     return this.eigener(id) ? this.#moeglichLager(id) : [];

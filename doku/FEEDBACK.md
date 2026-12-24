@@ -127,3 +127,4 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Entlassen** steht direkt im Kopf bei der Person, mit einer Nachfrage.
 - [x] **Hafenhalle bauen:** Am Bootssteg baut man erst eine eigene Halle, dann können Boote anlegen. Sie steht sichtbar links neben dem Steg. Wer schon ein Boot oder Ware dort hat, hat sie bereits.
 - [x] Großhandel zeigte im Knopf den halben Preis.
+- [x] **Hallen an allen Stegen:** Auch am Yachthafen und am Pier Ost kann man eine Halle bauen. Bei mehreren wählt man, wo die eigenen Boote anlegen.
