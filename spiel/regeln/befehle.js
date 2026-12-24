@@ -466,7 +466,7 @@ export function befehl(s, typ, daten) {
 const HANDLUNG_ZU = {
   anheuern: 'reden', fragen: 'reden', botschaft: 'reden', drohen: 'reden', einsammeln: 'holen', wareNehmen: 'holen', entnehmen: 'holen', lagerHolen: 'holen', plantageHolen: 'holen', klubKasse: 'holen',
   wareGeben: 'bringen', waffeGeben: 'bringen', lagern: 'bringen', lagerBringen: 'bringen', wareKaufen: 'kaufen', waffeKaufen: 'kaufen', praemie: 'bezahlen', lohn: 'bezahlen', bestechen: 'bezahlen', revierSchmieren: 'bezahlen',
-  angreifen: 'angreifen', informant: 'bezahlen', dienst: 'bezahlen', senderBieten: 'bezahlen', ueberfallen: 'angreifen',
+  angreifen: 'angreifen', verkaufenAn: 'verkaufen', informant: 'bezahlen', dienst: 'bezahlen', senderBieten: 'bezahlen', ueberfallen: 'angreifen',
 };
 
 /** Derselbe Knopf als Schritt für eine Liste, oder null, wenn man es selbst tun muss. */
@@ -474,6 +474,7 @@ export function alsSchritt(befehl, d) {
   const z = d.figur ? { figur: d.figur } : null;
   switch (befehl) {
     case 'angreifen': return z && { handlung: 'angreifen', ziel: z };
+    case 'verkaufenAn': return z && { handlung: 'verkaufen', ziel: z, ...(d.sorte && { sorte: d.sorte }) };
     case 'anheuern': return { handlung: 'reden', was: 'anheuern', als: d.als, ziel: z };
     case 'fragen': return z && ({ handlung: 'reden', was: 'fragen', thema: d.thema, betrag: d.betrag, ziel: z });
     case 'einsammeln': return { handlung: 'holen', was: 'geld', ziel: z };
@@ -526,6 +527,7 @@ export function moeglich(s, id) {
   else if (ort(s.ich.karte, id)) moeglichOrt(s, id, dazu);
   for (const n of [s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.fahren, s.kreise, s.bewohner]) for (const e of n.moeglich?.(id) ?? []) liste.push(e);
   liste.push(...s.wohnen.moeglich(tuer));
+  eindeutig(liste);
   // Ob gerade jemand hingehen könnte, hängt nicht davon ab, wo der Spieler steht.
   const frei = s.listen.eigene.some((g) => lebt(g));
   for (const e of liste) {
@@ -538,6 +540,20 @@ export function moeglich(s, id) {
 }
 
 const OHNE_GELD = 'Mehr Geld hast du nicht dabei.', OHNE_WARE = 'Mehr hast du nicht dabei.', ZU_VIEL = 'Mehr kannst du nicht tragen.', NICHT_DA = 'Mehr ist nicht da.';
+/**
+ * Zwei Knöpfe dürfen nie gleich heißen (die Oberfläche führt sie nach Befehl und Name): gleiche bekommen eine Nummer.
+ * Verglichen wird wie auf dem Knopf, ohne Menge und Klammer. Mengenstufen derselben Ware fasst die Oberfläche selbst zusammen.
+ */
+function eindeutig(liste) {
+  const da = new Map();
+  for (const e of liste) {
+    if (['praemie', 'wareKaufen', 'einkaufen'].includes(e.befehl) && !e.daten.lager) continue;
+    const name = `${e.befehl}|${e.regler ? e.text.replace(/\s*\([^)]*\)$/, '') : e.text}`, n = (da.get(name) ?? 0) + 1;
+    da.set(name, n);
+    if (n > 1) e.text = `${e.text} · Nr. ${n}`;
+  }
+}
+
 /** Womit ich angreife: was in der Hand ist, sonst die beste Waffe aus dem Vorrat. */
 const zurHand = (s) => (s.ich.waffe !== 'keine' ? s.ich.waffe : ['mp', 'pistole', 'messer'].find((w) => s.waffen[w] > 0) ?? 'keine');
 
@@ -647,7 +663,7 @@ export function handlungenFuer(s, figurId) {
   const lokale = stadt ? [...s.bewohner.wirte.lokale.values()].filter((l) => l.will).sort((a, b) => !!b.vertrag - !!a.vertrag || abstand(a.ort, f) - abstand(b.ort, f)) : [];
   const lokal = (l, schritt) => ({ id: l.id, art: 'ort', text: l.ort.name, schritt: { ...schritt, ziel: { ort: l.id } } });
   const ziele = {
-    kaufen: stadt ? [...Object.entries(LIEFERANTEN).filter(([id, l]) => l.sorte && s.markt.gibtEs(id) && (l.karte === 'stadt' || (l.karte && s.kannAusland))).map(([, l]) => ({ id: l.ort, art: 'ort', text: s.dreiWaren ? `${l.name}: ${SORTEN[l.sorte].name}` : l.name, schritt: { handlung: 'kaufen', ziel: { ort: l.ort, karte: l.karte }, was: 'ware', sorte: l.sorte } })), ...['messer', 'pistole', 'mp'].map((w) => o('waffen', { text: WAFFEN[w].name, schritt: { handlung: 'kaufen', ziel: { ort: 'waffen' }, was: w, menge: 1 } }))] : [],
+    kaufen: stadt ? [...Object.entries(LIEFERANTEN).filter(([id, l]) => l.sorte && s.markt.gibtEs(id) && (l.karte === 'stadt' || (l.karte && s.kannAusland))).map(([lid, l]) => ({ id: l.ort === 'kontakt' && lid !== 'hafen' ? `kontakt:${lid}` : l.ort, art: 'ort', text: s.dreiWaren ? `${l.name}: ${SORTEN[l.sorte].name}` : l.name, schritt: { handlung: 'kaufen', ziel: { ort: l.ort, karte: l.karte }, was: 'ware', sorte: l.sorte } })), ...['messer', 'pistole', 'mp'].map((w) => o('waffen', { text: WAFFEN[w].name, schritt: { handlung: 'kaufen', ziel: { ort: 'waffen' }, was: w, menge: 1 } }))] : [],
     bringen: [...sortiert(dealer.filter((g) => g.ware < 8)).map((g) => figur(g, { schritt: { handlung: 'bringen', ziel: { figur: g.id }, was: 'ware' } })), o('versteck', { schritt: { handlung: 'bringen', ziel: { ort: 'versteck' }, was: f.geld >= 1 ? 'geld' : 'ware' } }), ...lokale.map((l) => lokal(l, { handlung: 'bringen', was: 'ware', menge: Math.max(1, s.bewohner.wirte.bedarf(l.id)) }))],
     holen: [...dealer.filter((g) => g.geld >= 1).sort((a, b) => b.geld - a.geld).slice(0, 6).map((g) => figur(g, { text: `${g.name} (${dollar(Math.floor(g.geld))})`, schritt: { handlung: 'holen', ziel: { figur: g.id }, was: 'geld' } })), ...(s.klub.stufe && stadt ? [o('klub', { schritt: { handlung: 'holen', ziel: { ort: 'klub' }, was: 'geld' } })] : []), o('versteck', { schritt: { handlung: 'holen', ziel: { ort: 'versteck' }, was: 'ware' } }), ...lokale.filter((l) => (l.wer === 'ich' || l.offen >= 1) && !(l.id === 'klub' && s.klub.stufe)).map((l) => lokal(l, { handlung: 'holen', was: 'geld' }))],
     bezahlen: stadt ? [...(s.spitzel.informanten ? [...s.spitzel.informanten].slice(0, 4).filter(([id]) => s.figuren.has(id)).map(([id, i]) => ({ id, text: i.name, schritt: { handlung: 'bezahlen', ziel: { figur: id }, zweck: 'informant', betrag: i.lohnProTag } })) : []), ...['polizei', 'kaserne', 'rathaus'].map((id) => o(id, { schritt: { handlung: 'bezahlen', ziel: { ort: id } } }))] : [],

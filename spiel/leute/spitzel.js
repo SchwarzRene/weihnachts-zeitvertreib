@@ -1227,7 +1227,7 @@ export class Spitzel {
     const grund = hindernis ?? (p?.nimmtNichts && !this.informanten.has(figur) ? 'Nimmt nichts an' : null);
     if (AEMTER[amt]?.sender) {
       const n = amt.slice(7), bezahlt = this.#toepfe.get(amt)?.get('ich')?.bis > this.ms;
-      for (const betrag of [100, 500, 2500]) dazu('senderBieten', { sender: n, betrag }, `${AEMTER[amt].sender} etwas zustecken`, betrag, hindernis);
+      for (const betrag of [100, 500, 2500]) dazu('senderBieten', { sender: n, betrag }, `${AEMTER[amt].sender}: ${betrag} $ zustecken`, betrag, hindernis);
       if (bezahlt) for (const [art, text] of Object.entries(MELDUNG)) dazu('senderMeldung', { sender: n, art }, text, 0, hindernis ?? (this.gesendet[n] >= MELDUNGEN ? 'Heute schon drei Meldungen' : null));
     }
     const themen = Object.keys(r.kann).filter((t) => t !== 'wer_zahlt').sort((a, b) => r.kann[b] - r.kann[a]).slice(0, 7);

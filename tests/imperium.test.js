@@ -1116,7 +1116,8 @@ test('Regler: Mengen und Beträge haben Grenze, Vorgabe und Grund, die Liste ein
   const vorher = s.moeglich(f.id).length;
   for (let i = 0; i < 5; i++) { s.befehl('praemie', { figur: f.id, betrag: 10 }); s.moeglich(f.id); }
   assert.ok(s.moeglich(f.id).length <= vorher);
-  assert.ok(alle.length && s.moeglich([...s.figuren.values()].find((g) => g.art === 'passant')?.id).every((m) => m.befehl !== 'verkaufenAn' || !m.schickbar));
+  // Schnee anbieten geht selbst oder durch jemanden (Rückmeldung der Tester).
+  assert.ok(alle.length && s.moeglich([...s.figuren.values()].find((g) => g.art === 'passant')?.id).some((m) => m.befehl === 'verkaufenAn' && m.schickbar));
 });
 
 test('Zielen: genau trifft oft, daneben nie, Rennen macht ungenau', async () => {
