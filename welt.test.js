@@ -194,3 +194,15 @@ test('Es gibt 10 Äcker auf der Plantage und 8 größere im Hochland', () => {
   assert.equal(KARTEN.hochland.felder.length, 8);
   assert.ok(KARTEN.hochland.felder[0].felder[0] > KARTEN.plantage.felder[0].felder[0]);
 });
+
+test('stadt: Lokale mit Eingang und Gästeplätzen, Wohnungen für tausend Einwohner', () => {
+  const k = KARTEN.stadt;
+  assert.ok(k.tueren.reduce((n, t) => n + t.wohnungen, 0) * 3 >= 1000);
+  for (const t of k.tueren) assert.ok(!blockiert('stadt', t.x, t.y, 10), `${t.id} ${t.bild}`);
+  for (const ort of ['klub', 'restaurant', 'bar', 'diner', 'kino', 'kirche', 'strand']) {
+    const plaetze = k.gaesteplaetze[ort];
+    assert.ok(plaetze.length >= 6, `${ort}: ${plaetze.length}`);
+    const p = plaetze.at(-1);
+    assert.ok(weg('stadt', k.orte.versteck, p).length, ort);
+  }
+});

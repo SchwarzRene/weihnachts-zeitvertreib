@@ -31,6 +31,7 @@ export const GEBAEUDE = {
   laden_a: [4, 3], laden_b: [4, 3], eckladen: [4, 3], villa: [6, 4], klub: [5, 4], versteck: [4, 3], polizei: [6, 4],
   rathaus: [7, 4], boerse: [6, 4], kasino: [6, 4], bankhaus: [5, 4], hotel: [5, 4], schule: [5, 4], bahnhof: [6, 3], gueterbahnhof: [6, 4], autohaus: [6, 4], kaserne: [6, 4], waffenladen: [4, 3],
   radio: [4, 3], piratensender: [3, 2], lagerhalle: [6, 4], fabrik: [6, 4], hangar: [6, 4], labor: [5, 3], huette_a: [3, 2], huette_b: [3, 2], kirche: [4, 4],
+  restaurant: [5, 3], diner: [5, 3], bar: [4, 3], kino: [6, 4],
 };
 
 // Stellfläche der übrigen Dinge in Pixeln, relativ zum Anker. Was fehlt, ist begehbar.
@@ -49,6 +50,7 @@ const FEST = {
   container_a: [-70, -48, 140, 48], container_b: [-70, -48, 140, 48], kran: [-60, -72, 120, 72],
   auto_a: WAGEN, auto_b: WAGEN, auto_c: WAGEN, polizeiauto: WAGEN, auto_v: [-22, -84, 44, 82], flugzeug: [-90, -60, 180, 56],
 };
+const LOKALE = new Set(['klub', 'restaurant', 'bar', 'diner', 'kino', 'kirche']);
 const NIEDRIG = new Set(['strommast', 'palme_hoch', 'briefkasten', 'muelltonne', 'einkaufswagen', 'gartenstuhl', 'sofa', 'hantelbank', 'zaun_brett', 'zaun_draht', 'zaun_stein', 'baum_gross', 'yucca', 'agave', 'bank', 'busch_a', 'busch_b', 'liegestuhl', 'hydrant', 'zaun_h', 'zaun_v', 'muell', 'schild', 'laterne', 'ampel',
   'kiste', 'fass', 'brunnen', 'kaktus', 'baum_a', 'baum_b', 'palme_a', 'palme_b', 'bauplatz']);
 
@@ -337,9 +339,11 @@ class Bauplatz {
     }
   }
 
-  palmenreihe(strassen, schritt = 3.1) {
-    for (const s of strassen) for (const w of [1, -1]) this.entlang(s, w, (s.breite / 2 + 1) * FELD - 10, 1.2, (x, y) => {
-      if (this.art(x, y) !== 'p' || !this.platzFrei('palme_hoch', x, y, 4) || this.gebaeude.some((g) => Math.abs(g.x - x) < 60 && y > g.y && y < g.y + 80)) return 0.6;
+  palmenreihe(strassen, schritt = 6.2) {
+    const { versteck } = this.karte.orte;
+    // Der Stamm ist gut fünf Felder hoch und darf keine Fassade und keinen Eingang verdecken
+    for (const s of strassen) for (const w of [1, -1]) this.entlang(s, w, (s.breite / 2 + 1) * FELD - 10, 1.8, (x, y) => {
+      if (this.art(x, y) !== 'p' || !this.platzFrei('palme_hoch', x, y, 4) || abstand(versteck, { x, y }) < 420 || this.gebaeude.some((g) => Math.abs(g.x - x) < g.b / 2 + 14 && y > g.y - 120 && y < g.y + 270)) return 0.6;
       this.setze('palme_hoch', x, y);
       return schritt;
     });
@@ -530,7 +534,7 @@ function baueStadt() {
     hafen|Hafen|31.2|51|31|28|1|
     industrie|Industrie|62.2|44.2|25.8|34.8|1|vipern
     umland|Umland|-15|-16|116|95|1|`);
-  p.orte(`versteck|Dein Versteck|47|16
+  p.orte(`versteck|Dein Zuhause|47|16
     laden|Eckladen|52.3|17.85
     kontakt|Kontakt am Hafen|50.4|64.1
     waffen|Waffenladen|80.4|28.2
@@ -546,6 +550,12 @@ function baueStadt() {
     flugplatz|Flugplatz|74.6|66.6
     bootssteg|Bootssteg|37|69
     klub|Klub Flamingo|10.4|56.3
+    restaurant|Restaurant La Perla|17.6|39.6
+    bar|Bar El Faro|25|48.6
+    diner|Rosie's Diner|80.2|39.4
+    kino|Kino Odeon|57.2|48.7
+    kirche|Kirche San Marco|14.5|28.2
+    strand|Strand|18|66
     bahnhof|Bahnhof Central|39.4|48.45
     gueterbahnhof|Güterbahnhof|68.6|48.45
     maut|Mautstelle|-9.5|30.5
@@ -603,17 +613,19 @@ function baueStadt() {
     p.rechteck('q', x0, y0, x1, y1);
   }
 
-  p.plaetze(`b1,18,5 b2,26.6,17.3 b3,59.4,5.2 b4,57.6,17.2 b5,21.6,27.6 b6,23.2,38.4 b7,34.4,38.4 b8,46.4,38.2
+  p.plaetze(`b1,18,5 b2,26.6,17.3 b3,59.4,5.2 b4,57.6,17.2 b5,21.6,27.6 b6,23.9,38.4 b7,34.4,38.4 b8,46.4,38.2
     b9,75.2,27.6 b10,69.4,38.4 b11,16.6,56.2 b12,25,66.8 b13,37.2,56.2 b14,50.6,56.2 b15,69.6,56.2 b16,76.4,56.2 b_flug,76.4,5,14,5`);
   p.liste(`villa 9,3.4 25,3.4 33.4,3.4 10,15.6 18.4,15.6 35.2,15.6;
-    haus_a 47.4,3.2 74.6,15.3 7.9,27.4; haus_b 63.4,15.3 80.2,38.6 7.8,38.4; haus_c 65,3.2 80.6,15.3 7.8,34 64,38.6 23.6,33.1; wohnblock_a 53.4,3.6; wohnblock_b 69.8,15.8;
-    versteck 47,15.3; eckladen 52.3,17.2; kirche 14.5,27.5; laden_a 12.4,38.8 64.2,27.5; radio 40.1,38.4; piratensender 41.2,54; laden_b 17.4,38.9 68.9,27.5 75.6,38.4;
+    haus_a 47.4,3.2 74.6,15.3 7.9,27.4; haus_b 63.4,15.3 7.8,38.4; haus_c 65,3.2 7.8,34 64,38.6 23.6,33.1; wohnblock_a 53.4,3.6 80.4,15.8; diner 80.2,38.6; wohnblock_b 69.8,15.8;
+    versteck 47,15.3; eckladen 52.3,17.2; kirche 14.5,27.5; laden_a 12.4,38.8 64.2,27.5; radio 40.1,38.4; piratensender 41.2,54; restaurant 17.6,38.8; laden_b 68.9,27.5 75.6,38.4;
     rathaus 43.2,27.5; polizei 35,27.7; boerse 52.6,27.6; bankhaus 53.4,38.5; waffenladen 80.4,27.5; klub 10.4,55.6; kasino 23.8,56.1;
     autohaus 56.8,56.3; fabrik 63.4,56.2; kaserne 62.9,66; hangar 74.6,65.9;
-    bahnhof 39.4,48; schule 50.8,48; wohnblock_b 57.4,48; gueterbahnhof 68.6,48; lagerhalle 75.8,48;
-    haus_a 7.8,47.9; haus_b 13.9,47.9 25,47.9; haus_c 19.9,47.9; hotel 5.8,70.6`);
+    bahnhof 39.4,48; schule 50.8,48; kino 57.2,48; gueterbahnhof 68.6,48; lagerhalle 75.8,48;
+    haus_a 7.8,47.9; wohnblock_b 13.6,47.9; haus_c 19.7,47.9; bar 25,47.9; hotel 4.6,67`);
   p.tuerwege();
+  for (const g of p.gebaeude) if (LOKALE.has(g.bild)) p.merke(g.x, g.y, [-g.b / 2, 0, g.b, 62]);
   p.liste('mautstelle -9.5,30');
+  p.rechteck('b', 34, 50, 62, 57, 'gk');
   const wohnen = (g) => /^haus|^wohnblock|villa|versteck/.test(g.bild), reich = (g) => g.bild === 'villa';
   p.grundstuecke((g) => wohnen(g) && !reich(g), ['muelltonne', 'gartenstuhl', 'sofa', 'banane', 'yucca', 'kaktus', 'busch_a', 'hantelbank', 'busch_b', 'agave', 'einkaufswagen', 'banane']);
   p.grundstuecke(reich, ['busch_a', 'busch_b', 'yucca', 'banane', 'agave', 'gartenstuhl']);
@@ -639,8 +651,9 @@ function baueStadt() {
     for (let x = x0 + 0.5; x <= x1 + 0.5; x++) if (p.platzFrei('zaun_h', p.px(x), p.py(y), -4) && !'kpa'.includes(p.art(p.px(x), p.py(y - 0.1)))) p.setze('zaun_h', p.px(x), p.py(y));
   }
 
-  p.palmenreihe(strassen);
-  p.strassenmoebel({ autos: 0.75, baeume: ['baum_gross', null, null] });
+  // Alleen: Strandstraße, Villenstraße und die Achse durch das Zentrum
+  p.palmenreihe(strassen.filter((l) => l.strasse !== 'haupt' ? l.grenzen[3] < 1800 && l.grenzen[2] - l.grenzen[0] > 2000 : l.grenzen[1] > 3500 || l.grenzen[0] > 2050 && l.grenzen[2] < 2160));
+  p.strassenmoebel({ autos: 0.75, baeume: ['palme_b', null, null, null] });
   const arm = ['muelltonne', 'busch_a', 'yucca', 'banane', null, null], gruen = ['busch_a', 'busch_b', 'yucca', 'agave', 'blumen', null];
   p.vorgaerten((g) => {
     const x = g.x / FELD - 15, y = g.y / FELD - 16;
@@ -774,7 +787,7 @@ function baueHochland() {
     huette_a 37,12.6 36.4,17.8 50.6,18.6; huette_b 42.4,12.4 54.6,17.6;
     flugzeug 8.4,41.6; brunnen 40.4,14.8; stand_a 43.4,16.4; boot 27.4,33.6;
     kisten 12,34.4 56.8,9.4; kiste 22.2,27.4 49,8.4; fass 4.4,35 55.8,8.8 22.4,26.4 38.8,18; bank 38.6,18.4;
-    laterne 11.6,35.4 4,40 12,40 20,40 38,16 43,18.6 49.8,11.8 33.6,18.8 25.4,22.6 17,28; schild 15.2,23 45.2,18.8`);
+    laterne 11.6,35.4 4,40 12,40 20,40 38,16 43,18.6 48.2,9.8 33.6,18.8 25.4,22.6 17,28; schild 15.2,23 45.2,18.8`);
   p.vorgaerten((g) => (/huette/.test(g.bild) ? ['blumen', 'busch_a', null] : ['fass', 'busch_b', null]));
   p.streue(1.2, 0.6, (x, y, f, n) => {
     if (f === 'f') return n < 0.4 ? 'fels' : n > 0.93 ? 'baum_b' : null;
@@ -786,6 +799,9 @@ function baueHochland() {
 }
 
 export const KARTEN = { stadt: baueStadt(), plantage: bauePlantage(), hochland: baueHochland() };
+
+// Wohnungen je Haus, zusammen genug für tausend Einwohner
+const WOHNUNGEN = { haus_a: 4, haus_b: 4, haus_c: 4, villa: 3, wohnblock_a: 84, wohnblock_b: 84, hotel: 24, huette_a: 2, huette_b: 2 };
 
 // ---------- Kollision ----------
 
@@ -1178,4 +1194,32 @@ export function strassenweg(karte, von, nach, { ueber = [], meiden = [] } = {}) 
     else { const m = (a.spur + b.spur) / 2 / (1 + cos); punkt((a.x + b.x) * m, (a.y + b.y) * m); }
   });
   return ergebnis;
+}
+
+// Haustüren aller Gebäude (x, y begehbar) und Plätze für Gäste vor den Lokalen, Türnahe zuerst
+for (const [id, karte] of Object.entries(KARTEN)) {
+  karte.tueren = [];
+  const frei = (x, y) => !blockiert(id, x, y, 11);
+  for (const o of karte.objekte) {
+    if (!GEBAEUDE[o.bild]) continue;
+    let y = o.y + 16;
+    while (y < o.y + 70 && !frei(o.x, y)) y += 6;
+    o.tuer = `t${karte.tueren.length + 1}`;
+    karte.tueren.push({ id: o.tuer, x: o.x, y, bild: o.bild, viertel: viertelBei(id, o.x, o.y - 20)?.id ?? null, wohnungen: WOHNUNGEN[o.bild] ?? 0 });
+  }
+  karte.gaesteplaetze = {};
+  for (const [ort, o] of Object.entries(karte.orte)) {
+    if (!LOKALE.has(ort)) continue;
+    const t = karte.tueren.find((q) => q.bild === ort), b = GEBAEUDE[ort][0] * 24, plaetze = [];
+    for (const dy of [22, 48]) for (const s of [-1, 1]) for (let dx = 42; dx < b + 30; dx += 26) { const p = { x: Math.round(o.x + s * dx), y: Math.round(t.y - 16 + dy) }; if (frei(p.x, p.y)) plaetze.push({ ...p, reihe: dy > 30 ? 2 : s < 0 ? 0 : 1 }); }
+    karte.gaesteplaetze[ort] = plaetze.sort((p, q) => p.reihe - q.reihe).map(({ x, y }) => ({ x, y }));
+  }
+  if (karte.orte.strand) {
+    const plaetze = [];
+    for (let y = 0; y < karte.hoehe; y++) for (let x = 0; x < karte.breite; x++) {
+      const p = { x: Math.round((x + 0.2 + streuwert(x, y, 201) * 0.6) * FELD), y: Math.round((y + 0.2 + streuwert(x, y, 202) * 0.6) * FELD) };
+      if (karte.boden[y][x] === 's' && Math.hypot(p.x - karte.orte.strand.x, p.y - karte.orte.strand.y) < 620 && streuwert(x, y, 203) < 0.6 && frei(p.x, p.y)) plaetze.push(p);
+    }
+    karte.gaesteplaetze.strand = plaetze;
+  }
 }
