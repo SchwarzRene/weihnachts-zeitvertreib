@@ -365,6 +365,16 @@ Man beginnt nicht als Gangster, sondern als **ganz normaler Mensch**, der hinein
 - **Ware zu Hause ist ein Risiko für die Familie.** Darum lohnt sich bald ein eigenes Lager; wer groß ist und alles zu Hause lässt, bringt Ärger an die eigene Haustür.
 - Startfiguren tragen Alltagskleidung.
 
+## Große Stadt und viele Zuhause
+
+Die bisherige Stadt (116x95 Felder, 9 Viertel) ist so groß wie **ein** Reich. Die neue ist etwa **viermal so groß** (rund 232x190 Felder) mit **18 bis 20 Vierteln**, damit vier Spieler je ein eigenes Reich aufbauen und sich trotzdem in die Quere kommen; auch 20 Spieler finden Platz.
+
+- **Aufbau wie eine echte Stadt:** ein Zentrum, darum Altstadt, mehrere Wohngegenden (arm bis reich, auch Wohnblocks), zwei Hafenbecken, Industriegebiet, Markt, Ausgehviertel, Strand, Flughafen am Rand, ein **Fluss mit wenigen Brücken** (wichtige Engstellen), Parks, Bahn mit mehreren Halten, Umland mit einsamen Stellen. Mindestens 200 Wohngebäude mit Türen, rund 60 Bauplätze, jedes Viertel mit eigenem Charakter und Wahrzeichen.
+- Vorhandene Kennungen von Vierteln und Orten bleiben, neue kommen dazu. Wichtige Einrichtungen gibt es mehrfach (Eckläden, Kontakte, Lokale, Haltestellen), damit niemand quer durch die Stadt muss, um anzufangen. Polizei, Rathaus, Börse, Bank gibt es einmal, dazu kleine Wachen in den Vierteln.
+- **Zuhause je Spieler:** `karte.zuhause = [{ id: 'zuhause_1', viertel, x, y, bild }]`, mindestens 20, über mindestens 8 Viertel verteilt (Hafen, Altstadt, Siedlung, Strand, Industrie ...), jedes mit Eckladen und Kontakt in höchstens etwa 60 Sekunden Fußweg. Wer neu in einen Raum kommt, bekommt ein freies Zuhause möglichst weit weg von den anderen (Eintrag im Weltspeicher, bei Gleichzeitigkeit gewinnt der frühere). Es wird im Spielstand gemerkt. Der Ort `versteck` meint überall das **eigene** Zuhause; das der anderen heißt „Zuhause von Anna“.
+- Der Anfang fühlt sich je Gegend anders an (Nachbarn, Kundschaft, Preise, Banden in der Nähe), ist aber gleich schwer.
+- 2.500 Bewohner statt 1.000. Bodenbilder nur in Stücken um die Kamera herum im Speicher, Wege weiterhin schnell.
+
 ## Ausbaustufen
 
 **Stufe 1 (jetzt): eine Stadt, spielbar.** Alles bisher Beschriebene verbunden, getestet und online. Bis dahin kommen keine neuen Systeme dazu.
