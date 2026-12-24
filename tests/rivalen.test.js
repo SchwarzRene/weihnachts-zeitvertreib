@@ -380,3 +380,171 @@ test('Freies Viertel mit einem Zuhause darin bleibt frei', () => {
   w.laufen(2 * 3600);
   assert.equal(w.gebiete.get('park').besitzer, null);
 });
+
+// --- Verkaufen im Gebiet einer Bande ---
+
+async function strasse({ saat = 'q', stand = null, bande = 'vipern', dealer = false, zeit = BEGINN } = {}) {
+  const { Imperium } = await import('../spiel/regeln/imperium.js'), { neueFigur } = await import('../spiel/regeln/figuren.js');
+  let t = zeit, n = 0;
+  const i = new Imperium({ name: 'Anna', saat, stand, zufall: () => wuerfel(`${saat}${n++}`), jetzt: () => t });
+  const v = i.rivalen.viertel.find(x => i.gebiete.get(x.id)?.besitzer === bande).id, texte = [], trupps = [];
+  i.dabei = true; i.naechsterRaub = i.naechstesEreignis = 1e9; i.steuerAb = 1e9;
+  i.truppe = (...a) => { trupps.push(a); return a[2]; };
+  const wachen = () => i.rivalen.wachenIn(bande, v);
+  const w = {
+    i, v, texte, trupps, wachen, r: i.rivalen, get e() { return i.rivalen.revier.get(`${bande}|${v}`); }, vergehen(s) { t += s * 1000; i.zeit += s; },
+    laufen(sek, bis = () => false) { for (let k = 0; k < sek * 10 && !bis(); k++) { t += 100; i.konto.tageszeit = 0.5; i.tick(0.1, { dx: 0, dy: 0 }); i.naechstesEreignis = 1e9; for (const a of i.abholen()) if (a.typ === 'meldung') texte.push(a.text); } },
+    neben() { const g = wachen()[0], z = dealer ? w.d : i.ich; z.karte = 'stadt'; z.x = g.x + 2; z.y = g.y; return z; },
+    verkaufen(geld = 100) { i.konto.tageszeit = 0.5; const z = w.neben(); w.r.verkaufGesehen({ x: z.x, y: z.y, figur: dealer ? z.id : 'ich', menge: 1, geld }); },
+    // Vom Verkauf bis zu dem Moment, in dem die Bande reagiert hat
+    stufe(soll) { if (w.e) w.e.frist = 0; for (let k = 0; k < 4 && w.e?.stufe !== soll; k++) { w.verkaufen(); w.laufen(250, () => w.e?.stufe === soll || !w.r.gaenge.length); } assert.equal(w.e?.stufe, soll, w.texte.join(' | ')); w.laufen(0.2); },
+    waehlen(anfang) { const k = i.entscheidung.wahl.findIndex(o => o.text.startsWith(anfang)); assert.ok(k >= 0, JSON.stringify(i.entscheidung)); return i.entscheiden(k); },
+  };
+  if (dealer) w.d = neueFigur(i, 'dealer', 'stadt', i.punktIn(v), { besitzer: 'ich', ware: 8, auftrag: { typ: 'warten' }, stimmung: 80 });
+  i.konto.geld = 2000; i.konto.tageszeit = 0.5;
+  return w;
+}
+
+test('Revier: zusehen und melden, warnen, fordern, Ware nehmen, zuletzt Waffen', async () => {
+  for (const bande of ['vipern', 'krone']) {
+    const w = await strasse({ bande });
+    w.verkaufen();
+    const zeuge = w.i.figuren.get(w.r.gaenge[0].f), { x, y } = zeuge;
+    assert.ok(zeuge.spruch && !w.e);
+    w.laufen(12);
+    assert.ok(Math.hypot(zeuge.x - x, zeuge.y - y) > 100, 'der Zeuge geht nicht los');
+    w.stufe(1);
+    assert.equal(w.i.entscheidung, null);
+    w.stufe(2);
+    assert.equal(w.i.entscheidung.wahl.length, 3);
+    w.waehlen('Hier aufhören');
+    w.i.konto.ware = 9;
+    w.stufe(3);
+    w.waehlen('Die halbe Ware');
+    assert.equal(w.i.konto.ware, 4);
+    w.stufe(4);
+    assert.equal(w.trupps.length, 0);
+    w.waehlen('Drauf');
+    assert.deepEqual([w.trupps.length, w.trupps[0][1].figur], [1, 'ich']);
+  }
+});
+
+test('Revier: Dealer werden selbst gestellt und auf Wunsch abgezogen', async () => {
+  const w = await strasse({ dealer: true });
+  w.stufe(1);
+  w.stufe(2);
+  w.d.auftrag = { typ: 'verkaufen', viertel: w.v };
+  assert.match(w.waehlen('Hier aufhören').text, new RegExp(w.d.name));
+  assert.equal(w.d.auftrag.typ, 'warten');
+  w.d.ware = 8;
+  w.stufe(3);
+  assert.equal(w.d.ware, 4);
+  assert.ok(w.texte.some(t => t.includes('400 g')), w.texte.join());
+  w.d.ware = 0; w.d.leben = 100;
+  w.e.stufe = 2;
+  w.stufe(3);
+  assert.ok(w.d.leben >= 30 && w.d.leben < 100);
+});
+
+test('Revier: Unbemerkt, nachts, in Frieden und in anderen Vierteln passiert nichts', async () => {
+  const w = await strasse(), z = w.neben(), hier = { x: z.x, y: z.y, figur: 'ich', menge: 1, geld: 50 }, ruhig = () => assert.equal(w.r.gaenge.length, 0);
+  w.i.konto.tageszeit = 0.95; w.r.verkaufGesehen(hier); ruhig();
+  w.i.konto.tageszeit = 0.5;
+  const alle = w.wachen(); for (const f of alle) f.karte = 'weg';
+  for (const f of alle) w.i.figuren.delete(f.id);
+  w.r.verkaufGesehen(hier); ruhig();
+  for (const f of alle) { f.karte = 'stadt'; w.i.figuren.set(f.id, f); }
+  for (const wem of ['ich', null, 'docks', 'Ben']) { w.i.gebiete.get(w.v).besitzer = wem; w.r.verkaufGesehen(hier); ruhig(); }
+  w.i.gebiete.get(w.v).besitzer = 'vipern';
+  w.r.st.g.vipern.f[w.r.ich] = w.r.st.zug + 30; w.r.verkaufGesehen(hier); ruhig();
+  delete w.r.st.g.vipern.f[w.r.ich];
+  for (const unsinn of [null, 7, {}, { ...hier, x: NaN }, { ...hier, figur: 3 }, { ...hier, menge: 0 }, { ...hier, x: -9e9 }]) w.r.verkaufGesehen(unsinn);
+  ruhig();
+  w.r.verkaufGesehen(hier);
+  assert.equal(w.r.gaenge.length, 1);
+});
+
+test('Revier: Zeuge schweigt für Geld oder kommt nicht an, und wer geht, wird nicht verfolgt', async () => {
+  const w = await strasse();
+  w.verkaufen();
+  const id = w.r.gaenge[0].f, k = w.i.moeglich(id).find(e => e.befehl === 'revierSchweigen');
+  assert.ok(k.preis > 0);
+  assert.ok(w.i.befehl(k.befehl, k.daten).ok);
+  assert.equal(w.i.konto.geld, 2000 - k.preis);
+  w.laufen(100); assert.equal(w.e, undefined);
+  assert.equal(w.i.befehl(k.befehl, k.daten).ok, false);
+  w.verkaufen(); w.i.figuren.delete(w.r.gaenge[0].f);
+  w.laufen(100); assert.equal(w.e, undefined);
+  w.verkaufen();
+  const fort = w.i.rivalen.viertel.find(x => !w.i.gebiete.get(x.id)?.besitzer), p = w.i.punktIn(fort.id);
+  Object.assign(w.i.ich, { x: p.x, y: p.y });
+  w.laufen(200); assert.equal(w.e, undefined); assert.equal(w.r.gaenge.length, 0);
+});
+
+test('Revier: Anteil wird täglich abgerechnet, ohne Geld platzt die Abmachung', async () => {
+  const w = await strasse();
+  w.stufe(1); w.stufe(2);
+  w.waehlen('20 %');
+  w.verkaufen(500);
+  assert.equal(w.r.gaenge.length, 0);
+  assert.deepEqual(w.r.offeneForderungen().map(f => [f.gruppe, f.betrag]), [['vipern', 100]]);
+  const vorher = w.i.konto.geld + w.i.konto.lagerGeld;
+  w.e.deal.ab = 0; w.laufen(2);
+  assert.ok(Math.abs(vorher - 100 - w.i.konto.geld - w.i.konto.lagerGeld) < 5);
+  w.verkaufen(500);
+  const f = w.r.offeneForderungen()[0];
+  assert.ok(w.i.befehl(f.befehl, f.daten).ok);
+  assert.equal(w.r.offeneForderungen().length, 0);
+  w.verkaufen(5000);
+  w.i.konto.geld = w.i.konto.lagerGeld = 0; w.e.deal.ab = 0; w.laufen(2);
+  assert.deepEqual([w.e.deal, w.e.stufe], [null, 2]);
+});
+
+test('Revier: Reden, Strafe und Abkühlen führen zurück, Neulinge werden nur gewarnt', async () => {
+  const w = await strasse();
+  w.stufe(1); w.stufe(2);
+  const { zufall } = w.i; w.i.zufall = () => 0; w.waehlen('Reden'); w.i.zufall = zufall; assert.equal(w.e.stufe, 1);
+  w.stufe(2); w.waehlen('Hier'); w.stufe(3);
+  const bar = w.i.konto.geld; w.waehlen('Strafe'); assert.ok(w.i.konto.geld < bar); assert.equal(w.e.stufe, 1);
+  w.e.seit -= 2 * TAG; w.laufen(2); assert.equal(w.e, undefined);
+  w.i.dabei = false;
+  for (let k = 0; k < 3; k++) { if (w.e) w.e.frist = 0; w.verkaufen(); w.laufen(200, () => w.e?.frist > w.i.zeit); assert.equal(w.e.stufe, 1); w.i.dabei = false; }
+  assert.ok(w.texte.some(t => t.includes('verkaufen nur wir')));
+});
+
+test('Revier: bleibt im Spielstand, alte und kaputte Stände laden', async () => {
+  const w = await strasse();
+  w.stufe(1); w.stufe(2);
+  const stand = JSON.parse(JSON.stringify(w.i.stand()));
+  assert.equal((await strasse({ stand })).e.stufe, 2);
+  const alt = structuredClone(stand); delete alt.rivalen.rev;
+  const a = await strasse({ stand: alt });
+  assert.equal(a.r.revier.size, 0);
+  assert.deepEqual(a.r.st.g.vipern.leute, w.r.st.g.vipern.leute);
+  for (const rev of [7, 'x', [null, [], ['docks', w.v, 3], ['vipern', '__proto__', 1], ['vipern', w.v, 'NaN'], ['krone', w.v, 99, -5, 1e99, null]]]) {
+    const b = await strasse({ stand: { ...structuredClone(stand), rivalen: { ...stand.rivalen, rev } } });
+    for (const e of b.r.revier.values()) assert.ok(e.stufe >= 0 && e.stufe <= 4 && e.frist <= b.i.zeit + TAG);
+    b.laufen(3);
+  }
+});
+
+test('Revier: 12 Saaten mit zufälligen Antworten laufen ohne Absturz', async () => {
+  let hoechste = 0;
+  for (let s = 0; s < 12; s++) {
+    const w = await strasse({ saat: `r${s}`, dealer: s % 2 === 1, bande: s % 3 ? 'vipern' : 'krone' });
+    w.i.truppe = Object.getPrototypeOf(w.i).truppe;
+    for (let k = 0; k < 40; k++) {
+      if (dealerLebt(w) && w.wachen().length) w.verkaufen();
+      w.laufen(20);
+      const l = w.i.entscheidung;
+      if (l) w.i.entscheiden(Math.floor(wuerfel(`${s}|${k}`) * l.wahl.length));
+      hoechste = Math.max(hoechste, w.e?.stufe ?? 0);
+      if (w.e) w.e.frist = Math.min(w.e.frist, w.i.zeit + 20);
+      for (const f of w.wachen()) w.i.moeglich(f.id);
+      w.r.reviere(); w.r.offeneForderungen(); JSON.stringify(w.i.stand());
+      assert.ok(w.i.konto.geld >= 0 && w.i.konto.ware >= 0);
+    }
+  }
+  assert.ok(hoechste >= 3, `höchste Stufe ${hoechste}`);
+});
+const dealerLebt = w => !w.d || (w.i.figuren.has(w.d.id) && w.d.leben > 0);

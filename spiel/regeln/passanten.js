@@ -55,7 +55,7 @@ export function passantTick(s, f, dt) {
     const p = angst ? f.plan.heim : planpunkt(s, f), r = 220;
     k.ziel = freierPunkt(f.karte, p.x + (s.zufall() - 0.5) * r * 2, p.y + (s.zufall() - 0.5) * r * 2);
   }
-  if (gehen(s, f, dt, k.ziel, angst ? rennen(f, 105, dt) : 46 + f.werte.tempo * 6, 18)) {
+  if (gehen(s, f, dt, k.ziel, angst ? rennen(f, 105, dt) : 46 + f.werte.tempo * 6, 18, !angst)) {
     k.ziel = null;
     k.ruhe = s.zeit + 1 + s.zufall() * 9;
     if (s.zufall() < 0.12) sprich(s, f, 'passant');

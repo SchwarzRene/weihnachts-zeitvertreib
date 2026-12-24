@@ -12,13 +12,14 @@
 // der Saat und geteilten Daten, deshalb kommen alle zum selben Ergebnis. Abweichungen (Verzögerung im Netz) heilen alle 2 Minuten:
 // Unter 'bande:stand' liegt der gemeinsame Stand, bei zwei Fassungen desselben Zuges gilt die mit dem kleineren Text.
 // Jeder Spieler schreibt dazu nur 'bande:s:<Name>': Vermögen, Leute, Wohnviertel, Wut und seine letzten Abmachungen mit den Banden.
-// Nur lokal: Friedensangebote an ihn, die Kämpfer auf seiner Straße, Gebote bei Versteigerungen
+// Nur lokal: Friedensangebote an ihn, die Kämpfer auf seiner Straße, der Ärger um verkaufte Ware (`revier`), Gebote bei Versteigerungen
 // (Banden bieten nur, wenn man allein spielt).
 
-import { KARTEN } from '../stadt/welt.js';
+import { KARTEN, freieSicht } from '../stadt/welt.js';
 import { AUSSCHUETTUNG, FIRMEN, dollar, firmenname, firmenwert, uebernahmepreis, wuerfel } from '../geld/bank.js';
 import { AKTIEN, pleiteSeit } from '../geld/boerse.js';
 import { TAG } from '../regeln/werte.js';
+import { umladen } from '../handel/waren.js';
 
 export const ZUG = 10;                       // Sekunden
 const SICHERN = 12, NACHHOLEN = 3;           // Züge
@@ -45,9 +46,14 @@ const ERTRAG = 62;                           // je Zug für ein volles Viertel b
 const GEWINN = Object.fromEntries(AKTIEN.map(a => [a.id, AUSSCHUETTUNG[a.klasse] * ZUG / 3600])); // Ausschüttung je Zug, ab 10 % wie bei den Spielern
 const FIRMEN_MAX = 4;                        // an so vielen Firmen ist eine Bande höchstens beteiligt
 const SATT = 100000, PRASSEN = 0.002;        // was darüber in der Kasse liegt, wird je Zug zu diesem Teil verprasst
+const REVIERBANDEN = ['vipern', 'krone'];    // wer beim Verkaufen in seinem Viertel zusieht und etwas dagegen tut
+const BLICK = 320, REDEWEITE = 60;           // px
+const ANTEIL = 0.2, ABKUEHLEN = 2 * TAG;     // Anteil am Verkauf; nach so langer Ruhe sinkt der Ärger um eine Stufe
+const GEDULD = { 1: 60, 2: TAG / 4, 3: TAG / 4, 4: TAG };  // so viele Sekunden nach jeder Stufe schauen sie weg
 const BAUERTRAG = { wohnhaus: 15, laden: 35, hotel: 165 };
 
 const grenze = (n, a, b) => Math.min(b, Math.max(a, n));
+const gewicht = n => n < 10 ? `${n * 100} g` : `${String(n / 10).replace('.', ',')} kg`;
 const zahl = (n, sonst = 0) => typeof n === 'number' && Number.isFinite(n) ? n : sonst;
 const rund = n => Math.round(n * 100) / 100;
 const istBande = id => typeof id === 'string' && Object.hasOwn(BANDEN, id);
@@ -486,6 +492,8 @@ export class Rivalen {
     this.sprung(zug);
     this.friedensangebote = new Map();
     this.bietPause = 5;
+    this.revier = this.revierLaden(s.rev);              // 'Bande|Viertel' -> { g, v, stufe, seit, frist, deal: null | { offen, ab } }
+    this.gaenge = [];                                   // wer gerade etwas melden oder ausrichten geht
     const r = this;
     this.gruppen = new Map(IDS.map(id => [id, {
       name: BANDEN[id].name,
@@ -617,8 +625,229 @@ export class Rivalen {
       this.spaeterTeilen = null;
     }
     this.bieten(zahl(dt));
+    this.revierTick();
   }
   neuerTag() {}
+
+  // --- Verkaufen im Gebiet einer Bande ---
+  // Zusehen und melden, dann 1 Warnung, 2 Forderung, 3 Ware weg oder Prügel, 4 letzte Drohung, erst danach Waffen.
+
+  get zeit() { return zahl(this.imperium.zeit); }
+  revierLaden(liste) {
+    const m = new Map();
+    for (const e of Array.isArray(liste) ? liste.slice(0, 60) : []) {
+      if (!Array.isArray(e) || !REVIERBANDEN.includes(e[0]) || !this.viertel.some(v => v.id === e[1])) continue;
+      const [g, v, stufe, her, rest, offen, ab] = e;
+      const eintrag = { g, v, stufe: grenze(Math.round(zahl(stufe)), 0, 4), seit: this.zeit - grenze(zahl(her), 0, ABKUEHLEN), frist: this.zeit + grenze(zahl(rest), 0, TAG), deal: typeof offen === 'number' ? { offen: grenze(zahl(offen), 0, 1e7), ab: this.zeit + grenze(zahl(ab), 0, TAG) } : null };
+      if (eintrag.stufe || eintrag.deal) m.set(`${g}|${v}`, eintrag);
+    }
+    return m;
+  }
+  revierRaus() { return [...this.revier.values()].map(({ g, v, stufe, seit, frist, deal }) => [g, v, stufe, Math.round(this.zeit - seit), Math.max(0, Math.round(frist - this.zeit)), ...(deal ? [rund(deal.offen), Math.max(0, Math.round(deal.ab - this.zeit))] : [])]); }
+
+  /** Für die Oberfläche: wo es Ärger oder eine Abmachung gibt. */
+  reviere() {
+    const wort = ['', 'Verwarnt', 'Verbot', 'Bestraft', 'Letzte Drohung'];
+    return [...this.revier.values()].map(({ g, v, stufe, frist, deal }) => ({ gruppe: g, viertel: v, stufe, text: deal ? `Anteil ${ANTEIL * 100} %` : wort[stufe], frist: Math.max(0, frist - this.zeit) }));
+  }
+  offeneForderungen() {
+    return [...this.revier.values()].filter(e => e.deal?.offen >= 1).map(({ g, v, deal }) => ({ gruppe: g, viertel: v, titel: `Anteil an ${BANDEN[g].name}`, betrag: Math.round(deal.offen), inTagen: Math.max(0, deal.ab - this.zeit) / TAG, befehl: 'revierZahlen', daten: { gruppe: g, viertel: v } }));
+  }
+
+  // Neulinge hören sonst keine Meldungen der Banden, eine Warnung sollen sie aber verstehen
+  sagen(text, art = 'schlecht') {
+    const imp = this.imperium, leise = imp._leise;
+    imp._leise = false;
+    this.melden(text, art);
+    imp._leise = leise;
+  }
+  spricht(f, text) { f.spruch = text; f.k.spruchBis = this.zeit + 4; }
+  viertelBei(x, y) { return this.stadt.viertel.find(v => v.id !== 'umland' && x >= v.x && x < v.x + v.b && y >= v.y && y < v.y + v.h)?.id; }
+  hatRevier(g, v) { return this.imperium.gebiete?.get(v)?.besitzer === g && !this.gruppen.get(g).frieden && !(imBuendnis(this.st, g) && imBuendnis(this.st, this.ich)); }
+  wachenIn(g, v) { return [...this.imperium.figuren.values()].filter(f => f.art === 'rivale' && f.besitzer === g && f.auftrag?.typ === 'wache' && f.auftrag.viertel === v && f.leben > 0 && !f.feind && f.k); }
+  /** Der Verkäufer, solange er noch in dem Viertel zu Fuß unterwegs ist. */
+  verkaeufer(figur, v) {
+    const f = figur === 'ich' ? this.imperium.ich : this.imperium.figuren.get(figur);
+    return f && f.leben > 0 && f.karte === 'stadt' && (figur === 'ich' || f.besitzer === 'ich') && this.viertelBei(f.x, f.y) === v ? f : null;
+  }
+
+  /** Jeder Verkauf von Hand oder durch Dealer kommt hier an. */
+  verkaufGesehen(verkauf) {
+    const { x, y, figur, menge, geld } = objekt(verkauf), imp = this.imperium;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || typeof figur !== 'string' || !(menge > 0)) return;
+    const v = this.viertelBei(x, y), g = imp.gebiete?.get(v)?.besitzer;
+    if (!REVIERBANDEN.includes(g) || !this.hatRevier(g, v)) return;
+    const e = this.revier.get(`${g}|${v}`);
+    if (e?.deal) { e.deal.offen = rund(e.deal.offen + Math.max(0, zahl(geld)) * ANTEIL); return; }
+    if (imp.nacht || e?.frist > this.zeit || this.gaenge.some(a => a.g === g && a.v === v)) return;
+    const f = this.wachenIn(g, v).find(w => Math.hypot(w.x - x, w.y - y) < BLICK && freieSicht('stadt', w, { x, y }));
+    if (!f) return;
+    // Er meldet es weit weg vom Verkäufer: Bis dahin kann man ihn noch abfangen
+    const ziel = Array.from({ length: 6 }, () => imp.punktIn(v)).reduce((a, b) => (Math.hypot(b.x - x, b.y - y) > Math.hypot(a.x - x, a.y - y) ? b : a));
+    this.gaenge.push({ art: 'melden', g, v, f: f.id, figur, ziel, ab: this.zeit + 4, bis: this.zeit + 90 });
+    const dx = x - f.x, dy = y - f.y;
+    f.richtung = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'links' : 'rechts') : dy < 0 ? 'oben' : 'unten';
+    this.spricht(f, 'Na, was seh ich da?');
+    this.sagen(`${BANDEN[g].name}: ${f.name} hat ${figur === 'ich' ? 'dich' : imp.figuren.get(figur)?.name ?? 'deinen Dealer'} beim Verkaufen gesehen und will es melden.`);
+  }
+
+  revierTick() {
+    const { zeit } = this;
+    if (this.gaenge.length) this.gaenge = this.gaenge.filter(a => this.hatRevier(a.g, a.v) && this.gang(a, zeit));
+    if (!(zeit >= (this.revierAb ?? 0)) || !this.revier.size) return;
+    this.revierAb = zeit + 1;
+    for (const [key, e] of this.revier) {
+      if (this.imperium.gebiete?.get(e.v)?.besitzer !== e.g) { this.revier.delete(key); continue; }
+      if (e.deal) { if (zeit >= e.deal.ab) this.abrechnen(e); } else if (zeit - e.seit >= ABKUEHLEN) { e.stufe--; e.seit = zeit; }
+      if (!e.deal && e.stufe < 1) this.revier.delete(key);
+    }
+  }
+
+  /** Ein Schritt eines Gangs; false, wenn er vorbei ist. Laufen lässt die Figur gefahr.js, hier wird nur ihr Ziel gesetzt. */
+  gang(a, zeit) {
+    if (a.art === 'warten') {
+      const z = this.verkaeufer(a.figur, a.v);
+      if (!z || zeit > a.bis) return false;
+      const f = this.wachenIn(a.g, a.v).sort((p, q) => Math.hypot(p.x - z.x, p.y - z.y) - Math.hypot(q.x - z.x, q.y - z.y))[0];
+      if (f) Object.assign(a, { art: 'bote', f: f.id });
+      return true;
+    }
+    const f = this.imperium.figuren.get(a.f), da = f && f.leben > 0 && f.k;
+    if (a.art === 'melden') {
+      if (!da) return false;
+      if (zeit < a.ab) { f.k.ruhe = a.ab; return true; }
+      f.k.ruhe = 0; f.k.ziel = a.ziel;
+      if (Math.hypot(f.x - a.ziel.x, f.y - a.ziel.y) > 40 && zeit < a.bis) return true;
+      f.k.ziel = null;
+      Object.assign(a, { art: 'warten', bis: zeit + 150 });
+      return true;
+    }
+    if (!da) { a.art = 'warten'; return true; }
+    // Wer das Viertel verlässt, hat verstanden
+    const z = this.verkaeufer(a.figur, a.v);
+    if (!z || zeit > a.bis) { f.k.ziel = null; return false; }
+    if (Math.hypot(f.x - z.x, f.y - z.y) > REDEWEITE) { f.k.ruhe = 0; f.k.ziel = { x: z.x, y: z.y }; return true; }
+    f.k.ruhe = zeit + 1;
+    if (this.imperium._wahl || (z === this.imperium.ich && !this.imperium.angreifbar)) return true;
+    f.k.ruhe = zeit + 5; f.k.ziel = null;
+    this.ausrichten(a, f, z);
+    return false;
+  }
+
+  ausrichten({ g, v, figur }, f, z) {
+    const key = `${g}|${v}`, e = this.revier.get(key) ?? { g, v, stufe: 0, deal: null }, name = BANDEN[g].name, ort = this.viertelname(v), { zeit } = this;
+    // Neulinge werden nur gewarnt
+    e.stufe = this.imperium.dabei ? Math.min(4, e.stufe + 1) : 1;
+    e.seit = zeit; e.frist = zeit + (this.imperium.dabei ? GEDULD[e.stufe] : TAG / 2);
+    this.revier.set(key, e);
+    const geblieben = () => this.verkaeufer(figur, v);      // Weggehen statt antworten zählt als Nachgeben
+    if (e.stufe === 1) {
+      this.spricht(f, 'Hier verkaufen nur wir.');
+      this.sagen(`${name} (${ort}): Hier verkaufen nur wir. Geh woanders hin oder komm nachts.`);
+    } else if (e.stufe === 2) {
+      this.spricht(f, 'Teilen oder gehen.');
+      this.fragen(e, f, 'Teilen oder gehen', `${name} wollen ${ANTEIL * 100} % von allem, was du in ${ort} verkaufst.`, [
+        this.wahlAnteil(e),
+        { text: `Reden (${Math.round(this.redeChance(g) * 100)} % Aussicht)`, tun: () => this.reden(e) },
+        { text: 'Hier aufhören', tun: () => this.abziehen(e) },
+      ]);
+    } else if (e.stufe === 3) {
+      this.spricht(f, 'Wir hatten dich gewarnt.');
+      if (figur !== 'ich') { this.sagen(this.nehmen(f, z)); return; }
+      const nehmen = () => this.nehmen(f, z);
+      this.fragen(e, f, 'Gewarnt warst du', `${name} stellen dich in ${ort}.`, [
+        ...(this.imperium.konto.ware >= 1 ? [{ text: 'Die halbe Ware hergeben', tun: nehmen }] : []),
+        this.wahlStrafe(e),
+        { text: 'Weigern', tun: () => this.pruegel(z) },
+      ], () => geblieben() && this.sagen(nehmen()));
+    } else {
+      this.spricht(f, 'Letzte Chance.');
+      const waffen = () => {
+        const n = this.imperium.truppe?.(g, { figur }, 2, { waffe: 'pistole' });
+        return n ? `${name} schicken Bewaffnete. Verschwinde aus ${ort}.` : `${name} ziehen ab. Für heute.`;
+      };
+      this.fragen(e, f, 'Letzte Drohung', `${name} haben genug. Einigt euch oder verschwinde aus ${ort}, sonst holen sie Waffen.`, [
+        this.wahlAnteil(e), this.wahlStrafe(e),
+        { text: 'Hier aufhören', tun: () => this.abziehen(e) },
+        { text: 'Drauf ankommen lassen', tun: waffen },
+      ], () => geblieben() && this.sagen(waffen()));
+    }
+  }
+
+  fragen(e, f, titel, text, wahl, ablauf) {
+    const id = `revier|${e.v}|${e.stufe}`;
+    this.imperium._wahl = { quelle: 'revier', id, titel, text, bild: f.aussehen, wahl, bis: this.zeit + 45, ablauf };
+  }
+  wahlAnteil(e) { return { text: `${ANTEIL * 100} % abgeben`, tun: () => this.anteilZusagen(e) }; }
+  wahlStrafe(e) { const preis = this.strafpreis(); return { text: 'Strafe zahlen', preis, zahlart: 'bar', tun: () => this.versoehnen(e, preis) }; }
+  strafpreis() { return Math.round(grenze(100 + 0.02 * zahl(this.imperium.vermoegen), 100, 5000) / 10) * 10; }
+  redeChance(g) { return grenze(0.45 + haltung(this.st, this.lage, g, this.ich) / 400, 0.15, 0.7); }
+
+  anteilZusagen(e) {
+    Object.assign(e, { deal: { offen: 0, ab: this.zeit + TAG }, stufe: 0, seit: this.zeit });
+    this.revier.set(`${e.g}|${e.v}`, e);
+    return `${BANDEN[e.g].name} lassen dich in ${this.viertelname(e.v)} verkaufen. Abgerechnet wird täglich.`;
+  }
+  versoehnen(e, preis) {
+    this.gruppen.get(e.g).geld += preis;
+    Object.assign(e, { stufe: 1, seit: this.zeit, frist: this.zeit + GEDULD[1] });
+    return `${BANDEN[e.g].name} sind zufrieden. Verkaufen darfst du hier trotzdem nicht.`;
+  }
+  reden(e) {
+    const imp = this.imperium;
+    if ((imp.zufall?.() ?? Math.random()) >= this.redeChance(e.g)) return 'Sie hören gar nicht zu. Das Verbot bleibt.';
+    Object.assign(e, { stufe: 1, seit: this.zeit, frist: this.zeit + TAG / 2 });
+    return 'Einen halben Tag schauen sie weg. Danach bist du verschwunden.';
+  }
+  /** Alle Dealer, die in dem Viertel stehen sollen, warten auf neue Arbeit. */
+  abziehen(e) {
+    const weg = [...this.imperium.figuren.values()].filter(f => f.besitzer === 'ich' && f.auftrag?.typ === 'verkaufen' && f.auftrag.viertel === e.v);
+    for (const f of weg) this.imperium.befehl?.('auftrag', { figur: f.id, auftrag: { typ: 'warten' } });
+    return `Du verkaufst nicht mehr in ${this.viertelname(e.v)}.${weg.length ? ` ${weg.map(f => f.name).join(', ')} ${weg.length > 1 ? 'warten' : 'wartet'} auf neue Arbeit.` : ''}`;
+  }
+  /** Die halbe Ware, sonst eine Abreibung. */
+  nehmen(f, z) {
+    const ich = z === this.imperium.ich, quelle = ich ? this.imperium.konto : z, n = Math.ceil(Math.floor(zahl(quelle.ware)) / 2);
+    if (n < 1) return this.pruegel(z);
+    umladen(quelle, f, n);
+    this.fliehen(z);
+    return `${BANDEN[f.besitzer].name} nehmen ${ich ? 'dir' : z.name} ${gewicht(n)} ab. Beim nächsten Mal bringen sie Waffen mit.`;
+  }
+  pruegel(z) {
+    const ich = z === this.imperium.ich;
+    z.leben = Math.max(Math.min(z.leben, 30), z.leben - 30);
+    z.k.treffer = this.zeit;
+    this.fliehen(z);
+    return `${ich ? 'Du wirst' : `${z.name} wird`} verprügelt. Beim nächsten Mal bringen sie Waffen mit.`;
+  }
+  fliehen(z) { if (z !== this.imperium.ich) { z.k.flieht = this.zeit + 40; z.stimmung = Math.max(0, zahl(z.stimmung) - 8); } }
+
+  /** Zieht den Anteil von Bargeld und Versteck ab. */
+  abrechnen(e) {
+    const { konto } = this.imperium, name = BANDEN[e.g].name, betrag = Math.round(e.deal.offen);
+    if (betrag > zahl(konto.geld) + zahl(konto.lagerGeld)) {
+      Object.assign(e, { deal: null, stufe: 2, seit: this.zeit, frist: this.zeit + TAG / 4 });
+      this.sagen(`Für den Anteil fehlt dir Bargeld. ${name} verbieten dir ${this.viertelname(e.v)}.`);
+      return false;
+    }
+    e.deal = { offen: 0, ab: this.zeit + TAG };
+    if (!betrag) return true;
+    const a = Math.min(konto.geld, betrag);
+    konto.geld = rund(konto.geld - a);
+    konto.lagerGeld = rund(Math.max(0, zahl(konto.lagerGeld) - (betrag - a)));
+    this.gruppen.get(e.g).geld += betrag;
+    this.sagen(`Anteil an ${name}: ${dollar(betrag)}.`, 'info');
+    return true;
+  }
+
+  /** Bandenmitglied in Reichweite, oder das Klubzimmer. */
+  beiBande(g, v) { const { ich } = this.imperium; return this.imperium.nahe?.('klub') === true || this.wachenIn(g, v).some(f => Math.hypot(f.x - ich.x, f.y - ich.y) <= 120 && ich.karte === 'stadt'); }
+  revierWahl(e, dazu) {
+    const daten = { gruppe: e.g, viertel: e.v }, name = `${BANDEN[e.g].name}, ${this.viertelname(e.v)}`;
+    if (e.deal) { if (e.deal.offen >= 1) dazu('revierZahlen', daten, `${name}: Anteil jetzt zahlen`, Math.round(e.deal.offen)); dazu('revierAbsage', daten, `${name}: Abmachung beenden`); return; }
+    dazu('revierAnteil', daten, `${name}: ${ANTEIL * 100} % vom Verkauf anbieten`);
+    if (e.stufe > 1) dazu('revierStrafe', daten, `${name}: Strafe zahlen`, this.strafpreis());
+  }
 
   // Nach einer Pause (Tab im Hintergrund, Spiel geschlossen) wird nichts nachgeholt
   springen(d) {
@@ -737,7 +966,7 @@ export class Rivalen {
 
   befehl(typ, daten) {
     if (typeof typ !== 'string' || !Object.hasOwn(BEFEHLE, typ)) return null;
-    if (!(this.imperium.nahe?.('klub') ?? true)) return nein('Verhandelt wird im Klub, auf neutralem Boden.');
+    if (!BEFEHLE[typ].strasse && !(this.imperium.nahe?.('klub') ?? true)) return nein('Verhandelt wird im Klub, auf neutralem Boden.');
     const d = objekt(daten);
     if (BEFEHLE[typ].gruppe && (!istBande(d.gruppe) || !aktiv(this.lage, d.gruppe))) return nein('Diese Bande gibt es hier nicht.');
     return BEFEHLE[typ].tun(this, d, d.gruppe);
@@ -759,6 +988,13 @@ export class Rivalen {
         else dazu('friedenAnbieten', { gruppe: g, betrag: this.preis(g) }, `${name}: 5 Minuten Frieden kaufen`, this.preis(g));
       }
     }
+    if (id === 'klub') for (const e of this.revier.values()) this.revierWahl(e, dazu);
+    const f = typeof id === 'string' ? this.imperium.figuren?.get(id) : null;
+    if (f?.art === 'rivale' && f.auftrag?.typ === 'wache' && REVIERBANDEN.includes(f.besitzer) && this.hatRevier(f.besitzer, f.auftrag.viertel)) {
+      const v = f.auftrag.viertel;
+      if (this.gaenge.some(a => a.art === 'melden' && a.f === id)) dazu('revierSchweigen', { figur: id }, 'Schweigegeld', this.schweigepreis());
+      this.revierWahl(this.revier.get(`${f.besitzer}|${v}`) ?? { g: f.besitzer, v, stufe: 0, deal: null }, dazu);
+    }
     if (id === 'klub' && this.st.b) {
       if (imBuendnis(this.st, this.ich)) dazu('buendnisVerlassen', {}, 'Bündnis verlassen (sie merken sich das)');
       else if (this.st.b.gegen !== this.ich) dazu('buendnisBeitreten', {}, `Dem Bündnis gegen ${this.wer(this.st.b.gegen)} beitreten`);
@@ -766,20 +1002,58 @@ export class Rivalen {
     return liste;
   }
 
+  schweigepreis() { return Math.max(30, Math.round(this.strafpreis() / 30) * 10); }
+
   abtretbar(id) {
     const meine = this.lageHolen().viertel.filter(v => v.besitzer === this.ich);
     return id === undefined ? meine.sort((a, b) => a.wohlstand - b.wohlstand)[0] : meine.find(v => v.id === id);
   }
 
   stand() {
-    return kopie({ st: this.st, ich: { z: this.zuege }, nr: this.nr });
+    return kopie({ st: this.st, ich: { z: this.zuege }, nr: this.nr, rev: this.revierRaus() });
   }
 }
 
 const ja = text => ({ ok: true, text });
 const nein = text => ({ ok: false, text });
 
+const revierBefehl = tun => ({ gruppe: true, strasse: true, tun(r, d, g) {
+  if (!REVIERBANDEN.includes(g) || typeof d.viertel !== 'string' || !r.hatRevier(g, d.viertel)) return nein('Hier hat diese Bande nichts zu sagen.');
+  if (!r.beiBande(g, d.viertel)) return nein('Geh näher ran.');
+  return tun(r, r.revier.get(`${g}|${d.viertel}`), g, d.viertel);
+} });
 const BEFEHLE = {
+  revierAnteil: revierBefehl((r, e, g, v) => (e?.deal ? nein('Das ist schon abgemacht.') : ja(r.anteilZusagen(e ?? { g, v, frist: 0 })))),
+  revierStrafe: revierBefehl((r, e) => {
+    if (!(e?.stufe > 1)) return nein('Sie wollen gerade nichts von dir.');
+    const preis = r.strafpreis();
+    return r.imperium.zahlen?.(preis, 'bar') ? ja(r.versoehnen(e, preis)) : nein('So viel Bargeld hast du nicht dabei.');
+  }),
+  revierAbsage: revierBefehl((r, e) => {
+    if (!e?.deal) return nein('Es gibt keine Abmachung.');
+    if (!r.abrechnen(e)) return nein('Dafür fehlt dir Bargeld.');
+    Object.assign(e, { deal: null, stufe: 1, seit: r.zeit, frist: r.zeit + GEDULD[1] });
+    return ja('Abgerechnet. Ab jetzt ist Verkaufen hier wieder verboten.');
+  }),
+  // Geht aus der Übersicht der Schulden, deshalb ohne Weg
+  revierZahlen: { gruppe: true, strasse: true, tun(r, d, g) {
+    const e = r.revier.get(`${g}|${d.viertel}`);
+    if (!(e?.deal?.offen >= 1)) return nein('Hier ist nichts offen.');
+    if (Math.round(e.deal.offen) > zahl(r.imperium.konto.geld) + zahl(r.imperium.konto.lagerGeld)) return nein('Dafür fehlt dir Bargeld.');
+    r.abrechnen(e);
+    return ja('Bezahlt.');
+  } },
+  revierSchweigen: { strasse: true, tun(r, d) {
+    const a = r.gaenge.find(x => x.art === 'melden' && x.f === d.figur), f = a && r.imperium.figuren.get(a.f), { ich } = r.imperium;
+    if (!f || !(f.leben > 0)) return nein('Dafür ist es zu spät.');
+    if (Math.hypot(f.x - ich.x, f.y - ich.y) > 120) return nein('Geh näher ran.');
+    const preis = r.schweigepreis();
+    if (!r.imperium.zahlen?.(preis, 'bar')) return nein('So viel Bargeld hast du nicht dabei.');
+    r.gaenge.splice(r.gaenge.indexOf(a), 1);
+    f.geld = zahl(f.geld) + preis; f.k.ziel = null;
+    r.spricht(f, 'Ich hab nichts gesehen.');
+    return ja(`${f.name} hat nichts gesehen.`);
+  } },
   friedenAnbieten: { gruppe: true, tun(r, d, g) {
     const name = BANDEN[g].name, preis = r.preis(g), umsonst = r.friedensangebote.get(g) > r.st.zug && !r.gegenMich(g);
     const betrag = Math.min(1e6, Math.max(0, Math.floor(zahl(d.betrag))));

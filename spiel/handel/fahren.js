@@ -9,6 +9,7 @@
 // Zum Zeichnen und für die Kamera: auto.anzeige { x, y, winkel }, zwischen zwei festen Rechenschritten gemittelt.
 import * as WeltModul from '../stadt/welt.js';
 import * as LogistikModul from './logistik.js';
+import { Taten } from '../regeln/tat.js';
 import { SORTEN, davon, istSorte, mischung, nehmen, passen, raumVon, sortenLaden, umladen } from './waren.js';
 
 export const RADIUS = 18;
@@ -22,7 +23,10 @@ export const AUTOS = {
 export const GELAENDE = { schnell: 1, haupt: 0.8, neben: 0.43, feld: 0.26, gehweg: 0.42, platz: 0.42, gras: 0.3, sand: 0.28, wald: 0.26, wasser: 0.2 };
 export const LIMITS = { schnell: 450, haupt: 250, neben: 150, feld: 100 };
 const VERSTECKE = ['wald', 'sumpf', 'klippen'];
-const BLECH = 24, SICHT = LogistikModul.SICHT ?? 260, SICHT_JAGD = 480, STREIFE_TEMPO = 502, MAX_AUTOS = 6, MAX_BUENDEL = 12;
+const BLECH = 24, SICHT = LogistikModul.SICHT ?? 260, SICHT_JAGD = 480, STREIFE_TEMPO = 502, MAX_AUTOS = 6, MAX_BUENDEL = 12, MAX_VERBORGEN = 24;
+// Vergraben: Sekunden je nach Boden (sonst zu hart). Fund je Sekunde, wenn etwas offen herumliegt und gerade niemand hinsieht
+const GRABEN = { sand: 7, wald: 9, gras: 12 }, FUND = { schnell: 0.004, haupt: 0.004, neben: 0.003, feld: 0.0006, gehweg: 0.004, platz: 0.004, gras: 0.0015, sand: 0.002, wald: 0.0003 };
+const BELEBT = ['park', 'strand', 'markt', 'altstadt', 'zentrum', 'golf', 'campus'];
 const HART = 200, UNFALL = 320, VERLETZT_AB = 430;      // Aufprall in px/s: darunter harmlos, darüber Blechschaden, Unfall, Verletzung
 const SCHRITT = 1 / 120;
 const MASSE = { streife: 1.3, militaer: 3, lieferwagen: 2, laster: 4, tarnlaster: 3, bus: 6, zug: 80 };
@@ -71,7 +75,9 @@ export class Fahren {
     this.buendel = new Map();
     this.kontrolle = null;      // { phase: 'warnung'|'anhalten'|'pruefung', rest, grund, streife, preis }
     this.verfolgung = null;     // { gesehen, ruhe: 0..1 bis abgehängt, streifen: [id], dauer }
-    this.vorgang = null;        // { typ: 'laden'|'vergraben', id, rest, dauer }
+    this.traegt = null;         // Bündel in den Armen: langsam, auffällig, keine Waffe
+    this.verborgen = [];        // vergraben oder im Wasser: { ...Bündel, im: 'erde'|'wasser', offen }
+    this.vorgang = null;        // { typ: 'laden'|'vergraben'|'graben'|'versenken'|'helfen', id, rest, dauer }
     this.radar = [];            // nur bekannte Fallen: { x, y, grund }
     this.vorladungen = [];      // { id, bussgeld, frist (Resttage), bis, ueberfaellig, grund }
     this.vollgas = false;       // sonst hält das Auto von selbst das Tempolimit
@@ -84,6 +90,7 @@ export class Fahren {
     this.notfaelle = [];        // angefahrene Leute: { figur, name, x, y, tot, rest, gesehen, gerufen }
     this.kanister = false;
     this._rest = 0; this._stoesse = new Map(); this._zugAlt = null;
+    this.taten = new Taten(this);
     this._laden(stand);
     if (!this.autos.size) this._neuesAuto('schrottkarre', this._ort('versteck') || imperium.ich);
     this._fallenPruefen();
@@ -189,6 +196,8 @@ export class Fahren {
     if (this.kontrolle) this._kontrolleTick(dt);
     if (this.verfolgung) this._jagdTick(dt);
     if (this.vorgang) this._vorgangTick(dt);
+    if (this.traegt) this._tragenTick(dt);
+    this.taten.tick(dt);
     if (this._wacheRuhe > 0) this._wacheRuhe -= dt;
     if ((this._sekunde += dt) >= 1) { this._sekunde -= 1; this._jedeSekunde(); }
   }
@@ -529,8 +538,7 @@ export class Fahren {
     if (Number.isFinite(i.tote)) i.tote++;
     i.kreise?.leumundPlus?.('tot');
     if (!f) return;
-    // Bewohner nimmt bewohner.js selbst aus der Stadt, alle anderen verschwinden hier
-    if (f.nr !== undefined || f.mannschaft) { f.verletzt = true; f.animation = 'liegen'; if (f.k) f.k.abholung = 0; } else i.figuren.delete(f.id);
+    if (f.art === 'passant') this.taten.stirbt(f); else i.figuren.delete(f.id);
   }
 
   // Wer hat es gesehen? Zeugen merken sich das Kennzeichen, eine Streife sowieso.
@@ -546,7 +554,7 @@ export class Fahren {
   _notfallTick(n, dt) {
     const i = this.imperium, f = i.figuren.get(n.figur), a = this.autos.get(n.auto), fertig = () => { this.notfaelle.splice(this.notfaelle.indexOf(n), 1); };
     if (n.gerufen > 0 && (n.gerufen -= dt) <= 0) {
-      if (n.tot) this.buendel.delete(n.buendel); else if (f?.k) { f.k.abholung = 0; }
+      if (n.tot) { this.buendel.delete(n.buendel); this.taten.geklaert(n.name); } else if (f?.k) { f.k.abholung = 0; }
       this._melden(n.tot ? `Der Krankenwagen nimmt ${n.name} mit. Es war zu spät.` : `${n.name} kommt ins Krankenhaus und wird wieder gesund.`, n.tot ? 'info' : 'gut');
       return fertig();
     }
@@ -1175,6 +1183,7 @@ export class Fahren {
   }
   _vorgangTick(dt) {
     if (this.vorgang.typ === 'helfen') return this._helfenTick(dt);
+    if (this.vorgang.typ === 'graben' || this.vorgang.typ === 'versenken') return this._ablegenTick(dt);
     const v = this.vorgang, i = this.imperium, a = this.autos.get(v.auto), b = v.typ === 'laden' ? this.buendel.get(v.id) : null;
     if (!a || this.auto || v.typ === 'laden' && !b || abstand(i.ich, v) > 40) { this.vorgang = null; return; }
     v.schau -= dt;
@@ -1209,12 +1218,87 @@ export class Fahren {
     this._ansehen(3); this.imperium.kreise?.leumundPlus?.('hilfe');
     this._melden(`${n.name} ist versorgt, der Krankenwagen kommt. Die Leute haben gesehen, dass du geblieben bist.`, 'gut');
   }
-  _gefunden(b, wer) {
-    this.buendel.delete(b.id);
-    const meins = b.von === 'ich';
-    this._fahndung(meins ? 18 : 6, 'Bündel gefunden'); this._ansehen(meins ? -8 : -3);
-    for (const f of this.imperium.figuren.values()) if (f.besitzer === 'ich' && f !== this.imperium.ich && Number.isFinite(f.stimmung)) f.stimmung = klemm(f.stimmung - (meins ? 8 : 3), 0, 100);
-    this._melden(`${wer} hat ${b.opfer} gefunden. Die Polizei ermittelt, deine Leute sind unruhig.`, 'schlecht');
+  _gefunden(b, wer) { this.taten.fund(b, wer); }
+
+  // ---------- Tragen und ablegen, überall ----------
+  _tragenTick(dt) {
+    const i = this.imperium, ich = i.ich, b = this.traegt;
+    if (ich.leben <= 0 || ich.animation === 'liegen' || ich.karte !== b.karte || i.schicht) return this._ablegen();
+    b.x = ich.x; b.y = ich.y;
+    if ((this._tragBlick = zahl(this._tragBlick) - dt) > 0) return;
+    this._tragBlick = 1;
+    this.taten.gesehen({ x: ich.x, y: ich.y, karte: ich.karte }, 'tragen', { opfer: b.opfer, buendel: b.id });
+  }
+  _ablegen() {
+    const b = this.traegt;
+    this.traegt = null; this.vorgang = null;
+    if (!b) return null;
+    b.alter = 0;
+    this.buendel.set(b.id, b);
+    return b;
+  }
+  _ablegenTick(dt) {
+    const v = this.vorgang, ich = this.imperium.ich, b = this.traegt;
+    if (!b || b.id !== v.id || abstand(ich, v) > 40) { this.vorgang = null; return; }
+    if ((v.schau -= dt) <= 0) {
+      v.schau = 0.5;
+      if (this.taten.gesehen({ x: v.x, y: v.y, karte: b.karte }, 'vergraben', { opfer: b.opfer, buendel: b.id })) { this.vorgang = null; return this._melden('Da ist jemand! Du brichst ab.', 'schlecht'); }
+    }
+    if ((v.rest -= dt) > 0) return;
+    this.vorgang = null; this.traegt = null;
+    const o = v.typ === 'graben' ? this._versteckBei() : null;
+    this._zaehlen('aufgeraeumt', 1);
+    if (o) this._orteGenutzt[o] = zahl(this._orteGenutzt[o]) + 1;
+    else {
+      if (this.verborgen.length >= MAX_VERBORGEN) this.verborgen.shift();
+      this.verborgen.push({ ...b, x: v.x, y: v.y, alter: 0, zeit: this._tag(), im: v.typ === 'graben' ? 'erde' : 'wasser' });
+    }
+    this._melden(v.typ === 'graben' ? 'Die Erde ist wieder glatt.' : 'Es ist untergegangen.');
+  }
+  _wasserBei(p) {
+    for (let i = 0; i < 12; i++) { const w = i / 6 * Math.PI, x = p.x + Math.cos(w) * 60, y = p.y + Math.sin(w) * 60; if (this._grund(p.karte, x, y) === 'wasser') return { x, y }; }
+    return null;
+  }
+  // Wie frei der Ort liegt: 0 = ringsum Wände, 1 = von überall zu sehen
+  _offen(p) {
+    let n = 0;
+    for (let i = 0; i < 8; i++) { const w = i / 4 * Math.PI; if (this._sicht(p.karte, p, { x: p.x + Math.cos(w) * 140, y: p.y + Math.sin(w) * 140 })) n++; }
+    return n / 8;
+  }
+  // Grundbetrieb am Ort je Sekunde: Boden, Viertel, Sichtschutz, Hitze, laufende Suche
+  _fundChance(b) {
+    const o = VERSTECKE.some(v => this._ort(v, b.karte) && abstand(this._ort(v, b.karte), b) < 500);
+    b.offen ??= this._offen(b);
+    const viertel = this._viertel(b);
+    return (o ? 0.0003 : (FUND[this._grund(b.karte, b.x, b.y)] ?? 0.0015) * (BELEBT.includes(viertel) ? 2.5 : 1) * (0.3 + 0.7 * b.offen))
+      * (1 + klemm(zahl(this.imperium.hitze?.get?.(viertel)), 0, 100) / 60) * (this.taten.gesucht(b.opfer) ? 2.5 : 1);
+  }
+  /** Halber Satz zum Ort, nie eine Zahl. */
+  eindruck() {
+    const ich = this.imperium.ich, karte = this._karte(ich.karte);
+    let leute = 0, fenster = 0;
+    for (const f of this.imperium.figuren.values()) if (f !== ich && f.karte === ich.karte && !f.drinnen && f.besitzer !== 'ich' && abstand(f, ich) < 600) leute++;
+    for (const t of karte.tueren ?? []) if (Math.abs(t.x - ich.x) < 260 && Math.abs(t.y - ich.y) < 260) fenster++;
+    if (this._versteckBei()) return 'Hier kommt fast nie jemand her.';
+    if (leute > 4) return 'Hier kommt ständig jemand vorbei.';
+    if (fenster > 2) return 'Hier sind viele Fenster.';
+    if (this.taten.grundVon(ich) === 'ich') return 'Hier gehört alles dir. Das wissen auch andere.';
+    if (BELEBT.includes(this._viertel(ich))) return 'Gerade ist es ruhig. Gerade.';
+    return this._grund(ich.karte, ich.x, ich.y) === 'wald' ? 'Nur Bäume.' : 'Hier ist es still.';
+  }
+  _tragenGesperrt(p, weite = 80) {
+    const i = this.imperium, ich = i.ich;
+    return this.auto ? 'Steig erst aus.' : this.traegt ? 'Du trägst schon eins.' : this.vorgang || i.schicht || ich.leben <= 0 ? 'Gerade geht das nicht.' : ich.karte !== (p.karte ?? 'stadt') || abstand(ich, p) > weite ? 'Du bist zu weit weg.' : null;
+  }
+  _grabenGesperrt() {
+    if (this.vorgang) return 'Du bist schon dabei.';
+    const ich = this.imperium.ich;
+    return this._versteckBei() || GRABEN[this._grund(ich.karte, ich.x, ich.y)] ? null : 'Hier ist der Boden zu hart.';
+  }
+  _grabenStart(typ, dauer) {
+    const ich = this.imperium.ich;
+    this.vorgang = { typ, id: this.traegt.id, rest: dauer, dauer, schau: 0.25, x: ich.x, y: ich.y };
+    return ja(`Es dauert ${dauer} Sekunden. ${this.eindruck()}`);
   }
 
   _jedeSekunde() {
@@ -1231,9 +1315,11 @@ export class Fahren {
     for (const b of this.buendel.values()) {
       if (++b.alter < 20 || this.vorgang?.id === b.id) continue;
       const z = this._zeuge(b, b.karte, 170), polizei = z && (z.art === 'streife' || z.art === 'polizist');
-      const abgelegen = VERSTECKE.some(o => this._ort(o, b.karte) && abstand(this._ort(o, b.karte), b) < 500);
-      if (this._z() < (polizei ? 0.12 : z ? 0.025 : abgelegen ? 0.0003 : 0.0015)) this._gefunden(b, polizei ? 'Eine Streife' : z ? 'Ein Passant' : 'Ein Spaziergänger');
+      if (this._z() < (polizei ? 0.12 : z ? 0.025 : this._fundChance(b))) this._gefunden(b, polizei ? 'Eine Streife' : z ? 'Ein Passant' : 'Ein Spaziergänger');
     }
+    // Unter der Erde fast nie, im Wasser manchmal durch die Flut. Was ein paar Tage gehalten hat, hält meist weiter
+    for (const b of [...this.verborgen]) if (this._z() < (b.im === 'wasser' ? 0.00012 : this._fundChance(b) * 0.02) * (++b.alter > 1440 ? 0.25 : 1)) this._gefunden(b, b.im === 'wasser' ? 'Die Flut' : 'Ein Hund');
+    this.taten.sekunde();
     for (const h of [...this._helfer]) this._helferTick(h);
     this._abschleppen();
     for (const a of this.autos.values()) this._leiheTick(a);
@@ -1277,7 +1363,7 @@ export class Fahren {
 
   verlassen() {
     if (this.kontrolle || this.verfolgung) return false;
-    this.vorgang = null;
+    this._ablegen();
     if (this.auto) this._aussteigen();
     return true;
   }
@@ -1306,6 +1392,7 @@ export class Fahren {
     switch (typ) {
       case 'einsteigen': {
         if (this.auto) return nein('Du sitzt schon im Auto.');
+        if (this.traegt) return nein('Damit in den Armen geht das nicht. Leg es erst in den Kofferraum.');
         if (this.vorgang || i.schicht || i.ich.leben <= 0) return nein('Gerade geht das nicht.');
         const a = this._autoNah(d.auto);
         if (!a) return nein('Du bist zu weit weg vom Auto.');
@@ -1409,12 +1496,37 @@ export class Fahren {
         return ja('Gib Gas!');
       case 'bussgeldZahlen': case 'bussgeldSchmieren': return this._bussgeld(typ, d);
       case 'buendelLaden': {
-        const b = this.buendel.get(d.id), grund = b ? this._ladenGesperrt(b) : 'Da liegt nichts.';
+        const b = this.traegt && (d.id == null || d.id === this.traegt.id) ? this.traegt : this.buendel.get(d.id), grund = b ? this._ladenGesperrt(b) : 'Da liegt nichts.';
         if (grund) return nein(grund);
+        if (b === this.traegt) this._ablegen();
         this.vorgang = { typ: 'laden', id: b.id, auto: this._wagenBei(b, 170).id, rest: 4, dauer: 4, schau: 0.25, x: ich.x, y: ich.y };
         return ja('Schnell jetzt, 4 Sekunden.');
       }
+      case 'buendelTragen': {
+        const b = this.buendel.get(d.id), grund = b ? this._tragenGesperrt(b) : 'Da liegt nichts.';
+        if (grund) return nein(grund);
+        this.buendel.delete(b.id); this.traegt = b; this._tragBlick = 0.5; b.offen = undefined;
+        return ja('Schwer. Rennen und schießen geht so nicht.');
+      }
+      case 'buendelAusladen': {
+        const a = this._autoNah(d.auto, 110), grund = !a?.kofferraum.buendel.length ? 'Da ist nichts drin.' : this._tragenGesperrt(a, 110);
+        if (grund) return nein(grund);
+        const r = a.kofferraum.buendel.pop();
+        this.traegt = { id: `bu${this._nr++}`, x: ich.x, y: ich.y, karte: ich.karte, opfer: r.opfer, zeit: this._tag(), alter: 0, von: r.von }; this._tragBlick = 0.5;
+        return ja('Schwer. Rennen und schießen geht so nicht.');
+      }
+      case 'buendelAblegen': {
+        if (!this.traegt) return nein('Du trägst nichts.');
+        this._ablegen();
+        return ja(`Abgelegt. ${this.eindruck()}`);
+      }
+      case 'buendelVersenken': {
+        if (!this.traegt) return nein('Du trägst nichts.');
+        if (this.vorgang) return nein('Du bist schon dabei.');
+        return this._wasserBei(ich) ? this._grabenStart('versenken', 3) : nein('Hier ist kein Wasser.');
+      }
       case 'buendelVergraben': {
+        if (this.traegt) { const nicht = this._grabenGesperrt(); return nicht ? nein(nicht) : this._grabenStart('graben', this._versteckBei() ? 8 : GRABEN[this._grund(ich.karte, ich.x, ich.y)]); }
         const o = this._versteckBei(), grund = this._vergrabenGesperrt(o);
         if (grund) return nein(grund);
         this.vorgang = { typ: 'vergraben', id: o, auto: this._ladung().id, rest: 8, dauer: 8, schau: 0.25, x: ich.x, y: ich.y };
@@ -1431,7 +1543,7 @@ export class Fahren {
         f.auftrag = { typ: 'bewachen', x: b.x, y: b.y };
         return ja(`${f.name} macht sich auf den Weg.`);
       }
-      default: return null;
+      default: return this.taten.befehl(typ, d);
     }
   }
 
@@ -1525,8 +1637,17 @@ export class Fahren {
       if (!n.tot && !this.auto) dazu('ersteHilfe', { figur: n.figur }, 'Dableiben und helfen (4 s)', { gesperrt: abstand(n, ich) > 95 ? 'Zu weit weg' : this.vorgang ? 'Du bist schon dabei' : null });
     }
     if (a) { this._moeglichAuto(a, dazu, zuTeuer); return liste; }
+    this.taten.moeglich(id, dazu);
+    if (this.traegt && (id === 'ich' || id === ich.id || id === this.traegt.id)) {
+      const hinweis = this.eindruck(), wagen = this._wagenBei(ich, 170);
+      dazu('buendelAblegen', {}, 'Hier ablegen', { hinweis });
+      dazu('buendelVergraben', {}, 'Hier vergraben', { hinweis, gesperrt: this._grabenGesperrt() });
+      if (this._wasserBei(ich)) dazu('buendelVersenken', {}, 'Ins Wasser werfen', { hinweis, gesperrt: this.vorgang ? 'Du bist schon dabei.' : null });
+      if (wagen) dazu('buendelLaden', { id: this.traegt.id }, 'In den Kofferraum laden (4 s)', { gesperrt: this._ladenGesperrt(this.traegt) });
+    }
     const b = this.buendel.get(id);
     if (b) {
+      dazu('buendelTragen', { id }, 'Hochheben und tragen', { gesperrt: this._tragenGesperrt(b) });
       dazu('buendelLaden', { id }, 'In den Kofferraum laden (4 s)', { gesperrt: this._ladenGesperrt(b) });
       let n = 0;
       for (const f of i.figuren.values()) if (f.besitzer === 'ich' && f.art === 'laeufer' && f.karte === b.karte && n++ < 4) dazu('aufraeumen', { id, figur: f.id }, `${f.name} darum bitten (weiß dann Bescheid)`, { preis: 800, zahlart: 'bar', gesperrt: this._helfer.some(h => h.id === id || h.figur === f.id) ? 'Schon unterwegs' : zuTeuer(800, 'geld') });
@@ -1593,6 +1714,7 @@ export class Fahren {
     if (r.geld) dazu('kofferraum', { ...q, geld: -r.geld }, `${dollar(r.geld)} herausnehmen`);
     if (bewaffnet(ich) && r.waffe === 'keine') dazu('kofferraum', { ...q, waffe: true }, 'Waffe in den Kofferraum');
     if (r.waffe !== 'keine') dazu('kofferraum', { ...q, waffe: false }, 'Waffe herausnehmen', { gesperrt: bewaffnet(ich) ? 'Du trägst schon eine' : null });
+    if (r.buendel.length && a !== this.auto) dazu('buendelAusladen', q, 'Bündel herausheben', { gesperrt: this._tragenGesperrt(a, 110) });
     if (r.buendel.length && this._versteckBei()) dazu('buendelVergraben', {}, 'Verschwinden lassen (8 s)', { gesperrt: this._vergrabenGesperrt(this._versteckBei()) });
     const haus = this._ort('autohaus');
     if (a !== this.auto && haus && a.karte === 'stadt' && abstand(a, haus) < 420 && this.autos.size > 1) dazu('autoVerkaufen', q, `Verkaufen für ${dollar(this._altwert(a))}`, { gesperrt: this._leer(a) ? null : 'Kofferraum nicht leer' });
@@ -1605,7 +1727,9 @@ export class Fahren {
       nr: this._nr, faehrt: this.auto?.id ?? null, kanister: this.kanister,
       // Neu laden beendet eine Jagd, das Auto bleibt aber gesucht
       autos: [...this.autos.values()].map(a => ({ id: a.id, art: a.art, karte: a.karte, x: r(a.x), y: r(a.y), winkel: r(a.winkel * 100) / 100, zustand: r(a.zustand), tank: Math.ceil(a.tank * 1000) / 1000, spur: a.spur && { ...a.spur }, papiere: a.papiere, unfall: a.unfall ? r(a.unfall.rest) : null, gesucht: r(this.verfolgung && a === this.auto ? 150 : a.gesucht), kofferraum: { ...a.kofferraum, buendel: a.kofferraum.buendel.map(b => ({ ...b })) } })),
-      buendel: [...this.buendel.values()].map(b => ({ ...b, x: r(b.x), y: r(b.y) })),
+      // Ein getragenes Bündel steht mit in der Liste: Ältere Fassungen sehen es dann neben der Figur liegen
+      buendel: [...this.buendel.values(), ...(this.traegt ? [this.traegt] : [])].map(b => ({ ...b, x: r(b.x), y: r(b.y), ...(b === this.traegt && { getragen: true }) })),
+      verborgen: this.verborgen.map(b => ({ ...b, x: r(b.x), y: r(b.y) })), taten: this.taten.stand(),
       vorladungen: this.vorladungen.map(v => ({ ...v })), blitzer: this._blitzer, blitzerTag: this._blitzerTag,
       bekannt: [...this._bekannt], fallenTag: this._fallenTag, orte: { ...this._orteGenutzt },
       helfer: this._helfer.map(h => ({ ...h })),
@@ -1639,10 +1763,14 @@ export class Fahren {
       const raum = raumVon(mischung(a.kofferraum)), voll = AUTOS[a.art].platz;
       if (raum > voll) nehmen(a.kofferraum, Math.ceil(a.kofferraum.ware * (1 - voll / raum)));
     }
-    for (const b of feld(s.buendel).slice(0, MAX_BUENDEL)) {
-      if (!kennung(b.id, 'bu') || !Number.isFinite(b.x) || !Number.isFinite(b.y) || !karteDa(b.karte)) continue;
-      this.buendel.set(b.id, { id: b.id, x: b.x, y: b.y, karte: b.karte, opfer: text(b.opfer), zeit: zahl(b.zeit), alter: ganz(b.alter, 1e6), von: text(b.von) });
+    const paket = b => (!kennung(b.id, 'bu') || !Number.isFinite(b.x) || !Number.isFinite(b.y) || !karteDa(b.karte) ? null : { id: b.id, x: b.x, y: b.y, karte: b.karte, opfer: text(b.opfer), zeit: zahl(b.zeit), alter: ganz(b.alter, 1e6), von: text(b.von) });
+    for (const roh of feld(s.buendel).slice(0, MAX_BUENDEL + 1)) {
+      const b = paket(roh);
+      if (!b) continue;
+      if (roh.getragen === true && !this.traegt && !this.autos.has(s.faehrt) && b.karte === this.imperium.ich.karte && abstand(b, this.imperium.ich) < 200) this.traegt = b; else this.buendel.set(b.id, b);
     }
+    for (const roh of feld(s.verborgen).slice(-MAX_VERBORGEN)) { const b = paket(roh); if (b) this.verborgen.push({ ...b, im: roh.im === 'wasser' ? 'wasser' : 'erde' }); }
+    this.taten.laden(s.taten);
     for (const v of feld(s.vorladungen).slice(0, 8)) if (kennung(v.id, 'v')) this.vorladungen.push({ id: v.id, bussgeld: ganz(v.bussgeld, 20000), frist: klemm(zahl(v.frist), 0, 1), bis: Math.min(zahl(v.bis), this._tag() + 1), ueberfaellig: v.ueberfaellig === true, grund: text(v.grund) });
     for (const h of feld(s.helfer).slice(0, MAX_BUENDEL)) if (this.buendel.has(h.id) && (h.phase === 'hin' || h.phase === 'weg')) this._helfer.push({ id: h.id, figur: h.figur, phase: h.phase, zeit: ganz(h.zeit, 1000), vorher: h.vorher && typeof h.vorher === 'object' ? h.vorher : null });
     this.kanister = s.kanister === true;
@@ -1650,7 +1778,7 @@ export class Fahren {
     for (const o of VERSTECKE) if (s.orte?.[o] > 0) this._orteGenutzt[o] = ganz(s.orte[o], 1000);
     if (s.fallenTag === Math.floor(zahl(this.imperium.konto.tag)) && Array.isArray(s.bekannt)) for (const n of s.bekannt) if (Number.isInteger(n) && n >= 0 && n < 7) this._bekannt.add(n);
     // Nummern nie doppelt vergeben, auch bei kaputtem Stand
-    for (const id of [...this.autos.keys(), ...this.buendel.keys(), ...this.vorladungen.map(v => v.id)]) this._nr = Math.max(this._nr, Number(id.replace(/\D/g, '')) + 1);
+    for (const id of [...this.autos.keys(), ...this.buendel.keys(), ...this.verborgen.map(b => b.id), ...(this.traegt ? [this.traegt.id] : []), ...this.vorladungen.map(v => v.id)]) this._nr = Math.max(this._nr, Number(id.replace(/\D/g, '')) + 1);
     this._nr = Math.max(this._nr, ganz(s.nr, 1e9));
     const a = this.autos.get(s.faehrt);
     if (a && a.karte === this.imperium.ich.karte) { this.auto = a; this.imperium.ich.x = a.x; this.imperium.ich.y = a.y; }

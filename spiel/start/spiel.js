@@ -111,11 +111,20 @@ export class Spiel {
     const stadt = karte === 'stadt';
     return {
       karte, kamera: auto ?? ich, figuren, ich: ich.id, auto, auswahl: this.auswahl, ziel: this.ziel,
-      autos: stadt ? fahren.autos : null, buendel: fahren.buendel, fahrzeuge: stadt ? logistik.fahrzeuge : null,
+      autos: stadt ? fahren.autos : null, buendel: fahren.buendel, traegt: !!fahren.traegt, zeugen: this.zeugen(karte), fahrzeuge: stadt ? logistik.fahrzeuge : null,
       strassen: logistik.strassen, sperren: stadt ? logistik.sperren : [],
       zug: stadt ? logistik.zug : null, schranken: stadt ? logistik.schranken : null, unfaelle: stadt ? logistik.unfaelle : null, gebiete: imperium.gebiete, bauten: imperium.bauten,
       haeuser: imperium.haeuser, fenster: stadt ? imperium.bewohner?.fenster : null, felder: imperium.markt?.felder, tageszeit: imperium.konto.tageszeit, effekte: this.effekte,
     };
+  }
+
+  /** Wer etwas gesehen hat und gerade überlegt. Wer schweigt, bekommt kein Zeichen. */
+  zeugen(karte) {
+    const { fahren, figuren } = this.imperium;
+    return (fahren.taten?.zeugen ?? []).filter((z) => {
+      const f = z.figur && figuren.get(z.figur);
+      return (z.zustand === 'sieht' || z.zustand === 'fordert') && (z.figur ? f && f.karte === karte && !f.drinnen && !f.imFahrzeug : (z.tat?.karte ?? 'stadt') === karte);
+    });
   }
 
   anzeigen() {
@@ -129,7 +138,7 @@ export class Spiel {
     });
     this.oberflaeche.aktualisieren(imperium, { bereit: netz.bereit, status: this.status.textContent, raum: this.raum, spieler });
     if (this.geldspiele.offen) this.geldspiele.aktualisieren(imperium);
-    this.schiessKnopf.hidden = ich.waffe === 'keine' || !!imperium.fahren.auto || !!this.geldspiele.offen || !!this.zielWahl;
+    this.schiessKnopf.hidden = ich.waffe === 'keine' || !!imperium.fahren.traegt || !!imperium.fahren.auto || !!this.geldspiele.offen || !!this.zielWahl;
   }
 
   // --- Mitspieler ---
@@ -212,10 +221,10 @@ export class Spiel {
 
   tippen(x, y) {
     const { buehne, imperium, oberflaeche } = this;
-    const figur = buehne.figurBei(x, y), fahrzeug = figur ? null : buehne.fahrzeugBei(x, y), ort = figur || fahrzeug ? null : buehne.ortBei(x, y);
+    const figur = buehne.figurBei(x, y), fahrzeug = figur ? null : buehne.fahrzeugBei(x, y), ort = figur || fahrzeug ? null : buehne.buendelBei(x, y) ?? buehne.ortBei(x, y);
     const punkt = buehne.zuWelt(x, y);
     if (this.zielWahl) {
-      const ziel = figur ? { figur } : ort ? { [/^b(\d|_)/.test(ort) ? 'platz' : 'ort']: ort } : punkt;
+      const ziel = figur ? { figur } : ort && !imperium.fahren.buendel.has(ort) ? { [/^b(\d|_)/.test(ort) ? 'platz' : 'ort']: ort } : punkt;
       this.zielWahl.fertig(ziel);
     } else if (figur && figur !== imperium.ich.id) oberflaeche.figurOeffnen(figur);
     else if (fahrzeug) { if (imperium.fahren.autos.has(fahrzeug)) oberflaeche.ortOeffnen(fahrzeug); else oberflaeche.fahrzeugOeffnen(fahrzeug); }
@@ -249,7 +258,7 @@ export class Spiel {
   /** Schießt in die gezielte Richtung, ohne Ziel aus der Hüfte (ungenau). */
   feuern() {
     const { imperium } = this, z = this.zielRichtung();
-    if (imperium.ich.waffe === 'keine' || imperium.fahren.auto) return;
+    if (imperium.ich.waffe === 'keine' || imperium.fahren.traegt || imperium.fahren.auto) return;
     this.melden(imperium.befehl('schiessen', z ? { dx: z.x, dy: z.y, hilfe: !!this.zug } : { huefte: true }));
   }
 

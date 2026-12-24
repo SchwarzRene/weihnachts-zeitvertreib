@@ -1060,6 +1060,11 @@ export class Buehne {
     return beste;
   }
 
+  buendelBei(cx, cy) {
+    const p = this.zuWelt(cx, cy), luft = Math.max(34, 26 / (this.zoom ?? 1));
+    return werteListe(this.szene?.buendel).find((b) => (!b.karte || b.karte === this.szene.karte) && Math.hypot(p.x - b.x, p.y - (b.y - 10)) < luft)?.id ?? null;
+  }
+
   ortBei(cx, cy) {
     if (!this.szene) return null;
     const p = this.zuWelt(cx, cy), karte = KARTEN[this.szene.karte], w = this.welt(this.szene.karte), luft = Math.max(26, 26 / this.zoom);
@@ -1301,7 +1306,10 @@ export class Buehne {
     const name = f.animation === 'gehen' && !laeuft ? 'stehen' : f.animation, [erste, anzahl] = b.animationen[name] ?? b.animationen.stehen;
     // Ein voller Doppelschritt je 54 px, so rutschen die Füße nicht
     const spalte = erste + (anzahl > 1 ? Math.floor((s.weg / 54) * anzahl) % anzahl : 0), zeile = Math.max(0, b.zeilen.indexOf(f.richtung));
+    const traegt = this.szene.traegt && f.id === this.szene.ich, hinten = f.richtung === 'oben';
+    if (traegt && hinten) this.malLast(g, kunst(x), kunst(y));
     g.drawImage(bild, spalte * b.breite, zeile * b.hoehe, b.breite, b.hoehe, kunst(x) - b.ankerX, kunst(y) - b.ankerY, b.breite, b.hoehe);
+    if (traegt && !hinten) this.malLast(g, kunst(x) + ({ rechts: 4, links: -4 }[f.richtung] ?? 0), kunst(y));
   }
 
   // Feste Aussehen aus Dateien, Codes mit 'b:' aus dem Baukasten; je Bild höchstens drei neue Bögen, der Rest wartet
@@ -1337,6 +1345,25 @@ export class Buehne {
       }
       return c;
     });
+  }
+
+  // Eingewickeltes Bündel quer vor der Brust
+  malLast(g, x, y) {
+    const l = x - 11, o = y - 19;
+    g.fillStyle = '#22303c'; g.fillRect(l + 1, o, 20, 9); g.fillRect(l, o + 1, 22, 7);
+    g.fillStyle = '#4f7d97'; g.fillRect(l + 1, o + 1, 20, 7);
+    g.fillStyle = '#76a3b8'; g.fillRect(l + 2, o + 1, 18, 2);
+    g.fillStyle = '#d8c08a'; g.fillRect(l + 5, o, 2, 9); g.fillRect(l + 15, o, 2, 9);
+  }
+
+  // Zeuge: Telefon im Ring, der sich bis zum Anruf füllt. Wer Schweigegeld will, bekommt ein Geldzeichen.
+  zeugenzeichen(g, x, y, z) {
+    const geld = z.zustand === 'fordert', r = geld ? 11 : 15;
+    g.save(); g.translate(x, y); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = geld ? '#2f8a55' : '#fff4d8'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#2b1a10'; g.stroke();
+    if (geld) { g.fillStyle = '#fff'; g.font = '800 15px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', 0, 1); g.restore(); return; }
+    g.beginPath(); g.arc(0, 0, r + 3, -Math.PI / 2, -Math.PI / 2 + TAU * klemme(1 - z.rest / (z.dauer || 1), 0.02, 1)); g.lineWidth = 5; g.strokeStyle = '#d6382e'; g.stroke();
+    g.rotate(-0.7 + (z.rest < z.dauer * 0.35 ? Math.sin(this.zeit * 30) * 0.12 : 0)); g.fillStyle = '#2b1a10'; g.beginPath(); g.roundRect(-9, -5, 18, 5, 2.5); g.roundRect(-9, -4, 6, 8, 2); g.roundRect(3, -4, 6, 8, 2); g.fill();
+    g.restore();
   }
 
   waffenbild(art) {
@@ -1914,11 +1941,13 @@ export class Buehne {
         y -= 8;
       }
       if (f.name && (gewaehlt || l.fremd || (f.feind && verletzt) || (selbst && l.s.ruhe > 4))) { this.stelle(g, this.schild(f.name, { farbe: f.feind ? '#ffb0a6' : l.fremd ? '#bfe4ff' : f.besitzer === 'ich' ? '#ffe9a8' : '#fff', groesse: 13 }), x, y); y -= 16; }
-      if (f.waffe && f.waffe !== 'keine' && (f.besitzer === 'ich' || f.feind || gewaehlt)) g.drawImage(this.waffenbild(f.waffe), x + 11 * gr, Y(l.y - 34), 18 * gr, 18 * gr);
+      if (f.waffe && f.waffe !== 'keine' && !(selbst && szene.traegt) && (f.besitzer === 'ich' || f.feind || gewaehlt)) g.drawImage(this.waffenbild(f.waffe), x + 11 * gr, Y(l.y - 34), 18 * gr, 18 * gr);
       if (f.spruch) this.stelle(g, this.schild(f.spruch, { art: 'blase', groesse: 13 }), x, y - 1);
     }
 
     for (const h of szene.hinweise ?? []) if (this.sichtbar(h.x, h.y)) this.stelle(g, this.schild(h.text, { art: 'tafel', farbe: '#ffd24a', groesse: 13 }), X(h.x), Y(h.y - 74) + Math.sin(this.zeit * 3) * 3);
+
+    for (const z of szene.zeugen ?? []) if (this.sichtbar(z.x, z.y, 60)) { const l = z.figur && this.leute.find((p) => p.f.id === z.figur); if (l || !z.figur) this.zeugenzeichen(g, X((l || z).x) + (l?.f.spruch ? 34 : 0), l ? Y(l.y - 66) - 18 : Y(z.y), z); }
 
     this.blaulicht(g, szene, B, H);
     if (szene.ziel) this.zielpfeil(g, X(szene.ziel.x), Y(szene.ziel.y), B, H);

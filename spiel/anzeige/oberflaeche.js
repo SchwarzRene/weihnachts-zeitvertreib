@@ -217,6 +217,7 @@ const BEFEHL_ZEICHEN = {
   feldPachten: 'baum', feldKaufen: 'baum', feldBestellen: 'baum', feldErnten: 'einsammeln', feldAbgeben: 'entlassen', feldArbeiter: 'leute', feldUeberfall: 'angreifen', feldAusbauen: 'hammer', dorfHelfen: 'dorf', flugPlanen: 'flugzeug', einkaufen: 'ware', grosshandel: 'verkaufen', beliefern: 'ware', wirtKasse: 'geld', wirtKuendigen: 'entlassen', wirtDruck: 'warnung', hausKaufen: 'wohnhaus', hausVerkaufen: 'geld', hausNutzen: 'wohnhaus', umziehen: 'laster', mannschaftGruenden: 'runde', mannschaftWerben: 'leute', mannschaftVerlegen: 'folgen', mannschaftAufloesen: 'entlassen', kundenFragen: 'ohr', kredithai: 'geld', naeherHolen: 'hoch', beschuldigen: 'warnung', wegschieben: 'runter', falleStellen: 'lupe', anwalt: 'rathaus', befreien: 'fliehen', familieVersorgen: 'wohnhaus', verzeihen: 'reden', umdrehen: 'runde', unfallAnweisung: 'warnung', dienst: 'schmieren', revierSchmieren: 'schmieren', senderBieten: 'geld', senderMeldung: 'radio',
   einsteigen: 'auto', aussteigen: 'folgen', autoKaufen: 'auto', kofferraum: 'ware', bussgeldZahlen: 'bank', bussgeldSchmieren: 'schmieren', kontrolleHalten: 'halt', kontrolleSchmieren: 'schmieren', kontrolleFliehen: 'fliehen',
   tanken: 'tank', kanisterKaufen: 'tank', kanisterLeeren: 'tank', autoAbschleppen: 'laster', krankenwagen: 'krankenwagen', ersteHilfe: 'erstehilfe',
+  zeugeBezahlen: 'geld', zeugeDrohen: 'warnung', buendelTragen: 'plane', buendelAblegen: 'runter', buendelVersenken: 'boot', buendelAusladen: 'plane', buendelMelden: 'reden',
   buendelLaden: 'plane', buendelVergraben: 'baum', aufraeumen: 'plane', friedenAnbieten: 'reden', buendnisSprengen: 'rivalen',
 };
 // Unter „Mehr“ werden lange Listen nach Themen zusammengeklappt
@@ -1223,6 +1224,8 @@ export class Oberflaeche {
     const bedroht = this.meineLaster().filter((f) => f.warnung > 0).sort((a, b) => a.warnung - b.warnung);
     const not = eigene ? null : this.notfallJetzt();
     if (not) { this.alarmFuer = null; return angleichen(this.alarm, [not]); }
+    const tat = !eigene && !bedroht.length && this.tatLeiste();
+    if (tat) { this.alarmFuer = null; return angleichen(this.alarm, [tat]); }
     const f = eigene ? null : bedroht.find((x) => x.id === this.alarmFuer?.id) ?? bedroht[0];
     if (!eigene && !f) { this.alarmFuer = null; return angleichen(this.alarm, []); }
     const id = eigene ? `k-${eigene.phase}` : f.id, rest = eigene ? eigene.rest : f.warnung;
@@ -1251,6 +1254,23 @@ export class Oberflaeche {
         h('span.countdown', { style: `--rest:${klemmen(rest / ganz, 0, 1).toFixed(2)}` }, rest > 0 ? h('b', null, Math.ceil(rest)) : ic('krankenwagen')),
         h('span.text', null, h('b', null, hilft ? `Du hilfst ${name}` : n.tot ? `${name} ist tot` : `${name} ist verletzt`), h('small', null, hilft ? 'Bleib hier stehen.' : n.tot ? 'Fährst du weg, ist es Fahrerflucht.' : 'Ohne Hilfe stirbt die Person.'))),
       taten.length > 0 && h('div.reaktionen', null, taten.map(([b, kurz, daten], i) => h('button.knopf', { key: b, type: 'button', klasse: i ? '' : 'haupt', onclick: () => this.tun(b, daten) }, ic(BEFEHL_ZEICHEN[b]), h('span', null, kurz)))));
+  }
+
+  /** Schmale Leiste, neben der man weiterlaufen kann: Zeuge in Reichweite, Arbeit am Bündel oder Bündel in den Armen. */
+  tatLeiste() {
+    const { fahren, ich } = this.imp, v = fahren?.vorgang, weit = (z) => Math.hypot(z.x - ich.x, z.y - ich.y);
+    const leiste = (key, rest, ganz, titel, unten, taten) => h('section.kontrolle.tatleiste', { key, role: 'group', 'aria-label': titel },
+      h('div.oben', null, rest > 0 && h('span.countdown', { style: `--rest:${klemmen(rest / (ganz || 1), 0, 1).toFixed(2)}` }, h('b', null, Math.ceil(rest))), h('span.text', null, h('b', null, titel), unten && h('small', null, text(unten, 90)))),
+      taten.length > 0 && h('div.reaktionen', null, taten.map(([a, kurz]) => h('button.knopf', { key: a.befehl, type: 'button', 'aria-disabled': a.gesperrt ? 'true' : null, onclick: () => (a.gesperrt ? this.meldung({ text: text(a.gesperrt, 80), art: 'schlecht' }) : this.tun(a.befehl, a.daten)) }, ic(BEFEHL_ZEICHEN[a.befehl]), h('span', null, kurz)))));
+    const kurz = (id, namen) => Object.entries(namen).map(([b, n]) => { const a = this.moeglich(id).find((x) => x.befehl === b); return a && [a, n + (a.preis > 0 ? ` ${dollar(a.preis)}` : '')]; }).filter(Boolean);
+    const z = !fahren?.auto && (fahren?.taten?.zeugen ?? []).filter((x) => x.figur && x.zustand === 'sieht' && this.figur(x.figur)?.karte === ich.karte && weit(x) <= 110).sort((a, b) => (a.id === this.zeugeFuer ? -1 : b.id === this.zeugeFuer ? 1 : a.rest - b.rest))[0];
+    this.zeugeFuer = z?.id;
+    if (z) return leiste(`z-${z.id}`, z.rest, z.dauer, `${text(z.name, 30)} hat dich gesehen`, '', kurz(z.figur, { zeugeBezahlen: 'Bezahlen', zeugeDrohen: 'Drohen' }));
+    const satz = { graben: 'Du gräbst', vergraben: 'Du gräbst', versenken: 'Du wirfst es ins Wasser', laden: 'Du lädst es ein' }[v?.typ];
+    if (satz) return leiste('vorgang', v.rest, v.dauer, satz, 'Bleib stehen.', []);
+    if (!fahren?.traegt) return null;
+    const taten = kurz('ich', { buendelAblegen: 'Ablegen', buendelVergraben: 'Vergraben', buendelVersenken: 'Ins Wasser', buendelLaden: 'Ins Auto' });
+    return leiste('traegt', 0, 0, 'Du trägst ein Bündel', taten.find(([a]) => a.hinweis)?.[0].hinweis, taten);
   }
 
   eigeneKontrolle(k) {
@@ -1362,7 +1382,7 @@ export class Oberflaeche {
         this.waehlen(a, id);
       },
     }, ic(a.zeichen ?? (a.befehl?.startsWith('wirt') ? eigen(BEFEHL_ZEICHEN, a.befehl) : null) ?? eigen(HANDLUNGEN, a.handlung)?.zeichen ?? (a.daten?.waffe && Z[a.daten.waffe] ? a.daten.waffe : BEFEHL_ZEICHEN[a.befehl])),
-    h('span', null, h('b', null, sicher ? 'Wirklich? Noch einmal tippen' : text(name, 110)), eigen(FOLGEN, a.befehl) && h('small', { key: 'folge' }, FOLGEN[a.befehl]), rg && rg.max > 0 && !grund && !rg.stueckpreis && h('small.bis', { key: 'bis' }, `bis ${rg.einheit === '$' ? dollar(rg.max) : gewicht(rg.max)}`), grund && h('small', { key: 'grund' }, grund)),
+    h('span', null, h('b', null, sicher ? 'Wirklich? Noch einmal tippen' : text(name, 110)), eigen(FOLGEN, a.befehl) && h('small', { key: 'folge' }, FOLGEN[a.befehl]), rg && rg.max > 0 && !grund && !rg.stueckpreis && h('small.bis', { key: 'bis' }, `bis ${rg.einheit === '$' ? dollar(rg.max) : gewicht(rg.max)}`), typeof a.hinweis === 'string' && !grund && h('small.bis', { key: 'hin' }, text(a.hinweis, 90)), grund && h('small', { key: 'grund' }, grund)),
     preis > 0 && h('span.preis', { klasse: bank ? 'bank' : 'bar', title: bank ? 'Bezahlt wird vom Bankkonto' : 'Bezahlt wird bar' }, ic(bank ? 'bank' : 'bar'), rg ? `${komma.format(rg.stueckpreis)} $ je 100 g` : dollar(preis)));
   }
 
@@ -1573,17 +1593,18 @@ export class Oberflaeche {
   }
 
   fremdeAnsicht(f) {
-    const alle = this.moeglich(f.id), b = this.beziehung(f.id), leumund = f.leumund ?? this.imp.fremde?.get?.(f.id)?.leumund;
+    const liste = this.moeglich(f.id), zeuge = liste.filter((a) => a.befehl.startsWith('zeuge')), alle = liste.filter((a) => !zeuge.includes(a)), b = this.beziehung(f.id), leumund = f.leumund ?? this.imp.fremde?.get?.(f.id)?.leumund;
     const schicken = this.schickReihe({ figur: f.id }, alle, f.art === 'spieler' ? ['reden', 'bringen', 'beobachten', 'angreifen'] : ['raeuber', 'rivale'].includes(f.art) ? ['beobachten', 'angreifen'] : ['reden', 'bezahlen', 'beobachten']);
     return { titel: text(f.name, 24), zeichen: eigen({ polizist: 'polizei', soldat: 'kaserne', haendler: 'pistole', kontakt: 'ware' }, f.art) ?? 'reden', inhalt: [
       this.personKopf(f, b && h('small.beziehung', { key: 'b' }, `Die Person ${b}.`)),
+      zeuge.length > 0 && h('div', { key: 'zeuge' }, this.taten(zeuge, f.id)),
       this.imp.spitzel?.eindruck?.(f.id)?.zeichen && h('p.leise', { key: 'z' }, text(this.imp.spitzel.eindruck(f.id).zeichen, 120)),
       f.art === 'spieler' && leumund && h('p.leise', { key: 'ruf' }, `Man sagt: „${text(gerede(leumund, String(f.name)), 160)}“`),
       f.art === 'passant' && this.bewohnerSatz(f.id),
       f.spruch && h('blockquote', { key: 's' }, `„${text(f.spruch, 160)}“`),
-      alle.length ? this.sache({ id: f.id, liste: alle, mehr: [f.art === 'passant' && this.werte(f), schicken] }) : h('p.leise', { key: 'nix' }, this.abstand(f) > 90 ? 'Geh näher ran, um zu reden.' : 'Hat dir gerade nichts zu sagen.'),
+      alle.length || zeuge.length ? this.sache({ id: f.id, liste: alle, mehr: [f.art === 'passant' && this.werte(f), schicken] }) : h('p.leise', { key: 'nix' }, this.abstand(f) > 90 ? 'Geh näher ran, um zu reden.' : 'Hat dir gerade nichts zu sagen.'),
       f.art === 'spieler' && this.abstand(f) <= 260 && this.sprechfeld('Laut sagen', 'k'),
-      !alle.length && schicken,
+      !alle.length && !zeuge.length && schicken,
     ] };
   }
 
@@ -1948,7 +1969,7 @@ export class Oberflaeche {
     const offen = MENUE.filter((m) => this.offen.has(m[0])).slice(4);
     const knopf = document.getElementById('einladen'), k = this.imp.konto, dazu = (key, zeichen, name, onclick) => h('button.handlung', { key, type: 'button', onclick }, ic(zeichen), h('span', null, name));
     return { titel: 'Mehr', zeichen: 'mehr', inhalt: [h('p.bestand', { key: 'b' }, h('span', { key: 'v' }, ic('versteck'), `Vermögen ${dollar(this.vermoegen())}`), k.ansehen > 0 && h('span', { key: 'a' }, ic('ansehen'), `Ansehen ${n0(k.ansehen)}`)), h('div.handlungen', { key: 'm' }, offen.map(([art, zeichen, name]) => h('button.handlung', { key: art, type: 'button', onclick: () => this.oeffnen({ art }) }, ic(zeichen), h('span', null, name), this.neu.has(art) && h('i.marke.neu', { key: 'n' }, 'neu'))),
-      dazu('hilfe', 'hilfe', 'Hilfe', () => this.oeffnen({ art: 'hilfe' })), knopf && !knopf.hidden && dazu('einladen', 'anheuern', 'Einladen', () => { knopf.click(); this.antworten('Schick den Link deinen Freunden.'); this.malen(); }))] };
+      dazu('hilfe', 'hilfe', 'Hilfe', () => this.oeffnen({ art: 'hilfe' })), knopf && !knopf.hidden && dazu('einladen', 'anheuern', 'Einladen', () => { knopf.click(); this.antworten('Schick den Link deinen Freunden.'); this.malen(); })), this.taten(this.moeglich('ich').filter((a) => a.befehl === 'buendelMelden'), 'ich')] };
   }
 
   leuteAnsicht(b) {

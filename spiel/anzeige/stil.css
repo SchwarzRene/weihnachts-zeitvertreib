@@ -687,7 +687,7 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .schiessknopf.gedrueckt { transform: translateY(3px); box-shadow: 0 1px 0 var(--tinte); }
 @media (pointer: coarse) { .schiessknopf:not([hidden]) { display: grid; } }
 @media (pointer: coarse) and (max-height: 480px) { .schiessknopf { right: 150px; bottom: 74px; } }
-#oberflaeche:has(.blatt, .kontrolle, .vorspann) + .schiessknopf:not(#x) { display: none; }
+#oberflaeche:has(.blatt, .kontrolle:not(.tatleiste), .vorspann) + .schiessknopf:not(#x) { display: none; }
 /* Mit Waffe gehört der Platz überm Menü rechts dem Knopf: Meldungen rücken darunter, eingeladen wird über „Mehr“ */
 @media (pointer: coarse) { #spielbereich:has(.schiessknopf:not([hidden])) #einladen { display: none; } }
 @media (pointer: coarse) and (max-width: 760px) and (min-height: 481px) { #oberflaeche:has(+ .schiessknopf:not([hidden])) .meldungen { bottom: calc(var(--unten) + 70px); max-height: 136px; overflow: hidden; } }
@@ -699,3 +699,16 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .tank.leer { color: #ff9a78; }
 .tank.leer .balken i { background: #c8391f; }
 @media (max-width: 760px) and (min-height: 481px) { .tank { width: 30px; } }
+
+/* Leiste für Zeugen und Bündel: Steuerkreis und Spielfigur bleiben frei */
+.tatleiste { width: min(430px, calc(100% - 20px)); padding: 8px 10px 10px; gap: 7px; border-width: 2px; }
+.tatleiste .countdown { width: 42px; height: 42px; font-size: 18px; }
+.tatleiste .text b { font-size: 17px; }
+.tatleiste .knopf[aria-disabled] { opacity: .55; }
+@media (max-width: 760px) and (min-height: 481px) {
+  .kontrolle.tatleiste, .faehrt .kontrolle.tatleiste { top: calc(var(--oben) + 112px); bottom: auto; left: var(--rand); right: calc(var(--rand) + 92px); width: auto; transform: none; padding: 6px 8px 8px; }
+  .oberflaeche:has(.blatt) .tatleiste { display: none; }
+  .tatleiste .reaktionen { gap: 5px; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+  .tatleiste .reaktionen .knopf { min-height: 50px; padding: 3px 1px; font-size: 12.5px; }
+}
+@media (max-height: 480px) { .oberflaeche:has(.blatt) .tatleiste { display: none; } .kontrolle.tatleiste { left: 148px; right: calc(var(--rand) + 252px); width: auto; transform: none; bottom: var(--unten); } .tatleiste .reaktionen .knopf { min-height: 46px; padding: 2px; flex-direction: column; gap: 0; font-size: 13px; } }

@@ -100,9 +100,9 @@ export function schaue(f, dx, dy) {
 /** Wer flieht, kämpft, jagt oder dem Spieler folgt, schaut nicht nach Autos. */
 const eilig = (s, f, tempo) => f.k.flieht > s.zeit || Boolean(f.k.gegner || f.k.hilft) || ['folgen', 'angriff', 'angreifen', 'abzug', 'verfolgen'].includes(f.auftrag?.typ) || tempo > 175 || s.polizeiAlarm > s.zeit && ['polizist', 'soldat'].includes(f.art);
 
-/** Ein Schritt Richtung Ziel. true = angekommen. */
-export function gehen(s, f, dt, ziel, tempo, genau = 14) {
-  const { k } = f, ruhig = f.karte === 'stadt' && !eilig(s, f, tempo);
+/** Ein Schritt Richtung Ziel. true = angekommen. `verkehr`: auf Autos achten; Bewohner regeln das selbst. */
+export function gehen(s, f, dt, ziel, tempo, genau = 14, verkehr = f.art !== 'passant') {
+  const { k } = f, ruhig = verkehr && f.karte === 'stadt' && !eilig(s, f, tempo);
   if (abstand(f, ziel) <= genau) { k.pfad.length = 0; k.pfadZiel = null; f.animation = 'stehen'; return true; }
   if (s.zeit >= k.pfadZeit && (!k.pfad.length || !k.pfadZiel || abstand(k.pfadZiel, ziel) > 30)) {
     let neu = null;
@@ -123,7 +123,7 @@ export function gehen(s, f, dt, ziel, tempo, genau = 14) {
       if (neu.length) { k.pfad = ruhig ? querungen(f, neu) : neu; k.pfadZiel = { x: ziel.x, y: ziel.y }; k.fehler = 0; }
     }
   }
-  if (f.karte === 'stadt' && k.pfad.length && s.bewohner?.verkehr.warten(f, s.zeit, tempo, !ruhig)) { f.animation = 'stehen'; return false; }
+  if (verkehr && f.karte === 'stadt' && k.pfad.length && s.bewohner?.verkehr.warten(f, s.zeit, tempo, !ruhig)) { f.animation = 'stehen'; return false; }
   let rest = tempo * dt;
   const geht = k.pfad.length > 0;
   while (rest > 0 && k.pfad.length) {

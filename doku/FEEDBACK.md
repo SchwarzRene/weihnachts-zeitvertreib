@@ -72,3 +72,50 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 ## Später
 
 - **Läden als Werbefläche:** Lokale sind Daten (`karte.lokale`: Name, Bild, Schild). Echte Cafés oder Klubs könnten darüber einen Platz im Spiel bekommen. Nur mit Vertrag und Erlaubnis für Name und Logo. Firmen achten auf ihr Umfeld; Orte ohne Bezug zum Geschäft (Café, Tankstelle, Kleidung) eignen sich am ehesten.
+
+## Runde 3 (Heiligabend, beim Spielen mit Freunden)
+
+**Fehler**
+- [ ] „Neue Version“ erscheint ständig ohne neue Version.
+- [ ] Rennen abschalten (vielleicht später wieder).
+- [ ] Yachthafen: Es stehen immer Leute davor, man trifft nie das Ortsschild. Schilder gehen vor Leuten.
+- [ ] Automatisch laufen bricht an Laternen und Ähnlichem ab. Hindernisse umgehen.
+- [ ] Angreifen sagt „Du brauchst eine Waffe“, obwohl man eine Pistole in der Hand hat.
+- [ ] Zu Hause lässt sich die Waffe nicht ablegen oder nehmen.
+- [ ] War ein Dealer auf der Wache, heißt er danach „Polizeiwache“.
+- [ ] Vorladungen: deutlich mehr Zeit.
+- [ ] Ware mit einem Läufer zu einem Restaurant schicken geht nicht.
+
+**Aufträge**
+- [ ] Vor dem Losschicken sieht man, was es kostet und ob es reicht („2 kg für etwa 3.400 $, du hast 2.100 $“).
+- [ ] Schritt **Warten**: feste Zeit oder „bis der Dealer verkauft hat“.
+- [ ] **Alle X Stunden** wiederholen.
+- [ ] **Alles holen**, was da ist. Ist nichts da, einfach weiter zum nächsten Schritt.
+- [ ] Ziel wählen: zwei Knöpfe, **Karte** und **Personen**. Personen nach Dealer, Läufer, Beschützer, Mannschaft sortiert, mit Namen, Bild und Bestand.
+- [ ] Person auf der Karte antippen: Knopf „Hingehen“.
+
+**Lieferungen und Lager**
+- [ ] Im Hafen legen wirklich Boote an, laden aus und fahren ab. Am Flughafen Flugzeuge, am Bahnsteig der Zug.
+- [ ] Man versteht, wohin geliefert wird: in eine kleine Lagerhalle am Hafen (Flugplatz, Bahnhof ebenso). Von dort holt man selbst oder schickt jemanden.
+- [ ] Zu Hause ist nur begrenzt Platz. Mehr gibt es in Lagerhallen und Ausbauten.
+
+**Mannschaften**
+- [ ] Wer eine Mannschaft führt, ist kein Dealer mehr, sondern „Führt Mannschaft“.
+- [ ] Die Mannschaft wächst um eine Person, nicht in 5er-Schritten. Jedes Mitglied läuft sichtbar im Viertel herum.
+- [ ] Rufen: Er kommt mit seinen Leuten.
+- [ ] Man legt fest, woher die Mannschaft ihre Ware holt (Lager, Hafenhalle, Zuhause). Ohne Quelle keine Ware.
+- [ ] Leute umbenennen und mit einem kurzen Vermerk versehen.
+- [ ] Beschützer: im Menü sehen, auf wen sie aufpassen. Streife in einem Viertel.
+- [ ] Polizisten bezahlen, damit sie einen beschützen.
+
+### Schnittstellen Runde 3
+
+- **Auftrag** (bestehendes Format, `schritte`): neuer Schritt `{ handlung: 'warten', stunden: 0.5..24 }` oder `{ handlung: 'warten', bis: 'verkauft', ziel: { figur }, stunden: Höchstdauer }`. Schritt `holen` nimmt `alles: true` statt `menge`. Der Auftrag nimmt `alle: Stunden` (0 = ohne Pause), gerechnet von Start zu Start. Stunden sind Spielstunden (1 h = `TAG / 24`).
+- `imperium.auftragKosten(figurId, auftrag)` -> `{ summe, hat, reicht, posten: [{ text, menge, preis }] }`. Ändert nichts.
+- `imperium.faellig()`, `ansprechen`, `gespraechEnde` wie oben beschrieben.
+- **Hallen:** `logistik.hallen` -> `Map(id -> { id, art: 'hafen'|'flugplatz'|'bahnhof', name, x, y, ware, sorten, platz })`. Als Ort in Aufträgen benutzbar wie ein Lager (`ziel: { ort: id }`). `logistik.ankuenfte` -> `[{ id, art: 'boot'|'flugzeug'|'zug', phase: 'kommt'|'laedt'|'faehrt', x, y, winkel, menge, rest }]` zum Zeichnen.
+- `imperium.heimPlatz()` -> `{ belegt, platz }` in Raumeinheiten. Alte Stände mit mehr Ware behalten sie, es geht nur nichts mehr hinein.
+- **Mannschaft:** `figur.rolle` kennt `'fuehrer'`. Befehle `mannschaftPlus { figur }`, `mannschaftMinus { figur }`, `mannschaftRufen { figur }`, `mannschaftHeim { figur }`, `mannschaftQuelle { figur, ort }`. Sichtbare Mitglieder sind Figuren mit `k.fuehrer = figurId`. Pro Führer höchstens 12 sichtbar in der Nähe des Spielers, weit weg wird nur gerechnet.
+- `umbenennen { figur, name, vermerk }` (Name höchstens 24, Vermerk 30 Zeichen; `figur.vermerk`).
+- **Beschützer:** `figur.beschuetzt` -> Figur-ID, `'ich'` oder `{ viertel }`. Auftrag `streife { viertel }`.
+- `polizeiSchutz { figur, tage }`: Ein Polizist begleitet einen. Kostet viel, kann auffliegen.
