@@ -124,3 +124,6 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] Karte auf kleinen Handys: Laufkreis lag über dem Knopf „Karte“, Reiter abgeschnitten, Fenster im Querformat unten abgeschnitten.
 - [ ] **Vom Selbermachen zum Manager:** Am Anfang schickt man jeden selbst (Läufer holt Ware, bringt sie zum Dealer, der verkauft, ein anderer holt das Geld). Später stellt man einen **Manager** ein (der bisherige „Vorarbeiter“), der das von allein erledigt: einkaufen, verteilen, Geld einsammeln, nach Hause oder ins Lager bringen. Man sagt ihm nur, welche Leute, woher die Ware, wie viel Geld er ausgeben darf und wohin das Geld soll.
 - [x] **Selbst angreifen:** Bei jeder Person steht „… angreifen“, auch bei eigenen Leuten. Das Opfer braucht keine Waffe. Zeugen, Leiche und Folgen wie bei allen Taten; stirbt jemand von den eigenen Leuten, sinkt die Stimmung der anderen.
+- [x] **Entlassen** steht direkt im Kopf bei der Person, mit einer Nachfrage.
+- [x] **Hafenhalle bauen:** Am Bootssteg baut man erst eine eigene Halle, dann können Boote anlegen. Sie steht sichtbar links neben dem Steg. Wer schon ein Boot oder Ware dort hat, hat sie bereits.
+- [x] Großhandel zeigte im Knopf den halben Preis.

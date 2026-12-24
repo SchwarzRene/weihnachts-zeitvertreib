@@ -93,6 +93,34 @@ function linie(g, x0, y0, x1, y1, dick = 1) {
 
 const formen = new Map();
 // Ellipse in Kunstpixeln; dick = 0 füllt, phase lässt den Ring als laufende Striche erscheinen
+/** Kleine Lagerhalle auf Pfählen im Wasser. Ohne Halle: leere Plattform mit Schild. */
+function hallenbild(halle) {
+  const b = 84, h = 74, c = leinwand(b, h), g = c.getContext('2d'), U = PALETTE.umriss[0], H = PALETTE.holz, Z = PALETTE.ziegel, W = PALETTE.schindel;
+  const r = (f, x, y, w, t) => { g.fillStyle = f; g.fillRect(x, y, w, t); };
+  for (const x of [5, 24, 43, 62, 75]) { r(U, x - 1, 60, 6, 13); r(H[1], x, 60, 4, 12); r(H[2], x, 60, 1, 12); }   // Pfähle
+  r(U, 0, 44, b, 19); r(H[3], 1, 45, b - 2, 13); r(H[1], 1, 58, b - 2, 4);
+  for (let y = 48; y < 58; y += 3) r(H[2], 1, y, b - 2, 1);
+  for (let i = 0; i < 12; i++) r(H[2], 4 + ((i * 23) % 76), 45 + (i % 4) * 3, 1, 3);
+  if (!halle) {
+    r(U, 39, 26, 5, 24); r(H[2], 40, 26, 3, 23);
+    r(U, 25, 12, 34, 18); r('#f2e4c4', 26, 13, 32, 16); r('#d9c49c', 26, 27, 32, 2);
+    r(U, 34, 20, 16, 7); r('#317c8a', 35, 21, 14, 5); r(U, 32, 17, 20, 4); r(Z[2], 33, 18, 18, 2); r(H[1], 40, 22, 4, 4);
+    return c;
+  }
+  r(U, 7, 16, 70, 38); r('#7d97a3', 8, 17, 68, 36);                                  // Wellblechwand
+  for (let x = 10; x < 76; x += 4) { r('#5a7083', x, 17, 1, 36); r('#a4bac2', x + 1, 17, 1, 36); }
+  r('#46323a', 8, 24, 68, 2);
+  r(U, 3, 4, 78, 21); r(Z[2], 4, 5, 76, 17); r(Z[1], 4, 19, 76, 4); r(Z[3], 4, 5, 76, 2);        // Dach
+  for (let x = 7; x < 80; x += 5) { r(Z[1], x, 6, 1, 16); r(Z[3], x + 1, 7, 1, 12); }
+  r(W[2], 58, 9, 9, 7); r(W[3], 59, 10, 7, 2);
+  r(U, 24, 29, 36, 25); r(H[1], 25, 30, 34, 23); r(H[2], 26, 31, 15, 22); r(H[2], 43, 31, 15, 22);  // Tor
+  for (const x of [26, 43]) for (let i = 0; i < 15; i++) r(H[3], x + i, 31 + Math.round(i * 1.4), 1, 2);
+  r(U, 41, 30, 2, 23); r('#cfa655', 39, 42, 1, 3); r('#cfa655', 44, 42, 1, 3);
+  r(U, 11, 31, 9, 8); r('#efc56a', 12, 32, 7, 6); r(U, 15, 32, 1, 6);                              // Fenster
+  r(U, 64, 40, 12, 13); r(H[3], 65, 41, 10, 11); r(H[1], 65, 46, 10, 1); r(H[4], 65, 41, 10, 1);   // Kiste
+  return c;
+}
+
 function ellipse(rx, ry, farbe, dick = 0, phase = -1) {
   const k = `${rx}|${ry}|${farbe}|${dick}|${phase}`;
   if (!formen.has(k)) {
@@ -1400,6 +1428,7 @@ export class Buehne {
     for (const d of w.flach) if (d.x0 < this.ox + this.kb && d.x0 + d.b > this.ox && d.y0 < this.oy + this.kh && d.y0 + d.h > this.oy) this.malSprite(g, d.s, d.x, d.y);
     const beweglich = [];
     this.haustafeln(szene, w, beweglich);
+    if (szene.karte === 'stadt') this.hafenhalle(szene, beweglich);
     for (const p of karte.bauplaetze) this.bauplatz(g, szene, p, beweglich);
     for (const p of karte.felder) this.acker(g, szene, p, beweglich);
     for (const l of this.leute) beweglich.push({ y: l.y, leute: l });
@@ -1640,6 +1669,16 @@ export class Buehne {
 
   korb() {
     return this.gemerkt('korb', () => { const c = leinwand(17, 17), g = c.getContext('2d'), P = PALETTE; mittig(g, ellipse(8, 8, P.umriss[0]), 8, 8); mittig(g, ellipse(8, 8, EIGEN, 1), 8, 8); mittig(g, ellipse(4, 4, P.holz[4], 1), 8, 7); g.fillStyle = P.holz[3]; g.fillRect(4, 8, 9, 4); g.fillStyle = P.holz[1]; for (const x of [5, 7, 9, 11]) g.fillRect(x, 9, 1, 3); return c; });
+  }
+
+  /** Links neben dem Bootssteg: die eigene Halle auf Pfählen oder, solange keine steht, nur die Plattform mit Schild. */
+  hafenhalle(szene, liste) {
+    const o = KARTEN.stadt.orte.bootssteg, x = o.x - 134, y = o.y - 34, da = !!szene.hafenhalle;
+    if (!this.sichtbar(x, y, 260)) return;
+    this.hallenbilder ??= new Map();
+    if (!this.hallenbilder.has(da)) this.hallenbilder.set(da, hallenbild(da));
+    const s = this.hallenbilder.get(da);
+    liste.push({ y, x, bild: s, x0: kunst(x) - (s.width >> 1), y0: kunst(y) - s.height + 10 });
   }
 
   bauplatz(g, szene, p, liste) {

@@ -6,10 +6,13 @@ import { SORTEN, mischung, passen, raumVon, umladen } from './waren.js';
 
 /** platz in Raumeinheiten (Gras 2, Schnee 1, LSD 0,25). Jeder Spieler hat seinen eigenen. */
 export const HALLEN = {
-  bootssteg: { art: 'hafen', name: 'Hafenhalle', in: 'in der Hafenhalle', platz: 200 },
+  bootssteg: { art: 'hafen', name: 'Hafenhalle', in: 'in deiner Hafenhalle am Bootssteg', platz: 200, preis: 800 },
   flugplatz: { art: 'flugplatz', name: 'Halle am Flugplatz', in: 'in der Halle am Flugplatz', platz: 300 },
   gueterbahnhof: { art: 'bahnhof', name: 'Güterhalle', in: 'in der Güterhalle am Bahnhof', platz: 300 },
 };
+/** Am Hafen gibt es erst eine Halle, wenn man sie gebaut hat. Flugplatz und Bahnhof haben eigene Gebäude. */
+export const halleDa = (s, id) => !HALLEN[id]?.preis || s?.wege?.halle !== false;
+export const OHNE_HALLE = 'Dafür brauchst du erst eine Halle am Bootssteg im Hafen.';
 /** So lange wartet eine Lieferung umsonst an Bord, danach kostet jeder weitere Spieltag Liegegeld. */
 export const liegegeld = (raum) => 100 + 2 * Math.ceil(raum);
 
@@ -98,6 +101,7 @@ export function heimDazu(s, mix) {
   const x = { ware: 0 };
   for (const a of Object.keys(SORTEN)) if (mix[a] > 0) { x.ware += mix[a]; if (a !== 'schnee') (x.sorten ??= {})[a] = mix[a]; }
   umladen(x, s.konto, Math.min(x.ware, heimFrei(s, mischung(x))), { nachFeld: 'lagerWare' });
+  if (!halleDa(s, 'bootssteg')) umladen(x, s.konto, x.ware, { nachFeld: 'lagerWare' });   // ohne Hafenhalle stapelt es sich zu Hause
   const rest = x.ware;
   if (rest > 0) s.logistik.ankunft('bootssteg', Math.ceil(rest), mischung(x));
   return rest;

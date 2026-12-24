@@ -4,7 +4,7 @@ import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
 import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
-import { heimFrei } from '../handel/hallen.js';
+import { HALLEN, OHNE_HALLE, halleDa, heimFrei } from '../handel/hallen.js';
 import { SORTEN, ALLE_SORTEN, davon, istSorte, mischung, nehmen, passen, umladen } from '../handel/waren.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert, zahl } from './werte.js';
 import { entfernen, freierPunkt, imGespraech, istEigen, ort, sieht, sprich, viertelName, viertelVon } from './figuren.js';
@@ -346,6 +346,18 @@ export const BEFEHLE = {
     return ja(`${f.name} ist frei und dir etwas schuldig.`);
   },
 
+  /** Die eigene Halle neben dem Bootssteg. Erst danach legen Boote mit Ware für einen an. */
+  halleBauen(s, d, test) {
+    const { preis } = HALLEN.bootssteg, mehr = { preis, zahlart: 'bar' };
+    if (s.wege.halle) return nein('Die Halle steht schon.');
+    if (!s.nahe('bootssteg')) return nein('Dafür musst du zum Bootssteg im Hafen.', mehr);
+    if (s.konto.geld < preis) return nein(`Dafür brauchst du ${dollar(preis)} bar.`, mehr);
+    if (test) return ja('', mehr);
+    s.zahlen(preis, 'bar');
+    s.wege.halle = true;
+    return ja('Deine Hafenhalle steht, gleich links neben dem Steg. Jetzt können Boote für dich anlegen.');
+  },
+
   // Ausbau
   wegAusbauen(s, d, test) {
     const w = wert(WEGE, d.art), n = w && s.wege[d.art];
@@ -353,6 +365,7 @@ export const BEFEHLE = {
     if (n >= 3) return nein('Mehr geht nicht.');
     const preis = w.stufen[n].preis, mehr = { preis, zahlart: 'bank' };
     if (!s.nahe(w.ort)) return nein(`Dafür musst du zum Ort: ${ort('stadt', w.ort).name}.`, mehr);
+    if (!halleDa(s, w.ort)) return nein(OHNE_HALLE, mehr);
     const zu = bank(s, preis);
     if (zu) return zu;
     if (test) return ja('', mehr);
@@ -598,6 +611,7 @@ function moeglichFremd(s, f, dazu) {
 
 function moeglichOrt(s, id, dazu) {
   const { konto } = s;
+  if (id === 'bootssteg' && s.ich.karte === 'stadt' && !s.wege.halle) dazu('halleBauen', {}, 'Hafenhalle bauen');
   if (id === 'versteck') {
     dazu('lagern', { geld: Math.floor(konto.geld), ware: Math.floor(konto.ware) }, 'Alles einlagern');
     if (s.ich.karte === 'stadt' && s.faellig().some((x) => x.id === 'miete' && x.inTagen < 2)) dazu('mieteZahlen', {}, 'Miete zahlen');
