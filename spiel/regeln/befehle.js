@@ -374,9 +374,9 @@ export const BEFEHLE = {
     s.zahlen(preis, 'bar');
     s.wege.hallen = [...s.wege.hallen, d.ort];
     s.wege.hafen = d.ort;
-    return ja(`${name} steht, gleich neben dem Steg. ${s.wege.hallen.length > 1 ? 'Deine Boote legen ab jetzt hier an.' : 'Jetzt können Boote für dich anlegen.'}`);
+    return ja(`${name} steht, gleich neben dem Steg. ${s.wege.hallen.length > 1 ? 'Deine Boote legen ab jetzt hier an.' : 'Dein Boot liegt bereit: Bestell damit Ware.'}`);
   },
-  /** Ware am eigenen Steg bestellen: Ein Boot bringt sie, Träger bringen sie in die Halle. */
+  /** Ware am eigenen Steg bestellen: Das eigene Boot holt sie, Träger bringen sie in die Halle. */
   bootBestellen(s, d, test) {
     if (!STEGE.includes(d.ort) || !halleDa(s, d.ort)) return nein(OHNE_HALLE);
     const steg = KARTEN.stadt.orte[d.ort], frei = bootFrei(s, d.ort), menge = Number.isFinite(d.menge) ? Math.floor(d.menge) : 0;
@@ -390,7 +390,7 @@ export const BEFEHLE = {
     s.zahlen(preis, 'bar');
     s.logistik.bestellen(d.ort, menge);
     s.zaehlen('gekauft', menge);
-    return ja(`${(menge / 10).toLocaleString('de-DE')} kg bestellt. Das Boot ist unterwegs, schau aufs Wasser.`, mehr);
+    return ja(`${(menge / 10).toLocaleString('de-DE')} kg bestellt. Dein Boot holt die Ware und bringt sie zurück.`, mehr);
   },
   /** Bei mehreren Hallen: an welchem Steg die eigenen Boote anlegen. */
   hafenWaehlen(s, d, test) {
@@ -724,7 +724,7 @@ function moeglichOrt(s, id, dazu) {
     for (const karte of Object.keys(KARTEN)) if (karte !== s.ich.karte) dazu('reisen', { karte }, karte === 'stadt' ? 'Nach Hause fliegen' : `Nach ${KARTEN[karte].name} fliegen`);
     if (s.ich.karte === 'stadt') dazu('filiale', {}, `Niederlassung in ${stadtName(s.filialen)} gründen`);
   }
-  for (const w of Object.keys(WEGE)) if (WEGE[w].ort === id && s.ich.karte === 'stadt' && s.wege[w] < 3) dazu('wegAusbauen', { art: w }, `${s.wege[w] ? `Größeres ${WEGE[w].name}` : `Eigenes ${WEGE[w].name}`}, liefert von selbst (${WEGE[w].stufen[s.wege[w]].menge} Pakete)`);
+  for (const w of Object.keys(WEGE)) if (WEGE[w].ort === id && s.ich.karte === 'stadt' && s.wege[w] < 3) dazu('wegAusbauen', { art: w }, `${s.wege[w] ? 'Größere Dauerlieferung' : 'Dauerlieferung'} mit dem ${WEGE[w].name} (${WEGE[w].stufen[s.wege[w]].menge} Pakete)`);
   if (Object.hasOwn(UEBERFALL, id) && s.ich.karte === 'stadt') dazu('ueberfallen', { ort: id }, `${UEBERFALL[id].name} überfallen`);
 }
 

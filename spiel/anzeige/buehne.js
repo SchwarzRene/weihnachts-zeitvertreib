@@ -1583,9 +1583,9 @@ export class Buehne {
   /** Über allem, was für einen selbst kommt oder ablädt: wie viel, und wie weit es ist. */
   ladetafeln(g, szene, X, Y) {
     for (const a of werteListe(szene.ankuenfte)) {
-      if (!(a.menge > 0) || a.phase === 'faehrt' || !this.sichtbar(a.x, a.y, 40)) continue;
+      if (!(a.menge > 0 && a.phase !== 'faehrt') && !(a.holt > 0) || !this.sichtbar(a.x, a.y, 40)) continue;
       const kg = (n) => (n < 10 ? `${Math.ceil(n) * 100} g` : `${(Math.ceil(n) / 10).toLocaleString('de-DE')} kg`), name = { boot: 'Dein Boot', flugzeug: 'Dein Flugzeug', zug: 'Dein Güterzug' }[a.art] ?? 'Lieferung';
-      const dauer = this.liegezeit?.get(a.id) ?? a.rest, u = a.phase === 'laedt' ? klemme(1 - a.rest / (dauer || 1), 0, 1) : 0, s = this.schild(a.phase === 'laedt' ? `${name} lädt ab: ${kg(a.menge)}` : `${name} kommt: ${kg(a.menge)}`, { art: 'tafel', farbe: '#e0a640', groesse: 13 });
+      const dauer = this.liegezeit?.get(a.id) ?? a.rest, u = a.phase === 'laedt' ? klemme(1 - a.rest / (dauer || 1), 0, 1) : 0, s = this.schild(a.holt > 0 ? `${name} holt ${kg(a.holt)}` : a.phase === 'laedt' ? `${name} lädt ab: ${kg(a.menge)}` : `${name} kommt: ${kg(a.menge)}`, { art: 'tafel', farbe: '#e0a640', groesse: 13 });
       const x = X(a.art === 'zug' && a.phase === 'laedt' ? KARTEN.stadt.orte.gueterbahnhof.x : a.x), y = Y(a.y) + (a.art === 'boot' ? 74 : a.art === 'zug' ? 60 : 130) * this.zoom;
       this.stelle(g, s, x, y);
       if (a.phase === 'laedt') { g.fillStyle = 'rgba(38,27,38,.86)'; g.fillRect(x - 46, y + 2, 92, 8); g.fillStyle = '#7fc46b'; g.fillRect(x - 44, y + 4, 88 * u, 4); }
@@ -1615,7 +1615,7 @@ export class Buehne {
   }
 
   malAnkunft(g, a, hoch) {
-    const luft = a.art === 'flugzeug', s = this.sprite(luft ? 'flugzeug' : 'boot'), faehrt = a.phase !== 'laedt', w = a.winkel ?? 0, c = Math.cos(w), sn = Math.sin(w), links = c < -0.01;
+    const luft = a.art === 'flugzeug', s = this.sprite(luft ? 'flugzeug' : 'boot'), faehrt = a.phase !== 'laedt' && a.phase !== 'liegt', w = a.winkel ?? 0, c = Math.cos(w), sn = Math.sin(w), links = c < -0.01;
     const px = kunst(a.x), py = kunst(a.y), wiegt = !luft && Math.sin(this.zeit * 1.6 + a.x) > 0 ? 1 : 0;
     const mal = (bild, sx, sy, x, y) => { g.save(); g.translate(x, y); if (links) g.scale(-1, 1); g.drawImage(bild, sx, sy, s.w, s.h, -Math.round(s.w / 2), -Math.round(s.h / 2), s.w, s.h); g.restore(); };
     if (luft) {

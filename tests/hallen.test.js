@@ -53,7 +53,7 @@ test('Hallen: drei Stück an den Ankunftsorten, mit Platz und Inhalt', () => {
 
 test('Mit dem Boot: erst an Bord, nach dem Anlegen in der Hafenhalle, nichts doppelt', () => {
   const s = neu();
-  while (s.logistik.ankuenfte.some((a) => a.id === 'boot_bootssteg' && a.phase === 'laedt')) s.weiter(1);
+  assert.equal(s.logistik.ankuenfte.find((a) => a.id === 'boot_bootssteg').phase, 'liegt', 'das eigene Boot liegt am Steg');
   assert.equal(s.logistik.ankunft('bootssteg', 30, null, true), true);
   assert.equal(s.logistik.vorrat('bootssteg'), 0);
   assert.equal(alles(s), 30);
@@ -313,7 +313,13 @@ test('Am eigenen Steg bestellen: bezahlt, Boot kommt, dann erst liegt es in der 
   assert.equal(s.konto.geld, 5000 - 150 * 14);
   assert.equal(s.logistik.vorrat('bootssteg_2'), 0);
   assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 60 }).ok, false, 'was unterwegs ist, belegt Platz');
-  assert.ok(s.logistik.hallen.get('bootssteg_2').bootIn <= 97);
+  const lage = () => s.logistik.ankuenfte.find((a) => a.id === 'boot_yacht'), folge = [];
+  assert.equal(lage().phase, 'faehrt');
+  assert.ok(s.logistik.hallen.get('bootssteg_2').bootIn <= 48);
+  for (let i = 0; i < 90; i++) { const x = lage()?.phase ?? 'weg'; if (folge.at(-1) !== x && x !== 'liegt') folge.push(x); if (i === 40) gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 20 })); s.weiter(1); if (i === 60) assert.equal(s.logistik.vorrat('bootssteg_2'), 150); }
+  assert.deepEqual(folge.slice(0, 5), ['faehrt', 'weg', 'kommt', 'laedt', 'faehrt'], 'die zweite Bestellung holt es danach');
+  bisZu(s, () => s.logistik.vorrat('bootssteg_2') === 170, 100);
+  s.logistik.entnehmen('bootssteg_2', 20);
   bisZu(s, () => s.logistik.vorrat('bootssteg_2') === 150, 200);
   assert.equal(alles(s), 150);
   assert.equal(s.logistik.unterwegsNach('bootssteg_2'), 0);

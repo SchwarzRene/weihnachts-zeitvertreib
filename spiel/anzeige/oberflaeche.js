@@ -2026,7 +2026,7 @@ export class Oberflaeche {
   /** Was zu Hause liegt und wer dort wohnt, auf einen Blick. */
   hallenTeil(x) {
     const alle = this.moeglich(x.id), nah = alle.some((a) => !a.gesperrt), voll = x.ware >= 1;
-    return [h('p', { key: 'was' }, voll ? `${gewicht(x.ware)} ${x.ware < 2 ? 'liegt' : 'liegen'} hier für dich.` : x.art === 'hafen' ? 'Bestell hier Ware. Ein Boot bringt sie her, und Träger bringen sie in deine Halle.' : `Hier landet, was du ${{ flugplatz: 'mit dem Flugzeug', bahnhof: 'mit dem Zug' }[x.art] ?? ''} bestellst.`),
+    return [h('p', { key: 'was' }, voll ? `${gewicht(x.ware)} ${x.ware < 2 ? 'liegt' : 'liegen'} hier für dich.` : x.art === 'hafen' ? 'Bestell hier Ware. Dein Boot fährt los und holt sie, dann kommt sie in deine Halle.' : `Hier landet, was du ${{ flugplatz: 'mit dem Flugzeug', bahnhof: 'mit dem Zug' }[x.art] ?? ''} bestellst.`),
       x.unterwegs >= 1 && h('p.kassenzettel', { key: 'boot' }, h('span', null, `Dein Boot bringt ${gewicht(x.unterwegs)}`), h('b', null, `in etwa ${x.bootIn} Sekunden`)),
       x.platz > 0 && this.platzBalken('Platz', x.ware, x.platz, `${gewicht(x.ware)} von ${gewicht(x.platz)}`),
       this.lieferantTeil(x.id),

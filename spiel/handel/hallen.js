@@ -79,17 +79,32 @@ export function linienLage(linie, t) {
   return null;
 }
 
-/** Sekunden, bis die Linie das nächste Mal anlegt. */
-export function bisAnlegen(linie, t) { const s = (((t + linie.versatz) % linie.umlauf) + linie.umlauf) % linie.umlauf; return s < linie.kommt ? linie.kommt - s : linie.umlauf - s + linie.kommt; }
+/**
+ * Das eigene Boot an einer eigenen Halle: Es liegt am Steg. Bei einer Bestellung fährt es weg, holt die Ware,
+ * kommt zurück und wird entladen. Sekunden je Abschnitt; `rein`: dann ist der erste Träger in der Halle.
+ */
+export const FAHRT = { faehrt: 15, weg: 15, kommt: 18, laedt: 28 };
+export const FAHRT_AN = FAHRT.faehrt + FAHRT.weg + FAHRT.kommt, FAHRT_REIN = FAHRT_AN + 10, FAHRT_ENDE = FAHRT_AN + FAHRT.laedt;
+/** Lage `s` Sekunden nach der Bestellung, null auf hoher See. Ohne `s` liegt es fest. */
+export function fahrtLage(linie, s = null) {
+  const amSteg = { ...linie.weg.kommt[2], winkel: bogen(...linie.weg.kommt, 1).winkel };
+  if (s === null || s < 0 || s >= FAHRT_ENDE) return { phase: 'liegt', ...amSteg, rest: 0, dauer: 1 };
+  for (const phase of ['faehrt', 'weg', 'kommt', 'laedt']) {
+    const dauer = FAHRT[phase], u = s / dauer;
+    if (s < dauer) return phase === 'weg' ? null : { phase, ...(phase === 'laedt' ? amSteg : bogen(...linie.weg[phase], phase === 'kommt' ? u * (2 - u) : u * u)), rest: dauer - s, dauer };
+    s -= dauer;
+  }
+}
 
 export const linieZur = (halle) => LINIEN.find((l) => l.halle === halle) ?? null;
 
-/** Alle Boote und Flugzeuge, die gerade zu sehen sind. `menge(halle)`: was davon für mich ist. */
-export function ankuenfteBei(t, menge) {
+/** Alle Boote und Flugzeuge, die gerade zu sehen sind. `menge(halle)`: was davon für mich ist. `eigen(halle)`: Lage des eigenen Boots, undefined ohne eigenes. */
+export function ankuenfteBei(t, menge, eigen = () => undefined) {
   const l = [];
   for (const linie of LINIEN) {
-    const p = linienLage(linie, t);
-    if (p) l.push({ id: linie.id, art: linie.art, ...p, menge: linie.halle ? menge(linie.halle) : 0 });
+    const meins = linie.halle ? eigen(linie.halle) : undefined, p = meins === undefined ? linienLage(linie, t) : meins, n = linie.halle ? menge(linie.halle) : 0;
+    // Beim Losfahren ist es noch leer
+    if (p) l.push({ id: linie.id, art: linie.art, ...p, ...(meins && { eigen: true }), ...(meins && p.phase === 'faehrt' ? { menge: 0, holt: n } : { menge: n }) });
   }
   return l;
 }
