@@ -1,4 +1,4 @@
-OV.cls("Fahren",{file:"fahren.js",purpose:"Eigenes Auto, Verkehrsregeln, Kontrollen, Verfolgung, Radarfallen",
+OV.cls("Fahren",{file:"spiel/handel/fahren.js",purpose:"Eigenes Auto, Verkehrsregeln, Kontrollen, Verfolgung, Radarfallen",
 members:["+auto", "+autos Map", "+kontrolle", "+verfolgung", "+tick(dt, eingabe)", "+verlassen()", "+buendelNeu(b)", "+befehl(typ, daten)", "+moeglich(id)", "+stand()"],
 flow:`flowchart TD
  A["tick(dt, eingabe)"] --> B{"Sitzt du im Auto?"}

@@ -1,4 +1,4 @@
-OV.cls("Finanzen",{file:"bank.js",purpose:"Bank, Kredithai und Anteile an Firmen",
+OV.cls("Finanzen",{file:"spiel/geld/bank.js",purpose:"Bank, Kredithai und Anteile an Firmen",
 members:["+kredite", "+beteiligungen", "+tick(dt)", "+neuerTag()", "+firma(id)", "+anteil(id)", "+boni()", "+eingetrieben(betrag)", "+befehl(typ, daten)", "+moeglich(id)", "+stand()"],
 flow:`flowchart TD
  A["neuerTag()"] --> B["Pleiten prüfen"] --> C["Gewinnanteile auszahlen"]

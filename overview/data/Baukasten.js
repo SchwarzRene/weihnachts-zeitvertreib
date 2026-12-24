@@ -1,4 +1,4 @@
-OV.cls("Baukasten",{file:"baukasten.js",purpose:"Macht aus einem kurzen Code das Aussehen einer Person. Keine Klasse",
+OV.cls("Baukasten",{file:"spiel/leute/baukasten.js",purpose:"Macht aus einem kurzen Code das Aussehen einer Person. Keine Klasse",
 members:["+TEILE", "+gueltigerCode(code)", "+geschlecht(code)", "+zufallsAussehen(zufall, wunsch)", "+laden()", "+figurBild(code)", "+portraitBild(code)"],
 flow:`flowchart TD
  A["zufallsAussehen()"] --> B["Code: b: und 12 Zeichen"]

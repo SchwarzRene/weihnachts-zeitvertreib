@@ -1,4 +1,4 @@
-OV.cls("Kreise",{file:"kreise.js, leumund.js",purpose:"Vier Kreise des Vertrauens, Verrat, Verhör und dein Ruf",
+OV.cls("Kreise",{file:"spiel/leute/kreise.js, spiel/leute/leumund.js",purpose:"Vier Kreise des Vertrauens, Verrat, Verhör und dein Ruf",
 members:["+gefangen Map", "+kreis(id) 1 bis 4", "+eindruck(id)", "+kennt(id)", "+verhaeltnis(a, b)", "+erinnern(art, daten)", "+festgenommen(figur, bei)", "+tick(dt)", "+neuerTag()", "+befehl(typ, daten)", "+stand()"],
 flow:`flowchart TD
  A["Person arbeitet für dich"] --> B["sie sieht Orte und Leute und merkt sie sich"]

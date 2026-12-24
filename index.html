@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#0f4a54">
 <title>Schneekönig</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f4a54'/%3E%3Cpath d='M5 24V9l6 6 5-9 5 9 6-6v15z' fill='%23f4bd5c'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="stil.css">
-<link rel="stylesheet" href="geldspiele.css">
+<link rel="stylesheet" href="spiel/anzeige/stil.css">
+<link rel="stylesheet" href="spiel/geld/geldspiele.css">
 </head>
 <body>
 <form id="start">
@@ -42,8 +42,8 @@
       <label for="name">Wie nennt man dich hier?
         <input id="name" maxlength="12" pattern="\s*[\p{L}\p{N}_\-]+\s*" title="Buchstaben, Zahlen, - oder _, ohne Leerzeichen" placeholder="Dein Name" required autofocus autocomplete="off" autocapitalize="off" spellcheck="false">
       </label>
-      <button id="freunde">Mit Freunden spielen</button>
-      <button id="alleine" class="zweit">Alleine spielen</button>
+      <button id="freunde" disabled>Lädt …</button>
+      <button id="alleine" class="zweit" disabled>Alleine spielen</button>
       <p>Mit demselben Namen geht es beim nächsten Mal weiter, wo du aufgehört hast.</p>
     </div>
   </div>
@@ -54,6 +54,10 @@
   <div id="oberflaeche"></div>
   <div id="geldspiele"></div>
 </div>
-<script type="module" src="start.js"></script>
+<script>
+  // Erst wenn spiel/start/start.js geladen ist, sind die Knöpfe frei. Hängt eine Datei, hilft neu laden.
+  setTimeout(() => { const k = document.getElementById('freunde'); if (k.disabled) { k.textContent = 'Hängt. Neu laden'; k.type = 'button'; k.disabled = false; k.onclick = () => location.reload(); } }, 15000);
+</script>
+<script type="module" src="spiel/start/start.js"></script>
 </body>
 </html>

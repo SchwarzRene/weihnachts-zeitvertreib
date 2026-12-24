@@ -1,4 +1,4 @@
-OV.cls("Oberflaeche",{file:"oberflaeche.js",purpose:"Alles über dem Spielfeld: Anzeigen, Menüs, Karte, Steuerkreis",
+OV.cls("Oberflaeche",{file:"spiel/anzeige/oberflaeche.js",purpose:"Alles über dem Spielfeld: Anzeigen, Menüs, Karte, Steuerkreis",
 members:["+aktualisieren(imperium, netzInfo)", "+meldung(m)", "+figurOeffnen(id)", "+ortOeffnen(id)", "+schliessen()", "+richtung()", "-malen()", "-ausfuehren(a)", "-planen(auftrag)", "-tun(typ, daten)"],
 flow:`flowchart TD
  A["Person oder Haus antippen"] --> B["moeglich() fragen: Was geht hier?"]

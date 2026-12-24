@@ -1,7 +1,7 @@
-OV.cls("Geschichten",{file:"geschichten.js",purpose:"Alle Texte: Namen, Sprüche, Aufträge, Ereignisse. Keine Klasse, nur Daten",
+OV.cls("Geschichten",{file:"spiel/leute/geschichten.js",purpose:"Alle Texte: Namen, Sprüche, Aufträge, Ereignisse. Keine Klasse, nur Daten",
 members:["+FIGUREN", "+NAMEN", "+SPRUECHE", "+KAPITEL", "+AUFTRAEGE", "+AUFTRAG_VORLAGEN", "+EREIGNISSE", "+ERINNERUNGEN", "+betrag(wert, topf)", "+einsetzen(text, werte)"],
 flow:`flowchart TD
- A["regeln-geschichte.js: Zeit für ein Ereignis"] --> B["Bedingungen prüfen"]
+ A["spiel/regeln/geschichte.js: Zeit für ein Ereignis"] --> B["Bedingungen prüfen"]
  B --> C["nach Gewicht auslosen"]
  C --> D["Spieler wählt eine Antwort"]
  D --> E{"chance"}

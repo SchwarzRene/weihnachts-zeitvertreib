@@ -1,4 +1,4 @@
-OV.cls("Welt",{file:"welt.js",purpose:"Karten, Orte, Hindernisse, Wege und Straßen. Keine Klasse, für alle Spieler gleich",
+OV.cls("Welt",{file:"spiel/stadt/welt.js",purpose:"Karten, Orte, Hindernisse, Wege und Straßen. Keine Klasse, für alle Spieler gleich",
 members:["+KARTEN", "+GEBAEUDE", "+blockiert(karte, x, y) bool", "+untergrund(karte, x, y)", "+viertelBei(karte, x, y)", "+weg(karte, von, nach)", "+strassenweg(karte, von, nach)", "+freieSicht(karte, a, b) bool", "+zufallspunkt(karte, viertel)"],
 flow:`flowchart TD
  A["Datei wird geladen"] --> B["Karten stadt, plantage, hochland bauen"]

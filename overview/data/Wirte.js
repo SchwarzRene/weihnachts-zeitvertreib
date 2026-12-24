@@ -1,4 +1,4 @@
-OV.cls("Wirte",{file:"wirte.js",purpose:"Klub, Bar und Restaurant als Abnehmer, gehört zu Bewohner",
+OV.cls("Wirte",{file:"spiel/stadt/wirte.js",purpose:"Klub, Bar und Restaurant als Abnehmer, gehört zu Bewohner",
 members:["+lokale Map", "+sekunde()", "+gesperrt(ort) bool", "+meidet(ort, keim) bool", "+hoechstpreis(l)", "+befehl(typ, daten)", "+moeglich(id)", "+zustand(id)", "+stand()"],
 flow:`flowchart TD
  A["Ware geliefert"] --> B{"Offen und Gäste da?"}

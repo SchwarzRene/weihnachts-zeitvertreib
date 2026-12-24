@@ -1,4 +1,4 @@
-OV.cls("Spitzel",{file:"spitzel.js",purpose:"Informanten, Gerüchte, Gefälligkeiten und Radio",
+OV.cls("Spitzel",{file:"spiel/leute/spitzel.js",purpose:"Informanten, Gerüchte, Gefälligkeiten und Radio",
 members:["+informanten Map", "+wissen", "+radio", "+tick(dt)", "+neuerTag()", "+beziehung(id, wer)", "+weiss(thema, bezug)", "+zutragen(id, optionen)", "+frage(figur, thema, betrag, von)", "+befehl(typ, daten)", "+stand()"],
 flow:`flowchart TD
  A["alle 10 s: umhören"] --> B["Was ist geplant? Razzia, Angriff, Kontrolle"]

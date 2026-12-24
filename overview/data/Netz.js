@@ -1,4 +1,4 @@
-OV.cls("Netz",{file:"netz.js",purpose:"Verbindung zu den Mitspielern im selben Raum",
+OV.cls("Netz",{file:"spiel/start/netz.js",purpose:"Verbindung zu den Mitspielern im selben Raum",
 members:["+namen Map", "+mitspieler Map", "+welt Map", "+senden(zustand)", "+rufen(name, daten)", "+speichern(name, wert) bool", "+ablegen(name, wert) bool", "+holen(name) Promise", "-verbinden()", "-empfangen(n)"],
 flow:`flowchart TD
  A["verbinden()"] --> B{Nachricht}

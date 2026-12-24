@@ -56,67 +56,67 @@ Dann http://localhost:8000 öffnen. Nach jeder Änderung die Seite neu laden. Es
 | Datei | Inhalt |
 | --- | --- |
 | `index.html` | die Seite mit Startbild und Eingabefeld |
-| `start.js` | Name eingeben, Spielart wählen, Spiel starten |
-| `spiel.js` | Klasse `Spiel`: verbindet Regeln, Zeichnen, Menüs und Netz, liest Tasten und Maus |
-| `buehne.js` | Klasse `Buehne`: zeichnet die Welt als Pixelbild, mit Licht und Kamera |
-| `oberflaeche.js` | Klasse `Oberflaeche`: Anzeigen, Menüs, Karte, Steuerkreis |
-| `geldspiele.js` | Klasse `Geldspiele`: Bildschirme für Laden, Börse, Kasino, Versteigerung und Bank |
-| `stil.css` | Aussehen von Startseite und Menüs |
-| `geldspiele.css` | Aussehen der Bildschirme aus `geldspiele.js` |
-| `baukasten.js` | setzt aus einem kurzen Code das Aussehen einer Person zusammen |
+| `spiel/start/start.js` | Name eingeben, Spielart wählen, Spiel starten |
+| `spiel/start/spiel.js` | Klasse `Spiel`: verbindet Regeln, Zeichnen, Menüs und Netz, liest Tasten und Maus |
+| `spiel/anzeige/buehne.js` | Klasse `Buehne`: zeichnet die Welt als Pixelbild, mit Licht und Kamera |
+| `spiel/anzeige/oberflaeche.js` | Klasse `Oberflaeche`: Anzeigen, Menüs, Karte, Steuerkreis |
+| `spiel/geld/geldspiele.js` | Klasse `Geldspiele`: Bildschirme für Laden, Börse, Kasino, Versteigerung und Bank |
+| `spiel/anzeige/stil.css` | Aussehen von Startseite und Menüs |
+| `spiel/geld/geldspiele.css` | Aussehen der Bildschirme aus `spiel/geld/geldspiele.js` |
+| `spiel/leute/baukasten.js` | setzt aus einem kurzen Code das Aussehen einer Person zusammen |
 
 ### Texte, Zahlen und Karte
 
 | Datei | Inhalt |
 | --- | --- |
-| `geschichten.js` | Namen, Sprüche, Aufträge, Zufallsereignisse. **Der beste Einstieg.** |
-| `regeln-werte.js` | Preise und andere Zahlen zum Einstellen, dazu kleine Helfer |
-| `welt.js` | Karten, Orte, Straßen, Hindernisse und Wege |
+| `spiel/leute/geschichten.js` | Namen, Sprüche, Aufträge, Zufallsereignisse. **Der beste Einstieg.** |
+| `spiel/regeln/werte.js` | Preise und andere Zahlen zum Einstellen, dazu kleine Helfer |
+| `spiel/stadt/welt.js` | Karten, Orte, Straßen, Hindernisse und Wege |
 
 ### Regeln
 
 | Datei | Inhalt |
 | --- | --- |
-| `imperium.js` | Klasse `Imperium`: das ganze Spiel eines Spielers, ruft alle anderen Regeln auf |
-| `regeln-befehle.js` | alle Befehle und was man wo gerade tun kann |
-| `regeln-handlungen.js` | Handlungen, die du selbst tust oder jemandem aufträgst |
-| `regeln-figuren.js` | Figuren erzeugen und bewegen |
-| `regeln-passanten.js` | normale Leute auf der Straße |
-| `regeln-handel.js` | Verkauf, Lieferungen von außen, Löhne, Stimmung |
-| `regeln-geld.js` | Arbeiten, Börse, Kasino, Versteigerungen |
-| `regeln-bauten.js` | Gebäude, sauberes Geld, Ansehen |
-| `regeln-gebiete.js` | Viertel gewinnen und verlieren |
-| `regeln-kampf.js` | Straßenkämpfe, Treffer, Beute |
-| `regeln-gefahr.js` | Räuber, Bandenwachen, Angriffe |
-| `regeln-polizei.js` | Aufmerksamkeit je Viertel, Streifen, Razzien, Militär |
-| `regeln-zustaendig.js` | wer sich um ein Haus kümmert: aufpassen, reparieren, Ware abholen lassen |
-| `regeln-geschichte.js` | wertet Aufträge, Ereignisse und Entscheidungen aus |
-| `regeln-netz.js` | was andere Spieler sehen, und Prüfung von allem, was von ihnen kommt |
+| `spiel/regeln/imperium.js` | Klasse `Imperium`: das ganze Spiel eines Spielers, ruft alle anderen Regeln auf |
+| `spiel/regeln/befehle.js` | alle Befehle und was man wo gerade tun kann |
+| `spiel/regeln/handlungen.js` | Handlungen, die du selbst tust oder jemandem aufträgst |
+| `spiel/regeln/figuren.js` | Figuren erzeugen und bewegen |
+| `spiel/regeln/passanten.js` | normale Leute auf der Straße |
+| `spiel/regeln/handel.js` | Verkauf, Lieferungen von außen, Löhne, Stimmung |
+| `spiel/regeln/geld.js` | Arbeiten, Börse, Kasino, Versteigerungen |
+| `spiel/regeln/bauten.js` | Gebäude, sauberes Geld, Ansehen |
+| `spiel/regeln/gebiete.js` | Viertel gewinnen und verlieren |
+| `spiel/regeln/kampf.js` | Straßenkämpfe, Treffer, Beute |
+| `spiel/regeln/gefahr.js` | Räuber, Bandenwachen, Angriffe |
+| `spiel/regeln/polizei.js` | Aufmerksamkeit je Viertel, Streifen, Razzien, Militär |
+| `spiel/regeln/zustaendig.js` | wer sich um ein Haus kümmert: aufpassen, reparieren, Ware abholen lassen |
+| `spiel/regeln/geschichte.js` | wertet Aufträge, Ereignisse und Entscheidungen aus |
+| `spiel/regeln/netz.js` | was andere Spieler sehen, und Prüfung von allem, was von ihnen kommt |
 
 ### Eigene Bereiche
 
 | Datei | Inhalt |
 | --- | --- |
-| `bank.js` | Klasse `Finanzen`: Bank, Kredithai, Anteile an Firmen |
-| `boerse.js` | Firmen, Kurse, Nachrichten, Kryptogeld |
-| `kasino.js` | Regeln für Roulette, Blackjack und Automat |
-| `geschaefte.js` | alle 3 Minuten ein Geschäft zum Ersteigern |
-| `markt.js` | Klasse `Markt`: Lieferanten, Preise, Kunden, eigene Felder |
-| `rivalen.js` | Klasse `Rivalen`: die Banden Vipern, Krone und Docks |
-| `logistik.js` | Klasse `Logistik`: Laster, Lager, Straßen, Streifenwagen, Sperren |
-| `fahren.js` | Klasse `Fahren`: eigenes Auto, Verkehrsregeln, Kontrollen, Verfolgung |
-| `spitzel.js` | Klasse `Spitzel`: Informanten, Gerüchte, Radio |
-| `kreise.js` | Klasse `Kreise`: wem du vertraust, Verrat, Verhör |
-| `leumund.js` | dein Ruf bei den Leuten und wer sich mit wem versteht, gehört zu `kreise.js` |
-| `bewohner.js` | Klasse `Bewohner`: tausend Einwohner mit Tagesablauf |
-| `wirte.js` | Klasse `Wirte`: Klub, Bar und Restaurant als Abnehmer, gehört zu `bewohner.js` |
-| `mannschaften.js` | Klasse `Mannschaften`: Gruppen bis 25 Leute, gehört zu `bewohner.js` |
+| `spiel/geld/bank.js` | Klasse `Finanzen`: Bank, Kredithai, Anteile an Firmen |
+| `spiel/geld/boerse.js` | Firmen, Kurse, Nachrichten, Kryptogeld |
+| `spiel/geld/kasino.js` | Regeln für Roulette, Blackjack und Automat |
+| `spiel/geld/geschaefte.js` | alle 3 Minuten ein Geschäft zum Ersteigern |
+| `spiel/handel/markt.js` | Klasse `Markt`: Lieferanten, Preise, Kunden, eigene Felder |
+| `spiel/leute/rivalen.js` | Klasse `Rivalen`: die Banden Vipern, Krone und Docks |
+| `spiel/handel/logistik.js` | Klasse `Logistik`: Laster, Lager, Straßen, Streifenwagen, Sperren |
+| `spiel/handel/fahren.js` | Klasse `Fahren`: eigenes Auto, Verkehrsregeln, Kontrollen, Verfolgung |
+| `spiel/leute/spitzel.js` | Klasse `Spitzel`: Informanten, Gerüchte, Radio |
+| `spiel/leute/kreise.js` | Klasse `Kreise`: wem du vertraust, Verrat, Verhör |
+| `spiel/leute/leumund.js` | dein Ruf bei den Leuten und wer sich mit wem versteht, gehört zu `spiel/leute/kreise.js` |
+| `spiel/stadt/bewohner.js` | Klasse `Bewohner`: tausend Einwohner mit Tagesablauf |
+| `spiel/stadt/wirte.js` | Klasse `Wirte`: Klub, Bar und Restaurant als Abnehmer, gehört zu `spiel/stadt/bewohner.js` |
+| `spiel/leute/mannschaften.js` | Klasse `Mannschaften`: Gruppen bis 25 Leute, gehört zu `spiel/stadt/bewohner.js` |
 
 ### Verbindung, Bilder und der Rest
 
 | Datei | Inhalt |
 | --- | --- |
-| `netz.js` | Klasse `Netz`: Verbindung zu den anderen, fertig zum Benutzen |
+| `spiel/start/netz.js` | Klasse `Netz`: Verbindung zu den anderen, fertig zum Benutzen |
 | `relay/` | die Vermittlung bei Cloudflare, müsst ihr nicht ändern |
 | `bilder/` | die fertigen Bilder, dazu JSON-Dateien mit Größen und Positionen |
 | `kunst/bauten.py` | zeichnet Häuser, Pflanzen, Kleinkram und Fahrzeuge |
@@ -124,7 +124,7 @@ Dann http://localhost:8000 öffnen. Nach jeder Änderung die Seite neu laden. Es
 | `kunst/palette.json` | alle erlaubten Farben |
 | `*.test.js` | Tests, je einer für die Datei mit demselben Namen |
 | `overview/` | Übersicht zum Anklicken: Klassen und Abläufe, einfach `overview/index.html` öffnen |
-| `BAUPLAN.md` | Ideen und Absprachen. Nicht alles darin ist schon gebaut. |
+| `doku/BAUPLAN.md` | Ideen und Absprachen. Nicht alles darin ist schon gebaut. |
 
 ## Rezepte
 
@@ -132,7 +132,7 @@ Alle Beispiele könnt ihr so übernehmen. Danach immer den passenden Test laufen
 
 ### Ein Ereignis hinzufügen
 
-In `geschichten.js` die Zeile `export const EREIGNISSE = [` suchen und direkt darunter einfügen:
+In `spiel/leute/geschichten.js` die Zeile `export const EREIGNISSE = [` suchen und direkt darunter einfügen:
 
 ```js
   {
@@ -152,13 +152,13 @@ In `geschichten.js` die Zeile `export const EREIGNISSE = [` suchen und direkt da
 - `gewicht` von 1 bis 10: je höher, desto öfter kommt es dran.
 - `chance: 0.7` heißt: In 7 von 10 Fällen passiert `gut`, sonst `schlecht`. Ohne `chance` gibt es nur `gut`.
 - Zwei oder drei Antworten. Mindestens eine davon ohne `kosten`.
-- Welche Bedingungen und Wirkungen es gibt, steht ganz oben in `geschichten.js` unter Punkt 6.
+- Welche Bedingungen und Wirkungen es gibt, steht ganz oben in `spiel/leute/geschichten.js` unter Punkt 6.
 
 Zum Ausprobieren `gewicht` kurz auf `100000` stellen und `bedingung: {}` schreiben. In einem neuen Spiel kommt das erste Ereignis nach gut einer Minute. Danach beides zurückstellen.
 
 ### Einen Auftrag hinzufügen
 
-In `geschichten.js` direkt unter `export const AUFTRAEGE = [` einfügen:
+In `spiel/leute/geschichten.js` direkt unter `export const AUFTRAEGE = [` einfügen:
 
 ```js
   {
@@ -176,7 +176,7 @@ In `geschichten.js` direkt unter `export const AUFTRAEGE = [` einfügen:
 
 ### Einen Preis oder eine Zahl ändern
 
-In `regeln-werte.js` steht zum Beispiel:
+In `spiel/regeln/werte.js` steht zum Beispiel:
 
 ```js
   pistole: { name: 'Pistole', reichweite: 230, schaden: 17, pause: 0.95, preis: 350, staerke: 2, laerm: 1 },
@@ -193,13 +193,13 @@ Aus `preis: 350` wird `preis: 300`, fertig. Weitere Stellen in derselben Datei:
 | `VERSTECK` | Ausbau von Zuhause: Preis und Platz für Leute |
 | `SCHICHT` | Arbeit im Laden: Dauer, Lohn, Trinkgeld |
 
-Was die Ware im Einkauf kostet, steht in `markt.js` unter `LIEFERANTEN`.
+Was die Ware im Einkauf kostet, steht in `spiel/handel/markt.js` unter `LIEFERANTEN`.
 
 Im selben Raum sollten alle dieselbe Fassung haben. Nach einer Änderung laden also alle die Seite neu.
 
 ### Eine Firma an die Börse bringen
 
-Eine neue Firma braucht fünf Einträge mit derselben `id`. Vier davon in `boerse.js`:
+Eine neue Firma braucht fünf Einträge mit derselben `id`. Vier davon in `spiel/geld/boerse.js`:
 
 ```js
 // 1. in AKTIEN, am Ende der Liste
@@ -219,7 +219,7 @@ Eine neue Firma braucht fünf Einträge mit derselben `id`. Vier davon in `boers
   },
 ```
 
-Und einer in `bank.js`:
+Und einer in `spiel/geld/bank.js`:
 
 ```js
 // 5. in FIRMEN: Zahl der Anteile und der Vorteil für den Besitzer
@@ -279,7 +279,7 @@ python3 kunst/bauten.py
 
 Der erste Befehl malt `probe.png` in vierfacher Größe. Diese Datei bitte nicht hochladen. Der zweite schreibt `bilder/bauten.webp` und `bilder/bauten.json`.
 
-Damit der Eimer in der Stadt steht, kommt er in `welt.js` in die Liste `dinge` der Stadt. Sie fängt so an:
+Damit der Eimer in der Stadt steht, kommt er in `spiel/stadt/welt.js` in die Liste `dinge` der Stadt. Sie fängt so an:
 
 ```js
   dinge: `brunnen 15.4,32.8
@@ -333,16 +333,16 @@ python3 kunst/figuren.py passant_a
    ```
 
 2. `python3 kunst/figuren.py passant_q` ausführen. Das malt Bogen und Portrait und trägt den Namen in `bilder/figuren.json` ein.
-3. In `regeln-figuren.js` unter `AUSSEHEN` bei `passant` den Namen `'passant_q'` ans Ende setzen. Direkt darunter in `NEUER` aus `[i-p]` ein `[i-q]` machen. So bleibt die Reihenfolge der alten Namen gleich. Das ist wichtig, denn übers Netz geht nur die Nummer in der Liste.
-4. In `imperium.test.js` prüft ein Test, dass `'passant_p'` der letzte Name ist. Dort `'passant_q'` eintragen.
+3. In `spiel/regeln/figuren.js` unter `AUSSEHEN` bei `passant` den Namen `'passant_q'` ans Ende setzen. Direkt darunter in `NEUER` aus `[i-p]` ein `[i-q]` machen. So bleibt die Reihenfolge der alten Namen gleich. Das ist wichtig, denn übers Netz geht nur die Nummer in der Liste.
+4. In `tests/imperium.test.js` prüft ein Test, dass `'passant_p'` der letzte Name ist. Dort `'passant_q'` eintragen.
 
-Bei einer Frau kommt `frau=1` in die Zeile, ein `q` in den Text `'acegjlnp'` in `regeln-figuren.js` und der Name in `FESTE_FRAUEN` in `baukasten.js`. Dann passen auch die Vornamen.
+Bei einer Frau kommt `frau=1` in die Zeile, ein `q` in den Text `'acegjlnp'` in `spiel/regeln/figuren.js` und der Name in `FESTE_FRAUEN` in `spiel/leute/baukasten.js`. Dann passen auch die Vornamen.
 
 ### Eigene Daten zwischen Spielern schicken
 
 Man kann alles verschicken, was in JSON passt: Zahlen, Texte, Listen, Objekte. Am Relay muss dafür nichts geändert werden.
 
-Beispiel: Mit H hupen, und alle anderen lesen es. Beides in `spiel.js`.
+Beispiel: Mit H hupen, und alle anderen lesen es. Beides in `spiel/start/spiel.js`.
 
 **Senden**, unter der Zeile mit `'KeyE'`:
 
@@ -384,11 +384,11 @@ netz.ablegen('karte:1', { /* ... */ });   // für Großes, die anderen erfahren 
 await netz.holen('karte:1');              // null, wenn es nichts gibt
 ```
 
-- `senden` benutzt das Spiel schon: In jedem Bild geht `imperium.sicht()` hinein. Was ständig sichtbar sein soll, kommt deshalb in die Funktion `sicht` in `regeln-netz.js`, und das Lesen in `sichtRein` daneben.
+- `senden` benutzt das Spiel schon: In jedem Bild geht `imperium.sicht()` hinein. Was ständig sichtbar sein soll, kommt deshalb in die Funktion `sicht` in `spiel/regeln/netz.js`, und das Lesen in `sichtRein` daneben.
 - `speichern` nur bei echten Änderungen aufrufen, nie in jedem Bild.
 - Eigene Einträge nicht mit `reich:` anfangen lassen. Diese Namen gehören dem Spiel.
 - Wer später beitritt, hat einen Ruf verpasst. Was bleiben soll, muss man speichern.
-- Daten von anderen können Unsinn sein. Vor dem Benutzen prüfen, wie es `regeln-netz.js` vormacht.
+- Daten von anderen können Unsinn sein. Vor dem Benutzen prüfen, wie es `spiel/regeln/netz.js` vormacht.
 - Bilder und Töne gehören als Dateien ins Repository, nicht in Nachrichten.
 
 ## Speichern und Räume
@@ -414,7 +414,7 @@ Das Relay ist ein kleines Programm bei Cloudflare. Es reicht Nachrichten weiter 
 | Größe eines Eintrags mit `ablegen` | 100.000 Zeichen |
 | Länge des Namens eines Eintrags | 100 Zeichen |
 | Nachrichten pro Spieler | 60 pro Sekunde, darüber wird die Verbindung getrennt |
-| Positionen | höchstens 5-mal pro Sekunde, das macht `netz.js` von selbst |
+| Positionen | höchstens 5-mal pro Sekunde, das macht `spiel/start/netz.js` von selbst |
 | Einträge mit `speichern` pro Raum | 20.000 |
 | Speicher pro Raum | 200 MB |
 | Speicher für alle Räume zusammen | 5 GB (kostenloses Angebot von Cloudflare) |
@@ -434,17 +434,17 @@ Bei den Zeichen zählt die ganze Nachricht mit, also auch Name und Klammern. Ein
 Tests prüfen, ob noch alles zusammenpasst. Ihr braucht dafür [Node.js](https://nodejs.org), Version 22 oder neuer. Zu installieren ist sonst nichts.
 
 ```bash
-node --test geschichten.test.js
+node --test tests/geschichten.test.js
 ```
 
 Unten muss `fail 0` stehen. Sonst sagt die Meldung darüber, was fehlt, zum Beispiel ein doppelter Titel oder ein zu langer Text.
 
 | Geändert | Test |
 | --- | --- |
-| `geschichten.js` | `geschichten.test.js` |
-| `regeln-*.js`, `imperium.js` | `imperium.test.js` |
-| `boerse.js`, `bank.js` | `bank.test.js`, `geldspiele.test.js`, `rivalen.test.js`, `spitzel.test.js` |
-| `welt.js` | `welt.test.js` |
+| `spiel/leute/geschichten.js` | `tests/geschichten.test.js` |
+| `regeln-*.js`, `spiel/regeln/imperium.js` | `tests/imperium.test.js` |
+| `spiel/geld/boerse.js`, `spiel/geld/bank.js` | `tests/bank.test.js`, `tests/geldspiele.test.js`, `tests/rivalen.test.js`, `tests/spitzel.test.js` |
+| `spiel/stadt/welt.js` | `tests/welt.test.js` |
 | andere Datei | der Test mit demselben Namen, wenn es ihn gibt |
 
 Alle auf einmal, das dauert ein bis zwei Minuten:

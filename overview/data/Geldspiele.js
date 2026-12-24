@@ -1,4 +1,4 @@
-OV.cls("Geldspiele",{file:"geldspiele.js",purpose:"Bildschirme für Laden, Börse, Kasino, Versteigerung und Bank",
+OV.cls("Geldspiele",{file:"spiel/geld/geldspiele.js",purpose:"Bildschirme für Laden, Börse, Kasino, Versteigerung und Bank",
 members:["+offen bool", "+oeffnen(ort, imperium, saat) bool", "+aktualisieren(imperium)", "+schliessen()", "-kontoZeigen()", "-melde(text)"],
 flow:`flowchart TD
  A["oeffnen(ort)"] --> B["passenden Bildschirm bauen"]

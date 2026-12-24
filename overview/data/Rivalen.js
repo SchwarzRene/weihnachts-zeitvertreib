@@ -1,4 +1,4 @@
-OV.cls("Rivalen",{file:"rivalen.js",purpose:"Die Banden Vipern, Krone und Docks mit eigener Kasse",
+OV.cls("Rivalen",{file:"spiel/leute/rivalen.js",purpose:"Die Banden Vipern, Krone und Docks mit eigener Kasse",
 members:["+rangliste()", "+tick(dt)", "-weiter(still)", "-wirken(e)", "+hoert(meldung)", "+abkaufen(gruppe, firma, anteil, betrag)", "+befehl(typ, daten)", "+moeglich(id)", "+gebietRein(id, wert)", "+stand()"],
 flow:`flowchart TD
  A["tick()"] --> B{"10 Sekunden um?"}

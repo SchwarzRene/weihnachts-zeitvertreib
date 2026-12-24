@@ -1,4 +1,4 @@
-OV.cls("Logistik",{file:"logistik.js",purpose:"Laster, Lager, Straßen, Streifenwagen, Sperren, Bus und Zug",
+OV.cls("Logistik",{file:"spiel/handel/logistik.js",purpose:"Laster, Lager, Straßen, Streifenwagen, Sperren, Bus und Zug",
 members:["+fahrzeuge Map", "+bestand Map", "+sperren", "+tick(dt)", "+einlagern(platz, menge)", "+entnehmen(platz, menge)", "+ankunft(ort, menge)", "+reise(figur, ziel, mittel)", "+befehl(typ, daten)", "+moeglich(id)", "+stand()"],
 flow:`flowchart TD
  A["Laster lädt"] --> B["fährt auf der Straße zum Ziel"]
