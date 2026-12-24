@@ -585,7 +585,7 @@ Bilder: `bilder/figuren/<aussehen>.webp`, Zeile = Richtung, Spalte = [erste, Anz
 
 ### bilder/bauten.json
 
-`{ "massstab": 2, "bilder": { "haus_a": { "x", "y", "w", "h", "ax", "ay", "felder": [4,3] } } }` = Ausschnitt in `bauten.webp`, Anker im Ausschnitt, Grundfläche in Feldern. Anker = Mitte der Vorderkante am Boden, Grundfläche reicht vom Anker nach oben (kleineres y).
+`{ "massstab": 0.5, "bilder": { "haus_a": { "x", "y", "w", "h", "ax", "ay", "felder": [4,3] } } }` = Ausschnitt in `bauten.webp`, Anker im Ausschnitt, Grundfläche in Feldern. Anker = Mitte der Vorderkante am Boden, Grundfläche reicht vom Anker nach oben (kleineres y).
 
 Namen (Grundfläche): `haus_a, haus_b, haus_c` (4x3), `wohnblock_a, wohnblock_b` (5x4), `laden_a, laden_b` (4x3), `villa` (6x4), `klub` (5x4), `versteck` (4x3), `polizei` (6x4), `rathaus` (7x4), `kaserne` (6x4), `waffenladen` (4x3), `lagerhalle` (6x4), `fabrik` (6x4), `hangar` (6x4), `labor` (5x3), `huette_a, huette_b` (3x2), `kirche` (4x4), `kasino` (6x4, Leuchtreklame), `boerse` (6x4, Säulen), `eckladen` (4x3, Lebensmittel); `baum_a, baum_b, palme_a, palme_b, busch_a, busch_b, blumen, fels, kaktus`; `laterne, bank, muell, hydrant, zaun_h, zaun_v, kiste, kisten, fass, stand_a, stand_b, brunnen, schild, liegestuhl, telefonzelle, container_a, container_b, kran`; `auto_a, auto_b, auto_c` (seitlich), `auto_v` (von vorn), `polizeiauto, boot, frachter, flugzeug`; `koffer, paket, geld` (kleine Gegenstände).
 
