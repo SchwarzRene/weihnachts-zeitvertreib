@@ -539,6 +539,7 @@ function moeglichOrt(s, id, dazu) {
   const { konto } = s;
   if (id === 'versteck') {
     dazu('lagern', { geld: Math.floor(konto.geld), ware: Math.floor(konto.ware) }, 'Alles einlagern');
+    for (const w of Object.keys(WAFFEN)) if (w !== s.ich.waffe && (w === 'keine' || s.waffen[w] > 0)) dazu('waffeGeben', { figur: 'ich', waffe: w }, w === 'keine' ? `${WAFFEN[s.ich.waffe].name} ablegen` : `${WAFFEN[w].name} nehmen`);
     const [lager, feld] = lagerBei(s, s.ich.karte), da = Math.floor(lager[feld]), mix = mischung(lager, feld), arten = ALLE_SORTEN.filter((a) => mix[a] >= 1);
     if (da >= 1) dazu('entnehmen', { ware: da }, `Ware mitnehmen (${da} da)`, regler('ware', 'g', da, [da, NICHT_DA], [passen(konto, s.maxWare, mix), ZU_VIEL]));
     if (arten.length > 1) for (const a of arten) dazu('entnehmen', { ware: Math.floor(mix[a]), sorte: a }, `Nur ${SORTEN[a].name} mitnehmen (${Math.floor(mix[a])} da)`);

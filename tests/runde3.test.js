@@ -36,3 +36,21 @@ test('Angreifen mit Pistole in der Hand: man kann selbst, und niemand verlangt v
   s.ich.waffe = 'pistole'; r.x = s.ich.x + 900;
   assert.match(s.befehl('angreifen', { figur: r.id }).text, /näher/);
 });
+
+test('Zu Hause lässt sich jede Waffe nehmen und ablegen', () => {
+  const s = welt();
+  Object.assign(s.waffen, { messer: 1, pistole: 1, mp: 1 });
+  zuHause(s);
+  const da = () => s.moeglich(s.heim.tuer).filter((e) => e.befehl === 'waffeGeben' && !e.gesperrt);
+  assert.deepEqual(da().map((e) => e.daten.waffe).sort(), ['messer', 'mp', 'pistole']);
+  assert.deepEqual(s.moeglich('versteck').filter((e) => e.befehl === 'waffeGeben').map((e) => e.text), ['Messer nehmen', 'Pistole nehmen', 'Maschinenpistole nehmen']);
+  for (const w of ['messer', 'pistole', 'mp']) {
+    const e = da().find((x) => x.daten.waffe === w);
+    assert.ok(s.befehl(e.befehl, e.daten).ok);
+    assert.equal(s.ich.waffe, w);
+    const weg = da().find((x) => x.daten.waffe === 'keine');
+    assert.match(weg.text, /ablegen/);
+    assert.ok(s.befehl(weg.befehl, weg.daten).ok);
+    assert.equal(s.ich.waffe, 'keine'); assert.equal(s.waffen[w], 1);
+  }
+});
