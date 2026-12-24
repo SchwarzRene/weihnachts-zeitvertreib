@@ -806,7 +806,7 @@ export class Markt {
     }
     if (n < 1) return;
     const ort = eigen ? 'landebahn' : m.ort;
-    if (s.logistik?.ankunft?.(ort, n) !== true) { this.#zurueck(n); this.#melden(`${m.name} ist da: ${n} Pakete liegen im Versteck.`, 'gut'); }
+    if (s.logistik?.ankunft?.(ort, n) !== true) { this.#zurueck(n); this.#melden(`${m.name} ist da: ${n} Pakete liegen zu Hause.`, 'gut'); }
   }
 
   #risiko({ von, mittel, strecke, menge, nachts, wieder = 0 }) {
@@ -932,13 +932,13 @@ export class Markt {
       this.#raus.push({ name: 'markt', daten: { was: 'lieferung', an: von, nr, menge: a.menge } });
       s.zaehlen?.('grosshandel', a.menge); s.zaehlen?.('wareVerkauft', a.menge); s.zaehlen?.('geldVerdient', a.menge * a.preis);
       this.#umsatz += a.menge * 0.3;
-      this.#melden(`${von} kauft ${a.menge} Pakete. ${dollar(a.menge * a.preis)} liegen im Versteck.`, 'gut');
+      this.#melden(`${von} kauft ${a.menge} Pakete. ${dollar(a.menge * a.preis)} liegen zu Hause.`, 'gut');
     } else if (daten.was === 'lieferung') {
       const i = this.angebote.findIndex((a) => a.nr === nr && a.von === von && a.bezahlt);
       if (i < 0) return true;
       const [a] = this.angebote.splice(i, 1);
       this.#zurueck(a.menge);
-      this.#melden(`${a.menge} Pakete von ${von} liegen im Versteck.`, 'gut');
+      this.#melden(`${a.menge} Pakete von ${von} liegen zu Hause.`, 'gut');
     } else if (daten.was === 'raub') this.#fremderRaub(daten, von, vonId);
     else if (daten.was === 'raubgut') {
       const id = kurzeId(daten.feld), f = id && this.felder.get(id);
@@ -1275,7 +1275,7 @@ const BEFEHLE = {
     if ([...m.felder.values()].filter((g) => g !== f && g.verwalter === p.id).length >= 4) return nein(`${p.name} hat schon genug Felder.`);
     f.verwalter = p.id;
     if (p.karte !== f.karte || !p.auftrag?.feld) p.auftrag = { typ: 'produzieren', feld: d.ziel };
-    return ja(`${p.name} kümmert sich ab jetzt um ${f.name}. Geld kommt aus dem Versteck.`);
+    return ja(`${p.name} kümmert sich ab jetzt um ${f.name}. Geld kommt von zu Hause.`);
   },
 
   dorfHelfen(m, d, test, x) {
@@ -1334,7 +1334,7 @@ const BEFEHLE = {
   grosshandel(m, d, test, x) {
     const s = m.imperium, menge = ganz(d.menge, 0, 500, 0), preis = rund(zahl(d.preis, 0, 200, 0), 1), an = typeof d.an === 'string' ? d.an : '';
     if (menge < 1 || preis < 1) return nein('Wie viel, und zu welchem Preis?');
-    if (Math.floor(s.konto.lagerWare) < menge) return nein('So viel liegt nicht im Versteck.');
+    if (Math.floor(s.konto.lagerWare) < menge) return nein('So viel liegt nicht zu Hause.');
     if (!Object.hasOwn(BANDEN, an)) {
       const spieler = [...(s.fremde?.values?.() ?? [])].find((f) => f?.name === an);
       if (!spieler) return nein('Der ist gerade nicht in der Stadt.');

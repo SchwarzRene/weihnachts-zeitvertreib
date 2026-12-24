@@ -179,7 +179,7 @@ button.zettel:hover { filter: brightness(1.05); }
 .hinweis { padding: 8px 10px; background: rgba(255, 252, 240, .7); border-left: 5px solid var(--senf); }
 details summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
 details summary::before { content: "+"; width: 22px; font: 700 22px/1 var(--schild); color: var(--rot); }
-details[open] summary::before { content: "–"; }
+details[open] > summary::before { content: "–"; }
 details > * + * { margin-bottom: 8px; }
 
 .portrait { box-sizing: content-box; flex: none; display: block; width: 128px; height: 128px; overflow: hidden; background: #d9b877; border: 2px solid var(--tinte); border-radius: 4px; }
@@ -355,6 +355,7 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .ring { position: absolute; inset: 0; border: 2px solid var(--linie); border-radius: 50%; background: rgba(255, 250, 235, .4); }
 .ring.r3 { inset: 9.5%; } .ring.r2 { inset: 19.5%; } .ring.r1 { inset: 30.5%; background: #fbe2a0; border-color: var(--tinte); }
 .ring span { position: absolute; top: 1px; left: 50%; transform: translateX(-50%); font: 700 12px/1.2 var(--text); color: #5c4029; white-space: nowrap; }
+.ring.r1 span { top: 11px; }
 .mitte { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .kopf-im-kreis { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: none; }
 .kreisbild .kopf-im-kreis .portrait:not(#x), .kreisbild .mitte .portrait:not(#x) { width: 40px; height: 40px; aspect-ratio: 1; border-radius: 50%; margin: auto; }
@@ -510,7 +511,6 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
   .steuerkreis { bottom: calc(var(--unten) + 6px); width: 112px; height: 112px; }
   .steuerkreis i { inset: 28px; }
   .meldungen { left: calc(var(--rand) + 244px); bottom: auto; top: calc(var(--oben) + 52px); width: 238px; font-size: 14px; }
-  .meldung:nth-child(n+3) { display: none; }
   .blatt > footer { gap: 6px; padding: 8px 10px; }
   .blatt > footer .knopf { padding: 6px 9px; gap: 6px; }
   .portrait:not(.klein) { width: 64px; height: 64px; }
@@ -534,4 +534,27 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 @media (max-width: 760px), (max-height: 480px) {
   #einladen { font-size: 14px; padding: 4px 10px; border-width: 1.5px; white-space: nowrap; }
   .lage .rund { display: none; }
+}
+
+/* Themen unter „Mehr“ */
+.thema { border-bottom: 1.5px solid var(--linie); }
+.thema summary span { flex: 1; }
+.thema summary small { color: #5c4029; font-size: 14px; }
+.thema[open] { padding-bottom: 6px; }
+
+/* Einstieg: ein Satz über dem Abendhimmel */
+.vorspann { position: absolute; inset: 0; z-index: 80; width: 100%; padding: 24px; border: 0; background: #0f4a54; color: var(--tinte); display: grid; place-items: center; overflow: hidden; pointer-events: auto; animation: blende .5s ease-out; }
+.vorspann #hafen { position: absolute; height: 100%; }
+.vorspann-text { position: relative; width: min(560px, 100%); padding: 26px 28px 20px; text-align: left; display: grid; gap: 12px; background: var(--korn), linear-gradient(170deg, #fbf0d5, #ecd8aa); border: 2px solid var(--tinte); border-radius: 3px; box-shadow: 0 3px 0 var(--tinte), 0 18px 40px rgba(30, 10, 0, .5); font: 500 clamp(18px, 2.4vw, 22px)/1.5 var(--schild); }
+.vorspann-text b { font-size: 1.2em; color: var(--rot); line-height: 1.2; }
+.vorspann-text small { justify-self: end; padding: 9px 24px; background: var(--rot); color: #fff6e0; border: 2px solid var(--tinte); border-radius: 4px; font-size: 17px; font-weight: 700; line-height: 1.2; }
+.vorspann:focus-visible { outline: none; box-shadow: none; }
+.vorspann:focus-visible small { outline: 3px solid var(--tinte); outline-offset: 3px; }
+@media (max-height: 480px) { .vorspann { padding: 12px; } .vorspann-text { padding: 16px 20px 14px; gap: 8px; font-size: 16px; } }
+@keyframes blende { from { opacity: 0; } }
+
+/* Auf kleinen Schirmen nur die zwei neuesten Meldungen, gekürzt; der ganze Text steht unter „Ziele“ */
+@media (max-width: 760px), (max-height: 480px) {
+  .meldung:not(:nth-last-child(-n+2)) { display: none; }
+  .meldung { max-height: 104px; overflow: hidden; }
 }

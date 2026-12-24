@@ -64,6 +64,7 @@ export class Spiel {
     addEventListener('visibilitychange', () => { if (document.hidden) this.speichern(); });
     addEventListener('pagehide', () => this.speichern());
     this.anzeigen();
+    if (!stand) this.oberflaeche.einstieg?.();
     this.letztesBild = performance.now();
     requestAnimationFrame((t) => this.bild(t));
   }
@@ -107,7 +108,8 @@ export class Spiel {
     return {
       karte, kamera: auto ?? ich, figuren, ich: ich.id, auto, auswahl: this.auswahl, ziel: this.ziel,
       autos: stadt ? fahren.autos : null, buendel: fahren.buendel, fahrzeuge: stadt ? logistik.fahrzeuge : null,
-      strassen: logistik.strassen, sperren: stadt ? logistik.sperren : [], gebiete: imperium.gebiete, bauten: imperium.bauten,
+      strassen: logistik.strassen, sperren: stadt ? logistik.sperren : [],
+      zug: stadt ? logistik.zug : null, schranken: stadt ? logistik.schranken : null, unfaelle: stadt ? logistik.unfaelle : null, gebiete: imperium.gebiete, bauten: imperium.bauten,
       felder: imperium.markt?.felder, tageszeit: imperium.konto.tageszeit, effekte: this.effekte,
     };
   }

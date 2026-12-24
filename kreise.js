@@ -414,7 +414,7 @@ export class Kreise {
     if (art === 'informant') { i.spitzel?.verpfiffen?.(bezug, an); text = `${name} steht plötzlich unter Beobachtung. Woher wussten sie von euch beiden?`; }
     if (art === 'kasse') { if (polizei) i.fahndungPlus?.(12, 'Hinweise'); else this.#stehlen(0.12); text = polizei ? 'Die Fahnder kennen auf einmal Zahlen, die nur in deinem Buch stehen.' : 'In der Kasse fehlt Geld, sauber abgezählt.'; }
     if (art === 'tat') { i.fahndungPlus?.(polizei ? 22 : 12, 'Hinweise'); text = polizei ? 'Die Polizei gräbt an einer Stelle, von der niemand wissen dürfte.' : 'Ein Umschlag ohne Absender. Darin ein Foto von einer Stelle, die du kennst.'; }
-    if (art === 'versteck') { if (polizei) { if (i.razziaPlanen?.('versteck', 80 + 80 * z()) !== undefined) return; i.fahndungPlus?.(15, 'Hinweise'); text = 'Vor dem Versteck steht jemand, der keine Zeitung liest, obwohl er eine hält.'; } else { this.#stehlen(0.25); text = 'Im Versteck war jemand. Mit Schlüssel.'; } }
+    if (art === 'versteck') { if (polizei) { if (i.razziaPlanen?.('versteck', 80 + 80 * z()) !== undefined) return; i.fahndungPlus?.(15, 'Hinweise'); text = 'Vor deinem Zuhause steht jemand, der keine Zeitung liest, obwohl er eine hält.'; } else { this.#stehlen(0.25); text = 'Im Versteck war jemand. Mit Schlüssel.'; } }
     this.#vorfall(text, art, bezug);
   }
 
@@ -434,7 +434,7 @@ export class Kreise {
     const r = this.imperium.razzia;
     if (!r?.bis || r.bis === this.letzteRazzia) return;
     this.letzteRazzia = r.bis;
-    if (r.ziel === 'versteck') this.#vorfall('Die Razzia ging direkt zum Versteck.', 'versteck', '');
+    if (r.ziel === 'versteck') this.#vorfall('Die Razzia ging direkt zu dir nach Hause.', 'versteck', '');
     else if (kurzeId(r.ziel)) this.#vorfall(`Die Razzia galt gezielt ${this.#figur(r.ziel)?.name ?? 'einem deiner Leute'}.`, 'kontakt', r.ziel);
   }
 
