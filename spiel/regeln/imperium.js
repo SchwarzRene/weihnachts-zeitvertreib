@@ -143,7 +143,7 @@ export class Imperium {
     }
     this.wohnen = new Haeuser(this, istObjekt(g.haeuser) ? g.haeuser : null, this._wohnung);
     const i = istObjekt(g.ich) ? g.ich : {}, karte = typeof i.karte === 'string' && Object.hasOwn(KARTEN, i.karte) ? i.karte : 'stadt', v = karte === 'stadt' ? this.#vorDerTuer() : startpunkt(karte, this.name);
-    const drin = Number.isFinite(i.x) && Number.isFinite(i.y) && i.x >= 0 && i.y >= 0 && i.x <= KARTEN[karte].breite * 48 && i.y <= KARTEN[karte].hoehe * 48 && !blockiert(karte, i.x, i.y), p = drin ? { x: i.x, y: i.y } : freierPunkt(karte, v.x, v.y);
+    const drin = Number.isFinite(i.x) && Number.isFinite(i.y) && i.x >= 0 && i.y >= 0 && i.x <= KARTEN[karte].breite * 48 && i.y <= KARTEN[karte].hoehe * 48 && !blockiert(karte, i.x, i.y, 10), p = drin ? { x: i.x, y: i.y } : freierPunkt(karte, v.x, v.y);
     this.ich = {
       id: 'ich', art: 'spieler', aussehen: ALLE_AUSSEHEN.slice(0, 4).includes(i.aussehen) ? i.aussehen : ALLE_AUSSEHEN[[...this.name].reduce((a, c) => a + c.charCodeAt(0), 0) % 4], name: this.name, karte, x: p.x, y: p.y, richtung: 'unten', animation: 'stehen',
       leben: zahl(i.leben, 1, 100, 100), maxLeben: 100, waffe: typeof i.waffe === 'string' && Object.hasOwn(WAFFEN, i.waffe) ? i.waffe : 'keine', besitzer: 'ich', feind: false,

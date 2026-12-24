@@ -90,7 +90,7 @@ export class Spiel {
     this.letztesBild = jetzt;
     const { imperium } = this;
     this.mitspielerAnwenden();
-    imperium.tick(dt, { ...this.richtung(), vollgas: this.vollgas, rennen: this.vollgas || this.oberflaeche.richtung().rennen === true });
+    imperium.tick(dt, { ...this.richtung(), vollgas: this.vollgas, rennen: false });
     for (const e of imperium.abholen()) {
       if (e.typ === 'meldung') this.oberflaeche.meldung(e);
       else this.effekte.push(e);
@@ -212,7 +212,7 @@ export class Spiel {
 
   tippen(x, y) {
     const { buehne, imperium, oberflaeche } = this;
-    const figur = buehne.figurBei(x, y), fahrzeug = figur ? null : buehne.fahrzeugBei(x, y), ort = figur || fahrzeug ? null : buehne.ortBei(x, y);
+    const schild = buehne.schildBei(x, y), figur = schild ? null : buehne.figurBei(x, y), fahrzeug = schild || figur ? null : buehne.fahrzeugBei(x, y), ort = schild ?? (figur || fahrzeug ? null : buehne.ortBei(x, y));
     const punkt = buehne.zuWelt(x, y);
     if (this.zielWahl) {
       const ziel = figur ? { figur } : ort ? { [/^b(\d|_)/.test(ort) ? 'platz' : 'ort']: ort } : punkt;

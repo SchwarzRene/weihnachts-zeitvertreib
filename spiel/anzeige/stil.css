@@ -699,3 +699,6 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .tank.leer { color: #ff9a78; }
 .tank.leer .balken i { background: #c8391f; }
 @media (max-width: 760px) and (min-height: 481px) { .tank { width: 30px; } }
+
+/* Rennen ist abgeschaltet */
+.steuerkreis::after { display: none; }

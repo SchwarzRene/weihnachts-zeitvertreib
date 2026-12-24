@@ -45,7 +45,7 @@ Das ist ganz Puerto Blanco, vom Flughafen bis zum Hafen.
 | Taste | Wirkung |
 | --- | --- |
 | W A S D oder Pfeile | laufen und fahren |
-| Shift | rennen, im Auto Vollgas |
+| Shift | im Auto Vollgas |
 | Klick | hinlaufen, oder Person, Haus und Auto öffnen |
 | E | ein- und aussteigen |
 | Maus und Leertaste | zielen und schießen, wenn du eine Waffe hast (Handy: roten Knopf zum Ziel ziehen, loslassen) |

@@ -1294,6 +1294,7 @@ export class Oberflaeche {
   /** Ein einziger Hinweis nach dem ersten längeren Fußweg. Wer schon gerannt ist, braucht ihn nicht. */
   rennTipp() {
     const { ich, puste, fahren } = this.imp;
+    return; // Rennen ist abgeschaltet
     if (!Number.isFinite(puste) || (this.renntipp ??= this.merker('renntipp', false))) return;
     const alt = this.fussweg ??= { x: ich.x, y: ich.y, weit: 0 }, d = Math.hypot(ich.x - alt.x, ich.y - alt.y);
     alt.x = ich.x; alt.y = ich.y;
@@ -1315,7 +1316,7 @@ export class Oberflaeche {
       const l = Math.hypot(x, y);
       if (l > 1) { x /= l; y /= l; }
       // Ganz außen wird gerannt. Etwas Spiel, damit es am Rand nicht flackert.
-      const rennen = l > (this.stick.rennen ? 0.86 : 0.92) && !this.imp?.fahren?.auto;
+      const rennen = false; // Rennen ist abgeschaltet
       this.stick = l < 0.18 ? STILL : { dx: x, dy: y, rennen };
       kreis.classList.toggle('rennt', rennen);
       knopf.style.transform = `translate(${x * max * 0.6}px, ${y * max * 0.6}px)`;

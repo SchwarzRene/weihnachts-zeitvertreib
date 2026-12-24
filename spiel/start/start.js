@@ -44,7 +44,7 @@ $('anleitung').onclick = anleitungZeigen;
 async function kennung() {
   try {
     const a = await fetch(new URL('index.html', document.baseURI), { method: 'HEAD', cache: 'no-store' });
-    return a.ok ? a.headers.get('etag') ?? a.headers.get('last-modified') : null;
+    return a.ok ? a.headers.get('last-modified') ?? a.headers.get('etag')?.replace(/^W\//, '') ?? null : null;
   } catch { return null; }
 }
 
