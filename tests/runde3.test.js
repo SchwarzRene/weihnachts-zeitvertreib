@@ -5,6 +5,7 @@ import { Imperium } from '../spiel/regeln/imperium.js';
 import { neueFigur } from '../spiel/regeln/figuren.js';
 import { einstellen } from '../spiel/regeln/handlungen.js';
 import { rivale } from '../spiel/regeln/gefahr.js';
+import { NAMEN } from '../spiel/leute/geschichten.js';
 import { wuerfel } from '../spiel/geld/bank.js';
 
 function welt(saat = 'r3', mehr = {}) {
@@ -53,4 +54,22 @@ test('Zu Hause lässt sich jede Waffe nehmen und ablegen', () => {
     assert.ok(s.befehl(weg.befehl, weg.daten).ok);
     assert.equal(s.ich.waffe, 'keine'); assert.equal(s.waffen[w], 1);
   }
+});
+
+test('Nach der Wache behält ein Dealer den Namen', () => {
+  const s = welt(), f = jemand(s, 'dealer'), name = f.name, id = f.id;
+  s.festnehmen(id);
+  assert.equal(s.haft[0].name, name);
+  assert.equal(s.zurueck(s.haft.splice(0, 1)[0]).name, name);
+});
+
+test('Kaputte Stände: „Polizeiwache“ bekommt wieder einen passenden Namen', () => {
+  const s = welt(), a = jemand(s, 'dealer'), b = jemand(s, 'laeufer'), c = jemand(s, 'kaempfer');
+  a.name = b.name = 'Polizeiwache'; a.aussehen = 'passant_a'; // Frau
+  s.festnehmen(c.id); s.haft[0].name = 'Polizeiwache';
+  const stand = JSON.parse(JSON.stringify(s.stand()));
+  const t = welt('r3', { stand }), namen = [a.id, b.id].map((id) => t.figuren.get(id).name).concat(t.haft[0].name);
+  for (const n of namen) assert.ok(NAMEN.vor.includes(n), n);
+  assert.equal(NAMEN.vor.indexOf(namen[0]) % 2, 1, 'Frauenname');
+  assert.deepEqual(welt('r3', { stand }).figuren.get(a.id).name, namen[0], 'bei jedem Laden derselbe');
 });

@@ -14,6 +14,8 @@ import { Kreise } from '../leute/kreise.js';
 import { Markt } from '../handel/markt.js';
 import { sortenLaden } from '../handel/waren.js';
 import { Bewohner } from '../stadt/bewohner.js';
+import { geschlecht } from '../leute/baukasten.js';
+import { NAMEN } from '../leute/geschichten.js';
 import { AKTIEN, KRYPTO } from '../geld/boerse.js';
 import { BAUTEN, EIGENE, HEBEL, KLUB, ORT_NAH, PLATZ_FLUG, SCHUTZ, START, TAG, VERSTECK, WAFFEN, dollar, einzahl, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './werte.js';
 import { ALLE_AUSSEHEN, amBordstein, aussehenPruefen, MERKMALE, WERTE, entfernen, freierPunkt, ichBewegen, imWagen, istEigen, neuerKopf, ort, punktIn, stadtviertel, viertelName, viertelVon } from './figuren.js';
@@ -32,6 +34,12 @@ import { druckSenden, fremdeBewegen, gebietRaus, gebietRein, netzRein, partieRei
 
 const BANDENNAMEN = { vipern: 'Vipern', krone: 'Krone', docks: 'Docks', hai: 'des Kredithais' };
 const UNTERWEGS = ['folgen', 'warten', 'bewachen', 'angreifen'];
+
+/** Ein Vorname, der zum Aussehen passt: In NAMEN.vor stehen Männer und Frauen abwechselnd. */
+function ersatzName(saat, aussehen) {
+  const i = Math.floor(wuerfel(saat) * NAMEN.vor.length);
+  return NAMEN.vor[i - (i % 2) + (geschlecht(aussehen) === 'w' ? 1 : 0)];
+}
 
 export class Imperium {
   constructor({ name = 'Unbekannt', stand = null, zufall = Math.random, saat = 'solo', jetzt = () => Date.now(), wohnung = null, dreiWaren = false } = {}) {
@@ -156,8 +164,12 @@ export class Imperium {
   }
 
   #person(r) {
+    const id = typeof r.id === 'string' && /^n\d{1,9}$/.test(r.id) ? r.id : `n${++this.nummer}`, aussehen = aussehenPruefen(r.aussehen);
+    let name = text(r.name, 40) || 'Jemand';
+    // Ältere Stände: Nach der Wache hieß man wie die Wache. Ein neuer, passender Name, bei jedem Laden derselbe.
+    if (name === ort('stadt', 'polizei').name) name = ersatzName(`${this.saat}|${id}`, aussehen);
     return {
-      id: typeof r.id === 'string' && /^n\d{1,9}$/.test(r.id) ? r.id : `n${++this.nummer}`, art: r.art, aussehen: aussehenPruefen(r.aussehen), name: text(r.name, 40) || 'Jemand',
+      id, art: r.art, aussehen, name,
       werte: Object.fromEntries(WERTE.map((w) => [w, zahl(r.werte?.[w], 1, 5, 2)])), merkmale: (Array.isArray(r.merkmale) ? r.merkmale : []).filter((m) => MERKMALE.includes(m)).slice(0, 2), erfahrung: zahl(r.erfahrung, 0, 1e7, 0), lohn: ganz(r.lohn, 0, 1000, 20),
     };
   }
@@ -198,7 +210,7 @@ export class Imperium {
   /** Jemand kommt aus der Haft zurück. */
   zurueck(h) {
     if (this.figuren.get(h.id)?.besitzer === 'ich') return this.figuren.get(h.id);
-    const f = this.#aufstellen({ ...h, karte: 'stadt', ...ort('stadt', 'polizei') }, { besitzer: 'ich', stimmung: 70 });
+    const { x, y } = ort('stadt', 'polizei'), f = this.#aufstellen({ ...h, karte: 'stadt', x, y }, { besitzer: 'ich', stimmung: 70 });
     f.maxLeben = f.leben = Math.round(80 + f.werte.kampf * 10);
     f.frei = this.konto.tag;
     listenBauen(this);
