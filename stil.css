@@ -102,6 +102,8 @@ button.zettel:hover { filter: brightness(1.05); }
 .schritte .rund { position: absolute; top: 0; right: 0; color: var(--tinte2); }
 .wahlen { display: grid; gap: 6px; margin: 8px 0 4px; }
 .wahl { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 10px; text-align: left; background: #fffaf0; border: 1.5px solid var(--linie); border-radius: 4px; }
+.wahl small { color: #5c4029; font-size: 14px; }
+.wahl[aria-disabled] { background: #e2d1a8; color: #6b5138; }
 .wahl:hover { border-color: var(--tinte); }
 .wahl .ic { width: 24px; height: 24px; color: var(--blech); }
 
@@ -226,6 +228,11 @@ details > * + * { margin-bottom: 8px; }
 .reihe { display: flex; gap: 8px; flex-wrap: wrap; }
 .reihe > * { flex: 1 1 auto; }
 
+.ortswahl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wirt { display: grid; gap: 10px; }
+.blatt > footer { flex-wrap: wrap; }
+.blatt > footer > .leise { flex-basis: 100%; }
+.knopf.haupt[aria-disabled] { background: #e2d1a8; color: #6b5138; }
 .knopf { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 14px; border: 2px solid var(--tinte); border-radius: 5px; background: #fffaf0; font-weight: 700; line-height: 1.15; }
 .knopf:hover { background: #fff; }
 .knopf[aria-pressed=true] { background: var(--senf); }
@@ -369,18 +376,24 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 
 /* ---------- Karte ---------- */
 .blatt-karte .inhalt { padding: 0; gap: 0; flex: 1 1 auto; overflow: hidden; }
-.kartenrahmen { position: relative; flex: 1 1 auto !important; min-height: 0; border-bottom: 2px solid var(--tinte); display: flex; }
-.kartenlauf { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; background: #8fc0bd; }
-.kartenblatt { position: relative; margin: auto; width: calc(100% * var(--zoom)); aspect-ratio: var(--seite); cursor: pointer; }
+.kartenrahmen { position: relative; flex: 1 1 auto !important; min-width: 0; min-height: 0; border-bottom: 2px solid var(--tinte); display: flex; flex-direction: column; }
+.kartenlauf { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; background: #8fc0bd; }
+.kartenlauf::-webkit-scrollbar { display: none; }
+.kartenfilter { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; background: var(--papier2); border-bottom: 1.5px solid var(--tinte); }
+.kartenfilter button { flex: 1 0 auto; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 4px 9px; border: 0; border-right: 1px solid var(--linie); background: transparent; color: #6b5138; font-size: 14px; font-weight: 700; text-decoration: line-through; }
+.kartenfilter button[aria-pressed=true] { background: #fffaf0; color: var(--tinte); text-decoration: none; }
+.kartenfilter .ic { width: 18px; height: 18px; }
+.kartenblatt { position: relative; flex: none; margin: auto; overflow: hidden; cursor: pointer; }
 .kartenblatt canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .kartenblatt .wege { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .wege polyline { fill: none; stroke: #1c5c74; stroke-width: 34; stroke-dasharray: 90 50; stroke-linejoin: round; opacity: .8; }
 .wege .an { stroke: var(--rot); stroke-width: 44; opacity: 1; }
 .viertel { position: absolute; border: 2px dashed rgba(60, 30, 10, .4); pointer-events: none; display: grid; place-content: center; background: color-mix(in srgb, var(--f, transparent) 24%, transparent); }
 .viertel.ich, .viertel.vipern, .viertel.krone, .viertel.docks, .viertel.andere { border: 2.5px solid var(--f); }
+.viertelname > span > span { display: block; white-space: nowrap; }
 .viertel.gewaehlt { box-shadow: 0 0 0 3px var(--tinte); z-index: 1; }
 .viertel.unbekannt { background: repeating-linear-gradient(45deg, rgba(90, 60, 30, .3) 0 5px, rgba(240, 220, 170, .35) 5px 12px); }
-.viertel > span { display: grid; justify-items: center; gap: 2px; font: 700 15px/1.1 var(--schild); color: var(--tinte); text-align: center; text-shadow: 0 0 3px #fff3d6, 0 0 3px #fff3d6, 0 0 5px #fff3d6; }
+.viertelname { position: absolute; z-index: 7; transform: translate(-50%, -50%); pointer-events: none; display: grid; justify-items: center; gap: 2px; font-family: var(--schild); font-weight: 700; line-height: 1.12; color: var(--tinte); text-align: center; text-shadow: 0 0 3px #fff3d6, 0 0 3px #fff3d6, 0 0 5px #fff3d6; }
 .hitze { padding: 1px 7px; font: 700 13px/1.35 var(--text); border-radius: 3px; text-shadow: none; background: #d5e0b0; color: #24471f; }
 .hitze.h1 { background: #f6dc9b; color: #4b3208; } .hitze.h2 { background: #ef9a5c; color: #3a1404; } .hitze.h3 { background: #a8230f; color: #fff3df; }
 .marke-karte { position: absolute; z-index: 2; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; display: grid; place-items: center; border: 2px solid var(--tinte); border-radius: 50%; background: var(--papier); color: var(--tinte); }
@@ -388,6 +401,14 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .marke-karte.gewaehlt { background: var(--senf); transform: scale(1.3); z-index: 5; }
 .marke-karte.platz { width: 19px; height: 19px; margin: -10px 0 0 -10px; border-radius: 3px; background: var(--f); color: #fff6e0; }
 .marke-karte.platz .ic { width: 13px; height: 13px; --loch: var(--f); }
+.marke-karte.platz.kauf { background: var(--senf); color: var(--tinte); }
+.marke-karte.platz.kauf .ic { --loch: var(--senf); }
+.marke-karte.heim { background: var(--senf); z-index: 4; }
+.marke-karte.haufen { width: 30px; height: 30px; margin: -15px 0 0 -15px; background: var(--blech); color: var(--hell); border-color: var(--hell); box-shadow: 0 0 0 1.5px var(--tinte); }
+.marke-karte.haufen b { font: 700 14px/1 var(--text); }
+.marke-karte.haufen .ic + b { position: absolute; right: -7px; top: -7px; min-width: 17px; padding: 2px 3px; border-radius: 9px; background: var(--tinte); font-size: 12px; }
+.marke-karte.haufen .ic { --loch: var(--blech); }
+.marke-karte.figuren { width: 22px; height: 22px; margin: -11px 0 0 -11px; background: #c8391f; z-index: 3; }
 .marke-karte.platz.leer { background: rgba(255, 250, 235, .85); border-style: dashed; }
 .marke-karte.figur { width: 13px; height: 13px; margin: -7px 0 0 -7px; background: #c8391f; border-color: #fff6e0; z-index: 3; }
 .marke-karte.laster { background: var(--bank); color: #fff; border-color: #fff6e0; z-index: 4; }
@@ -558,3 +579,25 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
   .meldung:not(:nth-last-child(-n+2)) { display: none; }
   .meldung { max-height: 104px; overflow: hidden; }
 }
+
+.blatt .wahlen.umzug { grid-template-columns: 1fr; }
+.blatt .wahlen.umzug small { display: block; }
+
+/* Minikarte: immer da, auf dem Handy klein und abseits von Steuerkreis und Menü */
+.minikarte { position: absolute; z-index: 5; right: var(--rand); bottom: var(--unten); width: 180px; aspect-ratio: var(--seite, 1.22); padding: 0; border: 2px solid #06262b; border-radius: 6px; background: #8fc0bd; box-shadow: inset 0 0 0 1px rgba(255, 236, 190, .4), 0 4px 12px rgba(20, 8, 0, .45); overflow: hidden; }
+.minikarte canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (min-width: 761px) and (min-height: 481px) {
+  #leiste { right: calc(var(--rand) + 192px); }
+  .mit-dialog .minikarte { right: calc(var(--rand) + 424px); }
+  .mit-dialog #leiste { right: calc(var(--rand) + 616px); }
+}
+@media (max-width: 760px) and (min-height: 481px) { .minikarte { width: 84px; bottom: auto; top: calc(var(--oben) + 108px); } }
+@media (max-height: 480px) { .minikarte { width: 84px; bottom: calc(var(--unten) + 58px); } #leiste { right: calc(var(--rand) + 94px); } }
+.oberflaeche:has(.blatt-karte) .minikarte { visibility: hidden; }
+#spielbereich:has(.blatt.breit) #leiste { visibility: hidden; }
+@media (max-width: 760px) and (orientation: portrait) { .kartenfilter .ic { display: none; } .kartenfilter button { padding: 4px 6px; } }
+@media (max-width: 760px) and (min-height: 481px) {
+  .oberflaeche:has(.schritte) .minikarte { top: calc(var(--oben) + 124px); }
+  .oberflaeche:has(.schritte .wahlen) .minikarte { top: calc(var(--oben) + 216px); }
+}
+@media (max-height: 480px) { .faehrt .minikarte { bottom: calc(var(--unten) + 68px); } }

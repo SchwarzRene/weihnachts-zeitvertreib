@@ -4,6 +4,7 @@
 // was sich unterscheidet. So bleiben Fokus, Klicks und Scrollposition fünfmal pro Sekunde heil.
 // Fremde Texte landen immer in Textknoten, nie in innerHTML.
 import * as welt from './welt.js';
+import { ARTEN as TRUPPS, GROESSE } from './mannschaften.js';
 import { FIGUREN } from './geschichten.js';
 import { gerede } from './leumund.js';
 import { BAUTEN, LAGE, STUFE_WIRKUNG, TAG } from './regeln-werte.js';
@@ -202,18 +203,34 @@ const BEFEHL_ZEICHEN = {
   lasterKaufen: 'laster', lasterVerkaufen: 'geld', fahren: 'laster', umleiten: 'ueber', anhalten: 'halt', weiterfahren: 'weiter', abwerfen: 'abwerfen', fliehen: 'fliehen',
   schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
   fragen: 'ohr', informant: 'ohr', informantEntlassen: 'entlassen', informantBezahlen: 'geld', autoVerkaufen: 'geld', vollgas: 'fliehen', arbeiten: 'laden', helfen: 'ansehen', versorgen: 'ansehen', ausspaehen: 'auge', praemie: 'geld', wareNehmen: 'einsammeln', verkaufenAn: 'verkaufen', grossverkauf: 'verkaufen', uebergeben: 'geld', klubKasse: 'geld', klubAusbauen: 'klub', versteckAusbauen: 'hoch', plantageHolen: 'einsammeln', freikaufen: 'geld', filiale: 'flugzeug', auftrag: 'auftrag',
-  feldPachten: 'baum', feldKaufen: 'baum', feldBestellen: 'baum', feldErnten: 'einsammeln', feldAbgeben: 'entlassen', feldArbeiter: 'leute', feldUeberfall: 'angreifen', feldAusbauen: 'hammer', dorfHelfen: 'dorf', flugPlanen: 'flugzeug', einkaufen: 'ware', grosshandel: 'verkaufen', beliefern: 'laster', kundenFragen: 'ohr', kredithai: 'geld', naeherHolen: 'hoch', beschuldigen: 'warnung', wegschieben: 'runter', falleStellen: 'lupe', anwalt: 'rathaus', befreien: 'fliehen', familieVersorgen: 'wohnhaus', verzeihen: 'reden', umdrehen: 'runde', unfallAnweisung: 'warnung', dienst: 'schmieren', revierSchmieren: 'schmieren', senderBieten: 'geld', senderMeldung: 'radio',
+  feldPachten: 'baum', feldKaufen: 'baum', feldBestellen: 'baum', feldErnten: 'einsammeln', feldAbgeben: 'entlassen', feldArbeiter: 'leute', feldUeberfall: 'angreifen', feldAusbauen: 'hammer', dorfHelfen: 'dorf', flugPlanen: 'flugzeug', einkaufen: 'ware', grosshandel: 'verkaufen', beliefern: 'ware', wirtKasse: 'geld', wirtKuendigen: 'entlassen', wirtDruck: 'warnung', hausKaufen: 'wohnhaus', hausVerkaufen: 'geld', hausNutzen: 'wohnhaus', umziehen: 'laster', mannschaftGruenden: 'runde', mannschaftWerben: 'leute', mannschaftVerlegen: 'folgen', mannschaftAufloesen: 'entlassen', kundenFragen: 'ohr', kredithai: 'geld', naeherHolen: 'hoch', beschuldigen: 'warnung', wegschieben: 'runter', falleStellen: 'lupe', anwalt: 'rathaus', befreien: 'fliehen', familieVersorgen: 'wohnhaus', verzeihen: 'reden', umdrehen: 'runde', unfallAnweisung: 'warnung', dienst: 'schmieren', revierSchmieren: 'schmieren', senderBieten: 'geld', senderMeldung: 'radio',
   einsteigen: 'auto', aussteigen: 'folgen', autoKaufen: 'auto', kofferraum: 'ware', bussgeldZahlen: 'bank', bussgeldSchmieren: 'schmieren', kontrolleHalten: 'halt', kontrolleSchmieren: 'schmieren', kontrolleFliehen: 'fliehen',
   buendelLaden: 'plane', buendelVergraben: 'baum', aufraeumen: 'plane', friedenAnbieten: 'reden', buendnisSprengen: 'rivalen',
 };
 // Unter „Mehr“ werden lange Listen nach Themen zusammengeklappt
+// Was man auf der Karte ein- und ausblenden kann
+const KARTENGRUPPEN = { wichtig: ['stern', 'Wichtiges'], lokale: ['besteck', 'Lokale'], leute: ['leute', 'Leute'], besitz: ['besitz', 'Besitz'], kaufen: ['geld', 'Zu kaufen'] };
+const GEBIETSFARBE = { ich: '#c8391f', vipern: '#4c7a3f', krone: '#6d4a8a', docks: '#2a6f97', andere: '#c77a16' };
+// Fremde auf der Karte gibt es nur als Meldung, und die verblasst nach so vielen Sekunden
+const SICHTUNG_BIS = 240, SICHTUNGEN = { streife: ['polizei', 'Streife'], polizist: ['polizei', 'Polizei'], militaer: ['kaserne', 'Militär'], soldat: ['kaserne', 'Militär'], rivale: ['rivalen', 'Rivalen'], spieler: ['leute', 'Mitspieler'] };
+const HAUSARTEN = {
+  huette: ['Hütte', 'Dünne Wände, wenig Platz, keine Fragen.'],
+  haus: ['Haus', 'Platz für eine Familie und ein paar Kisten im Keller.'],
+  stadthaus: ['Stadthaus', 'Mehrere Stockwerke und eine Tür, die etwas aushält.'],
+  wohnblock: ['Wohnung im Block', 'Viele Nachbarn, da fällt einer mehr nicht auf.'],
+  villa: ['Villa', 'Viel Platz und eine Mauer. Man fragt sich, wer hier wohnt.'],
+};
+// Bekannte Nutzungen in kurzen Worten, unbekannte zeigen den Text aus den Regeln
+const NUTZUNGEN = { mieter: 'Vermieten', vermieten: 'Vermieten', leute: 'Leute wohnen hier', versteck: 'Lager', lager: 'Lager', unterschlupf: 'Unterschlupf' };
+const GAESTEPLAETZE = { klub: 130, restaurant: 70, bar: 60, diner: 60 };
 const THEMENGRUPPEN = {
   Auskünfte: ['fragen', 'informant', 'informantBezahlen', 'informantEntlassen', 'ausspaehen', 'kundenFragen'],
-  'Geld und Ware': ['einsammeln', 'wareGeben', 'wareNehmen', 'waffeGeben', 'lohn', 'praemie', 'uebergeben', 'verkaufenAn', 'einkaufen', 'beliefern', 'grosshandel', 'grosshandelAnnehmen', 'grosshandelAblehnen', 'grossverkauf', 'flugPlanen', 'waschen', 'kredithai'],
+  'Geld und Ware': ['einsammeln', 'wareGeben', 'wareNehmen', 'waffeGeben', 'lohn', 'praemie', 'uebergeben', 'verkaufenAn', 'einkaufen', 'beliefern', 'wirtKasse', 'wirtKuendigen', 'grosshandel', 'grosshandelAnnehmen', 'grosshandelAblehnen', 'grossverkauf', 'flugPlanen', 'waschen', 'kredithai'],
   Vertrauen: ['naeherHolen', 'wegschieben', 'falleStellen', 'beschuldigen', 'verzeihen', 'umdrehen'],
   Gefälligkeiten: ['bestechen', 'dienst', 'schmieren', 'revierSchmieren', 'friedenAnbieten', 'senderBieten', 'helfen', 'dorfHelfen'],
-  'Drohen und angreifen': ['drohen', 'ueberfallen', 'angreifen', 'feldUeberfall'],
+  'Drohen und angreifen': ['drohen', 'wirtDruck', 'ueberfallen', 'angreifen', 'feldUeberfall'],
   Ausbau: ['ausbauen', 'feldAusbauen', 'klubAusbauen', 'versteckAusbauen', 'wegAusbauen', 'strasseAusbauen'],
+  Mannschaft: ['mannschaftGruenden', 'mannschaftWerben', 'mannschaftVerlegen', 'mannschaftAufloesen'],
   Arbeit: ['auftrag', 'befoerdern', 'feldArbeiter', 'zustaendig', 'entlassen', 'anheuern'],
 };
 const INTRO = 'Puerto Blanco, Sommer 1984. Die Werft hat zu, die Miete ist zwei Monate offen, und deiner Mutter hast du gesagt, es sei alles geregelt. Du bist kein Gangster. Du brauchst nur ein bisschen Geld, nur dieses eine Mal.';
@@ -224,7 +241,7 @@ const GRUPPEN = {
 };
 // Nur falls eine Möglichkeit kein `zahlart` mitbringt
 const NUR_BANK = new Set(['bauen', 'ausbauen', 'strasseAusbauen', 'lasterKaufen', 'autoKaufen', 'reparieren', 'bussgeldZahlen']);
-const NACHFRAGEN = new Set(['beschuldigen', 'entlassen', 'verkaufen', 'lasterVerkaufen', 'ueberfallen', 'informantEntlassen']);
+const NACHFRAGEN = new Set(['beschuldigen', 'entlassen', 'verkaufen', 'lasterVerkaufen', 'ueberfallen', 'informantEntlassen', 'wirtKuendigen', 'wirtDruck', 'mannschaftAufloesen', 'hausVerkaufen']);
 const ORTE = {
   versteck: ['versteck', 'Das Haus deiner Familie. Hier schläfst du, hier liegt dein Erspartes.'],
   feld: ['baum', 'Rote Erde, viel Sonne und niemand, der Fragen stellt.'],
@@ -257,7 +274,23 @@ const ORTE = {
   strand: ['sonne', 'Sand, Radios und Leute, die Zeit haben.'],
   bahnhof: ['zug', 'Koffer, Abschiede und ein Fahrplan mit viel Fantasie.'],
   gueterbahnhof: ['zug', 'Lange Züge, viele Kisten, wenige Kontrolleure.'],
+  eckladen: ['laden', 'Brot, Batterien und der neueste Klatsch.'],
+  wache: ['polizei', 'Ein kleiner Posten mit großem Fenster zur Straße.'],
+  schule: ['schule', 'Lärm bis zum Nachmittag, danach Stille.'],
+  universitaet: ['schule', 'Viele junge Leute, wenig Schlaf.'],
+  hotel: ['hotel', 'Hier fragt niemand, warum du nur eine Nacht bleibst.'],
+  terminal: ['flugzeug', 'Koffer, Durchsagen und viel Zoll.'],
+  werkstatt: ['hammer', 'Öl, Funken und ein Meister, der gern flucht.'],
+  tankstelle: ['strasse', 'Benzin, Kaffee und Leute auf der Durchreise.'],
+  stadion: ['stern', 'Am Spieltag ist das halbe Viertel hier.'],
+  denkmal: ['stern', 'Ein Gründer aus Bronze und viele Tauben.'],
+  riesenrad: ['stern', 'Von oben sieht die Stadt friedlich aus.'],
+  leuchtturm: ['stern', 'Er sieht jedes Boot. Der Wärter meistens auch.'],
+  wasserturm: ['stern', 'Weithin zu sehen, ein guter Treffpunkt.'],
+  huegel: ['radio', 'Antennen, Wind und die ganze Stadt zu Füßen.'],
 };
+// Kennungen wie bar_3 gehören zur Art bar
+const ortsart = (id) => String(id).replace(/_\d+$/, '');
 const GELDSPIELE = new Set(['laden', 'boerse', 'kasino', 'bank']);
 const SENDER = { radio: 'welle', pirat: 'pirat' };
 const SENDERNAMEN = { welle: 'Radio Welle', pirat: 'Piratensender' };
@@ -312,9 +345,9 @@ const DANACH_SATZ = { zurueck: 'dann zurück', warten: 'wartet dann dort', folge
 // [Ansicht, Zeichen, Name, Taste, ab wann sichtbar]: Am Anfang nur das Nötigste, der Rest kommt dazu, wenn er wichtig wird
 const MENUE = [
   ['karte', 'karte', 'Karte', '1', () => true],
-  ['leute', 'leute', 'Leute', '2', (o) => o.leute().length > 0],
+  ['leute', 'leute', 'Leute', '2', (o) => o.leute().length > 0 || o.trupps().length > 0],
   ['auftraege', 'auftrag', 'Ziele', '3', () => true],
-  ['besitz', 'besitz', 'Besitz', '4', (o) => o.imp.konto.bank >= 1500 || o.bauten().length > 0 || o.meineLaster().length > 0 || o.felder().length > 0],
+  ['besitz', 'besitz', 'Besitz', '4', (o) => o.imp.konto.bank >= 1500 || o.bauten().length > 0 || o.meineLaster().length > 0 || o.felder().length > 0 || o.haeuser().length > 0],
   ['reden', 'reden', 'Reden', 't', (o) => o.netz.spieler.length > 0],
   ['gehoert', 'ohr', 'Gehört', '5', (o) => o.wissen().length > 0 || o.imp.spitzel?.informanten?.size > 0],
   ['wege', 'boot', 'Wege', '6', (o) => o.imp.konto.ware + o.imp.konto.lagerWare >= 15 || o.imp.wege?.boot > 0 || o.imp.wege?.flugzeug > 0],
@@ -332,6 +365,7 @@ export class Oberflaeche {
     this.stapel = [];             // Dialoge für „zurück“
     this.zettel = [];             // sichtbare Meldungen
     this.verlauf = [];
+    this.kartenfilter = { ...this.merker('kartenfilter', {}) };
     this.antwort = null;          // Antwort auf den letzten Befehl, steht unten im Dialog
     this.eingabe = {};            // Entwürfe in Textfeldern
     this.sicher = null;           // Knopf, der noch einmal gedrückt werden muss
@@ -359,7 +393,7 @@ export class Oberflaeche {
     this.blitz = teil('blitz');
     this.blitz.setAttribute('aria-hidden', 'true');
     this.wurzel = wurzel;
-    wurzel.append(vorrat, this.hud, this.steuerkreis(), this.meldungen, this.dialog, this.alarm, this.blitz);
+    wurzel.append(vorrat, this.hud, this.minikarte(), this.steuerkreis(), this.meldungen, this.dialog, this.alarm, this.blitz);
     // Status und Einladen gehören start.js, stehen aber in unserer Anzeige
     this.leiste = document.getElementById('leiste');
     if (this.leiste) wurzel.append(this.leiste);
@@ -436,7 +470,7 @@ export class Oberflaeche {
 
   /** Orte, Bauplätze, geparkte Autos und Bündel. */
   ortOeffnen(id) {
-    if (GELDSPIELE.has(id)) { this.schliessen(); this.r.geldspiel?.(id); return; }
+    if (GELDSPIELE.has(ortsart(id))) { this.schliessen(); this.r.geldspiel?.(ortsart(id)); return; }
     this.oeffnen({ art: this.platz(id) ? 'platz' : 'ort', id });
   }
 
@@ -568,7 +602,18 @@ export class Oberflaeche {
   }
 
   eigene(f) { return !!f && f.besitzer === 'ich' && f !== this.imp.ich && f.art !== 'spieler'; }
+  trupps() { return [...(this.imp.bewohner?.mannschaften?.liste?.values() ?? [])]; }
   leute() { return [...this.imp.figuren.values()].filter((f) => this.eigene(f)); }
+  /** Häuser hängen an der Haustür: zu verkaufen oder schon jemandes Eigentum. */
+  haus(id) {
+    const da = this.imp.haeuser?.get?.(id);
+    for (const k of new Set([this.karte(), ...Object.values(KARTEN)])) { const t = k.tueren?.find((x) => x.id === id && (x.kaeuflich || da)); if (t) return t; }
+    return null;
+  }
+  meinHaus(id) { const x = this.imp.haeuser?.get?.(id); return !!x && (x.besitzer === undefined || x.besitzer === 'ich'); }
+  haeuser() { return [...(this.imp.haeuser?.keys?.() ?? [])].filter((id) => this.meinHaus(id) && this.haus(id)); }
+  hausArt(t) { return eigen(HAUSARTEN, t.klasse) ?? eigen(HAUSARTEN, String(t.bild ?? '').replace(/_[a-z0-9]$/, '')) ?? HAUSARTEN.haus; }
+  hausName(t) { return text(t.name, 30) || `${this.hausArt(t)[0]}, ${this.viertelName(t.viertel)}`; }
   bauten() { return [...(this.imp.bauten ?? [])].filter(([, g]) => g.besitzer === 'ich'); }
   fahrzeuge() { return [...(this.imp.logistik?.fahrzeuge?.values() ?? [])]; }
   meineLaster() { return this.fahrzeuge().filter((f) => f.besitzer === 'ich'); }
@@ -592,7 +637,8 @@ export class Oberflaeche {
   ortName(id) {
     if (id === 'versteck') return this.imp.ich.karte === 'stadt' ? 'Dein Zuhause' : text(this.karte().orte.versteck?.name ?? 'Unterschlupf', 30);
     for (const k of Object.values(KARTEN)) if (Object.hasOwn(k.orte, id)) return k.orte[id].name;
-    const p = this.platz(id);
+    const p = this.platz(id), haus = this.haus(id);
+    if (haus) return this.hausName(haus);
     if (p) { const g = this.imp.bauten?.get(id); return `${g?.art ? bauname(g.art) : 'Bauplatz'} ${this.viertelName(p.viertel)}`; }
     return text(this.figur(id)?.name ?? 'unbekannt', 24);
   }
@@ -763,6 +809,7 @@ export class Oberflaeche {
       case 'kredithai': return menge('betrag', { max: d.betrag || 1000, schritt: 100, wert: Math.min(500, d.betrag || 500), hinweis: 'Kommt sofort in bar. Wer nicht zurückzahlt, bekommt Besuch.' });
       case 'drohen': if (d.betrag > 0) break; return menge('betrag', { max: 100000, schritt: 500, wert: 1000, hinweis: 'So viel verlangst du dafür, dass nichts passiert.' });
       case 'senderBieten': if (d.betrag > 0) break; return menge('betrag', { max: k.geld, schritt: 50, wert: Math.min(k.geld, 200), hinweis: 'Gilt für einen Tag. Der Moderator nimmt von allen gern.' });
+      case 'mannschaftGruenden': return this.oeffnen({ art: 'gruenden', figur: d.figur, trupp: d.art, ort: d.ort });
       case 'botschaft': if (d.an && d.text) break; return this.planen({ figur: d.figur, handlung: 'reden', was: 'botschaft' });
       case 'umleiten': if (d.nach || d.ueber || d.meiden) break; return this.punktWaehlen('Wohin soll der Laster? Tippe auf ein Lager.', (z) => { if (z.platz) fertig({ nach: z.platz }); }, ['platz']);
       default:
@@ -882,6 +929,7 @@ export class Oberflaeche {
   malen() {
     if (!this.imp) return;
     this.hudMalen();
+    this.miniMalen();
     this.alarmMalen();
     const b = this.blatt;
     angleichen(this.dialog, b ? [this.rahmen(b)] : []);
@@ -1240,6 +1288,8 @@ export class Oberflaeche {
   figurAnsicht(b) {
     const f = this.figur(b.id);
     if (!f) return { titel: 'Weitergegangen', zeichen: 'folgen', inhalt: h('p', null, 'Die Person ist nicht mehr hier.') };
+    // Wer zu einer Mannschaft gehört, steht für die ganze Gruppe
+    if (!this.eigene(f) && f.mannschaft && this.trupps().some((m) => m.id === f.mannschaft)) return this.mannschaftAnsicht({ id: f.mannschaft });
     return this.eigene(f) ? this.eigeneAnsicht(f) : this.fremdeAnsicht(f);
   }
 
@@ -1256,7 +1306,8 @@ export class Oberflaeche {
     const feld = (m) => h('button.handlung', { key: m.handlung, type: 'button', 'aria-disabled': m.gesperrt ? 'true' : null, onclick: () => { if (m.gesperrt) { this.antworten(typeof m.gesperrt === 'string' ? m.gesperrt : 'Das geht gerade nicht.'); return this.malen(); } this.planen({ figur: f.id, handlung: m.handlung }); } }, ic(HANDLUNGEN[m.handlung].zeichen), h('span', null, HANDLUNGEN[m.handlung].name));
     // Was man in die Hand gibt oder nimmt, geht nur in der Nähe und steht deshalb nur dann gleich oben
     const direkt = alle.filter((a) => ['einsammeln', 'wareGeben', 'waffeGeben', 'lohn', 'versorgen'].includes(a.befehl)), jetzt = [...alle.filter((a) => ['verzeihen', 'umdrehen'].includes(a.befehl)), ...direkt.filter((a) => !a.gesperrt && !a.mehr)].slice(0, 2);
-    const rest = alle.filter((a) => !jetzt.includes(a) && (a.befehl !== 'auftrag' || a.daten.auftrag.typ === 'produzieren'));
+    const trupp = this.trupps().find((m) => m.fuehrer === f.id);
+    const rest = alle.filter((a) => !jetzt.includes(a) && !(trupp && a.befehl.startsWith('mannschaft')) && (a.befehl !== 'auftrag' || a.daten.auftrag.typ === 'produzieren'));
     const kurz = (typ, zeichen, name) => this.knopf(zeichen, name, () => this.tun('auftrag', { figur: f.id, auftrag: { typ } }), { 'aria-pressed': String(f.auftrag?.typ === typ) });
     const arbeitet = f.auftrag && !['folgen', 'warten'].includes(f.auftrag.typ), kreis = this.imp.kreise?.kreis?.(f.id), eindruck = this.imp.kreise?.eindruck?.(f.id), bande = this.imp.kreise?.bandeSatz?.(f.id);
     return { titel: text(f.name, 24), zeichen: 'leute', inhalt: [
@@ -1265,6 +1316,7 @@ export class Oberflaeche {
       this.bedarf([['Gesundheit', f.leben / (f.maxLeben || 1)], ['Stimmung', (f.stimmung ?? 100) / 100]]),
       h('div.handlungen.vier', { key: 'h', role: 'group', 'aria-label': 'Was soll die Person tun?' }, vorn.map(feld)),
       jetzt.length > 0 && h('div.taten', { key: 'jetzt' }, jetzt.map((a) => this.tat(a, f.id))),
+      trupp && this.truppZeile(trupp),
       h('details', { key: 'mehr' }, h('summary', null, 'Mehr'),
         h('div.handlungen', { key: 'h2' }, hinten.map(feld)), h('div.reihe', { key: 'kurz' }, kurz('folgen', 'folgen', 'Mitkommen'), kurz('warten', 'warten', 'Warten')),
         this.werte(f), h('p.leise', { key: 'pl' }, [f.lohn > 0 && `Lohn ${dollar(f.lohn)} am Tag`, kreis && `Kreis: ${this.imp.kreise.kreisName?.(f.id) ?? KREISE[kreis]}`, eindruck && text(eindruck, 160).replace(/[.]$/, ''), typeof bande === 'string' && text(bande, 160).replace(/[.]$/, '')].filter(Boolean).map((x) => `${x}. `)), this.themen(rest, f.id)),
@@ -1278,11 +1330,137 @@ export class Oberflaeche {
       this.personKopf(f, b && h('small.beziehung', { key: 'b' }, `Die Person ${b}.`)),
       this.imp.spitzel?.eindruck?.(f.id)?.zeichen && h('p.leise', { key: 'z' }, text(this.imp.spitzel.eindruck(f.id).zeichen, 120)),
       f.art === 'spieler' && leumund && h('p.leise', { key: 'ruf' }, `Man sagt: „${text(gerede(leumund, String(f.name)), 160)}“`),
+      f.art === 'passant' && this.bewohnerSatz(f.id),
       f.spruch && h('blockquote', { key: 's' }, `„${text(f.spruch, 160)}“`),
       alle.length ? this.sache({ id: f.id, liste: alle, mehr: [f.art === 'passant' && this.werte(f), schicken] }) : h('p.leise', { key: 'nix' }, this.abstand(f) > 90 ? 'Geh näher ran, um zu reden.' : 'Hat dir gerade nichts zu sagen.'),
       f.art === 'spieler' && this.abstand(f) <= 260 && this.sprechfeld('Laut sagen', 'k'),
       !alle.length && schicken,
     ] };
+  }
+
+  bewohnerSatz(id) { const z = this.imp.bewohner?.zustand?.(id); return z?.satz && h('p.leise', { key: 'wer' }, text(z.satz, 200)); }
+
+  // ----- Mannschaften: viele Leute, eine Zeile -----
+
+  truppLaune(m) { return m.stimmung > 65 ? 'gut gelaunt' : m.stimmung > 40 ? 'zufrieden' : m.stimmung > 22 ? 'mürrisch' : 'kurz vor dem Gehen'; }
+  truppOrt(ort) { return this.viertel(ort)?.name ?? eigen(KARTEN, ort)?.name ?? 'unterwegs'; }
+
+  truppZeile(m) {
+    const f = this.figur(m.fuehrer), da = this.eigene(f), ertrag = m.art === 'verkauf' ? `gestern ${dollar(m.gestern.geld)}` : null;
+    return h('button.zeile', { key: m.id, type: 'button', onclick: () => this.oeffnen({ art: 'mannschaft', id: m.id }) }, da ? this.portrait(f, 'klein') : h('span.ortzeichen', { key: 'o' }, ic('runde')),
+      h('span.text', null, h('b', null, `${n0(m.n)} ${TRUPPS[m.art].name}`), h('small', null, [this.truppOrt(m.ort), da ? `geführt von ${text(f.name, 20)}` : 'niemand führt sie', this.truppLaune(m)].join(', '))),
+      !da || m.stimmung <= 40 ? h('span.plakette.schlecht', { key: 'x' }, da ? 'Unzufrieden' : 'Ohne Führung') : ertrag && h('span.plakette.gut', { key: 'x' }, ertrag));
+  }
+
+  mannschaftAnsicht(b) {
+    const m = this.trupps().find((x) => x.id === b.id);
+    if (!m) return { titel: 'Aufgelöst', zeichen: 'runde', inhalt: h('p', null, 'Diese Mannschaft gibt es nicht mehr.') };
+    const f = this.figur(m.fuehrer), z = this.imp.bewohner.zustand(m.id), verkauf = m.art === 'verkauf';
+    const posten = (key, name, wert) => h('p.kassenzettel', { key }, h('span', null, name), h('b', null, wert));
+    return { titel: `${TRUPPS[m.art].name}, ${this.truppOrt(m.ort)}`, zeichen: 'runde', inhalt: [
+      this.eigene(f) ? h('button.zeile', { key: 'chef', type: 'button', onclick: () => this.oeffnen({ art: 'figur', id: f.id }) }, this.portrait(f, 'klein'), h('span.text', null, h('b', null, text(f.name, 24)), h('small', null, 'Führt die Mannschaft')))
+        : h('p.warnzeile', { key: 'chef' }, ic('warnung'), 'Niemand führt sie. Lange bleiben sie so nicht.'),
+      this.sache({ id: m.id, satz: text(z?.satz, 200), bedarf: [['Leute', m.n / GROESSE], ['Stimmung', m.stimmung / 100], ...(verkauf ? [['Ware', z?.bedarf?.ware ?? 0]] : [])], liste: this.moeglich(m.id),
+        mehr: m.art !== 'feld' && this.knopf('karte', 'Viertel auf der Karte wählen', () => this.punktWaehlen('Wohin soll die Mannschaft? Tippe auf ein Viertel.', (ziel) => { if (ziel.viertel && this.tun('mannschaftVerlegen', { mannschaft: m.id, ort: ziel.viertel }).ok !== false) this.zurueckMitAntwort(); }, ['viertel']), { klasse: 'breit' }) }),
+      verkauf && posten('e', 'Eingenommen: heute, gestern', `${dollar(m.heute.geld)}, ${dollar(m.gestern.geld)}`), posten('l', 'Lohn am Tag', dollar(m.n * TRUPPS[m.art].lohn)),
+    ] };
+  }
+
+  gruendenAnsicht(b) {
+    const f = this.figur(b.figur), feld = b.trupp === 'feld';
+    if (!this.eigene(f)) return { titel: 'Nicht mehr da', zeichen: 'runde', inhalt: h('p', null, 'Die Person arbeitet nicht mehr für dich.') };
+    const orte = feld ? Object.keys(KARTEN).filter((k) => ['plantage', 'hochland'].includes(k)) : KARTEN.stadt.viertel.filter((v) => v.id !== 'umland').map((v) => v.id);
+    if (!orte.includes(b.ort)) b.ort = orte[0];
+    const daten = { figur: f.id, art: b.trupp, ort: b.ort }, r = this.imp.bewohner?.befehl?.('mannschaftGruenden', daten, true) ?? { ok: false, text: 'Das geht gerade nicht.' };
+    return { titel: 'Mannschaft gründen', zeichen: 'runde', inhalt: [
+      this.personKopf(f, h('small', { key: 'u' }, `Führt bis zu ${GROESSE} Leute, fünf zum Anfang.`)),
+      h('h3', { key: 'h1' }, 'Was sollen sie tun?'), this.wahl('Aufgabe', { verkauf: 'Verkaufen', wache: 'Aufpassen', feld: 'Feldarbeit' }, b.trupp, (w) => { b.trupp = w; }),
+      h('h3', { key: 'h2' }, 'Wo?'), h('div.ortswahl', { key: 'orte', role: 'group', 'aria-label': 'Wo?' }, orte.map((id) => h('button.knopf', { key: id, type: 'button', 'aria-pressed': String(id === b.ort), onclick: () => { b.ort = id; this.malen(); } }, this.truppOrt(id)))),
+      h('p.kassenzettel', { key: 'k' }, h('span', null, `Lohn je Person ${dollar(TRUPPS[b.trupp].lohn)} am Tag`), h('b', null, r.preis > 0 && `${dollar(r.preis)} in bar`)),
+    ], fuss: this.absenden('Gründen', r, () => { if (this.tun('mannschaftGruenden', daten).ok !== false) this.zurueckMitAntwort(); }) };
+  }
+
+  /** Letzter Knopf eines Blattes. Geht es nicht, steht der Grund darüber. */
+  absenden(name, r, los) {
+    return [!r.ok && h('p.leise', { key: 'g' }, r.text), h('button.knopf.haupt.breit', { key: 'los', type: 'button', 'aria-disabled': r.ok ? null : 'true', onclick: () => { if (r.ok) los(); else { this.antworten(r.text); this.malen(); } } }, ic('ok'), h('span', null, name))];
+  }
+
+  // ----- Häuser -----
+
+  hausAnsicht(id, alle) {
+    const t = this.haus(id), x = this.imp.haeuser?.get?.(id) ?? {}, mein = this.meinHaus(id), [, spruch] = this.hausArt(t), k = this.imp.konto;
+    const gegend = { 1: 'arme Gegend', 2: 'normale Gegend', 3: 'reiche Gegend' }[this.viertel(t.viertel)?.wohlstand], hin = this.abstand(t) > 140 && this.knopf('folgen', 'Hingehen', () => { this.schliessen(); this.r.ortWaehlen?.(id); }, { klasse: 'breit' });
+    const kauf = alle.filter((a) => a.befehl === 'hausKaufen'), erst = kauf.find((a) => !a.gesperrt && (a.zahlart === 'bank' ? k.bank : k.geld) >= (a.preis || 0)) ?? kauf[0], preis = x.preis ?? t.preis ?? erst?.preis;
+    const wo = h('p.kassenzettel', { key: 'wo' }, h('span', null, `${this.viertelName(t.viertel)}${gegend ? `, ${gegend}` : ''}`), preis > 0 && h('b', null, `${mein ? 'Wert ' : ''}${dollar(preis)}`)), bietet = text(x.satz ?? t.satz, 200) || spruch;
+    if (!mein) {
+      const fremd = x.besitzer != null;
+      return { titel: this.hausName(t), zeichen: 'wohnhaus', inhalt: [h('p.satz', { key: 's' }, bietet), wo,
+        fremd ? h('p.leise', { key: 'f' }, this.sichtbarerBesitzer(x.besitzer, t.viertel) ? `Das Haus gehört ${this.besitzerName(x.besitzer)}.` : 'Das Haus ist nicht mehr zu haben.') : !kauf.length && h('p.leise', { key: 'f' }, 'Zu verkaufen. Geh hin, um es zu kaufen.'),
+        this.sache({ id, liste: [...(erst ? [erst] : []), ...alle.filter((a) => a !== erst).map((a) => ({ ...a, mehr: true }))] }), hin] };
+    }
+    const zug = alle.filter((a) => a.befehl === 'umziehen'), nutzen = alle.filter((a) => a.befehl === 'hausNutzen'), rest = alle.filter((a) => !zug.includes(a) && !nutzen.includes(a));
+    const wahl = Object.fromEntries([...(x.nutzung ? [[x.nutzung, eigen(NUTZUNGEN, x.nutzung) ?? text(x.nutzung, 24)]] : []), ...nutzen.map((a) => [a.daten.nutzung, eigen(NUTZUNGEN, a.daten.nutzung) ?? text(a.text, 30)])]);
+    return { titel: this.hausName(t), zeichen: 'wohnhaus', inhalt: [h('p.satz', { key: 's' }, x.zuhause ? 'Hier wohnst du mit deiner Familie.' : bietet), wo,
+      (x.ware > 0 || x.geld > 0) && h('p.bestand', { key: 'v' }, h('span', null, ic('bar'), dollar(x.geld)), h('span', null, ic('ware'), `${n0(x.ware)} Pakete`)),
+      !x.zuhause && Object.keys(wahl).length > 0 && [h('h3', { key: 'nh' }, 'Was soll hier sein?'), h('div.ortswahl', { key: 'nutzung', role: 'group', 'aria-label': 'Was soll hier sein?' }, Object.entries(wahl).map(([w, name]) => h('button.knopf', { key: w, type: 'button', 'aria-pressed': String(w === x.nutzung), onclick: () => {
+        const a = nutzen.find((y) => y.daten.nutzung === w);
+        if (a?.gesperrt) { this.antworten(text(a.gesperrt, 200)); this.malen(); } else if (a && w !== x.nutzung) this.tun('hausNutzen', a.daten);
+      } }, name)))],
+      !x.zuhause && zug.length > 0 && this.knopf('laster', 'Hierher umziehen', () => this.oeffnen({ art: 'umzug', haus: id }), { klasse: 'haupt breit' }),
+      this.sache({ id, liste: rest }), hin] };
+  }
+
+  /** Was passiert mit dem, was zu Hause liegt? Ein Tipp genügt. */
+  umzugAnsicht(b) {
+    const t = this.haus(b.haus), k = this.imp.konto, alle = t ? this.moeglich(b.haus).filter((a) => a.befehl === 'umziehen') : [];
+    if (!alle.length || !this.meinHaus(b.haus)) return { titel: 'Umziehen', zeichen: 'laster', inhalt: h('p', null, 'Dorthin kannst du gerade nicht umziehen.') };
+    const texte = { selbst: ['auto', 'Selbst fahren', 'Alles in dein Auto. Hält dich jemand an, liegt es im Kofferraum.'], leute: ['leute', 'Leute fahren lassen', 'Du musst nichts tragen, aber unterwegs sind sie allein damit.'], bleibt: ['versteck', 'Alles dort lassen', 'Es bleibt am alten Ort, bis du es holst.'] };
+    const mit = alle.filter((a) => a.daten.mitnahme), leer = !(k.lagerWare >= 1 || k.lagerGeld >= 1);
+    const wege = leer ? [{ ...alle[0], daten: { ...alle[0].daten, mitnahme: 'bleibt' } }] : mit.length ? mit : Object.keys(texte).filter((m) => m !== 'leute' || this.leute().length).map((mitnahme) => ({ ...alle[0], daten: { ...alle[0].daten, mitnahme } }));
+    return { titel: 'Umziehen', zeichen: 'laster', inhalt: [
+      h('p.satz', { key: 's' }, `Dein neues Zuhause: ${this.hausName(t)}.`),
+      leer ? h('p', { key: 'l' }, 'Zu Hause liegt nichts, was mit muss.') : [h('p.bestand', { key: 'v' }, h('span', null, ic('bar'), dollar(k.lagerGeld)), h('span', null, ic('ware'), `${n0(k.lagerWare)} Pakete`)), h('h3', { key: 'h' }, 'Was passiert damit?')],
+      h('div.wahlen.umzug', { key: 'w' }, wege.map((a) => {
+        const [z, name, folge] = leer ? ['ok', 'Umziehen', 'Die Familie packt gleich mit an.'] : eigen(texte, a.daten.mitnahme) ?? ['laster', text(a.text, 60), ''], zu = typeof a.gesperrt === 'string' ? text(a.gesperrt, 160) : null;
+        return h('button.wahl', { key: a.daten.mitnahme, type: 'button', 'aria-disabled': zu ? 'true' : null, onclick: () => { if (zu) { this.antworten(zu); return this.malen(); } if (this.tun('umziehen', a.daten).ok !== false) this.zurueckMitAntwort(); } }, ic(z), h('span', null, h('b', null, name), h('small', null, zu ?? folge)));
+      })),
+      h('p.leise', { key: 'p' }, 'Wer deine alte Adresse kennt, steht danach vor der falschen Tür.'),
+    ] };
+  }
+
+  // ----- Wirte -----
+
+  eigenesLokal(id) { return id === 'klub' && this.imp.klub?.stufe > 0; }
+
+  /** Wer das Lokal führt, wie voll es ist und wie die Person zu dir steht. */
+  wirtTeil(id) {
+    const w = this.imp.bewohner, l = w?.wirte?.lokale?.get(id), z = l && w.zustand(id);
+    if (!z) return null;
+    const meins = this.eigenesLokal(id), v = l.vertrag, mehrere = [...w.wirte.lokale.values()].filter((x) => x.art === l.art).length > 1;
+    const haltung = l.gefehlt > 0 ? 'ist verärgert, weil Ware gefehlt hat' : l.bez < 25 ? 'kennt dich kaum' : l.bez < 45 ? 'wartet ab, ob auf dich Verlass ist' : l.bez < 70 ? 'arbeitet gern mit dir' : 'vertraut dir';
+    return h('div.wirt', { key: 'wirt' },
+      h('div.person', { key: 'person' }, this.portrait({ ...l.wirt, art: 'passant' }), h('div', null, h('strong', null, l.wirt.name), h('small', null, meins ? 'Führt deinen Laden' : 'Führt das Lokal'), !meins && l.will && h('small.beziehung', null, `${l.wirt.name} ${haltung}.`))),
+      h('p.satz', { key: 's' }, text(z.satz, 200)), l.will && z.publikum && h('p.leise', { key: 'pu' }, `Hierher kommen: ${z.publikum}.`), v && l.gebot > 0 && h('p.warnzeile', { key: 'g' }, ic('warnung'), 'Jemand anderes bietet mit. Bis morgen kannst du etwas dagegen tun.'),
+      this.bedarf([['Gäste', klemmen(w.gaeste(id) / ((GAESTEPLAETZE[l.art] ?? 60) * (mehrere ? 0.65 : 1)), 0, 1)], ...(l.will ? [['Vorrat', klemmen(z.bestand / l.ort.platz, 0, 1)]] : [])]),
+      l.will && h('p.kassenzettel', { key: 'v' }, h('span', null, v ? (v.holt ? 'Wird jeden Abend abgeholt' : 'Jeden Tag bis 18 Uhr bringen') : 'Keine feste Absprache'), v && h('b', null, `${n0(v.menge)} Pakete zu ${dollar(v.preis)}`)),
+      l.will && this.knopf('reden', v ? 'Absprache ändern' : 'Ware anbieten', () => this.oeffnen({ art: 'absprache', ort: id }), { klasse: 'haupt breit' }));
+  }
+
+  abspracheAnsicht(b) {
+    const w = this.imp.bewohner, l = w?.wirte?.lokale?.get(b.ort);
+    if (!l) return { titel: 'Niemand da', zeichen: 'reden', inhalt: h('p', null, 'Hier ist gerade niemand zu sprechen.') };
+    const { tag, platz } = l.ort, v = l.vertrag, meins = this.eigenesLokal(b.ort), mittel = klemmen(tag, 2, platz - 1), mengen = { klein: Math.max(1, Math.floor(mittel / 2)), mittel, gross: Math.min(platz, mittel * 2) };
+    const hoch = Math.round(meins ? w.wirte.ladenpreis(l) : w.wirte.hoechstpreis(l));
+    b.groesse ??= v ? Object.keys(mengen).reduce((x, y) => (Math.abs(mengen[y] - v.menge) < Math.abs(mengen[x] - v.menge) ? y : x)) : 'mittel';
+    b.preis ??= v?.preis ?? hoch; b.taeglich ??= true;
+    const daten = { ort: b.ort, menge: mengen[b.groesse], preis: meins ? hoch : b.preis, taeglich: b.taeglich }, r = w.befehl('beliefern', daten, true) ?? { ok: false, text: 'Das geht gerade nicht.' };
+    return { titel: `Absprache mit ${l.wirt.name}`, zeichen: 'reden', inhalt: [
+      h('h3', { key: 'h1' }, b.taeglich ? 'Wie viel am Tag?' : 'Wie viel?'), this.wahl('Menge', { klein: `Klein: ${mengen.klein}`, mittel: `Mittel: ${mengen.mittel}`, gross: `Groß: ${mengen.gross}` }, b.groesse, (x) => { b.groesse = x; }),
+      meins ? h('p.kassenzettel', { key: 'p' }, h('span', null, 'Dein Laden, dein Preis je Paket'), h('b', null, dollar(hoch))) : [this.zaehler('Preis je Paket', b.preis, { min: 1, max: 500, einheit: '$' }, (x) => { b.preis = x; }),
+        h('p.leise', { key: 'pl' }, `Mehr als etwa ${dollar(hoch)} zahlt ${l.wirt.name} gerade nicht. Billiger macht dich schwerer zu ersetzen.`)],
+      this.haken('Jeden Tag liefern', b.taeglich, (x) => { b.taeglich = x; }),
+      h('p.leise', { key: 'e' }, b.taeglich ? 'Bringen musst du oder jemand von dir, jeden Tag bis 18 Uhr. Nur der erste Wirt holt kleine Mengen selbst bei dir zu Hause ab.' : `Einmal, aus deiner Tasche. Du hast ${n0(this.imp.konto.ware)} Pakete dabei${r.ok && r.menge < daten.menge ? `, hier bleiben ${n0(r.menge)}` : ''}. Bezahlt wird, wenn die Gäste gekauft haben.`),
+    ], fuss: this.absenden(b.taeglich ? 'Abmachen' : 'Dalassen', r, () => { if (this.tun('beliefern', daten).ok !== false) this.zurueckMitAntwort(); }) };
   }
 
   /** Kleine Reihe „Jemanden schicken“ für alles, was moeglich() nicht schon anbietet. */
@@ -1378,19 +1556,20 @@ export class Oberflaeche {
   // ----- Orte -----
 
   ortAnsicht(b) {
-    const { id } = b, { fahren } = this.imp, alle = this.moeglich(id);
+    const { id } = b, { fahren } = this.imp, wirt = this.wirtTeil(id), alle = this.moeglich(id).filter((a) => !wirt || a.befehl !== 'beliefern' || (a.schickbar && !a.daten.taeglich));
     const auto = id === 'auto' ? fahren?.auto : fahren?.autos?.get(id), buendel = fahren?.buendel?.get(id);
     if (this.feld(id)) return this.feldAnsicht(id, alle);
+    if (this.haus(id)) return this.hausAnsicht(id, alle);
     if (auto) return { titel: eigen(FAHRZEUGE, auto.art) ?? 'Auto', zeichen: 'auto', inhalt: this.sache({ id, liste: alle, satz: this.autoSatz(auto) }) };
     if (buendel) return { titel: 'Etwas unter einer Plane', zeichen: 'plane', inhalt: [h('p', { key: 'p' }, 'Hier sollte es niemand finden. Draußen im Umland fragt keiner.'), this.taten(alle, id)] };
-    const o = this.karte().orte[id] ?? Object.values(KARTEN).map((k) => k.orte[id]).find(Boolean), [zeichen, spruch] = id === 'versteck' && this.imp.ich.karte !== 'stadt' ? ['versteck', 'Ein Dach und eine Tür, die schließt. Mehr brauchst du hier nicht.'] : ORTE[id] ?? ['ziel', ''];
+    const o = this.karte().orte[id] ?? Object.values(KARTEN).map((k) => k.orte[id]).find(Boolean), [zeichen, spruch] = id === 'versteck' && this.imp.ich.karte !== 'stadt' ? ['versteck', 'Ein Dach und eine Tür, die schließt. Mehr brauchst du hier nicht.'] : ORTE[id] ?? ORTE[ortsart(id)] ?? ['ziel', ''];
     const schicken = this.schickReihe({ ort: id }, alle, id === 'versteck' ? ['bringen', 'holen', 'beschuetzen'] : id === 'kontakt' || id === 'waffen' ? ['kaufen'] : Object.hasOwn(SENDER, id) ? ['bezahlen'] : []);
     const extra = id === 'polizei' ? this.wacheHinweis() : id === 'versteck' ? h('p.bestand', { key: 'v' }, h('span', null, ic('bar'), dollar(this.imp.konto.lagerGeld)), h('span', null, ic('ware'), `${n0(this.imp.konto.lagerWare)} Pakete`)) : null;
     return { titel: o?.name ?? 'Ort', zeichen, inhalt: [
       h('p.spruch', { key: 's' }, spruch), extra,
       Object.hasOwn(SENDER, id) && this.senderTeil(id),
-      this.lieferantTeil(id),
-      alle.length ? this.sache({ id, liste: alle.filter((a) => a.befehl !== 'senderMeldung'), mehr: schicken }) : !Object.hasOwn(SENDER, id) && h('p.leise', { key: 'n' }, 'Hier gibt es gerade nichts zu tun.'),
+      this.lieferantTeil(id), wirt,
+      alle.length ? this.sache({ id, liste: alle.filter((a) => a.befehl !== 'senderMeldung'), mehr: schicken }) : !wirt && !Object.hasOwn(SENDER, id) && h('p.leise', { key: 'n' }, 'Hier gibt es gerade nichts zu tun.'),
       o && this.abstand(o) > 140 && this.knopf('folgen', 'Hingehen', () => { this.schliessen(); this.r.ortWaehlen?.(id); }, { klasse: 'breit' }),
       !alle.length && schicken,
     ] };
@@ -1473,6 +1652,7 @@ export class Oberflaeche {
     for (const f of alle) if (!b.reihe.includes(f.id)) b.reihe.push(f.id);
     const arten = [...new Set(alle.map((f) => f.art))], zeigen = b.reihe.map((id) => alle.find((f) => f.id === id)).filter((f) => f && (!b.filter || b.filter === 'alle' || f.art === b.filter));
     const summe = alle.reduce((s, f) => s + (this.istBote(f) ? 0 : f.geld || 0), 0);
+    const trupps = this.trupps(), dort = trupps.reduce((n, m) => n + m.n, 0);
     const { kreise } = this.imp, haft = [...(kreise?.gefangen ?? [])], ringe = kreise?.kreis && alle.length > 2;
     return { titel: 'Deine Leute', zeichen: 'leute', inhalt: [
       ringe && this.wahl('Ansicht', { liste: 'Liste', kreise: 'Kreise' }, b.ansicht ?? 'liste', (w) => { b.ansicht = w; }),
@@ -1483,7 +1663,8 @@ export class Oberflaeche {
       alle.length > 6 && arten.length > 1 && this.wahl('Filter', { alle: 'Alle', ...Object.fromEntries(arten.map((a) => [a, ROLLEN[a] ?? a])) }, b.filter ?? 'alle', (w) => { b.filter = w; }),
       h('p.summe', { key: 's' }, h('span', null, `${alle.length} ${alle.length === 1 ? 'Person' : 'Leute'}`), h('b', null, summe > 0 ? `${dollar(summe)} zum Abholen` : 'Nichts abzuholen')),
       h('div.liste', { key: 'l' }, zeigen.map((f) => this.personZeile(f, () => this.oeffnen({ art: 'figur', id: f.id })))),
-      !alle.length && !haft.length && h('p.leise', { key: 'n' }, 'Noch niemand. Sprich Leute auf der Straße an.')],
+      trupps.length > 0 && (b.filter ?? 'alle') === 'alle' && h('section', { key: 'trupps' }, h('p.summe', null, h('span', null, trupps.length === 1 ? 'Eine Mannschaft' : `${trupps.length} Mannschaften`), h('b', null, `${n0(dort)} Leute`)), h('div.liste', null, trupps.map((m) => this.truppZeile(m)))),
+      !alle.length && !haft.length && !trupps.length && h('p.leise', { key: 'n' }, 'Noch niemand. Sprich Leute auf der Straße an.')],
       this.vorfallTeil(),
       alle.length > 0 && typeof kreise?.gerede === 'function' && h('p.spruch', { key: 'ruf' }, `Über dich sagt man: „${text(kreise.gerede(), 160)}“`),
     ] };
@@ -1533,9 +1714,11 @@ export class Oberflaeche {
     return { titel: 'Besitz', zeichen: 'besitz', inhalt: [
       (lager || felder.length > 0) && this.wahl('Bereich', { haus: 'Gebäude', ...(lager && { laster: 'Laster', plan: 'Fahrplan' }), ...(felder.length && { feld: 'Felder' }) }, seite, (w) => { b.seite = w; }),
       seite === 'haus' && [
+        this.haeuser().length > 0 && h('div.liste', { key: 'hl' }, this.haeuser().map((id) => { const x = this.imp.haeuser.get(id); return h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'ort', id }) }, h('span.ortzeichen', null, ic(x.zuhause ? 'versteck' : 'wohnhaus')), h('span.text', null, h('b', null, this.hausName(this.haus(id))), h('small', null, x.zuhause ? 'Hier wohnst du' : eigen(NUTZUNGEN, x.nutzung) ?? 'Steht leer'))); })),
+        this.karte().tueren?.some((t) => t.kaeuflich) && this.knopf('wohnhaus', 'Häuser zu verkaufen', () => this.oeffnen({ art: 'karte', filter: { kaufen: true } }), { klasse: 'breit' }),
         g.length > 0 && h('p.summe', { key: 's' }, h('span', null, `Bringt ${dollar(summe.e)} am Tag`), h('b', null, `wäscht ${dollar(summe.w)}`)),
         h('div.liste', { key: 'l' }, g.map(([id, x]) => h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'platz', id }) }, this.bauBild(x.art), h('span.text', null, h('b', null, this.ortName(id)), h('small', null, x.fertigIn > 0 ? `Im Bau, noch ${dauer(x.fertigIn)}` : MIT_LAGER.has(x.art) && log ? `Stufe ${x.stufe}, ${n0(log.bestand?.get(id))} Pakete` : `Stufe ${x.stufe}`)), x.schaden > 0.05 && h('span.plakette.schlecht', { key: 'p' }, 'Beschädigt')))),
-        !g.length && h('p.leise', { key: 'n' }, 'Noch nichts gebaut. Leere Bauplätze stehen auf der Karte. Du brauchst dafür Geld auf der Bank.'), !g.length && this.knopf('karte', 'Bauplätze zeigen', () => this.oeffnen({ art: 'karte' }), { klasse: 'breit' })],
+        !g.length && h('p.leise', { key: 'n' }, 'Noch nichts gebaut. Leere Bauplätze stehen auf der Karte. Du brauchst dafür Geld auf der Bank.'), !g.length && this.knopf('karte', 'Bauplätze zeigen', () => this.oeffnen({ art: 'karte', filter: { kaufen: true } }), { klasse: 'breit' })],
       seite === 'laster' && [h('div.liste', { key: 'la' }, laster.map((f) => h('button.zeile', { key: f.id, type: 'button', onclick: () => this.fahrzeugOeffnen(f.id) }, h('span.ortzeichen', null, ic('laster')), h('span.text', null, h('b', null, FAHRZEUGE[f.art] ?? 'Laster'), h('small', null, `${eigen(ZUSTAND, f.zustand) ?? 'wartet'}, ${n0(f.ladung)} Pakete, Ziel: ${this.lasterZiel(f)}`)), f.warnung > 0 && h('span.plakette.schlecht', { key: 'w' }, 'Kontrolle')))), !laster.length && h('p.leise', { key: 'n' }, 'Laster kaufst du in deinem Lager.')],
       seite === 'feld' && [Object.entries(this.markt.rohware ?? {}).filter(([, n]) => n >= 1).map(([k, n]) => h('p.summe', { key: `fr-${k}` }, h('span', null, `Rohware fürs Labor, ${text(KARTEN[k]?.name ?? k, 24)}`), h('b', null, n0(n)))),
         h('div.liste', { key: 'fl' }, felder.map(([id, f]) => h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'ort', id }) }, h('span.ortzeichen', null, ic('baum')), h('span.text', null, h('b', null, this.feldName(id)), this.balken(f.reife || 0, 'Reife')), f.zustand === 'reif' ? h('span.plakette.gut', { key: 'p' }, 'Reif') : (f.bedarf?.wasser ?? 1) < 0.3 && h('span.plakette.schlecht', { key: 'p' }, 'Trocken')))),
@@ -1695,73 +1878,222 @@ export class Oberflaeche {
 
   // ---------- Karte ----------
 
+  /** Polizei, Rivalen und Mitspieler: nur, was jemand gemeldet hat. Je älter, desto blasser. */
+  sichtungen(kid) {
+    const { zeit = 0 } = this.imp;
+    return [...(this.imp.sichtungen ?? [])].filter(([, x]) => x && x.karte === kid && Number.isFinite(x.x + x.y)).map(([id, x]) => ({ ...x, id, alt: Math.max(0, x.zeit > 1e11 ? (Date.now() - x.zeit) / 1000 : zeit - x.zeit) })).filter((x) => x.alt < SICHTUNG_BIS).map((x) => ({ ...x, blass: Math.max(0.25, 1 - x.alt / SICHTUNG_BIS) }));
+  }
+
+  /** Wem ein fremdes Gebäude gehört, sieht man nur in Vierteln, die man kennt. */
+  sichtbarerBesitzer(besitzer, viertel) { return besitzer === 'ich' || (besitzer != null && this.kennt(viertel)) ? besitzer : null; }
+
   karteAnsicht(b) {
     const k = this.karte(), kid = this.karteId(), W = k.breite * FELD, H = k.hoehe * FELD, { imp } = this, { ich } = imp;
-    const { modus } = b;
-    b.zoom ??= this.schmal.matches ? 2 : 1;
-    const pct = (x, y) => `left:${((x / W) * 100).toFixed(2)}%;top:${((y / H) * 100).toFixed(2)}%`;
-    const punkte = [];   // alles Antippbare, das Wichtigste zuletzt
-    const marke = (wahl, x, y, klasse, zeichen, name) => {
-      punkte.push({ ...wahl, x, y, name });
-      const an = b.wahl?.art === wahl.art && b.wahl.id === wahl.id;
-      return h('button.marke-karte', { key: `${wahl.art}-${wahl.id}`, type: 'button', tabindex: ['ort', 'fahrzeug', 'figur'].includes(wahl.art) ? null : '-1', klasse: `${klasse} ${an ? 'gewaehlt' : ''}`, style: pct(x, y), 'aria-label': name, title: name, onclick: (e) => { if (e.detail === 0) this.karteGetippt(b, { ...wahl, x, y }); } }, zeichen && ic(zeichen));
-    };
-    const marken = [], laster = this.meineLaster();
-    if (kid === 'stadt') for (const p of k.bauplaetze ?? []) { const g = imp.bauten?.get(p.id); marken.push(marke({ art: 'platz', id: p.id }, p.x, p.y - 60, `platz ${g?.art ? this.besitzerKlasse(g.besitzer) : 'leer'}`, g?.art ? { hotel: 'hotel', schule: 'schule', spielplatz: 'spielplatz', lager: 'lager', landebahn: 'landebahn', laden: 'laden' }[g.art] ?? 'wohnhaus' : null, this.ortName(p.id))); }
-    for (const [id, o] of Object.entries(k.orte)) marken.push(marke({ art: 'ort', id }, o.x, o.y - 40, 'ort', ORTE[id]?.[0] ?? 'ziel', id === 'versteck' ? this.ortName(id) : o.name));
-    for (const f of k.felder ?? []) marken.push(marke({ art: 'ort', id: f.id }, f.x, f.y - 40, `platz ${this.feld(f.id)?.besitzer ? this.besitzerKlasse(this.feld(f.id).besitzer) : 'leer'}`, this.feld(f.id)?.besitzer === 'ich' ? 'baum' : null, this.feldName(f.id)));
-    for (const r of imp.fahren?.radar ?? []) marken.push(h('span.marke-karte.blitzer', { key: `r-${r.x}-${r.y}`, style: pct(r.x, r.y), title: 'Bekannte Radarfalle' }, ic('blitzer')));
-    for (const w of this.wissen()) if (w.ort && Number.isFinite(w.ort.x) && w.bestaetigt !== false && !['radar', 'hitze'].includes(w.thema)) marken.push(h('span.marke-karte.gehoert', { key: `w-${w.id}`, style: pct(w.ort.x, w.ort.y), title: `${text(w.text, 100)} (${this.alter(w.zeit)})` }, ic(THEMEN[w.thema]?.[0] ?? 'ohr')));
-    for (const f of this.leute()) if (f.karte === ich.karte && !this.istBote(f)) marken.push(marke({ art: 'figur', id: f.id }, f.x, f.y, `figur ${(this.problem(f)?.[0] ?? 0) >= 70 ? 'not' : ''}`, null, f.name));
-    if (kid === 'stadt') for (const f of this.fahrzeuge()) if (f.besitzer === 'ich') marken.push(marke({ art: 'fahrzeug', id: f.id }, f.x, f.y, `laster ${f.warnung > 0 ? 'not' : ''}`, 'laster', FAHRZEUGE[f.art])); else if (f.gesichtet && ['streife', 'militaer'].includes(f.art)) marken.push(h('span.marke-karte.streife', { key: `s-${f.id}`, style: pct(f.x, f.y), title: 'Streife, gerade gesehen' }, ic('polizei')));
-    for (const a of imp.fahren?.autos?.values() ?? []) if (a !== imp.fahren.auto && a.karte === ich.karte) marken.push(marke({ art: 'ort', id: a.id }, a.x, a.y, 'auto', 'auto', 'Dein Auto'));
-    marken.push(h('span.marke-karte.ich', { key: 'ich', style: pct(ich.x, ich.y), title: 'Du' }));
-    b.punkte = punkte;
+    const { modus } = b, m = this.kartenmass(b, W, H), { skala } = m;
+    // Alles, was ein Zeichen bekommt, mit Gruppe. `fest` bleibt immer einzeln stehen.
+    const roh = [], dazu = (gruppe, art, id, x, y, klasse, zeichen, name, fest) => roh.push({ gruppe, art, id, x, y, klasse, zeichen, name, fest });
+    for (const p of k.bauplaetze ?? []) {
+      const g = kid === 'stadt' ? imp.bauten?.get(p.id) : null, wer = this.sichtbarerBesitzer(g?.besitzer, p.viertel);
+      if (g?.art && !wer) continue;
+      dazu(g?.art ? 'besitz' : 'kaufen', 'platz', p.id, p.x, p.y - 60, `platz ${g?.art ? this.besitzerKlasse(wer) : 'leer'}`, g?.art ? (Object.hasOwn(Z, g.art) ? g.art : 'wohnhaus') : null, this.ortName(p.id));
+    }
+    for (const t of k.tueren ?? []) {
+      const x = imp.haeuser?.get?.(t.id), mein = this.meinHaus(t.id);
+      if (mein && !x.zuhause) dazu('besitz', 'haus', t.id, t.x, t.y - 40, 'platz ich', 'wohnhaus', this.hausName(t));
+      else if (!mein && t.kaeuflich && x?.besitzer == null) dazu('kaufen', 'haus', t.id, t.x, t.y - 40, 'platz kauf', 'wohnhaus', `Zu verkaufen: ${this.hausName(t)}`);
+    }
+    const lokale = new Set((k.lokale ?? []).map((l) => l.id));
+    for (const [id, o] of Object.entries(k.orte)) dazu(lokale.has(id) ? 'lokale' : 'wichtig', 'ort', id, o.x, o.y - 40, `ort ${id === 'versteck' ? 'heim' : ''}`, (ORTE[id] ?? ORTE[ortsart(id)])?.[0] ?? 'ziel', id === 'versteck' ? this.ortName(id) : o.name, id === 'versteck');
+    for (const f of k.felder ?? []) { const wer = this.sichtbarerBesitzer(this.feld(f.id)?.besitzer, f.viertel); dazu(wer ? 'besitz' : 'kaufen', 'ort', f.id, f.x, f.y - 40, `platz ${wer ? this.besitzerKlasse(wer) : 'leer'}`, wer === 'ich' ? 'baum' : null, this.feldName(f.id)); }
+    for (const f of this.leute()) if (f.karte === ich.karte && !this.istBote(f)) { const not = (this.problem(f)?.[0] ?? 0) >= 70; dazu('leute', 'figur', f.id, f.x, f.y, `figur ${not ? 'not' : ''}`, null, f.name, not); }
+    if (kid === 'stadt') for (const f of this.meineLaster()) dazu('leute', 'fahrzeug', f.id, f.x, f.y, `laster ${f.warnung > 0 ? 'not' : ''}`, 'laster', FAHRZEUGE[f.art], true);
+    for (const a of imp.fahren?.autos?.values() ?? []) if (a !== imp.fahren.auto && a.karte === ich.karte) dazu('leute', 'ort', a.id, a.x, a.y, 'auto', 'auto', 'Dein Auto', true);
 
-    const viertel = this.gebiete().map((v) => {
-      const bekannt = this.kennt(v.id), w = this.weiss('hitze', v.id), besitzer = bekannt ? this.besitzerKlasse(imp.gebiete.get(v.id)?.besitzer) : 'unbekannt';
-      return h('div.viertel', { key: v.id, klasse: `${besitzer} ${b.wahl?.id === v.id ? 'gewaehlt' : ''}`, style: `${pct(v.x, v.y)};width:${(v.b / W) * 100}%;height:${(v.h / H) * 100}%` }, h('span', null, v.name, w && h('i.hitze', { klasse: `h${w.wert}` }, this.hitzeWort(w.wert))));
-    });
-    const wege = laster.filter((f) => f.route?.length).map((f) => h('polyline', { key: f.id, points: [{ x: f.x, y: f.y }, ...f.route].map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(' '), class: b.wahl?.id === f.id ? 'an' : '' }));
-    const zoomen = (z) => { b.zoom = klemmen(z, 1, 4); b.mitte = false; this.malen(); };
+    const namen = this.gebiete().map((v) => this.viertelSchild(v, skala)), gewaehlt = (p) => b.wahl?.art === p.art && b.wahl.id === p.id;
+    const da = Object.keys(KARTENGRUPPEN).filter((g) => roh.some((p) => p.gruppe === g)), an = (g) => b.filter?.[g] ?? (modus && (g !== 'kaufen' || modus.arten.includes('platz')) ? true : this.kartenfilter[g] ?? (g !== 'kaufen' || kid !== 'stadt'));
+    const punkte = b.punkte = this.haeufen(roh.filter((p) => p.fest || gewaehlt(p) || an(p.gruppe)).map((p) => ({ ...p, ...ausweichen(p.x * skala, p.y * skala, p.art === 'figur' ? 11 : 14, namen), fest: p.fest || gewaehlt(p) })).filter((p) => p.fest || !p.zu));
+    const pos = (x, y) => `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px`, bei = (x, y) => { const q = ausweichen(x * skala, y * skala, 14, namen); return pos(q.px, q.py); };
+    const marken = punkte.map((p) => h('button.marke-karte', { key: `${p.art}-${p.id}`, type: 'button', tabindex: ['platz', 'haus'].includes(p.art) ? '-1' : null, klasse: `${p.klasse} ${gewaehlt(p) ? 'gewaehlt' : ''}`, style: pos(p.px, p.py), 'aria-label': p.name, title: p.name, onclick: (e) => { if (e.detail === 0) this.karteGetippt(b, p); } }, p.zeichen && ic(p.zeichen), p.teile && h('b', null, p.teile.length)));
+    for (const r of imp.fahren?.radar ?? []) marken.push(h('span.marke-karte.blitzer', { key: `r-${r.x}-${r.y}`, style: bei(r.x, r.y), title: 'Bekannte Radarfalle' }, ic('blitzer')));
+    for (const w of this.wissen()) if (w.ort && Number.isFinite(w.ort.x) && w.bestaetigt !== false && !['radar', 'hitze'].includes(w.thema)) marken.push(h('span.marke-karte.gehoert', { key: `w-${w.id}`, style: bei(w.ort.x, w.ort.y), title: `${text(w.text, 100)} (${this.alter(w.zeit)})` }, ic(THEMEN[w.thema]?.[0] ?? 'ohr')));
+    for (const x of this.sichtungen(kid)) { const [zeichen, name] = eigen(SICHTUNGEN, x.art) ?? ['auge', 'Jemand']; marken.push(h('span.marke-karte.streife', { key: `s-${x.id}`, style: `${bei(x.x, x.y)};opacity:${x.blass.toFixed(2)}`, title: `${name}, ${this.alter(x.zeit)}${x.quelle ? `, gemeldet: ${text(x.quelle, 30)}` : ''}` }, ic(zeichen))); }
+    marken.push(h('span.marke-karte.ich', { key: 'ich', style: pos(ich.x * skala, ich.y * skala), title: 'Du' }));
+
+    const viertel = namen.map(({ v, besitzer }) => h('div.viertel', { key: v.id, klasse: `${besitzer} ${b.wahl?.id === v.id ? 'gewaehlt' : ''}`, style: `${pos(v.x * skala, v.y * skala)};width:${(v.b * skala).toFixed(1)}px;height:${(v.h * skala).toFixed(1)}px` }));
+    const schilder = namen.map((n) => h('div.viertelname', { key: `n-${n.v.id}`, style: `${pos(n.mx, n.my)};font-size:${n.schrift.toFixed(1)}px` }, h('span', null, n.zeilen.map((z) => h('span', null, z))), n.hitze && h('i.hitze', { klasse: `h${n.hitze.wert}` }, this.hitzeWort(n.hitze.wert))));
+    const wege = this.meineLaster().filter((f) => f.route?.length).map((f) => h('polyline', { key: f.id, points: [{ x: f.x, y: f.y }, ...f.route].map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(' '), class: b.wahl?.id === f.id ? 'an' : '' }));
+    const filtern = (g) => { const neu = !an(g); if (modus || b.filter && g in b.filter) b.filter = { ...b.filter, [g]: neu }; if (!modus) { this.kartenfilter[g] = neu; this.merken('kartenfilter', this.kartenfilter); } this.malen(); };
     return { titel: modus?.frage ?? k.name ?? 'Karte', zeichen: modus ? 'ziel' : 'karte', klasse: 'breit', inhalt: [
       h('div.kartenrahmen', { key: `k-${kid}` },
-        h('div.kartenlauf', { key: 'lauf', ref: (el) => { b.lauf = el; requestAnimationFrame(() => this.karteMitte(b, W, H)); }, 'data-zoom': b.zoom },
-          h('div.kartenblatt', { style: `--zoom:${b.zoom};--seite:${(k.breite / k.hoehe).toFixed(4)}`, onclick: (e) => this.karteKlick(e, b, W, H) },
-            h('canvas', { key: 'c', width: k.breite * 10, height: k.hoehe * 10, 'aria-hidden': 'true', ref: (el) => kartenbild(el, k) }), viertel,
-            h('svg.wege', { key: 'w', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, wege), marken)),
-        h('div.zoom', { key: 'z' }, h('button.rund', { type: 'button', 'aria-label': 'Näher', onclick: () => zoomen(b.zoom + 1) }, ic('plus')), h('button.rund', { type: 'button', 'aria-label': 'Weiter weg', onclick: () => zoomen(b.zoom - 1) }, ic('minus')))),
-      h('div.kartendetail', { key: 'd', klasse: b.wahl ? 'offen' : '' }, modus ? h('p.tippe', { key: 'f' }, ic('ziel'), h('span', null, `Tippe auf der Karte an: ${this.artenText(modus.arten)}.`)) : this.kartendetail(b)),
+        da.length > 1 && h('div.kartenfilter', { key: 'filter', role: 'group', 'aria-label': 'Was die Karte zeigt' }, da.map((g) => h('button', { key: g, type: 'button', 'aria-pressed': String(!!an(g)), onclick: () => filtern(g) }, ic(KARTENGRUPPEN[g][0]), h('span', null, KARTENGRUPPEN[g][1])))),
+        h('div.kartenlauf', { key: 'lauf', ref: (el) => { b.lauf = el; requestAnimationFrame(() => { if (!el.isConnected) return; const { sicht } = b; this.malen(); this.karteMitte(b, sicht); }); }, ...this.kartenGriff(b, W, H) },
+          h('div.kartenblatt', { style: `width:${(W * skala).toFixed(1)}px;height:${(H * skala).toFixed(1)}px`, onclick: (e) => this.karteKlick(e, b) },
+            h('canvas', { key: 'c', 'aria-hidden': 'true', ref: (el) => kartenbild(el, k, Math.min(10, Math.floor(2400 / k.breite))) }), viertel,
+            h('svg.wege', { key: 'w', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, wege), marken, schilder)),
+        h('div.zoom', { key: 'z' }, [['plus', 'Näher', () => this.karteZoomen(b, W, H, 1.6)], ['minus', 'Weiter weg', () => this.karteZoomen(b, W, H, 1 / 1.6)], ['folgen', 'Zu mir', () => { b.skala = Math.max(b.skala, m.anfang); this.malen(); this.karteMitte(b, imp.ich); }]].map(([z, name, los]) => h('button.rund', { key: z, type: 'button', 'aria-label': name, title: name, onclick: los }, ic(z))))),
+      h('div.kartendetail', { key: 'd', klasse: b.wahl ? 'offen' : '' }, b.wahl?.art === 'haufen' ? this.haufenDetail(b) : modus ? h('p.tippe', { key: 'f' }, ic('ziel'), h('span', null, `Tippe auf der Karte an: ${this.artenText(modus.arten)}.`)) : this.kartendetail(b)),
     ] };
+  }
+
+  /** skala: Bildpunkte je Weltpunkt. Die kleinste zeigt die ganze Karte, die erste etwa die eigene Nachbarschaft. */
+  kartenmass(b, W, H) {
+    const el = b.lauf?.isConnected ? b.lauf : null, breit = el?.clientWidth || 360, hoch = el?.clientHeight || 360;
+    const min = Math.min(breit / W, hoch / H), max = Math.max(0.3, min), anfang = klemmen(Math.min(breit, hoch) / 3000, min, max);
+    if (el) b.skala = klemmen(b.gemessen ? b.skala : anfang, min, max);
+    else b.skala ??= anfang;
+    b.gemessen ||= !!el;
+    return { min, max, anfang, skala: b.skala };
+  }
+
+  /** Name in der Mitte des Viertels, klein genug, dass er hineinpasst. Zeichen weichen diesem Feld aus. */
+  viertelSchild(v, skala) {
+    const breit = Math.max(30, v.b * skala - 8), worte = v.name.split(' '), lang = Math.max(...worte.map((w) => w.length)), schrift = klemmen(Math.min(v.b * skala / 9, breit / (lang * 0.62)), 8.5, 16), zeilen = [];
+    for (const w of worte) { const letzte = zeilen.at(-1); if (letzte && (letzte.length + w.length + 1) * schrift * 0.62 <= breit) zeilen[zeilen.length - 1] = `${letzte} ${w}`; else zeilen.push(w); }
+    const bekannt = this.kennt(v.id), hitze = v.b * skala > 80 && v.h * skala > 60 ? this.weiss('hitze', v.id) : null, mx = (v.x + v.b / 2) * skala, my = (v.y + v.h / 2) * skala;
+    const w = Math.max(hitze ? 74 : 0, Math.max(...zeilen.map((z) => z.length)) * schrift * 0.62), hoch = zeilen.length * schrift * 1.12 + (hitze ? 22 : 0);
+    return { v, zeilen, schrift, hitze, mx, my, x0: mx - w / 2, x1: mx + w / 2, y0: my - hoch / 2, y1: my + hoch / 2, besitzer: bekannt ? this.besitzerKlasse(this.imp.gebiete.get(v.id)?.besitzer) : 'unbekannt' };
+  }
+
+  /** Was sich auf dem Schirm überdecken würde, wird ein Zeichen mit einer Zahl. */
+  haeufen(l) {
+    const raus = [];
+    for (const p of [...l.filter((x) => x.fest), ...l.filter((x) => !x.fest)]) {
+      const leute = p.art === 'figur', nah = p.fest ? null : raus.find((q) => !q.fest && leute === q.leute && Math.hypot(q.px - p.px, q.py - p.py) < (leute ? 13 : 27));
+      if (nah) nah.teile.push(p); else raus.push({ ...p, leute, teile: [p] });
+    }
+    return raus.map(({ teile, ...p }) => (teile.length < 2 ? p : { ...p, art: 'haufen', klasse: `haufen ${p.leute ? 'figuren' : ''}`, zeichen: p.leute || teile.some((t) => t.zeichen !== p.zeichen) ? null : p.zeichen, name: `${teile.length} ${p.leute ? 'Leute' : 'Orte'} dicht beieinander`, teile }));
+  }
+
+  haufenDetail(b) {
+    const arten = b.modus?.arten;
+    return h('div', { key: 'haufen' }, h('h3', null, 'Dicht beieinander'), h('div.liste', null, b.wahl.teile.filter((p) => !arten || arten.includes(p.art)).map((p) => h('button.zeile', { key: `${p.art}-${p.id}`, type: 'button', onclick: () => this.karteGetippt(b, p) }, h('span.ortzeichen', null, ic(p.zeichen ?? (p.art === 'figur' ? 'leute' : 'hammer'))), h('span.text', null, h('b', null, text(p.name, 50)))))));
+  }
+
+  /** Ziehen mit der Maus, Zoomen mit Rad oder zwei Fingern. Mit einem Finger schiebt der Browser selbst. */
+  kartenGriff(b, W, H) {
+    const ort = (x, y) => { const q = b.lauf.getBoundingClientRect(); return [x - q.left, y - q.top]; };
+    const finger = (e) => { const [p, q] = e.touches; return { weit: Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY), x: (p.clientX + q.clientX) / 2, y: (p.clientY + q.clientY) / 2 }; };
+    return {
+      onpointerdown: (e) => { b.gezogen = false; b.zug = e.pointerType === 'mouse' && e.button === 0 ? { x: e.clientX, y: e.clientY, l: b.lauf.scrollLeft, t: b.lauf.scrollTop } : null; },
+      onpointermove: (e) => {
+        const z = b.zug;
+        if (!z || !b.gezogen && Math.hypot(e.clientX - z.x, e.clientY - z.y) < 5) return;
+        if (!b.gezogen) { b.gezogen = true; b.lauf.setPointerCapture?.(e.pointerId); }
+        b.lauf.scrollLeft = z.l + z.x - e.clientX; b.lauf.scrollTop = z.t + z.y - e.clientY;
+      },
+      onpointerup: () => { b.zug = null; }, onpointercancel: () => { b.zug = null; },
+      onwheel: (e) => { e.preventDefault(); this.karteZoomen(b, W, H, Math.exp(-klemmen(e.deltaY * (e.deltaMode ? 30 : 1), -120, 120) * 0.0025), ...ort(e.clientX, e.clientY)); },
+      ontouchstart: (e) => { b.zange = e.touches.length === 2 ? finger(e) : null; },
+      ontouchmove: (e) => { if (e.touches.length !== 2 || !b.zange) return; e.preventDefault(); const f = finger(e); b.gezogen = true; this.karteZoomen(b, W, H, f.weit / b.zange.weit, ...ort(f.x, f.y)); b.zange = f; },
+      ontouchend: () => { b.zange = null; },
+      onscroll: () => { const el = b.lauf; if (el.isConnected && b.gemessen) b.sicht = { x: (el.scrollLeft + el.clientWidth / 2) / b.skala, y: (el.scrollTop + el.clientHeight / 2) / b.skala }; },
+    };
+  }
+
+  /** Der Punkt unter dem Zeiger bleibt beim Zoomen stehen. */
+  karteZoomen(b, W, H, faktor, x = b.lauf.clientWidth / 2, y = b.lauf.clientHeight / 2) {
+    const el = b.lauf, rand = (s) => [Math.max(0, (el.clientWidth - W * s) / 2), Math.max(0, (el.clientHeight - H * s) / 2)];
+    const alt = b.skala, [ax, ay] = rand(alt), wx = (el.scrollLeft + x - ax) / alt, wy = (el.scrollTop + y - ay) / alt;
+    b.skala = alt * faktor;
+    this.malen();
+    const [nx, ny] = rand(b.skala);
+    el.scrollLeft = wx * b.skala + nx - x; el.scrollTop = wy * b.skala + ny - y;
+  }
+
+  // ----- Minikarte -----
+
+  minikarte() {
+    const knopf = document.createElement('button'), boden = document.createElement('canvas'), punkte = document.createElement('canvas');
+    knopf.type = 'button'; knopf.className = 'minikarte'; knopf.setAttribute('aria-label', 'Karte öffnen'); knopf.title = 'Karte öffnen';
+    knopf.append(boden, punkte);
+    knopf.addEventListener('click', () => this.umschalten('karte'));
+    this.mini = { knopf, boden, punkte, groesse: 0, ab: 0 };
+    new ResizeObserver(() => { this.mini.groesse = knopf.clientWidth; this.mini.bild = null; this.mini.ab = 0; }).observe(knopf);
+    return knopf;
+  }
+
+  /** Die Stadt wird einmal gemalt, Reviere nur bei Änderung, die Punkte höchstens fünfmal je Sekunde. */
+  miniMalen() {
+    const m = this.mini, k = this.karte(), kid = this.karteId(), jetzt = performance.now();
+    if (jetzt < m.ab) return;
+    m.ab = jetzt + 190;
+    if (m.karte !== kid) { m.karte = kid; m.bild = null; m.knopf.style.setProperty('--seite', (k.breite / k.hoehe).toFixed(4)); m.groesse = m.knopf.clientWidth; }
+    if (!m.groesse) return;
+    if (!m.bild) {
+      const dicht = Math.min(3, devicePixelRatio || 1), gross = document.createElement('canvas');
+      m.s = (m.groesse * dicht) / (k.breite * FELD); m.dicht = dicht;
+      for (const c of [m.boden, m.punkte, m.bild = document.createElement('canvas')]) { c.width = Math.round(m.groesse * dicht); c.height = Math.round(k.hoehe * FELD * m.s); }
+      kartenbild(gross, k, 4);
+      const c = m.bild.getContext('2d');
+      c.imageSmoothingQuality = 'high'; c.drawImage(gross, 0, 0, m.bild.width, m.bild.height);
+      m.reviere = null;
+    }
+    const { s } = m, wem = this.gebiete().map((v) => (this.kennt(v.id) ? this.besitzerKlasse(this.imp.gebiete.get(v.id)?.besitzer) : '')), stand = wem.join();
+    if (stand !== m.reviere) {
+      m.reviere = stand;
+      const c = m.boden.getContext('2d');
+      c.drawImage(m.bild, 0, 0);
+      this.gebiete().forEach((v, i) => { const farbe = eigen(GEBIETSFARBE, wem[i]); if (!farbe) return; c.fillStyle = farbe; c.globalAlpha = 0.38; c.fillRect(v.x * s, v.y * s, v.b * s, v.h * s); c.globalAlpha = 1; c.strokeStyle = farbe; c.lineWidth = m.dicht; c.strokeRect(v.x * s, v.y * s, v.b * s, v.h * s); });
+    }
+    const c = m.punkte.getContext('2d'), { ich, fahren } = this.imp, gross = (m.groesse > 120 ? 1.3 : 1) * m.dicht;
+    const punkt = (x, y, r, farbe, rand) => { c.beginPath(); c.arc(x * s, y * s, r * gross, 0, 7); if (rand) { c.lineWidth = 1.6 * gross; c.strokeStyle = rand; c.stroke(); } c.fillStyle = farbe; c.fill(); };
+    const kasten = (x, y, r, farbe) => { c.fillStyle = '#2b1a10'; c.fillRect(x * s - (r + 0.8) * gross, y * s - (r + 0.8) * gross, (r + 0.8) * 2 * gross, (r + 0.8) * 2 * gross); c.fillStyle = farbe; c.fillRect(x * s - r * gross, y * s - r * gross, r * 2 * gross, r * 2 * gross); };
+    c.clearRect(0, 0, m.punkte.width, m.punkte.height);
+    for (const id of this.haeuser()) { const t = this.haus(id); if (k.tueren?.includes(t)) kasten(t.x, t.y, 1.5, '#fff2d2'); }
+    if (kid === 'stadt') for (const [id] of this.bauten()) { const p = this.platz(id); if (p) kasten(p.x, p.y, 1.5, '#fff2d2'); }
+    if (k.orte.versteck) kasten(k.orte.versteck.x, k.orte.versteck.y, 2, '#ffc443');
+    for (const z of this.zielpunkte(k)) { punkt(z.x, z.y, 3.4, 'rgba(255,196,67,.25)', '#2b1a10'); punkt(z.x, z.y, 1.6, '#ffc443', '#2b1a10'); }
+    for (const x of this.sichtungen(kid)) { c.globalAlpha = x.blass; punkt(x.x, x.y, 1.9, '#26324c', '#fff'); }
+    c.globalAlpha = 1;
+    if (kid === 'stadt') for (const f of this.fahrzeuge()) if (f.besitzer === 'ich') punkt(f.x, f.y, 1.5, '#1c5c74', '#fff');
+    for (const f of this.imp.figuren.values()) if (f.karte === kid && this.eigene(f) && !this.istBote(f)) punkt(f.x, f.y, 1.2, '#c8391f', '#fff');
+    const wo = fahren?.auto ?? ich;
+    punkt(wo.x, wo.y, 2.7, '#c8391f', '#fff');
+  }
+
+  /** Wohin die offenen Ziele führen, soweit sie einen Ort haben. */
+  zielpunkte(k) {
+    return (this.imp.auftraege ?? []).filter((a) => !a.fertig).map(({ ziel: z }) => {
+      if (Number.isFinite(z?.x + z?.y)) return !z.karte || KARTEN[z.karte] === k ? z : null;
+      const v = k.viertel.find((x) => x.id === z?.viertel);
+      return eigen(k.orte, z?.ort) ?? (v ? { x: v.x + v.b / 2, y: v.y + v.h / 2 } : null);
+    }).filter(Boolean);
   }
 
   artenText(arten) { return arten ? arten.map((a) => ({ figur: 'eine Person', ort: 'einen Ort', platz: 'ein Gebäude', viertel: 'ein Viertel', punkt: 'eine Stelle' }[a])).filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' oder $1') : 'eine Stelle'; }
 
-  karteMitte(b, W, H) {
+  karteMitte(b, p) {
     const el = b.lauf;
     if (!el?.isConnected) return;
-    const f = b.wahl?.art === 'fahrzeug' && this.imp.logistik?.fahrzeuge?.get(b.wahl.id), p = f || this.imp.ich;
-    el.scrollLeft = (p.x / W) * el.scrollWidth - el.clientWidth / 2;
-    el.scrollTop = (p.y / H) * el.scrollHeight - el.clientHeight / 2;
-    b.mitte = true;
+    p ??= (b.wahl?.art === 'fahrzeug' && this.imp.logistik?.fahrzeuge?.get(b.wahl.id)) || this.imp.ich;
+    el.scrollLeft = p.x * b.skala - el.clientWidth / 2;
+    el.scrollTop = p.y * b.skala - el.clientHeight / 2;
   }
 
   /** Ein Tipp nimmt das nächste Ziel im Umkreis eines Fingers, sonst das Viertel. */
-  karteKlick(e, b, W, H) {
-    if (e.detail === 0) return; // Tastatur, siehe marke()
-    const r = e.currentTarget?.getBoundingClientRect?.() ?? e.target.closest('.kartenblatt').getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H, weit = (22 / r.width) * W;
-    const arten = b.modus?.arten, naechste = b.punkte.filter((p) => !arten || arten.includes(p.art)).map((p) => ({ ...p, d: Math.hypot(p.x - x, p.y - y) * (p.art === 'fahrzeug' ? 0.6 : 1) })).filter((p) => p.d < weit).sort((p, q) => p.d - q.d)[0];
-    if (naechste) return this.karteGetippt(b, naechste);
+  karteKlick(e, b) {
+    if (e.detail === 0 || b.gezogen) return; // Tastatur, siehe karteAnsicht, oder das Ende eines Zugs
+    const r = b.lauf.querySelector('.kartenblatt').getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, x = px / b.skala, y = py / b.skala;
+    const arten = b.modus?.arten, passt = (p) => !arten || arten.includes(p.art) || p.teile?.some((t) => arten.includes(t.art));
+    const naechste = b.punkte.filter(passt).map((p) => ({ p, d: Math.hypot(p.px - px, p.py - py) * (p.art === 'fahrzeug' ? 0.6 : 1) })).filter((q) => q.d < 22).sort((p, q) => p.d - q.d)[0];
+    if (naechste) return this.karteGetippt(b, naechste.p);
     const v = this.viertelAn(x, y);
     if (arten?.includes('punkt')) return b.modus.fertig({ x: Math.round(x), y: Math.round(y) });
     if (v && v.id !== 'umland') this.karteGetippt(b, { art: 'viertel', id: v.id });
   }
 
   karteGetippt(b, p) {
+    if (p.art === 'haufen') {
+      // Erst näher heran. Liegt dann immer noch alles aufeinander, hilft eine Liste.
+      const k = this.karte(), W = k.breite * FELD, H = k.hoehe * FELD, { max } = this.kartenmass(b, W, H), xs = p.teile.map((t) => t.x), ys = p.teile.map((t) => t.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), weit = Math.max(x1 - x0, y1 - y0);
+      if (b.skala < max * 0.98 && weit * max > 30) { b.skala = Math.min(max, Math.max(b.skala * 1.6, 60 / weit)); this.malen(); return this.karteMitte(b, { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }); }
+      b.wahl = { art: 'haufen', id: p.id, teile: p.teile };
+      return this.malen();
+    }
     if (b.modus) { if (!b.modus.arten || b.modus.arten.includes(p.art)) b.modus.fertig({ [p.art]: p.id }); return; }
     if (p.art === 'figur') return this.oeffnen({ art: 'figur', id: p.id });
     if (p.art === 'platz') return this.oeffnen({ art: 'platz', id: p.id });
+    if (p.art === 'haus') return this.oeffnen({ art: 'ort', id: p.id });
     b.wahl = { art: p.art, id: p.id };
     this.antwort = null;
     this.malen();
@@ -1774,8 +2106,8 @@ export class Oberflaeche {
     if (wahl.art === 'ort') {
       const auto = this.imp.fahren?.autos?.get(wahl.id), o = this.karte().orte[wahl.id];
       if (this.feld(wahl.id)) return h('div', { key: wahl.id }, this.feldAnsicht(wahl.id, this.moeglich(wahl.id)).inhalt);
-      return h('div', { key: wahl.id }, h('h3', null, auto ? FAHRZEUGE[auto.art] : wahl.id === 'versteck' ? this.ortName('versteck') : o?.name), !auto && h('p.leise', null, ORTE[wahl.id]?.[1] ?? ''), h('div.reihe', null,
-        this.knopf('folgen', 'Hingehen', () => { this.schliessen(); this.r.ortWaehlen?.(wahl.id); }, { klasse: 'haupt' }), !GELDSPIELE.has(wahl.id) && this.knopf('auge', 'Ansehen', () => this.oeffnen({ art: 'ort', id: wahl.id }))));
+      return h('div', { key: wahl.id }, h('h3', null, auto ? FAHRZEUGE[auto.art] : wahl.id === 'versteck' ? this.ortName('versteck') : o?.name), !auto && h('p.leise', null, (ORTE[wahl.id] ?? ORTE[ortsart(wahl.id)])?.[1] ?? ''), h('div.reihe', null,
+        this.knopf('folgen', 'Hingehen', () => { this.schliessen(); this.r.ortWaehlen?.(wahl.id); }, { klasse: 'haupt' }), !GELDSPIELE.has(ortsart(wahl.id)) && this.knopf('auge', 'Ansehen', () => this.oeffnen({ art: 'ort', id: wahl.id }))));
     }
     const v = this.viertel(wahl.id), g = this.imp.gebiete.get(wahl.id), w = this.weiss('hitze', wahl.id), bekannt = this.kennt(wahl.id), strasse = this.imp.logistik?.strassen?.get(wahl.id);
     const infos = this.wissen().filter((x) => x.viertel === wahl.id && x.thema !== 'hitze').sort((x, y) => y.zeit - x.zeit).slice(0, 3);
@@ -1801,8 +2133,18 @@ export class Oberflaeche {
 
 const BODENFARBE = { g: '#cfd3a0', d: '#a3b380', m: '#a9b795', f: '#c4b196', w: '#8fc0bd', q: '#8fc0bd', s: '#f0dcae', e: '#dcc596', k: '#e6d6b2', t: '#ecdcb8', p: '#eadfc2', b: '#ddd0b4', h: '#c49a66', a: '#fff8e4', r: '#d5c9b2' };
 
-function kartenbild(el, k) {
-  const c = el.getContext('2d'), F = 10, bei = (x, y) => k.boden[y]?.[x] ?? 'w', hell = (x, y) => 0.035 * (((x * 73856093) ^ (y * 19349663)) & 3) / 3;
+/** Schiebt ein Zeichen aus den Namensfeldern der Viertel heraus, auf den nächsten freien Rand. Ist keiner frei, bleibt es stehen (zu: true). */
+function ausweichen(px, py, radius, felder) {
+  const treffer = (x, y) => felder.find((n) => x > n.x0 - radius && x < n.x1 + radius && y > n.y0 - radius && y < n.y1 + radius), f = treffer(px, py);
+  if (!f) return { px, py };
+  const r = radius + 0.5, frei = [[px, f.y0 - r], [px, f.y1 + r], [f.x0 - r, py], [f.x1 + r, py]].filter(([x, y]) => !treffer(x, y)).sort((a, b) => Math.hypot(a[0] - px, a[1] - py) - Math.hypot(b[0] - px, b[1] - py))[0];
+  return frei ? { px: frei[0], py: frei[1] } : { px, py, zu: true };
+}
+
+/** Stadtplan mit F Bildpunkten je Feld. */
+function kartenbild(el, k, F) {
+  el.width = k.breite * F; el.height = k.hoehe * F;
+  const c = el.getContext('2d'), L = Math.min(1.5, F * 0.15), bei = (x, y) => k.boden[y]?.[x] ?? 'w', hell = (x, y) => 0.035 * (((x * 73856093) ^ (y * 19349663)) & 3) / 3;
   const strasse = (z) => z === 'a' || z === 'r';
   for (let y = 0; y < k.hoehe; y++) for (let x = 0; x < k.breite; x++) {
     const z = bei(x, y);
@@ -1816,10 +2158,10 @@ function kartenbild(el, k) {
     if (!nass && !strasse(z)) continue;
     c.fillStyle = nass ? '#4d8a8a' : '#b08d5a';
     const anders = (a, b) => { const n = k.boden[b]?.[a]; return n !== undefined && (nass ? n !== 'w' && n !== 'q' && n !== 'h' : !strasse(n)); };
-    if (anders(x - 1, y)) c.fillRect(x * F, y * F, 1.5, F);
-    if (anders(x + 1, y)) c.fillRect(x * F + F - 1.5, y * F, 1.5, F);
-    if (anders(x, y - 1)) c.fillRect(x * F, y * F, F, 1.5);
-    if (anders(x, y + 1)) c.fillRect(x * F, y * F + F - 1.5, F, 1.5);
+    if (anders(x - 1, y)) c.fillRect(x * F, y * F, L, F);
+    if (anders(x + 1, y)) c.fillRect(x * F + F - L, y * F, L, F);
+    if (anders(x, y - 1)) c.fillRect(x * F, y * F, F, L);
+    if (anders(x, y + 1)) c.fillRect(x * F, y * F + F - L, F, L);
   }
   for (const o of k.objekte) {
     if (!o.solide || o.solide[2] < 90) continue;
