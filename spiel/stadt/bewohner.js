@@ -12,8 +12,9 @@
 //            hoeren bei jedem Schuss, eingestellt(figur, preis) beim Anheuern, vergeben(id) davor.
 // Die Figuren haben Kennungen ab n900000000, damit Spielstand, Spitzel und Netz sie wie jede andere Figur behandeln.
 
+import { heimDazu } from '../handel/hallen.js';
 import { KARTEN, blockiert, freieSicht, viertelBei } from './welt.js';
-import { umladen } from '../handel/waren.js';
+import { umladen, nehmen } from '../handel/waren.js';
 import { NAMEN } from '../leute/geschichten.js';
 import { wuerfel } from '../geld/bank.js';
 import { MERKMALE, freierPunkt, gehen, imGespraech, neuerKopf, schaue, sprich } from '../regeln/figuren.js';
@@ -730,7 +731,7 @@ export class Bewohner {
     if (!f || !figur) return;
     s.figuren.delete(id);
     s.gutschreiben?.(f.preis + zahl(figur.geld, 0, 1e6, 0), 'bar');
-    if (figur.ware >= 1) umladen(figur, s.konto, Math.floor(figur.ware), { nachFeld: 'lagerWare' });
+    if (figur.ware >= 1) heimDazu(s, nehmen(figur, Math.floor(figur.ware)));
     s.listenBauen?.();
     s.melden?.(`${figur.name} hat schon bei ${wer} zugesagt. Dein Handgeld ist zurück.`, 'schlecht');
   }

@@ -7,6 +7,8 @@ import { einstellen } from '../spiel/regeln/handlungen.js';
 import { rivale } from '../spiel/regeln/gefahr.js';
 import { NAMEN } from '../spiel/leute/geschichten.js';
 import { TAG } from '../spiel/regeln/werte.js';
+import { AUF_EINMAL, LIEFERANTEN } from '../spiel/handel/markt.js';
+import { KARTEN } from '../spiel/stadt/welt.js';
 import { laerm, polizist } from '../spiel/regeln/polizei.js';
 import { Raumzeit, TAKT } from '../spiel/regeln/raumzeit.js';
 import { wuerfel } from '../spiel/geld/bank.js';
@@ -313,4 +315,73 @@ test('Angreifen mit nur besessener Waffe: sie wird gezogen, keine Meldung über 
   assert.equal(s.ich.waffe, 'pistole'); assert.equal(s.waffen.pistole, 0);
   const d = jemand(s, 'dealer');
   assert.match(s.befehl('auftrag', { figur: d.id, auftrag: { typ: 'angreifen', figur: r.id } }).text, /hat keine Waffe\. Gib zuerst/);
+});
+
+// --- Gemeldete Fehler aus Runde 1 ---
+
+/** Wie die Oberfläche einen Knopf wiedererkennt. */
+const knoepfe = (l) => l.filter((e) => !['praemie', 'wareKaufen', 'einkaufen'].includes(e.befehl) || e.daten.lager).map((e) => `${e.befehl}|${e.regler ? e.text.replace(/\s*\([^)]*\)$/, '') : e.text}`);
+const doppelt = (l) => l.filter((x, i) => l.indexOf(x) !== i);
+
+test('Kein Knopf und kein Ziel doppelt, sonst wachsen die Listen in den Menüs', () => {
+  const s = welt(), f = jemand(s, 'arbeiter');
+  s.konto.geld = 1e6; s.konto.bank = 1e7;
+  const [erster] = KARTEN.stadt.bauplaetze, plaetze = KARTEN.stadt.bauplaetze.filter((b) => b.viertel === erster.viertel).slice(0, 3);
+  assert.ok(plaetze.length > 1);
+  for (const p of plaetze) s.bauten.set(p.id, { art: 'lager', besitzer: 'ich', stufe: 1, fertigIn: 0 });
+  Object.assign(s.ich, { karte: 'stadt', x: erster.x, y: erster.y });
+  for (const id of [f.id, 'radio', 'pirat', 'versteck', 'ich']) assert.deepEqual(doppelt(knoepfe(s.moeglich(id))), [], id);
+  for (const h of s.handlungenFuer(f.id)) assert.deepEqual(doppelt(h.ziele.map((z) => `${z.id}-${z.schritt?.was ?? ''}`)), [], h.handlung);
+});
+
+test('Schnee anbieten geht selbst oder durch einen Dealer', () => {
+  const s = welt(), d = jemand(s, 'dealer'), p = neueFigur(s, 'passant', 'stadt', beiMir(s, 30));
+  p.k.zivil = false; s.konto.ware = 5; d.ware = 5;
+  const e = s.moeglich(p.id).find((x) => x.befehl === 'verkaufenAn');
+  assert.ok(e.schickbar && e.schritt, JSON.stringify(e));
+  const r = s.befehl('auftrag', { figur: d.id, auftrag: { typ: 'liste', schritte: [e.schritt] } });
+  assert.ok(r.ok, r.text);
+});
+
+test('Im Eckladen Esperanza kann man arbeiten', () => {
+  const s = welt(), o = KARTEN.stadt.orte.eckladen_9;
+  Object.assign(s.ich, { karte: 'stadt', x: o.x, y: o.y });
+  const e = s.moeglich('eckladen_9').find((x) => x.befehl === 'arbeiten');
+  assert.ok(e && !e.gesperrt);
+  assert.ok(s.befehl('arbeiten', {}).ok);
+  const bank = s.konto.bank;
+  s.weiter(45);
+  assert.ok(s.konto.bank > bank);
+});
+
+// --- Langsamerer Anfang ---
+
+test('Am Kontakt gibt es wenig: höchstens 2 kg auf einmal und kaum 6 kg Nachschub am Tag', () => {
+  const s = welt();
+  assert.ok(LIEFERANTEN.hafen.max <= 40 && LIEFERANTEN.hafen.nach <= 60);
+  assert.ok(s.markt.einkauf('hafen', 500).moeglich <= LIEFERANTEN.hafen.max);
+  assert.equal(AUF_EINMAL, 20);
+});
+
+test('Von Hand verkauft man höchstens 200 g auf einmal', () => {
+  const s = welt('hv');
+  for (let i = 0; i < 30; i++) {
+    const p = neueFigur(s, 'passant', 'stadt', beiMir(s, 30));
+    p.k.zivil = false; s.konto.ware = 10;
+    s.befehl('verkaufenAn', { figur: p.id });
+    assert.ok(s.konto.ware >= 8, `${10 - s.konto.ware} Pakete`);
+    s.figuren.delete(p.id);
+  }
+});
+
+test('imperium.zeitFaktor ist der eine Regler für das Tempo der Dealer', () => {
+  const umsatz = (faktor) => {
+    const s = welt('zf'), d = jemand(s, 'dealer', { ware: 400 });
+    if (faktor) s.zeitFaktor = faktor;
+    s.befehl('auftrag', { figur: d.id, auftrag: { typ: 'verkaufen', viertel: 'markt' } });
+    s.weiter(400);
+    return s.umsatz;
+  };
+  const halb = umsatz(0.4), normal = umsatz(), doppelt = umsatz(2);
+  assert.ok(halb < normal && normal < doppelt, `${halb} ${normal} ${doppelt}`);
 });

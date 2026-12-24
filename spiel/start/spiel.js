@@ -50,7 +50,8 @@ export class Spiel {
     const befehl = (typ, daten) => this.imperium.befehl(typ, daten);
     this.geldspiele = new Geldspiele(document.getElementById('geldspiele'), { befehl });
     this.oberflaeche = new Oberflaeche(document.getElementById('oberflaeche'), {
-      befehl,
+      // Eine Schicht ohne Laden wäre nur Herumstehen: Wer sie beginnt, sieht auch die Kundschaft.
+      befehl: (typ, daten) => { const r = befehl(typ, daten); if (typ === 'arbeiten' && r?.ok && !this.geldspiele.offen) { this.anhalten(); this.geldspiele.oeffnen('laden', this.imperium, this.imperium.saat); } return r; },
       moeglich: (id) => this.imperium.moeglich(id),
       auswahl: (id) => { this.auswahl = id; },
       ortWaehlen: (id) => this.hingehen(id),

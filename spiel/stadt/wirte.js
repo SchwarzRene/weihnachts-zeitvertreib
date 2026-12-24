@@ -6,6 +6,7 @@
 // Ware kommt nicht von allein: Man bringt sie selbst, schickt Läufer (Befehl `beliefern` über alsFigur) oder Laster (anliefern).
 // Nur der erste Wirt holt bis zu 15 Pakete am Tag selbst ab. Eigener Klub (imperium.klub.stufe > 0): kein Anteil, eigene Gefahr.
 
+import { heimDazu } from '../handel/hallen.js';
 import { KARTEN } from './welt.js';
 import { SORTEN, davon, geben, istSorte, nehmen } from '../handel/waren.js';
 import { NAMEN } from '../leute/geschichten.js';
@@ -226,9 +227,9 @@ export class Wirte {
   #merken(l) { l.seit = Math.floor(this.sek); this.#geaendert.add(l.id); }
   #ende(l, warum) {
     const k = this.imperium.konto, n = Math.floor(l.bestand), geld = Math.floor(l.offen);
-    geben(k, { [l.sorte]: n }, 'lagerWare'); k.lagerGeld = rund(zahl(k.lagerGeld, 0, 1e13, 0) + geld, 2);
+    const zurHalle = heimDazu(this.imperium, { [l.sorte]: n }); k.lagerGeld = rund(zahl(k.lagerGeld, 0, 1e13, 0) + geld, 2);
     Object.assign(l, { bestand: 0, offen: 0, vertrag: null, gebracht: 0, sorte: this.#geschmack(l.ort) });
-    if (warum) this.#melden(`${l.wirt.name} (${l.ort.name}) ${warum}.${n || geld ? ` ${n} Pakete und ${dollar(geld)} liegen wieder zu Hause.` : ''}`, 'schlecht');
+    if (warum) this.#melden(`${l.wirt.name} (${l.ort.name}) ${warum}.${n || geld ? ` ${n} Pakete und ${dollar(geld)} liegen wieder zu Hause${zurHalle ? `, ${zurHalle} davon in der Hafenhalle` : ''}.` : ''}`, 'schlecht');
   }
 
   // --- Lieferung ---

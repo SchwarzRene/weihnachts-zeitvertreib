@@ -795,7 +795,7 @@ export const AUFTRAEGE = [
   },
   {
     id: 'von_allein', kapitel: 5, titel: 'Von allein', sprecher: null,
-    text: 'Nando kommt nicht mehr vorbei, und du machst wieder alles selbst. So geht man kaputt. Hol dir drei Läufer und bezahl einen davon als Vorarbeiter, dann plant er seine Runde ohne dich.',
+    text: 'Nando kommt nicht mehr vorbei, und du machst wieder alles selbst. So geht man kaputt. Hol dir drei Läufer und bezahl einen davon als Manager, dann plant er seine Runde ohne dich.',
     abschluss: 'Alles läuft jetzt auch, wenn du schläfst. Wenn du schläfst.',
     ziel: { typ: 'laeufer', wert: 3 }, lohn: { geld: 3000, ruf: 30 }, danach: 'leerer_stuhl',
   },
