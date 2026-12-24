@@ -80,7 +80,7 @@ export class Fahren {
 
   // ---------- Umgebung ----------
   _karte(k = 'stadt') { return this.welt.KARTEN?.[k] || {}; }
-  _ort(id, k = 'stadt') { return this._karte(k).orte?.[id] || null; }
+  _ort(id, k = 'stadt') { if (id === 'versteck' && k === 'stadt' && this.imperium.heim) return this.imperium.heim; return this._karte(k).orte?.[id] || null; }
   _frei(k, x, y, r = RADIUS) { return Number.isFinite(x) && Number.isFinite(y) && !this.welt.blockiert(k, x, y, r); }
   _sicht(k, a, b) { return this.welt.freieSicht ? this.welt.freieSicht(k, a, b) : true; }
   _grund(k, x, y) { return this.welt.untergrund ? this.welt.untergrund(k, x, y) : 'haupt'; }
@@ -1092,6 +1092,7 @@ export class Fahren {
   // Unterwegs kommt der Mechaniker, das kostet extra
   _reparatur(a, imAutohaus) { return Math.round((AUTOS[a.art].preis * 0.003 + 0.5) * (100 - a.zustand) / 10 + (imAutohaus ? 0 : 6)) * 10; }
   _altwert(a) { return Math.round(AUTOS[a.art].preis * 0.5 * (0.4 + a.zustand * 0.006) / 10) * 10; }
+  stauraum(a) { return AUTOS[a.art].platz; }
   _leer(a) { const r = a.kofferraum; return !r.ware && !r.geld && !r.buendel.length && r.waffe === 'keine'; }
   // Wie viel Schnee passt noch in die Hände
   _tragbar() { return Math.max(0, Math.floor(zahl(this.imperium.maxWare, 1e9) - zahl(this.imperium.konto.ware))); }

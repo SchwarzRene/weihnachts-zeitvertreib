@@ -1,11 +1,11 @@
 // Bande zwischen den eigenen Leuten, dein Name in der Stadt, wichtige Erinnerungen. Gehört zu kreise.js und wird nur von dort benutzt.
 import { NAMEN } from './geschichten.js';
 import { wuerfel } from './bank.js';
+import { ORTSANGABE as WO } from './regeln-orte.js';
 import { abstand, ganz, istObjekt, klemme, lebt, rund, text as saubererText, wert, zahl } from './regeln-werte.js';
 
 export const ERINNERUNGEN = 40;
 const PAARE = 60, STANDARD = { furcht: 5, fairness: 30, wort: 40 };
-const WO = { hafen: 'am Hafen', altstadt: 'in der Altstadt', markt: 'im Marktviertel', villen: 'auf dem Villenhügel', industrie: 'im Industrieviertel', strand: 'am Strand', siedlung: 'in der Siedlung', zentrum: 'im Zentrum', umland: 'im Umland' };
 
 // Was man tut, prägt den Namen: [Furcht, Fairness, Wort]
 const TATEN = {

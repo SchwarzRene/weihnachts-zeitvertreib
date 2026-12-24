@@ -23,15 +23,13 @@ import { NAMEN } from './geschichten.js';
 import { AKTIEN, firmenname, schicksal } from './boerse.js';
 import { ABSTAND, geschaeftImFenster } from './geschaefte.js';
 import { wuerfel } from './bank.js';
+import { ORTSANGABE } from './regeln-orte.js';
 import { ZUG } from './rivalen.js';
 import { EIGENE, NAH, TAG, abstand, dollar, ganz, istObjekt, klemme, lebt, text as saubererText, wert, zahl } from './regeln-werte.js';
 
 const TAG_MS = TAG * 1000, SENDETAKT = 45000, ZURUECK = 0.3, MELDUNGEN = 3;
 const HOECHSTENS = { wissen: 40, personen: 40, informanten: 12, dienste: 6 };
-const WO_FEST = { hafen: 'am Hafen', altstadt: 'in der Altstadt', markt: 'im Marktviertel', villen: 'auf dem Villenhügel', industrie: 'im Industrieviertel', strand: 'am Strand', siedlung: 'in der Siedlung', zentrum: 'im Zentrum', umland: 'im Umland',
-  palmengrund: 'im Palmengrund', bucht: 'an der Yachtbucht', golf: 'auf dem Golfhügel', park: 'im Parkviertel', torres: 'in Las Torres', campus: 'an der Universität', nordend: 'im Nordend', flughafen: 'am Flughafen',
-  ostend: 'im Ostend', barrio: 'im Barrio Esperanza', ostufer: 'am Ostufer', ostkai: 'am Ostkai' };
-const WO = Object.fromEntries(KARTEN.stadt.viertel.map((v) => [v.id, WO_FEST[v.id] ?? `im Viertel ${v.name}`]));
+const WO = Object.fromEntries(KARTEN.stadt.viertel.map((v) => [v.id, ORTSANGABE[v.id] ?? `im Viertel ${v.name}`]));
 const VIERTEL = Object.keys(WO).filter((v) => v !== 'umland');
 const BANDEN = { vipern: 'die Vipern', krone: 'die Leute der Krone', docks: 'die Leute von den Docks' };
 const STUNDE_MS = 3600000;
@@ -457,7 +455,7 @@ export class Spitzel {
 
   /** Ein Viertel fürs Gerede: meistens eins, das den Spieler angeht (Zuhause, eigene Gebiete, wo er steht), sonst irgendeins der großen Stadt. */
   #irgendwo(z) {
-    const i = this.imperium, nah = [i.rivalen?.heim?.() ?? this.#viertelVon(KARTEN.stadt.orte.versteck), this.#viertelVon(i.ich), ...[...(i.gebiete ?? [])].filter(([, g]) => g?.besitzer === 'ich').map(([v]) => v)].filter((v) => VIERTEL.includes(v));
+    const i = this.imperium, nah = [i.rivalen?.heim?.() ?? this.#viertelVon((this.imperium.heim ?? KARTEN.stadt.orte.versteck)), this.#viertelVon(i.ich), ...[...(i.gebiete ?? [])].filter(([, g]) => g?.besitzer === 'ich').map(([v]) => v)].filter((v) => VIERTEL.includes(v));
     return nimm(nah.length && z() < 0.6 ? [...new Set(nah)] : VIERTEL, z);
   }
 
@@ -469,7 +467,7 @@ export class Spitzel {
   #viertelVonZiel(ziel) {
     if (viertelOk(ziel)) return ziel;
     const platz = KARTEN.stadt.bauplaetze.find((b) => b.id === ziel);
-    return platz?.viertel ?? this.#viertelVon(wert(KARTEN.stadt.orte, ziel) ?? this.#figur(ziel) ?? KARTEN.stadt.orte.versteck);
+    return platz?.viertel ?? this.#viertelVon(wert(KARTEN.stadt.orte, ziel) ?? this.#figur(ziel) ?? this.imperium.heim ?? KARTEN.stadt.orte.versteck);
   }
 
   #streifen(v) {
@@ -1118,7 +1116,7 @@ export class Spitzel {
     this.#unterwegs = this.#unterwegs.filter((u) => {
       const f = this.#figur(u.bote), { ich } = this.imperium;
       if (!f || !lebt(f)) return false;       // Mit dem Boten ist auch die Antwort weg.
-      if ((f.karte ?? 'stadt') !== (ich?.karte ?? 'stadt') || (abstand(f, ich) > 250 && abstand(f, KARTEN.stadt.orte.versteck) > 200)) return true;
+      if ((f.karte ?? 'stadt') !== (ich?.karte ?? 'stadt') || (abstand(f, ich) > 250 && abstand(f, (this.imperium.heim ?? KARTEN.stadt.orte.versteck)) > 200)) return true;
       this.wissen.push(u.e);
       if (this.wissen.length > HOECHSTENS.wissen) this.#echt.delete(this.wissen.shift());
       this.#melden(`${f.name} richtet aus: ${sagt(u.name, u.e.text)}`, 'info');

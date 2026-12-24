@@ -1,4 +1,5 @@
 // Figuren erzeugen und bewegen.
+import { heim } from './regeln-orte.js';
 import { meinTempo } from './regeln-rennen.js';
 import { KARTEN, blockiert, viertelBei, weg, zufallspunkt, freieSicht, strassenpunkt, untergrund } from './welt.js';
 import { NAMEN, SPRUECHE } from './geschichten.js';
@@ -108,7 +109,7 @@ export function gehen(s, f, dt, ziel, tempo, genau = 14) {
       if (neu.length > 1 && geradeFrei(f.karte, f, neu[1])) neu.shift();
       if (!neu.length && ++k.fehler > 2) {
         // Eingeklemmt oder Ziel unerreichbar: auf freien Boden setzen, damit niemand für immer hängt.
-        const p = k.fehler > 5 ? KARTEN[f.karte].orte.versteck : freierPunkt(f.karte, f.x + (s.zufall() - 0.5) * 96, f.y + (s.zufall() - 0.5) * 96);
+        const p = k.fehler > 5 ? heim(s, f.karte) : freierPunkt(f.karte, f.x + (s.zufall() - 0.5) * 96, f.y + (s.zufall() - 0.5) * 96);
         f.x = p.x; f.y = p.y;
         if (k.fehler > 5) { k.fehler = 0; return true; }
       }
@@ -188,10 +189,10 @@ export const hinkommen = (s, f, dt, ziel, tempo, genau, mittel) => !reist(s, f, 
 
 /** Der erste eigene Wagen steht am Straßenrand vor der Tür, je Spieler an einer anderen Stelle. */
 export function amBordstein(s) {
-  const auto = s.fahren.autos?.values().next().value, heim = ort('stadt', 'versteck'), m = strassenpunkt('stadt', heim.x, heim.y);
+  const auto = s.fahren.autos?.values().next().value, tuer = heim(s), m = strassenpunkt('stadt', tuer.x, tuer.y);
   const a = m && KARTEN.stadt.strassen.knoten[m.a], b = m && KARTEN.stadt.strassen.knoten[m.b], l = m && abstand(a, b);
   if (!auto || !l) return;
-  const ex = (b.x - a.x) / l, ey = (b.y - a.y) / l, seite = Math.sign((heim.y - m.y) * ex - (heim.x - m.x) * ey) || 1, start = [...s.name].reduce((n, c) => n + c.charCodeAt(0), 0);
+  const ex = (b.x - a.x) / l, ey = (b.y - a.y) / l, seite = Math.sign((tuer.y - m.y) * ex - (tuer.x - m.x) * ey) || 1, start = [...s.name].reduce((n, c) => n + c.charCodeAt(0), 0);
   const bei = (t, q) => ({ x: m.x + ex * t - ey * q * seite, y: m.y + ey * t + ex * q * seite });
   const frei = [];
   for (let t = -360; t <= 360; t += 60) {

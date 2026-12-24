@@ -1,4 +1,5 @@
 // Straßenkämpfe: wer gegen wen, Treffer, Umfallen, Beute.
+import { heim } from './regeln-orte.js';
 import { rennen } from './regeln-rennen.js';
 import { freieSicht } from './welt.js';
 import { EIGENE, SCHUTZ, WAFFEN, abstand, dollar, klemme, lebt, nah, rund, zahl } from './regeln-werte.js';
@@ -136,11 +137,17 @@ export function alarm(s, f) {
   wuetend(s, f.besitzer, 1);
 }
 
+/** Nach einem gelungenen Raub ist mindestens einen Spieltag Ruhe. */
+export function raubFrieden(s) { s.naechsterRaub = Math.max(s.naechsterRaub, s.zeit + s.tagDauer * (1 + s.zufall() * 0.4)); }
+export const RAUBTIPP = 'Beim nächsten Mal: Bargeld vorher zur Bank bringen oder eine Wache mitnehmen.';
+
 /** Alles Bare und die Ware wandern zum Gewinner, wenn es einen gibt. */
 export function beuteNehmen(s, f, von) {
   const quelle = f === s.ich ? s.konto : f;
-  const geld = Math.floor(quelle.geld), ware = Math.floor(quelle.ware);
-  quelle.geld = quelle.ware = 0;
+  // Bei mir bleibt immer etwas übrig: ein Teil steckt im Schuh.
+  const [a, b] = f === s.ich ? [0.4 + s.zufall() * 0.3, 0.5] : [1, 1], geld = Math.floor(quelle.geld * a), ware = Math.ceil(Math.floor(quelle.ware) * b);
+  if (f === s.ich) { quelle.geld = rund(quelle.geld - geld, 2); quelle.ware -= ware; } else quelle.geld = quelle.ware = 0;
+  if (von?.art === 'raeuber') raubFrieden(s);
   if (von?.netz) s.raus('beute', { an: von.netz, geld, ware, figur: f.id });
   else if (von) { von.geld += geld; von.ware += ware; }
   return { geld, ware };
@@ -171,7 +178,7 @@ function umfallen(s, f, von, vonMir) {
   f.k.toedlich = Boolean(von?.waffe) && von.waffe !== 'keine';
   if (f === s.ich) {
     const { geld, ware } = beuteNehmen(s, f, von);
-    s.melden(`Du gehst zu Boden${geld || ware ? ` und verlierst ${dollar(geld)}${ware ? ` und ${ware} Pakete` : ''}` : ''}.`, 'schlecht');
+    s.melden(`Du gehst zu Boden${geld || ware ? ` und verlierst ${dollar(geld)}${ware ? ` und ${ware} Pakete` : ''}` : ''}.${von?.art === 'raeuber' ? ` ${RAUBTIPP}` : ''}`, 'schlecht');
     if (s._wahl?.quelle === 'raub') s.wahlSchliessen();
     return;
   }
@@ -206,10 +213,10 @@ export function liegenTick(s, f) {
   const dauer = s.zeit - (f.k.liegtSeit ??= s.zeit);
   if (f === s.ich) {
     if (dauer < 4) return;
-    const v = ort(f.karte, 'versteck'), p = freierPunkt(f.karte, v.x, v.y);
+    const v = f.karte === 'stadt' ? s.wohnen.zuflucht(f) : heim(s, f.karte), p = freierPunkt(f.karte, v.x, v.y);
     f.x = p.x; f.y = p.y; f.leben = f.maxLeben; f.animation = 'stehen'; f.k.liegtSeit = undefined;
     s.schutzBis = s.zeit + SCHUTZ;
-    s.melden(`Du wachst ${f.karte === 'stadt' ? 'zu Hause' : 'im Unterschlupf'} auf. Alles, was hier lag, ist noch da.`, 'info');
+    s.melden(`Du wachst ${v === s.heim ? 'zu Hause' : 'im Unterschlupf'} auf. Alles, was hier lag, ist noch da.`, 'info');
   } else if (istEigen(f)) {
     if (dauer < 45) return;
     if (s.zufall() < 0.45) {
@@ -229,11 +236,18 @@ export function aufstehen(s, f, anteil) {
   f.k.liegtSeit = undefined;
 }
 
-/** Räuber und Schläger nehmen Unbewaffneten alles ab, statt zu schießen; das Opfer flieht kurz ins Versteck. */
+/** Räuber und Schläger nehmen Unbewaffneten einen Teil ab, statt zu schießen; das Opfer flieht kurz ins Versteck. */
 export function ausrauben(s, taeter, opfer) {
-  const geld = Math.floor(opfer.geld), ware = Math.floor(opfer.ware / 2);
+  const ich = opfer === s.ich, quelle = ich ? s.konto : opfer, geld = Math.floor(quelle.geld * (0.4 + s.zufall() * 0.3)), ware = Math.floor(quelle.ware / 2);
   taeter.geld += geld; taeter.ware += ware;
-  opfer.geld -= geld; opfer.ware -= ware;
+  quelle.geld = rund(quelle.geld - geld, 2); quelle.ware -= ware;
+  raubFrieden(s);
+  if (ich) {
+    opfer.k.flieht = s.zeit + 40;
+    if (s._wahl?.quelle === 'raub') s.wahlSchliessen();
+    s.melden(`Du wurdest ausgeraubt: ${dollar(geld)}${ware ? ` und ${ware} Pakete` : ''} weg. ${RAUBTIPP}`, 'schlecht');
+    return;
+  }
   opfer.stimmung = Math.max(0, opfer.stimmung - 8);
   opfer.k.flieht = s.zeit + 40;
   s.melden(geld || ware ? `${opfer.name} wurde ausgeraubt: ${dollar(geld)}${ware ? ` und ${ware} Pakete` : ''} weg.` : `${opfer.name} wurde vertrieben.`, 'schlecht');
@@ -262,7 +276,7 @@ export function kaempferTick(s, f, dt) {
     if (!(k.flieht > s.zeit) && hat(f, 'feige')) s.melden(`${f.name} bekommt kalte Füße und haut aus dem Kampf ab.`, 'schlecht');
     k.flieht = s.zeit + 12;
   }
-  if (k.flieht > s.zeit) { gehen(s, f, dt, ort(f.karte, 'versteck'), rennen(f, tempoVon(f), dt), 60); return; }
+  if (k.flieht > s.zeit) { gehen(s, f, dt, heim(s, f.karte), rennen(f, tempoVon(f), dt), 60); return; }
   if (g && abstand(g, anker) < 380) return kaempfen(s, f, dt, g);
   // Begleiter verteilen sich im Kreis, statt aufeinander zu stehen.
   const w = (Number(f.id.slice(1)) * 2.4) % 6.283, r = anker === a ? 14 : 52, d = abstand(f, anker);
@@ -310,7 +324,7 @@ function angriffMelden(s, viertel) {
 /** Dealer, Läufer, Arbeiter: wehren sich nur mit Waffe. true = gerade beschäftigt. */
 export function notwehr(s, f, dt) {
   const { k } = f;
-  if (k.flieht > s.zeit) { gehen(s, f, dt, ort(f.karte, 'versteck'), rennen(f, tempoVon(f), dt), 50); return true; }
+  if (k.flieht > s.zeit) { gehen(s, f, dt, heim(s, f.karte), rennen(f, tempoVon(f), dt), 50); return true; }
   if (f.waffe === 'keine') return false;
   if (s.zeit >= k.denken) { k.denken = s.zeit + 0.5; k.gegner = naechsterFeind(s, f, 190)?.id ?? null; }
   const g = k.gegner ? s.figur(k.gegner) : null;

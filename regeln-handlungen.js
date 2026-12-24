@@ -1,5 +1,6 @@
 // Eine Handlung, zwei Wege: ausfuehren() gilt für den Spieler und für alle, die er schickt.
 // Bezahlt und getragen wird immer mit dem, was die handelnde Figur bei sich hat.
+import { heim, ortFuer, ortsart } from './regeln-orte.js';
 import { BERUF, NAH, ORT_NAH, UEBERFALL, WAFFEN, abstand, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text } from './regeln-werte.js';
 import { alsBeruf, entfernen, gehen, hat, hinkommen, imWagen, istEigen, kraft, mitBeruf, nachKarte, neueFigur, ort, sprich, tempoVon, viertelName, viertelVon, vorPlatz } from './regeln-figuren.js';
 import { wuetend } from './regeln-kampf.js';
@@ -23,7 +24,7 @@ export function schrittPruefen(roh) {
   if (!istObjekt(roh) || !HANDLUNGEN.includes(roh.handlung) || !istObjekt(roh.ziel)) return null;
   const art = ['figur', 'ort', 'platz', 'viertel', 'feld'].find((a) => typeof roh.ziel[a] === 'string' && roh.ziel[a].length <= 40);
   if (!art) return null;
-  const s = { handlung: roh.handlung, ziel: { [art]: roh.ziel[art], ...(art === 'ort' && Object.hasOwn(KARTEN, roh.ziel.karte ?? '') && { karte: roh.ziel.karte }) } };
+  const s = { handlung: roh.handlung, ziel: { [art]: art === 'ort' ? ortsart(roh.ziel.ort) : roh.ziel[art], ...(art === 'ort' && Object.hasOwn(KARTEN, roh.ziel.karte ?? '') && { karte: roh.ziel.karte }) } };
   for (const n of ['was', 'als', 'zweck', 'thema', 'viertel']) if (typeof roh[n] === 'string') s[n] = roh[n].slice(0, 30);
   if (roh.menge !== undefined) s.menge = ganz(roh.menge, 1, 100000, 1);
   if (roh.betrag !== undefined) s.betrag = ganz(roh.betrag, 1, 1e8, 1);
@@ -35,7 +36,9 @@ export function schrittPruefen(roh) {
 function zielVon(s, f, ziel) {
   if (ziel.figur) { const g = ziel.figur === 'ich' ? s.ich : s.figur(ziel.figur); return g ? { punkt: g, g, weite: NAH, name: g.name } : null; }
   if (ziel.feld) { const l = s.markt.felder.get(ziel.feld); return l ? { punkt: { x: l.x, y: l.y, karte: l.karte }, weite: 190, name: l.name, feld: l } : null; }
-  if (ziel.ort) { const karte = ziel.karte ?? (ort(f.karte, ziel.ort) ? f.karte : 'stadt'), o = ort(karte, ziel.ort); return o ? { punkt: { ...o, karte }, weite: ORT_NAH, name: o.name } : null; }
+  if (ziel.ort) { const karte = ziel.karte ?? (ort(f.karte, ziel.ort) ? f.karte : 'stadt'), o = ortFuer(s, karte, ziel.ort, f); return o ? { punkt: { ...o, karte }, weite: ORT_NAH, name: o.name } : null; }
+  const haus = ziel.platz && s.wohnen.meine(ziel.platz);
+  if (haus) { const t = tuerDaten(ziel.platz); return { punkt: { x: t.x, y: t.y, karte: 'stadt' }, weite: ORT_NAH + 20, name: haus.name, haus }; }
   if (ziel.platz && f.karte === 'stadt') {
     // Unfallwagen und Ware am Straßenrand haben eine eigene Kennung und liegen, wo sie liegen.
     const w = s.logistik.verstecke.get(ziel.platz) ?? s.logistik.fahrzeuge.get(ziel.platz);
@@ -74,6 +77,15 @@ function angebot(s, id, n, geld) {
 /** Arbeit auf dem Feld erledigt markt.js, bezahlt und getan von der Figur, die dort steht. */
 const amFeld = (s, f, typ, d, test) => s.alsFigur(f, () => s.markt.befehl(typ, d, test)) ?? nein('Das geht hier nicht.');
 
+function insHaus(s, h, st, b, was, n, test) {
+  if (h.zuhause) return nein('Das liefert man zu Hause ab.');
+  n = Math.min(n, h.nutzung === 'versteck' ? Math.floor(s.wohnen.frei(st.ziel.platz)[was]) : 0);
+  if (n < 1) return nein(b[was] < 1 ? 'Nichts dabei.' : 'Hier ist kein Platz dafür.');
+  if (test) return ja();
+  b[was] = rund(b[was] - n, 2); h[was] = rund(h[was] + n, 2);
+  return ja(was === 'geld' ? `${dollar(n)} versteckt.` : `${n} Pakete versteckt.`);
+}
+
 const VERBEN = {
   kaufen(s, f, st, z, test) {
     const b = beutel(s, f), waffe = st.was && Object.hasOwn(WAFFEN, st.was) ? st.was : null;
@@ -107,6 +119,7 @@ const VERBEN = {
     if (Object.hasOwn(WAFFEN, was) && was !== 'keine') return waffeBringen(s, f, st, z, was, test);
     if (was === 'geld') {
       const n = Math.min(st.menge ?? Math.floor(b.geld), Math.floor(b.geld));
+      if (z.haus) return insHaus(s, z.haus, st, b, 'geld', n, test);
       if (st.ziel.ort !== 'versteck' && !(z.g?.netz && f === s.ich) && !istEigen(z.g) && z.g !== s.ich) return nein('Geld gehört nach Hause.');
       if (n < 1) return nein('Kein Bargeld dabei.');
       if (test) return ja();
@@ -116,8 +129,10 @@ const VERBEN = {
       else if (f.karte === 'stadt') s.konto.lagerGeld = rund(s.konto.lagerGeld + n, 2); else s.konto.lagerGeld += n;
       return ja(`${dollar(n)} ${z.g ? 'übergeben' : 'sicher verstaut'}.`);
     }
+    if (s.bewohner?.wirte.lokale.has(st.ziel.ort)) return s.alsFigur(f, () => s.bewohner.befehl('beliefern', { ort: st.ziel.ort, menge: st.menge ?? (s.bewohner.wirte.bedarf(st.ziel.ort) || 1) }, test)) ?? nein('Das geht hier nicht.');
     let n = Math.min(st.menge ?? Infinity, Math.floor(b.ware));
     if (n < 1) return nein('Keine Ware dabei.');
+    if (z.haus) return insHaus(s, z.haus, st, b, 'ware', n, test);
     if (st.ziel.ort === 'versteck') { if (test) return ja(); b.ware -= n; if (f.karte === 'stadt') s.konto.lagerWare += n; else s.markt.auslandsware[f.karte] += n; return ja(`${n} Pakete eingelagert.`); }
     if (st.ziel.platz) {
       if (test) return ja();
@@ -141,7 +156,15 @@ const VERBEN = {
 
   holen(s, f, st, z, test) {
     const b = beutel(s, f);
+    if (z.haus) {
+      const was = st.was === 'geld' ? 'geld' : 'ware', n = Math.min(Math.floor(z.haus[was]), st.menge ?? Infinity, was === 'ware' ? platzFuer(s, f) : Infinity);
+      if (n < 1) return nein('Nichts zu holen.');
+      if (test) return ja();
+      z.haus[was] = rund(z.haus[was] - n, 2); b[was] = rund(b[was] + n, 2);
+      return ja(was === 'geld' ? `${dollar(n)} geholt.` : `${n} Pakete geholt.`);
+    }
     if (z.feld) return amFeld(s, f, 'feldErnten', { feld: st.ziel.feld }, test);
+    if (s.bewohner?.wirte.lokale.has(st.ziel.ort) && !(st.ziel.ort === 'klub' && s.klub.kasse >= 1)) return s.alsFigur(f, () => s.bewohner.befehl('wirtKasse', { ort: st.ziel.ort }, test)) ?? nein('Das geht hier nicht.');
     if (st.ziel.ort === 'klub') {
       const n = Math.floor(s.klub.kasse);
       if (n < 1) return nein(s.klub.stufe ? 'Die Kasse ist leer.' : 'Der Klub gehört dir nicht.');
@@ -355,7 +378,7 @@ export function einstellen(s, g, als) {
   for (const n of Object.keys(g.werte)) g.werte[n] = rund(klemme(g.werte[n] * s.kreise.wirkung.bewerber, 1, 5), 2);
   delete g.plan; delete g.haushalt;
   const v = viertelVon(g);
-  if (als === 'dealer') g.auftrag = { typ: 'verkaufen', viertel: g.karte === 'stadt' && s.gebiete.has(v) ? v : 'hafen' };
+  if (als === 'dealer') g.auftrag = { typ: 'verkaufen', viertel: g.karte === 'stadt' && s.gebiete.has(v) ? v : s.heimviertel };
   else if (als === 'kaempfer') g.auftrag = { typ: 'folgen' };
   else g.auftrag = { typ: 'warten' };
   if (als === 'arbeiter' && g.karte !== 'stadt') { const feld = freiesFeld(s, g); if (feld) s.markt.befehl('feldArbeiter', { feld, figur: g.id }); }
@@ -443,6 +466,7 @@ export function auftragSetzen(s, f, a) {
 }
 
 /** Fertige Listen: Runde, Zahlrunde und Bote sind nur Schreibweisen für `liste`. */
+const TUEREN = new Map(KARTEN.stadt.tueren.map((t) => [t.id, t])), tuerDaten = (id) => TUEREN.get(id);
 const HAENDLER = ['kontakt', 'bootssteg'];
 export function rundeAlsListe(s, stationen) {
   const schritte = [], versteck = { ort: 'versteck' };
@@ -451,7 +475,8 @@ export function rundeAlsListe(s, stationen) {
       schritte.push({ handlung: 'bringen', ziel: versteck, was: 'geld' }, { handlung: 'holen', ziel: versteck, was: 'ware' });
       if (stationen.some((x) => HAENDLER.includes(x))) schritte.push({ handlung: 'holen', ziel: versteck, was: 'geld' });
     } else if (HAENDLER.includes(id)) schritte.push({ handlung: 'kaufen', ziel: { ort: id }, was: 'ware' });
-    else if (id === 'klub') schritte.push({ handlung: 'holen', ziel: { ort: 'klub' }, was: 'geld' });
+    else if (id === 'klub' && s.klub.stufe) schritte.push({ handlung: 'holen', ziel: { ort: 'klub' }, was: 'geld' });
+    else if (s.bewohner.wirte.lokale.has(id)) schritte.push({ handlung: 'holen', ziel: { ort: id }, was: 'geld' }, { handlung: 'bringen', ziel: { ort: id }, was: 'ware' });
     else if (s.bauten.has(id)) schritte.push({ handlung: 'holen', ziel: { platz: id }, was: 'ware' });
     else schritte.push({ handlung: 'holen', ziel: { figur: id }, was: 'geld' }, { handlung: 'bringen', ziel: { figur: id }, was: 'ware' });
   }
@@ -462,7 +487,7 @@ const offene = (f) => (f.auftrag.typ === 'liste' ? f.auftrag.schritte.slice(f.au
 const offeneDealer = (s, f) => offene(f).filter((x) => x.handlung === 'bringen' && (x.was ?? 'ware') === 'ware' && istEigen(s.figuren.get(x.ziel.figur)));
 function brauchtWare(s, f) {
   let n = 0;
-  for (const x of offene(f)) if (x.handlung === 'bringen' && (x.was ?? 'ware') === 'ware') { const d = s.figuren.get(x.ziel.figur); n += x.menge ?? (istEigen(d) ? Math.max(0, traglast(d) - Math.floor(d.ware)) : x.ziel.platz ? traglast(f) : 0); } else if (x.handlung === 'verkaufen' && x.ziel.figur) n += 3;
+  for (const x of offene(f)) if (x.handlung === 'bringen' && (x.was ?? 'ware') === 'ware') { const d = s.figuren.get(x.ziel.figur); n += x.menge ?? (istEigen(d) ? Math.max(0, traglast(d) - Math.floor(d.ware)) : x.ziel.platz ? traglast(f) : s.bewohner?.wirte.bedarf(x.ziel.ort) ?? 0); } else if (x.handlung === 'verkaufen' && x.ziel.figur) n += 3;
   return Math.max(0, n - Math.floor(f.ware));
 }
 function brauchtGeld(s, f) {
@@ -510,7 +535,7 @@ export function listeTick(s, f, dt) {
 function zurKasse(s, f, dt) {
   const { k } = f;
   if (!nachKarte(s, f, dt, 'stadt')) return;
-  if (!hinkommen(s, f, dt, ort('stadt', 'versteck'), tempoVon(f), 48, f.auftrag.mittel)) return;
+  if (!hinkommen(s, f, dt, heim(s), tempoVon(f), 48, f.auftrag.mittel)) return;
   const geld = Math.min(brauchtGeld(s, f), Math.floor(s.konto.lagerGeld)), ware = Math.min(brauchtWare(s, f), Math.floor(s.konto.lagerWare), platzFuer(s, f));
   s.konto.lagerGeld = rund(s.konto.lagerGeld - geld, 2); f.geld += geld;
   s.konto.lagerWare -= ware; f.ware += ware;
@@ -523,7 +548,7 @@ function listenEnde(s, f, dt) {
   if (a.art === 'runde') { a.i = 0; for (const x of a.schritte) if (x.handlung === 'kaufen' && HAENDLER.includes(x.ziel.ort)) x.ziel = { ort: haendler(s, f) }; if (!a.schritte.length) k.ruhe = s.zeit + 4; rundeFertig(s, f); return; }
   if (a.danach === 'zurueck') {
     if (!nachKarte(s, f, dt, 'stadt')) return;
-    if (!hinkommen(s, f, dt, ort('stadt', 'versteck'), tempoVon(f), 48, a.mittel)) return;
+    if (!hinkommen(s, f, dt, heim(s), tempoVon(f), 48, a.mittel)) return;
     const geld = Math.floor(f.geld);
     s.konto.lagerGeld = rund(s.konto.lagerGeld + geld, 2); f.geld = rund(f.geld - geld, 2);
     if (f.art !== 'dealer') { s.konto.lagerWare += Math.floor(f.ware); f.ware = 0; }
@@ -570,12 +595,12 @@ function planen(s, f) {
   const wahl = mitBeruf(s, 'dealer')
     .filter((d) => d.karte === 'stadt' && lebt(d) && !imWagen(d) && d.auftrag.typ === 'verkaufen' && !vergeben.has(d.id) && (d.geld > 60 || d.ware < dealerMax(d) * 0.5))
     .sort((x, y) => dringend(y) - dringend(x)).slice(0, 5);
-  const heim = ort('stadt', 'versteck'), klub = s.klub.kasse > 200 && !vergeben.has('klub');
+  const tuer = heim(s), klub = s.klub.kasse > 200 && !vergeben.has('klub');
   a.i = 0; a.schritte = [];
-  if (!wahl.length && !klub) { if (f.geld > 0 || abstand(f, heim) > 60) a.schritte = rundeAlsListe(s, ['versteck']).schritte.slice(0, 1); return; }
+  if (!wahl.length && !klub) { if (f.geld > 0 || abstand(f, tuer) > 60) a.schritte = rundeAlsListe(s, ['versteck']).schritte.slice(0, 1); return; }
   const braucht = wahl.reduce((n, d) => n + Math.max(0, dealerMax(d) - d.ware), 0), start = ['versteck'];
-  let von = heim;
-  if (f.ware + s.konto.lagerWare < braucht * 0.6) { const l = naechstesLager(s, f) ?? haendler(s, f); start.push(l); von = HAENDLER.includes(l) ? ort('stadt', l) : vorPlatz(l); }
+  let von = tuer;
+  if (f.ware + s.konto.lagerWare < braucht * 0.6) { const l = naechstesLager(s, f) ?? haendler(s, f); start.push(l); von = HAENDLER.includes(l) ? ortFuer(s, 'stadt', l, f) : vorPlatz(l); }
   while (wahl.length) { wahl.sort((x, y) => abstand(x, von) - abstand(y, von)); von = wahl.shift(); start.push(von.id); }
   if (klub) start.push('klub');
   a.schritte = [...rundeAlsListe(s, start).schritte, { handlung: 'bringen', ziel: { ort: 'versteck' }, was: 'geld' }];

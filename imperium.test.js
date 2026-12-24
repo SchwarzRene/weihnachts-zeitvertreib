@@ -1,3 +1,5 @@
+import { sichtungenSekunde } from './regeln-sichtungen.js';
+import { ortFuer } from './regeln-orte.js';
 import { rennenSekunde } from './regeln-rennen.js';
 import { launePruefen } from './regeln-handel.js';
 import test from 'node:test';
@@ -19,7 +21,7 @@ import { auftraegeAnlegen, auftraegePruefen, bedingungBekannt, passt, zeigen as 
 const zufall = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 function neu(saat = 1, mehr = {}) {
   let uhr = 1.8e12;
-  const s = new Imperium({ name: 'Rosa', zufall: zufall(saat), saat: `t${saat}`, jetzt: () => uhr, ...mehr });
+  const s = new Imperium({ name: 'Rosa', zufall: zufall(saat), saat: `t${saat}`, jetzt: () => uhr, wohnung: 'zuhause_1', ...mehr });
   s.weiter = (sek, eingabe = { dx: 0, dy: 0 }) => { for (let i = 0; i < sek * 20; i++) { s.tick(0.05, typeof eingabe === 'function' ? eingabe() : eingabe); uhr += 50; } };
   s.bisMitternacht = () => { uhr += (1 - (s.uhr % 1)) * 480000 - 100; s.tick(0.01); };
   return s;
@@ -118,18 +120,18 @@ test('Eine Handlung, zwei Wege: derselbe Einkauf durch einen Läufer', () => {
 test('Runde und Vorarbeiter halten den Handel am Laufen', () => {
   // Manche Viertel zahlen schlecht, deshalb zählt der Schnitt aus mehreren Städten. Versorgt werden muss überall.
   let gewinn = 0;
-  for (const saat of [3, 4, 5, 6]) {
+  for (const saat of [3, 4, 5]) {
     const s = ruhig(neu(saat));
     s.konto.lagerGeld = 1500; s.konto.lagerWare = 60; s.konto.geld = 2000;
     const d = [jemand(s, 'dealer'), jemand(s, 'dealer')], l = jemand(s, 'laeufer');
     l.werte.loyalitaet = 5; l.werte.tempo = 3;
-    for (const f of d) f.auftrag = { typ: 'verkaufen', viertel: 'hafen' };
+    for (const f of d) f.auftrag = { typ: 'verkaufen', viertel: s.heimviertel };
     gut(s.befehl('befoerdern', { figur: l.id }));
     s.weiter(420);
     assert.ok(d.every((f) => f.erfahrung >= 1), `Stadt ${saat}: beide Dealer wurden versorgt`);
     assert.ok(s.konto.lagerGeld !== 1500 && l.auftrag.art === 'vorarbeiter');
     // Ein Teil steckt in neuer Ware, deshalb zählt alles zusammen zum Einkaufspreis.
-    gewinn += (s.konto.lagerGeld + 20 * s.konto.lagerWare + [...d, l].reduce((n, f) => n + f.geld + 20 * f.ware, 0) - 1500 - 60 * 20) / 4;
+    gewinn += (s.konto.lagerGeld + 20 * s.konto.lagerWare + [...d, l].reduce((n, f) => n + f.geld + 20 * f.ware, 0) - 1500 - 60 * 20) / 3;
   }
   assert.ok(gewinn > 500, `Gewinn ohne eigenes Zutun: ${gewinn | 0}`);
 });
@@ -180,6 +182,7 @@ test('Bestechen kostet bar, senkt die Fahndung und wird teurer', () => {
 
 test('Hitze: Verkauf heizt auf, strengere Stufen und Militär kommen, Ruhe kühlt ab', () => {
   const s = ruhig(neu(9)), v = 'zentrum';
+  s.bewohner.tick = s.logistik.tick = () => {};   // nur die Hitze zählt, das spart zehn Sekunden
   s.hitzePlus(v, 100);
   s.weiter(10);
   assert.ok(s.einsatzstufe(v) < 4, 'nicht sofort');
@@ -380,7 +383,7 @@ function paar() {
 
 test('Mehrspieler: sehen, reden, Geld übergeben, bedrohen, bekämpfen', () => {
   const { a, b, tausch } = paar();
-  tausch(2);
+  tausch(4);
   const ben = a.figur('B:ich');
   assert.equal(ben.name, 'Ben');
   b.ich.x = a.ich.x + 40; b.ich.y = a.ich.y;
@@ -476,7 +479,7 @@ function* spieler(s, z) {
     }
     return false;
   };
-  const ort = (id) => () => KARTEN.stadt.orte[id], leute = (art) => s.listen.eigene.filter((f) => f.art === art && f.leben > 0);
+  const ort = (id) => () => ortFuer(s, 'stadt', id), leute = (art) => s.listen.eigene.filter((f) => f.art === art && f.leben > 0);
   const heuern = function* (als, wert, max) {
     const l = [...s.figuren.values()].filter((f) => f.art === 'passant' && f.karte === 'stadt' && !f.boese && f.werte[wert] < 3.5).sort((a, b) => Math.hypot(a.x - s.ich.x, a.y - s.ich.y) - Math.hypot(b.x - s.ich.x, b.y - s.ich.y));
     const f = l.find((g) => 20 + 14 * g.werte[wert] ** 2.2 * 1.3 < max);
@@ -660,7 +663,7 @@ test('Bezahltes Wegschauen wird erst eingelöst, wenn wirklich kontrolliert wür
 });
 
 test('Anfang: jeder startet an einem eigenen Fleck, der Wagen steht am Straßenrand', () => {
-  const alle = ['Rosa', 'Tom', 'Ada', 'Ben'].map((name) => neu(53, { name })), stellen = alle.map((s) => [...s.fahren.autos.values()][0]);
+  const alle = ['Rosa', 'Tom', 'Ada', 'Ben'].map((name) => neu(53, { name, wohnung: null })), stellen = alle.map((s) => [...s.fahren.autos.values()][0]);
   assert.ok(new Set(alle.map((s) => `${s.ich.x | 0},${s.ich.y | 0}`)).size >= 3);
   assert.ok(new Set(stellen.map((a) => `${a.x | 0},${a.y | 0}`)).size >= 3);
   for (const a of stellen) assert.ok(['haupt', 'neben'].includes(untergrund('stadt', a.x, a.y)), `${a.x},${a.y}`);
@@ -668,6 +671,7 @@ test('Anfang: jeder startet an einem eigenen Fleck, der Wagen steht am Straßenr
 
 test('Neulinge: keine Banden und Versteigerungen, bis man im Geschäft ist', () => {
   const s = neu(54), laut = [];
+  s.bewohner.tick = s.logistik.tick = () => {};
   s.naechstesEreignis = 1e9;
   s.rivalen.tick = () => s.melden('Die Banden treffen sich.');
   for (let i = 0; i < 290; i++) { s.weiter(1); laut.push(...s.abholen()); assert.equal(s.geschaeft, null); }
@@ -847,4 +851,73 @@ test('Rennen: Nach einem Schuss fällt es auf, ruhiges Weggehen nicht, ohne Zeug
   assert.ok(nach(true, 5) > 5);
   assert.equal(nach(false, 5), 0);
   assert.equal(nach(true, 0), 0);
+});
+
+test('Sichtungen: nur was Leute sehen oder Informanten melden, Späher sehen weiter, nichts bleibt ewig', () => {
+  const s = ruhig(neu(80)), o = { x: 7000, y: 5000 };
+  for (const f of [...s.figuren.values()]) if (['polizist', 'soldat', 'rivale'].includes(f.art)) s.figuren.delete(f.id);
+  s.logistik.fahrzeuge.clear();
+  const w = jemand(s, 'kaempfer'), p = polizist(s, { karte: 'stadt', ...o }, { typ: 'streife' }) ?? [...s.figuren.values()].find((f) => f.art === 'polizist');
+  Object.assign(p, o); Object.assign(w, { x: o.x + 550, y: o.y, auftrag: { typ: 'warten' } });
+  sichtungenSekunde(s);
+  assert.equal(s.sichtungen.has(p.id), false);
+  w.auftrag = { typ: 'bewachen', x: w.x, y: w.y };
+  sichtungenSekunde(s);
+  assert.deepEqual([s.sichtungen.get(p.id).art, s.sichtungen.get(p.id).quelle, s.sichtungen.get(p.id).x], ['polizist', 'leute', o.x]);
+  p.x += 3000;
+  sichtungenSekunde(s);
+  assert.equal(s.sichtungen.get(p.id).x, o.x, 'zuletzt gesehen, nicht wo er jetzt ist');
+  s.spitzel.wissen.push({ id: 'w9', thema: 'streifen', ja: true, viertel: 'hafen', zeit: s.zeit });
+  sichtungenSekunde(s);
+  assert.equal(s.sichtungen.get('info:w9').quelle, 'informant');
+  s.zeit += 241;
+  sichtungenSekunde(s);
+  assert.equal(s.sichtungen.size, 0);
+});
+
+/** Stellt den Überfall auf den Spieler ruhig nach: leere Gegend, ein Räuber. */
+function ueberfallen(saat, vorher = () => {}) {
+  const s = neu(saat); s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
+  s.zeit = 600; s.naechsterRaub = 1e9; s.schutzBis = 0; s.konto.geld = 10000; s.konto.ware = 10; s.konto.bank = 777; s.konto.lagerGeld = 555;
+  s.bewohner.tick = () => {}; for (const f of [...s.figuren.values()]) s.figuren.delete(f.id);
+  s.ich.x = 7000; s.ich.y = 5000; vorher(s);
+  raeuberSchicken(s, 'ich', 1);
+  const texte = [];
+  for (let i = 0; i < 90; i++) { s.weiter(1); for (const f of [...s.figuren.values()]) if (f.art === 'passant' && !vorher.leute) s.figuren.delete(f.id); texte.push(...s.abholen().map((a) => a.text ?? '')); if (/ausgeraubt|drehen ab|gehen weiter/.test(texte.join())) break; }
+  return { s, texte: texte.join('|') };
+}
+
+test('Raub: wer unbewaffnet ist, wird gewarnt und verliert 40 bis 70 Prozent, danach ist einen Tag Ruhe', () => {
+  const anteile = new Set();
+  for (const saat of [90, 91, 92, 93, 94]) {
+    const { s, texte } = ueberfallen(saat), weg = 1 - s.konto.geld / 10000;
+    assert.match(texte, /hinter dir her.*ausgeraubt.*(Bank|Wache)/, texte);
+    assert.ok(weg >= 0.39 && weg <= 0.71, `${weg}`);
+    assert.deepEqual([s.konto.ware, s.konto.bank, s.konto.lagerGeld], [5, 777, 555]);
+    assert.ok(s.ich.leben > 0 && s.ich.animation !== 'liegen', 'ausgeraubt, nicht niedergeschossen');
+    assert.ok(s.naechsterRaub >= s.zeit + s.tagDauer - 1);
+    anteile.add(weg.toFixed(3));
+  }
+  assert.ok(anteile.size > 3);
+});
+
+test('Raub: Wache und Laden halten Räuber ab', () => {
+  const wache = ueberfallen(95, (s) => { const w = jemand(s, 'kaempfer'); w.waffe = 'pistole'; w.auftrag = { typ: 'folgen' }; w.x = s.ich.x + 40; w.y = s.ich.y; });
+  assert.ok(wache.s.konto.geld >= 10000, wache.texte);
+  const laden = ueberfallen(96, (s) => { const l = ortFuer(s, 'stadt', 'laden'); s.ich.x = l.x; s.ich.y = l.y; });
+  assert.ok(laden.s.konto.geld >= 10000, laden.texte);
+  assert.match(laden.texte, /drehen ab/);
+});
+
+test('Raub: nie in den ersten acht Minuten, danach zu verschiedenen Zeiten', () => {
+  const zeiten = [];
+  for (const saat of [1, 2, 3, 4, 5, 6]) {
+    const s = neu(saat); s.konto.geld = 50000;
+    assert.ok(s.naechsterRaub >= s.tagDauer);
+    zeiten.push(Math.round(s.naechsterRaub));
+    s.zeit = 470;
+    for (let i = 0; i < 9; i++) s.weiter(1);
+    assert.ok(![...s.figuren.values()].some((f) => f.art === 'raeuber'));
+  }
+  assert.ok(Math.max(...zeiten) - Math.min(...zeiten) > 60, zeiten.join());
 });

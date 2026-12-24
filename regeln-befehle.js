@@ -1,4 +1,5 @@
 // Alle Befehle und was man wo gerade tun kann. Jeder Befehl prüft zuerst; mit `test` bleibt es beim Prüfen.
+import { heim, ortsart } from './regeln-orte.js';
 import { zustaendig } from './regeln-zustaendig.js';
 import { KARTEN } from './welt.js';
 import { LIEFERANTEN } from './markt.js';
@@ -103,7 +104,7 @@ const AUFTRAG = {
   },
   runde(s, a, f) {
     if (f.art !== 'laeufer') return 'Runden laufen nur Läufer.';
-    const st = (Array.isArray(a.stationen) ? a.stationen : []).filter((id) => ['versteck', 'kontakt', 'bootssteg', 'klub'].includes(id) || eigen(s, id)?.art === 'dealer' || s.bauten.get(id)?.besitzer === 'ich').slice(0, 12);
+    const st = (Array.isArray(a.stationen) ? a.stationen : []).filter((id) => ['versteck', 'kontakt', 'bootssteg'].includes(id) || (id === 'klub' && s.klub.stufe > 0) || s.bewohner.wirte.lokale.get(id)?.vertrag || eigen(s, id)?.art === 'dealer' || s.bauten.get(id)?.besitzer === 'ich').slice(0, 12);
     return st.length ? rundeAlsListe(s, st) : 'Wähle mindestens eine Station.';
   },
   zahlrunde(s, a) {
@@ -143,6 +144,8 @@ const klanName = (x) => text(x, 16);
 
 export const BEFEHLE = {
   zustaendig,
+  hausKaufen: (s, d, test) => s.wohnen.kaufen(d, test), hausVerkaufen: (s, d, test) => s.wohnen.verkaufen(d, test), hausNutzen: (s, d, test) => s.wohnen.nutzen(d, test),
+  hausLagern: (s, d, test) => s.wohnen.lagern(d, test), umziehen: (s, d, test) => s.wohnen.umziehen(d, test),
   // Grundhandlungen
   ausfuehren(s, d, test) {
     const st = schrittPruefen(d.schritt ?? d);
@@ -375,7 +378,7 @@ export const BEFEHLE = {
 export const warenlager = (s, karte) => (karte === 'stadt' ? s.konto.lagerWare : s.markt.auslandsware[karte]);
 function umlagern(s, d, richtung, test) {
   const { konto } = s;
-  if (!nah(s.ich, { ...ort(s.ich.karte, 'versteck'), karte: s.ich.karte }, ORT_NAH) || s.schicht) return nein(s.ich.karte === 'stadt' ? 'Dafür musst du nach Hause.' : 'Dafür musst du in den Unterschlupf.');
+  if (!nah(s.ich, { ...heim(s, s.ich.karte), karte: s.ich.karte }, ORT_NAH) || s.schicht) return nein(s.ich.karte === 'stadt' ? 'Dafür musst du nach Hause.' : 'Dafür musst du in den Unterschlupf.');
   const grenze = (x, da) => (x === undefined ? 0 : ganz(x, 0, Math.floor(da), 0));
   const geld = grenze(d.geld, richtung > 0 ? konto.geld : konto.lagerGeld);
   const ware = grenze(d.ware, richtung > 0 ? konto.ware : Math.min(warenlager(s, s.ich.karte), Math.max(0, s.maxWare - konto.ware)));
@@ -425,6 +428,8 @@ export function alsSchritt(befehl, d) {
     case 'senderBieten': return { handlung: 'bezahlen', zweck: 'sender', betrag: d.betrag, ziel: { ort: d.sender === 'pirat' ? 'pirat' : 'radio' } };
     case 'bestechen': return { handlung: 'bezahlen', ziel: { ort: BESTECHUNG[d.ziel].ort } };
     case 'revierSchmieren': return { handlung: 'bezahlen', was: 'revier', viertel: d.viertel, ziel: { ort: 'polizei' } };
+    case 'beliefern': return d.taeglich ? null : { handlung: 'bringen', was: 'ware', ...(d.menge && { menge: d.menge }), ziel: { ort: d.ort } };
+    case 'wirtKasse': return { handlung: 'holen', was: 'geld', ziel: { ort: d.ort } };
     case 'klubKasse': return { handlung: 'holen', was: 'geld', ziel: { ort: 'klub' } };
     case 'lagerHolen': return { handlung: 'holen', was: 'ware', ziel: { platz: d.platz } };
     case 'lagerBringen': return { handlung: 'bringen', was: 'ware', ziel: { platz: d.platz } };
@@ -443,6 +448,8 @@ export function moeglich(s, id) {
     liste.push(Object.assign(e, mehr));
   };
   if (typeof id !== 'string') return liste;
+  const tuer = id;
+  id = id === s.heim.tuer ? 'versteck' : ortsart(id);
   const f = id === 'ich' || id === s.ich.id ? s.ich : s.figur(id);
   if (f === s.ich) moeglichIch(s, dazu);
   else if (istEigen(f)) moeglichEigen(s, f, dazu);
@@ -457,6 +464,7 @@ export function moeglich(s, id) {
   else if (platzDaten(id)) { moeglichBau(s, id, dazu); if (s.zustaendig.has(id)) dazu('zustaendig', { ziel: id, figur: null }, 'Selbst darum kümmern'); }
   else if (ort(s.ich.karte, id)) moeglichOrt(s, id, dazu);
   for (const n of [s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.fahren, s.kreise, s.bewohner]) for (const e of n.moeglich?.(id) ?? []) liste.push(e);
+  liste.push(...s.wohnen.moeglich(tuer));
   // Ob gerade jemand hingehen könnte, hängt nicht davon ab, wo der Spieler steht.
   const frei = s.listen.eigene.some((g) => lebt(g));
   for (const e of liste) {

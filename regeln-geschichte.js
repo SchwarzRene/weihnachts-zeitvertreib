@@ -243,7 +243,7 @@ function wirken(s, w, { person, viertel, ereignis }) {
   if (['polizei', 'militaer', 'politik'].includes(w.gunst)) gunstGeben(s, w.gunst);
   if (w.schaden) { const art = ereignis.bedingung.gebaut, l = eigeneBauten(s).filter(([, b]) => fertig(b) && (!art || art === 'egal' || b.art === art)); if (l.length) waehle(s, l)[1].schaden = 0.6; }
   if (w.razzia) razziaPlanen(s, null, 45);
-  if (w.ueberfall) raeuberSchicken(s, 'ich', 2);
+  if (w.ueberfall && s.zeit > s.tagDauer) raeuberSchicken(s, 'ich', 2);
   if (w.figur && EIGENE.includes(w.figur) && s.listen.eigene.length < s.maxLeute) {
     const f = geschenktePerson(s, w.figur);
     if (w.figurIstPerson && person) { f.name = person.name; if (person.aussehen) f.aussehen = person.aussehen; }
@@ -263,7 +263,7 @@ export function raubFrage(s, f) {
   const hai = f.besitzer === 'hai', soll = hai ? Math.min(s.konto.geld, f.auftrag.forderung ?? s.konto.geld) : s.konto.geld * 0.5;
   frage(s, 'raub', hai ? 'Die Schuldeneintreiber' : 'Überfall!', hai ? 'Der Hai möchte sein Geld zurück. Jetzt.' : 'Jemand hält dir etwas Spitzes unter die Nase und will deine Taschen sehen.', f.aussehen, [
     { text: `Zahlen (${dollar(Math.ceil(soll))})`, tun: () => loesegeld(s, f) },
-    { text: s.ich.waffe === 'keine' ? 'Weglaufen!' : 'Kämpfen!', tun: () => { f.k.droht = s.zeit - 3.5; return 'Dann eben so.'; } },
+    { text: s.ich.waffe === 'keine' ? 'Weglaufen!' : 'Kämpfen!', tun: () => { f.k.droht = s.zeit - (s.ich.waffe === 'keine' ? 2 : 3.5); return 'Dann eben so.'; } },
   ], { figur: f.id });
 }
 

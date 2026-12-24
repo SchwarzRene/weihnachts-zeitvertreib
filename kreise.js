@@ -21,6 +21,7 @@
 
 import { KARTEN } from './welt.js';
 import { wuerfel } from './bank.js';
+import { ORTSANGABE as WO } from './regeln-orte.js';
 import { Leumund, gerede } from './leumund.js';
 import { EIGENE, TAG, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text as saubererText, wert, zahl } from './regeln-werte.js';
 
@@ -36,7 +37,6 @@ const HALT = { 4: 0, 3: 0.06, 2: 0.15, 1: 0.24 };
 export const GEWICHT = { viertel: 1, kontakt: 2, plan: 4, route: 5, informant: 5, lager: 6, kasse: 7, tat: 8, versteck: 10 };
 const GRUENDE = ['geldnot', 'angebot', 'kraenkung', 'angst', 'gewissen', 'ehrgeiz', 'druck'];
 const BANDEN = { vipern: 'die Vipern', krone: 'die Krone', docks: 'die Docks' };
-const WO = { hafen: 'am Hafen', altstadt: 'in der Altstadt', markt: 'im Marktviertel', villen: 'auf dem Villenhügel', industrie: 'im Industrieviertel', strand: 'am Strand', siedlung: 'in der Siedlung', zentrum: 'im Zentrum', umland: 'im Umland' };
 const VIERTEL = Object.keys(WO).filter((v) => v !== 'umland');
 const FALLEN = { lager: 'ein Lager, das es nicht gibt', geld: 'ein Geldversteck, das leer ist', lieferung: 'eine Lieferung, die nie kommt' };
 
@@ -264,7 +264,7 @@ export class Kreise {
     if (z.figur && this.#figur(z.figur)?.besitzer === 'ich' && abstand(f, this.#figur(z.figur)) < 120) this.#lernt(p, 'kontakt', z.figur);
     if (z.figur && this.imperium.spitzel?.informanten?.has?.(z.figur) && st.handlung === 'bezahlen') this.#lernt(p, 'informant', z.figur);
     if (z.platz) { const b = KARTEN.stadt.bauplaetze.find((x) => x.id === z.platz); if (b && abstand(f, b) < 160 && this.imperium.bauten?.get?.(z.platz)?.besitzer === 'ich') this.#lernt(p, 'lager', z.platz); }
-    if (z.ort === 'versteck' && st.was === 'geld' && abstand(f, KARTEN.stadt.orte.versteck) < 160) this.#lernt(p, 'versteck');
+    if (z.ort === 'versteck' && st.was === 'geld' && abstand(f, this.imperium.heim ?? KARTEN.stadt.orte.versteck) < 160) this.#lernt(p, 'versteck');
   }
 
   // --- Ablauf ---

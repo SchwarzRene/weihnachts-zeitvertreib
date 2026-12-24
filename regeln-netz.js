@@ -164,6 +164,7 @@ const besitzerRein = (s, b) => (b === null || b === undefined ? null : typeof b 
 export function gebietRein(s, id, wert) {
   if (typeof id !== 'string' || id.length > 100) return;
   if (s.markt.gebietRein(id, wert) || s.finanzen.gebietRein?.(id, wert) || s.rivalen.gebietRein?.(id, wert) || s.spitzel.gebietRein?.(id, wert) || s.bewohner.gebietRein(id, wert)) return;
+  if (s.wohnen.gebietRein(id, wert, typeof wert?.besitzer === 'string' && !s.istBande(wert.besitzer) ? spielername(wert.besitzer) : '')) return;
   const frisch = s.zeit < s.geladenBis;
   if (id.startsWith('hitze:')) {
     const v = id.slice(6);

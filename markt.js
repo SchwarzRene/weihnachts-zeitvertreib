@@ -22,17 +22,18 @@ const BEI_FELD = 200;                       // so nah muss man an der Parzelle s
 // --- Lieferanten. nach: Pakete, die am Tag nachkommen. ---
 
 export const LIEFERANTEN = {
-  hafen: { name: 'Kontakt am Hafen', karte: 'stadt', ort: 'kontakt', max: 70, nach: 160, preis: 20, mindest: 1 },
-  gross: { name: 'Doña Ferrer, Großhandel', karte: 'stadt', ort: 'bootssteg', max: 180, nach: 340, preis: 17, mindest: 20 },
-  bauern: { name: 'Bauern von San Verde', karte: 'plantage', ort: 'dorf', max: 160, nach: 260, preis: 8.5, mindest: 10 },
-  hochland: { name: 'Bauern im Hochland', karte: 'hochland', ort: 'dorf', max: 260, nach: 400, preis: 7.5, mindest: 40 },
+  hafen: { name: 'Kontakt am Hafen', karte: 'stadt', ort: 'kontakt', max: 110, nach: 300, preis: 20, mindest: 1 },
+  gross: { name: 'Doña Ferrer, Großhandel', karte: 'stadt', ort: 'bootssteg', max: 280, nach: 600, preis: 17, mindest: 20 },
+  bauern: { name: 'Bauern von San Verde', karte: 'plantage', ort: 'dorf', max: 240, nach: 400, preis: 8.5, mindest: 10 },
+  hochland: { name: 'Bauern im Hochland', karte: 'hochland', ort: 'dorf', max: 380, nach: 600, preis: 7.5, mindest: 40 },
   uebersee: { name: 'Lieferanten in Übersee', karte: null, ort: null, max: 520, nach: 840, preis: 14, mindest: 1 },
 };
 const RESERVE = 0.2, AUFPREIS = 1.4;
 
 // --- Kunden ---
 
-const EINWOHNER = { hafen: 55, altstadt: 65, markt: 80, villen: 42, industrie: 50, strand: 60, siedlung: 75, zentrum: 70 };
+const EINWOHNER = { hafen: 55, altstadt: 65, markt: 80, villen: 42, industrie: 50, strand: 60, siedlung: 75, zentrum: 70,
+  palmengrund: 60, bucht: 45, golf: 38, park: 55, torres: 85, campus: 75, nordend: 70, flughafen: 45, ostend: 62, barrio: 80, ostufer: 58, ostkai: 45 };
 export const VIERTEL = Object.keys(EINWOHNER);
 const PRO_TAG = 4.4;                          // Pakete je Stammkunde und Tag
 const LAUFKUNDEN = 0.2;
@@ -394,7 +395,7 @@ export class Markt {
     const lust = (1.12 / (1 + Math.exp((relativ - 1.35) * 6))) * (stufe === 4 ? 0 : 1 - Math.max(0, h - 60) / 70) * zahl(s.logistik?.kundschaft?.(v), 0.5, 2, 1);
     const leute = this.#andrang(v, m, dt);
     let laufend = 0, summe = 0;
-    if (dealer) { for (const x of liste) summe += x.reich * Math.exp(x.u); laufend = (LAUFKUNDEN * alle * ich.reich * Math.exp(ich.u)) / summe; }
+    if (dealer) { for (const x of liste) summe += x.reich * Math.exp(x.u); laufend = (LAUFKUNDEN * alle * ich.reich * Math.exp(ich.u)) / summe * Math.max(1, 4 - this.anzahlKunden); }   // am Anfang kommen die Neugierigen
     const neu = (n.ich * (1 - LAUFKUNDEN) * (0.3 + 0.7 * leute) + laufend * leute) * (PRO_TAG / TAKT) * dt * lust;
     m.wunsch += neu; m.neu = neu;
     // Niemand wartet ewig: Was über etwa 40 Sekunden liegen bleibt, geht enttäuscht nach Hause

@@ -1,6 +1,7 @@
 // Alle 3 Minuten ein Geschäft, 60 s Versteigerung. Folgt nur aus Zeit und Saat, deshalb sieht jeder im Raum dasselbe.
+import { KARTEN } from './welt.js';
 export const ABSTAND = 180000, DAUER = 60000;
-const VIERTEL = { hafen: 'Hafen', altstadt: 'Altstadt', markt: 'Markt', villen: 'Villen', industrie: 'Industrie', strand: 'Strand', siedlung: 'Siedlung', zentrum: 'Zentrum' };
+const VIERTEL = Object.fromEntries(KARTEN.stadt.viertel.filter((v) => v.id !== 'umland').map((v) => [v.id, v.name]));
 
 // Phase 0 (kleine Fische) bis 4 (Imperium). Ohne Angabe wechselt die Größe, damit für jeden etwas dabei ist.
 const PHASEN = [0, 0, 1, 0, 1, 2, 1, 2, 3, 4];

@@ -51,7 +51,7 @@ class Welt {
   }
 }
 
-const EINWOHNER = 497;
+const EINWOHNER = 1215;
 const hin = (w, id) => { const p = PARZELLEN.get(id); Object.assign(w.ich, { karte: p.karte, x: p.x, y: p.y }); };
 const FELD = [...PARZELLEN].find(([, p]) => p.karte === 'plantage')[0], FELD2 = [...PARZELLEN].filter(([, p]) => p.karte === 'plantage')[1][0];
 const fuellen = (w) => { for (const f of w.listen.eigene) if (f.art === 'dealer' && f.ware < 10) { f.ware += 10; w.gegeben = (w.gegeben ?? 0) + 10; } };
@@ -70,7 +70,7 @@ test('Lieferanten: Vorrat sinkt, wird teurer, wächst nach, Stammkunden bekommen
   const w = new Welt(1), m = w.markt_, voll = m.einkauf('hafen', 5);
   assert.equal(voll.moeglich, 5);
   assert.ok(Math.abs(voll.summe - voll.preis * 5) < 0.01);
-  assert.equal(m.entnehmen('hafen', 40), 40);
+  assert.equal(m.entnehmen('hafen', LIEFERANTEN.hafen.max - 30), LIEFERANTEN.hafen.max - 30);
   assert.ok(m.einkauf('hafen', 5).preis > voll.preis);
   const rest = m.einkauf('hafen', 500).moeglich;
   assert.ok(rest < 30 && rest > 0);
@@ -105,7 +105,7 @@ test('einkaufen: nah, bar, nur was in die Taschen passt, nichts geht verloren', 
 test('Kunden: Summe je Viertel bleibt gleich, neue kommen erst mit Dealern', () => {
   const w = new Welt(3), m = w.markt_;
   w.laufen(240);
-  assert.ok(m.anzahlKunden <= 3, `${m.anzahlKunden}`);
+  assert.ok(m.anzahlKunden <= 6, `${m.anzahlKunden}`);
   for (const v of ['markt', 'siedlung', 'villen']) { w.dealer(v); w.dealer(v); }
   w.laufen(2400, fuellen);
   let alle = 0;
@@ -340,7 +340,7 @@ test('Mehrspieler: gemeinsamer Vorrat, gleichzeitige Käufe gehen nicht verloren
   assert.equal(b.markt_.lieferanten.get('gross').vorrat, a.markt_.lieferanten.get('gross').vorrat);
   a.markt_.entnehmen('gross', 30); b.markt_.entnehmen('gross', 40);
   for (let i = 0; i < 4; i++) tausch();
-  for (const w of [a, b]) assert.ok(Math.abs(w.markt_.lieferanten.get('gross').vorrat - 50) <= 1, `${w.name} ${w.markt_.lieferanten.get('gross').vorrat}`);
+  for (const w of [a, b]) assert.ok(Math.abs(w.markt_.lieferanten.get('gross').vorrat - (LIEFERANTEN.gross.max - 130)) <= 1, `${w.name} ${w.markt_.lieferanten.get('gross').vorrat}`);
 });
 
 test('Mehrspieler: Kunden wandern zwischen Spielern, nichts über den anderen wird sichtbar', () => {

@@ -46,7 +46,9 @@ export function verkaufenTick(s, f, dt) {
     return;
   }
   if (!k.ecke || k.eckeIn !== a.viertel || s.zeit > k.eckeBis) {
-    for (let i = 0; i < 6; i++) { k.ecke = punktIn(s, 'stadt', a.viertel); if (!s.schulNah({ ...k.ecke, karte: 'stadt' })) break; }
+    // Von vier Ecken die, die nicht am anderen Ende eines großen Viertels liegt
+    const weit = (p) => abstand(p, s.heim) + (s.schulNah({ ...p, karte: 'stadt' }) ? 1e5 : 0);
+    k.ecke = [1, 2, 3, 4].map(() => punktIn(s, 'stadt', a.viertel)).reduce((a, b) => (weit(b) < weit(a) ? b : a));
     k.eckeIn = a.viertel; k.eckeBis = s.zeit + 60 + s.zufall() * 80;
   }
   if (hinkommen(s, f, dt, k.ecke, tempoVon(f) * 0.8)) k.amPlatz = !s.schulNah(f);
