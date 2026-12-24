@@ -3,6 +3,7 @@ import { KARTEN } from '../stadt/welt.js';
 import { BAUTEN, PLATZ_FLUG, WAFFEN, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './werte.js';
 import { ALLE_AUSSEHEN, aussehenPruefen, imWagen, istEigen, viertelVon } from './figuren.js';
 import { schadenAn } from './kampf.js';
+import { fundRein } from './tat.js';
 import { verlieren } from './gebiete.js';
 import { platzDaten } from './bauten.js';
 import { heimDazu } from '../handel/hallen.js';
@@ -115,6 +116,8 @@ const EREIGNIS = {
     g.einfluss = rund(Math.max(0, g.einfluss - menge * 0.8), 2);
     if (g.einfluss <= 0) verlieren(s, d.viertel, name);
   },
+  // Jemand hat etwas auf meinem Grund hinterlassen, und es wurde gefunden; ob der Grund wirklich meiner ist, prüft tat.js
+  fund(s, d, vonId, name) { if (erlaubt(s, vonId, 'fund', 2, 480)) fundRein(s, d, name); },
   gebot(s, d, vonId, name) { if (erlaubt(s, vonId, 'gebot', 40, 60)) fremdesGebot(s, name, d); },
 };
 
