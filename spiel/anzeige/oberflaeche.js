@@ -1114,7 +1114,7 @@ export class Oberflaeche {
     const zelle = (klasse, zeichen, name, wert) => h('div.zelle', { klasse, title: name, key: klasse.split(' ')[0] }, ic(zeichen), h('span.nur-vorlesen', null, `${name}: `), h('span.wert', null, wert));
     // Anzeigen bleiben stehen, wenn sie einmal wichtig waren
     const seit = (name, jetzt) => { if (jetzt) this.offen.add(`hud-${name}`); return this.offen.has(`hud-${name}`); };
-    const topf = (klasse, zeichen, name, wert, titel) => h('div.topf', { key: klasse, klasse, title: titel }, h('span.name', null, ic(zeichen), name), h('b', null, dollar(wert)));
+    const topf = (klasse, zeichen, name, wert, titel) => h('button.topf', { key: klasse, klasse, type: 'button', title: `${titel}. Antippen für Einnahmen und Ausgaben.`.replace('..', '.'), onclick: () => this.umschalten('vermoegen') }, h('span.name', null, ic(zeichen), name), h('b', null, dollar(wert)));
     angleichen(this.hud, [
       h('div.kopf', { key: 'kopf' },
         h('div.blech.kasse', { key: 'kasse' },
@@ -1557,7 +1557,7 @@ export class Oberflaeche {
     const eilig = [geht('verzeihen'), geht('umdrehen'), geht('lohn'), geht('versorgen'), geht('einsammeln', f.geld >= 1), geht('wareGeben', f.art === 'dealer' && this.imp.konto.ware >= 1), alle.find((a) => a.befehl === 'waffeGeben' && a.daten.waffe !== 'keine' && !a.gesperrt && f.waffe === 'keine')].filter(Boolean).slice(0, 2);
     const koennen = f.vorarbeiter || this.fuehrt(f) ? null : { dealer: ['verkaufen', 'Verkaufen lassen'] }[f.art], kann = eilig.length < 2 && !arbeitet && koennen && handlungen.find((m) => m.handlung === koennen[0] && !m.gesperrt);
     const trupp = this.trupps().find((m) => m.fuehrer === f.id);
-    const angriff = alle.filter((a) => a.befehl === 'angreifen'), rest = alle.filter((a) => a.befehl !== 'entlassen' && !eilig.includes(a) && !angriff.includes(a) && !(trupp && a.befehl.startsWith('mannschaft')) && (a.befehl !== 'auftrag' || a.daten.auftrag.typ === 'produzieren'));
+    const rest = alle.filter((a) => a.befehl !== 'entlassen' && !eilig.includes(a) && !(trupp && a.befehl.startsWith('mannschaft')) && (a.befehl !== 'auftrag' || a.daten.auftrag.typ === 'produzieren'));
     const kurz = (typ, zeichen, n) => this.knopf(zeichen, n, () => this.tun('auftrag', { figur: f.id, auftrag: { typ } }), { 'aria-pressed': String(f.auftrag?.typ === typ) });
     const kreis = this.imp.kreise?.kreis?.(f.id), eindruck = this.imp.kreise?.eindruck?.(f.id), bande = this.imp.kreise?.bandeSatz?.(f.id);
     return { titel: text(f.name, 24), zeichen: 'leute', inhalt: [
@@ -1569,7 +1569,6 @@ export class Oberflaeche {
       h('div.taten', { key: 'jetzt' }, eilig.map((a) => this.tat(a, f.id)), kann && this.knopf(HANDLUNGEN[kann.handlung].zeichen, koennen[1], () => this.planen({ figur: f.id, handlung: kann.handlung }), { klasse: 'breit' }),
         !f.vorarbeiter && this.knopf('folgen', 'Losschicken', () => this.oeffnen({ art: 'schicken', figur: f.id }), { klasse: 'haupt breit', 'aria-label': `${name} losschicken` })),
       trupp && this.truppZeile(trupp),
-      angriff.length > 0 && h('div', { key: 'angriff' }, this.taten(angriff, f.id)),
       f.art === 'kaempfer' && !trupp && h('div.waechter', { key: 'wache' }, h('p', null, ic('wache'), h('b', null, schutz || 'Passt gerade auf niemanden auf')),
         h('div.reihe', null, this.knopf('wache', 'Aufpassen auf …', () => this.planen({ figur: f.id, handlung: 'beschuetzen' })), streife && this.knopf('runde', 'Streife', () => this.punktWaehlen(`Wo soll ${name} Streife gehen? Tippe auf ein Viertel.`, (z) => { if (z.viertel && this.tun('auftrag', { figur: f.id, auftrag: { typ: 'streife', viertel: z.viertel } }).ok !== false) this.zurueckMitAntwort(); }, ['viertel'])))),
       h('details', { key: 'mehr' }, h('summary', null, 'Mehr'),
@@ -2102,8 +2101,31 @@ export class Oberflaeche {
   mehrAnsicht() {
     const offen = MENUE.filter((m) => this.offen.has(m[0])).slice(4);
     const knopf = document.getElementById('einladen'), k = this.imp.konto, dazu = (key, zeichen, name, onclick) => h('button.handlung', { key, type: 'button', onclick }, ic(zeichen), h('span', null, name));
-    return { titel: 'Mehr', zeichen: 'mehr', inhalt: [h('p.bestand', { key: 'b' }, h('span', { key: 'v' }, ic('versteck'), `Vermögen ${dollar(this.vermoegen())}`), k.ansehen > 0 && h('span', { key: 'a' }, ic('ansehen'), `Ansehen ${n0(k.ansehen)}`)), h('div.handlungen', { key: 'm' }, offen.map(([art, zeichen, name]) => h('button.handlung', { key: art, type: 'button', onclick: () => this.oeffnen({ art }) }, ic(zeichen), h('span', null, name), this.neu.has(art) && h('i.marke.neu', { key: 'n' }, 'neu'))),
+    return { titel: 'Mehr', zeichen: 'mehr', inhalt: [h('p.bestand', { key: 'b' }, h('button.link', { key: 'v', type: 'button', onclick: () => this.oeffnen({ art: 'vermoegen' }) }, ic('versteck'), `Vermögen ${dollar(this.vermoegen())}`), k.ansehen > 0 && h('span', { key: 'a' }, ic('ansehen'), `Ansehen ${n0(k.ansehen)}`)), h('div.handlungen', { key: 'm' }, offen.map(([art, zeichen, name]) => h('button.handlung', { key: art, type: 'button', onclick: () => this.oeffnen({ art }) }, ic(zeichen), h('span', null, name), this.neu.has(art) && h('i.marke.neu', { key: 'n' }, 'neu'))),
       dazu('hilfe', 'hilfe', 'Hilfe', () => this.oeffnen({ art: 'hilfe' })), knopf && !knopf.hidden && dazu('einladen', 'anheuern', 'Einladen', () => { knopf.click(); this.antworten('Schick den Link deinen Freunden.'); this.malen(); })), this.taten(this.moeglich('ich').filter((a) => a.befehl === 'buendelMelden'), 'ich')] };
+  }
+
+  /** Was man hat, was reinkommt, was rausgeht. */
+  vermoegenAnsicht(b) {
+    const { imp } = this, k = imp.konto, zeit = (b.zeit ??= 'heute'), r = imp.buch.bericht(zeit), alle = this.vermoegen(), rest = alle - Math.floor(k.geld + k.lagerGeld + k.bank), uebrig = r.einSumme - r.ausSumme;
+    const unterwegs = this.leute().reduce((n, f) => n + (this.istBote(f) ? 0 : f.geld || 0), 0);
+    const seite = (key, titel, l, leer) => {
+      const groesst = Math.max(1, ...l.map((z) => z[2]));
+      return h('section.buch', { key, klasse: key }, h('h3', null, titel), !l.length ? h('p.leise', null, leer) : l.map(([art, name, n, wer]) => {
+        const zeile = [h('span', { key: 'n' }, name), h('b', { key: 'b' }, dollar(n)), this.balken(n / groesst, name)];
+        return wer.length ? h('details.posten', { key: art }, h('summary', null, zeile), h('ul', { key: 'u' }, wer.map(([x, m]) => h('li', { key: x }, h('span', null, text(x, 32)), h('b', null, dollar(m)))))) : h('div.posten', { key: art }, zeile);
+      }));
+    };
+    const loehne = this.leute().reduce((n, f) => n + (f.art !== 'dealer' && f.lohn > 0 ? f.lohn : 0), 0), miete = imp.faellig().find((x) => x.id === 'miete');
+    const bauten = this.bauten().reduce((n, [id, x]) => n + (x.fertigIn > 0 || x.schaden > 0.25 ? 0 : this.bauinfo(id, x.art, x.stufe).einnahme), 0);
+    const fest = [bauten > 0 && ['Läden und Gebäude', `+${dollar(bauten)} am Tag`], loehne > 0 && ['Löhne um Mitternacht', `−${dollar(loehne)} am Tag`], miete && ['Deine Miete', `−${dollar(miete.betrag)} alle 4 Tage`]].filter(Boolean);
+    return { titel: 'Dein Geld', zeichen: 'geld', inhalt: [
+      this.kasten([['bar', 'Bei dir', dollar(k.geld)], ['versteck', 'Zu Hause', dollar(k.lagerGeld)], ['bank', 'Bank', dollar(k.bank)], unterwegs >= 1 && ['leute', 'Bei deinen Leuten', dollar(unterwegs)], rest >= 1 && ['besitz', 'Häuser und Anlagen', dollar(rest)]]),
+      this.wahl('Zeitraum', { heute: 'Heute', gestern: 'Gestern', alle: 'Letzte 5 Tage' }, zeit, (w) => { b.zeit = w; }),
+      h('p.summe', { key: 'u', klasse: uebrig < 0 ? 'minus' : 'plus' }, h('span', null, uebrig < 0 ? 'Verlust' : 'Gewinn'), h('b', null, `${uebrig < 0 ? '−' : '+'}${dollar(Math.abs(uebrig))}`)),
+      seite('ein', `Einnahmen: ${dollar(r.einSumme)}`, r.ein, 'Noch nichts verdient.'), seite('aus', `Ausgaben: ${dollar(r.ausSumme)}`, r.aus, 'Noch nichts ausgegeben.'),
+      fest.length > 0 && h('section.buch', { key: 'fest' }, h('h3', null, 'Kommt regelmäßig'), fest.map(([n, w]) => h('div.posten', { key: n }, h('span', null, n), h('b', null, w)))),
+    ] };
   }
 
   leuteAnsicht(b) {

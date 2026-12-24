@@ -64,6 +64,27 @@ ul, ol { list-style: none; }
 .kopf { position: absolute; inset: var(--oben) var(--rand) auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .kasse { display: flex; }
 .topf { padding: 6px 16px 7px 12px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+button.topf { appearance: none; border: 0; margin: 0; background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+button.topf:hover { background: rgba(255, 236, 190, .12); }
+.bestand button.link { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.buch { margin-top: 14px; }
+.buch h3 { margin: 0 0 4px; }
+.posten, .posten > summary { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: baseline; }
+.posten { padding: 8px 2px; border-bottom: 1.5px solid var(--linie); }
+details.posten { display: block; }
+.posten > summary { cursor: pointer; list-style: none; }
+.posten > summary::-webkit-details-marker { display: none; }
+.blatt .posten > summary { min-height: 0; padding: 0; font: inherit; }
+.blatt .posten > summary::before { content: none; }
+.posten > summary > span:first-child::after { content: ' ▸'; color: #5c4029; }
+.posten[open] > summary > span:first-child::after { content: ' ▾'; }
+.posten b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.posten .balken { grid-column: 1 / -1; }
+.buch.aus .balken i { background: var(--rot); }
+.summe.minus b { color: var(--rot); }
+.summe.plus b { color: var(--gruen); }
+.posten ul { list-style: none; margin: 6px 0 0; padding: 0 0 0 14px; }
+.posten li { display: flex; justify-content: space-between; padding: 3px 0; font-size: 14px; }
 .topf + .topf { border-left: 1px solid rgba(255, 236, 190, .3); }
 .topf .name { display: flex; align-items: center; gap: 5px; font-size: 13px; color: #cfe3d6; }
 .topf .ic { width: 16px; height: 16px; --loch: var(--blech); }

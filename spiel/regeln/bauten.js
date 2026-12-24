@@ -113,6 +113,7 @@ export function waschen(s, d, test) {
 function gewaschen(s, betrag, verlust) {
   s.konto.bank = rund(s.konto.bank + betrag * (1 - verlust), 2);
   s.gewaschenHeute += betrag;
+  s.buch.buchen('waesche', -betrag * verlust);
   s.zaehlen('gewaschen', betrag);
 }
 
@@ -149,7 +150,7 @@ export function bautenSekunde(s) {
     const h = s.hitze.get(PLAETZE.get(id).viertel) ?? 0;
     einnahme += (a.einnahme * lage(id) * wirkung * (1 - h / 400)) / s.tagDauer;
   }
-  if (einnahme) { konto.bank = rund(konto.bank + einnahme, 4); s.sauber(einnahme); }
+  if (einnahme) { s.buch.buchen('gebaeude', einnahme); konto.bank = rund(konto.bank + einnahme, 4); s.sauber(einnahme); }
   // Bargeld für Löhne und die nächste Lieferung bleibt liegen.
   const rate = Math.min(konto.lagerGeld - 500 - s.wege.menge * 25, waschgrenze(s) / (s.tagDauer * 0.85), Math.max(0, waschgrenze(s) - s.gewaschenHeute));
   if (rate > 0) { konto.lagerGeld = Math.max(0, rund(konto.lagerGeld - rate, 4)); gewaschen(s, rate, WASCHVERLUST); }

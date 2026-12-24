@@ -1008,7 +1008,7 @@ export class Markt {
       if (daten.was === 'absage') { this.#zurueck({ [a.sorte]: a.menge }); this.#melden(`${von} will deine Ware nicht.`, 'info'); return true; }
       this.#kasse(a.menge * a.preis);
       this.#raus.push({ name: 'markt', daten: { was: 'lieferung', an: von, nr, menge: a.menge } });
-      s.zaehlen?.('grosshandel', a.menge); s.zaehlen?.('wareVerkauft', a.menge); s.zaehlen?.('geldVerdient', a.menge * a.preis);
+      s.zaehlen?.('grosshandel', a.menge); s.zaehlen?.('wareVerkauft', a.menge); s.zaehlen?.('geldVerdient', a.menge * a.preis); s.buch?.buchen('grosshandel', a.menge * a.preis, von);
       if (a.sorte === 'schnee') this.#umsatz += a.menge * 0.3;
       this.#melden(`${von} kauft ${a.menge} Pakete. ${dollar(a.menge * a.preis)} liegen zu Hause.`, 'gut');
     } else if (daten.was === 'lieferung') {

@@ -210,7 +210,7 @@ export class Mannschaften {
     const f = this.#fuehrer(m), schwund = f ? Math.max(0, 3.2 - zahl(f.werte?.loyalitaet, 1, 5, 3)) * 0.05 : 0.25, mein = rund(geld * 0.75 * (1 - schwund), 2);
     k.lagerGeld = rund(zahl(k.lagerGeld, 0, 1e13, 0) + mein, 2);
     m.heute.verkauft += menge; m.heute.geld = rund(m.heute.geld + mein, 2);
-    s.zaehlen?.('wareVerkauft', menge); s.zaehlen?.('geldVerdient', mein);
+    s.zaehlen?.('wareVerkauft', menge); s.zaehlen?.('geldVerdient', mein); s.buch?.buchen('leute', mein, `Trupp ${VIERTEL.find((v) => v.id === m.ort)?.name ?? ''}`.trim());
     k.ruf = zahl(k.ruf, 0, 1e9, 0) + menge * 0.05;
     s.hitzePlus?.(m.ort, menge * 0.075 * (1 + 0.1 * (ecken - 1))); s.fahndungPlus?.(menge * 0.03);
   }

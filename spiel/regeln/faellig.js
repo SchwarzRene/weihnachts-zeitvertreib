@@ -24,6 +24,7 @@ export function mieteTag(s) {
   const da = Math.floor(konto.geld + konto.lagerGeld + konto.bank), n = Math.min(m.betrag, da);
   let rest = n;
   for (const topf of ['lagerGeld', 'geld', 'bank']) { const a = Math.min(konto[topf], rest); konto[topf] = rund(konto[topf] - a, 2); rest -= a; }
+  s.buch.buchen('miete', -n);
   const offen = m.betrag - n;
   if (offen) { s.ansehenPlus(-5); s.kreise.leumundPlus('saeumig'); }
   s.melden(offen ? `Der Vermieter nimmt ${dollar(n)} und schreibt ${dollar(offen)} an.` : `Der Vermieter hat sich ${dollar(n)} geholt.`, 'schlecht');

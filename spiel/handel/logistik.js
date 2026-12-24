@@ -494,7 +494,8 @@ export class Logistik {
     if (n > 0) {
       for (const a of ALLE_SORTEN) if (rein[a]) nehmen(e, rein[a], a, 'menge');
       this.#lege(e.halle, rein);
-      this.entladen.set(e.halle, { menge: n, bis: this.#uhr() + 20 });
+      const liegt = linieZur(e.halle) && linienLage(linieZur(e.halle), this.#uhr());
+      this.entladen.set(e.halle, { menge: n, bis: this.#uhr() + (liegt?.phase === 'laedt' ? liegt.rest : 20) });
     }
     const h = HALLEN[e.halle];
     if (!e.gemeldet) {
@@ -1647,7 +1648,7 @@ export class Logistik {
     const strafe = 300 + weg * 12;
     this.bilanz.erwischt++;
     this.imp.fahndungPlus(4, 'Ware im Laster');
-    if (this.#kosten(strafe)) this.imp.melden(`Erwischt! ${wareText(mix)} beschlagnahmt, ${dollar(strafe)} Strafe.`, 'schlecht');
+    if (this.#kosten(strafe, 'beides', 'strafe')) this.imp.melden(`Erwischt! ${wareText(mix)} beschlagnahmt, ${dollar(strafe)} Strafe.`, 'schlecht');
     else {
       this.imp.fahndungPlus(4, 'Strafe nicht bezahlt');
       this.imp.melden(`Erwischt! ${wareText(mix)} beschlagnahmt. Die Strafe kannst du nicht zahlen, das merken sie sich.`, 'schlecht');
@@ -1702,9 +1703,10 @@ export class Logistik {
     Object.assign(s, { jagt: null, phase: null, zustand: 'wartet', ziel: null, timer: 2 });
   }
 
-  #kosten(betrag, art = 'beides') {
+  #kosten(betrag, art = 'beides', buch = 'transport') {
     if (!this.imp.zahlen(betrag, art)) return false;
     this.bilanz.kosten += betrag;
+    this.imp.buch?.buchen(buch, -betrag);
     return true;
   }
 
@@ -1829,7 +1831,7 @@ export class Logistik {
       this.bilanz.erwischt++;
       this.verdacht.set(d.platz, 30);
       const strafe = 1000 + weg * 10;
-      const bezahlt = this.#kosten(strafe);
+      const bezahlt = this.#kosten(strafe, 'beides', 'strafe');
       this.imp.fahndungPlus(bezahlt ? 6 : 11, 'Durchsuchung');
       this.imp.melden(`Durchsuchung: ${wareText(mix)} beschlagnahmt${bezahlt ? `, ${dollar(strafe)} Strafe` : ', und die Strafe bleibst du schuldig'}.`, 'schlecht');
     }

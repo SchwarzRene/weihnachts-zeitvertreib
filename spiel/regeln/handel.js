@@ -29,6 +29,7 @@ function absetzen(s, f, v, sorte, teil) {
   f.geld = rund(f.geld + meins, 2);
   f.erfahrung += n;
   f.werte.verkauf = rund(Math.min(5, f.werte.verkauf + 0.004 * n * (5.3 - f.werte.verkauf)), 4);
+  s.buch.buchen('leute', meins, f.name);
   verkauft(s, n, meins, v);
   s.rivalen.verkaufGesehen?.({ x: f.x, y: f.y, figur: f.id, menge: n, geld: preis * n });
   if (nah(f, s.ich, 700)) s.effekt({ typ: 'geld', x: f.x, y: f.y - 50, text: `+${dollar(meins)}`, karte: f.karte });
@@ -130,6 +131,7 @@ function liefern(s, art, w) {
   n = n && s.markt.entnehmen('uebersee', n);
   if (n < 1) { s.melden(voll ? `${name}: Lager voll, Lieferung verschoben.` : `${name}: zu wenig Bargeld zu Hause für die Lieferung.`, 'info'); return; }
   konto.lagerGeld = rund(Math.max(0, konto.lagerGeld - n * stueck), 2);
+  s.buch.buchen('ware', -n * stueck, `Lieferung mit ${name === 'Boot' ? 'dem Boot' : 'dem Flugzeug'}`);
   const risiko = klemme(0.05 + konto.fahndung / 400 - (s.gunst.militaer > 0 ? 0.12 : 0) - s.gunst.politik * 0.015, 0.01, 0.3);
   if (!w.bahn && s.zufall() < risiko) { const weg = Math.ceil(n * 0.5); n -= weg; s.melden(`${name} kontrolliert: ${weg} Pakete beschlagnahmt.`, 'schlecht'); }
   // Wohin die Ware geht, sagt die Logistik selbst.
@@ -144,6 +146,7 @@ export function geschaefteSekunde(s) {
   if (!(n > 0)) return;
   konto.lagerWare = Math.max(0, konto.lagerWare - n);
   konto.lagerGeld += geld;
+  s.buch.buchen('filialen', geld);
   s.zaehlen('wareVerkauft', n);
   s.zaehlen('geldVerdient', geld);
 }
@@ -171,6 +174,7 @@ export function zahltag(s) {
       const a = Math.min(konto.lagerGeld, lohn);
       konto.lagerGeld = rund(konto.lagerGeld - a, 2); konto.geld = Math.max(0, rund(konto.geld - (lohn - a), 2));
       summe += lohn;
+      s.buch.buchen('lohn', -lohn, f.name);
       f.stimmung = Math.min(100, f.stimmung + 4);
     } else { offen++; f.stimmung = Math.max(0, f.stimmung - 25); s.kreise.erinnern('betrogen', { figur: f.id, name: f.name }); }
   }
