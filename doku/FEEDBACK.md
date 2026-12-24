@@ -138,3 +138,8 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Reagieren:** Wachen und Bewaffnete laufen zu Schüssen in der Nähe und sehen nach. Wird jemand aus der Gruppe angegriffen, schlagen alle zurück. Unbewaffnete Verkäufer bringen sich in Sicherheit.
 - [x] **Ware holen** kann eine Mannschaft nur zu Hause und in Hallen, die man selbst gebaut hat. Flugplatz und Güterbahnhof stehen erst in der Auswahl, wenn dort Ware liegt oder ein eigenes Flugzeug landet.
 - [x] **Am Steg bestellen:** An jeder eigenen Halle am Wasser bestellt man 2 bis 20 kg für 14 $ je 100 g (`bootBestellen { ort, menge }`). Das eigene Boot liegt am Steg, fährt los, kommt nach rund 50 Sekunden zurück, und Träger laden die Ware in die Halle.
+- [x] **Boot billiger als im Dorf:** 6,50 $ je 100 g, mit jeder Stufe weniger (`BOOTSPREISE` in `spiel/handel/hallen.js`).
+- [x] **Halle und Boot ausbauen:** vier Stufen je Steg (`stegAusbauen { ort, was: 'halle'|'boot' }`), erst die Halle, dann das Boot. Der Hafen fasst mehr als der Yachthafen.
+- [x] **Die Fahrt dauert** eine bis fünf Minuten, je nach Menge.
+- [x] **Höchstens 2 kg auf einmal tragen:** Wer mehr holen soll, läuft hin und her, bis alles da ist. Kommt der Bus nicht, geht man nach gut einer Minute zu Fuß.
+- [x] **Manager-Fenster und Warteschlange:** einstellen, wen er führt, woher er Ware holt und was er ausgeben darf; bei jeder Person sehen und streichen, was sie noch vorhat.

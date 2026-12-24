@@ -5,7 +5,7 @@ import { heim, ortFuer, ortsart } from './orte.js';
 import { BERUF, NAH, ORT_NAH, UEBERFALL, WAFFEN, abstand, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text } from './werte.js';
 import { alsBeruf, entfernen, gehen, hat, hinkommen, imWagen, istEigen, kraft, mitBeruf, nachKarte, neueFigur, ort, sprich, tempoVon, viertelName, viertelVon, vorPlatz } from './figuren.js';
 import { wuetend } from './kampf.js';
-import { dealerMax, lohnFuer, naechstesLager, traglast, verkauft } from './handel.js';
+import { TRAGEN, dealerMax, lohnFuer, naechstesLager, traglast, verkauft } from './handel.js';
 import { bestechen, freiesFeld, lagerBei, revierSchmieren } from './befehle.js';
 import { AUF_EINMAL, LIEFERANTEN, vorgabe } from '../handel/markt.js';
 import { HALLEN, heimFrei } from '../handel/hallen.js';
@@ -613,18 +613,38 @@ export function listeTick(s, f, dt) {
     if (z.g?.art === 'passant') z.g.k.redetBis = Math.max(z.g.k.redetBis ?? 0, s.zeit + 3);
   }
   // Ist die Ware schon im Ausweichlager gelandet, ist der Schritt erledigt.
-  const r = k.ausgewichen && heimbringen && davon(f, st.sorte) < 1 ? ja() : ausfuehren(s, f, st);
+  const laenger = mehrereGaenge(f, a, st), vorher = davon(f, st.sorte), jetzt = laenger && st.menge ? { ...st, menge: Math.max(1, st.menge - (a.schon ?? 0)) } : st;
+  const r = k.ausgewichen && heimbringen && vorher < 1 ? ja() : ausfuehren(s, f, jetzt);
   k.ausgewichen = false;
   // Passte zu Hause nicht alles, bleibt der Schritt stehen und der Rest kommt ins Lager.
   if (heimbringen && r.ok && !st.menge && davon(f, st.sorte) >= 1) return;
   // Stehende Aufträge (verkaufen, bewachen ...) haben die Liste ersetzt.
   if (f.auftrag !== a) return;
+  // Mehr als 2 kg: so oft hin und her, bis alles geholt ist
+  if (laenger) {
+    a.schon = (a.schon ?? 0) + Math.max(0, davon(f, st.sorte) - vorher);
+    const offen = r.ok && (st.menge ? st.menge - a.schon : quelleRest(s, f, st)) >= 1;
+    if (offen) a.nochmal = a.i ?? 0;
+    else { delete a.nochmal; if (!r.ok && a.schon) { delete a.schon; a.geschafft = (a.geschafft ?? 0) + 1; return weiter(''); } delete a.schon; }
+  } else if (a.nochmal === (a.i ?? 0) - 1 && a.nochmal !== undefined) {
+    if (r.ok && davon(f, a.schritte[a.nochmal].sorte) < 1) { zurueckZu(s, f, a); return; }
+    delete a.nochmal; delete a.schon;       // beim Empfänger ist es voll
+  }
   // War bei „alles holen“ nichts da, ist der Schritt trotzdem erledigt.
-  if (r.ok || st.alles) a.geschafft = (a.geschafft ?? 0) + 1;
+  if ((r.ok || st.alles) && a.nochmal !== (a.i ?? 0)) a.geschafft = (a.geschafft ?? 0) + 1;
   const still = ['runde', 'vorarbeiter', 'manager'].includes(a.art) || (st.alles && !r.ok);
   weiter(still ? '' : st.was === 'fragen' || !r.ok ? `${f.name}: ${r.text}` : '');
   if (still) k.ruhe = s.zeit + 0.7;
 }
+
+/** Holt dieser Schritt vielleicht mehr, als man tragen kann, und ist klar, wohin damit? Manager und Runden planen selbst. */
+function mehrereGaenge(f, a, st) {
+  if (a.art || f.art === 'dealer' || st.handlung !== 'holen' || st.was !== 'ware' || !(st.alles || st.menge > TRAGEN) || !(st.ziel.platz || st.ziel.ort === 'versteck')) return false;
+  const danach = a.schritte[(a.i ?? 0) + 1];
+  return danach ? danach.handlung === 'bringen' && (danach.was ?? 'ware') === 'ware' : a.danach === 'zurueck' && st.ziel.ort !== 'versteck';
+}
+const quelleRest = (s, f, st) => (st.ziel.platz ? s.logistik.vorrat?.(st.ziel.platz, st.sorte) ?? 0 : davon(lagerBei(s, f.karte)[0], st.sorte, lagerBei(s, f.karte)[1]));
+function zurueckZu(s, f, a) { a.i = a.nochmal; delete a.nochmal; f.k.seit = undefined; f.k.voll = false; f.k.warteplatz = null; f.k.ruhe = s.zeit + 0.8; }
 
 /** Das nächste eigene Lager (Gebäude oder Haus) mit Platz. */
 function freiesLager(s, was) {
@@ -669,6 +689,7 @@ function listenEnde(s, f, dt) {
       if (f.ware >= 1) return;              // der Rest kommt gleich ins nächste Lager
       nehmen(f, f.ware);
     }
+    if (a.nochmal !== undefined) return zurueckZu(s, f, a);
     const geld = Math.floor(f.geld), ware = a.heimWare ?? 0;
     a.heimWare = 0;
     s.konto.lagerGeld = rund(s.konto.lagerGeld + geld, 2); f.geld = rund(f.geld - geld, 2);

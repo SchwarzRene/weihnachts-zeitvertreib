@@ -6,7 +6,7 @@ import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
 import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
-import { BOOTSPREIS, BOOT_AB, HALLEN, OHNE_HALLE, STEGE, halleDa, heimFrei, zielhafen } from '../handel/hallen.js';
+import { AUSBAU, BOOT_AB, HALLEN, OHNE_HALLE, STEGE, STUFEN, bootLadung, bootsPreis, fahrtWeg, fahrtZeiten, halleDa, hallenPlatz, heimFrei, stegStufe, zielhafen } from '../handel/hallen.js';
 import { SORTEN, ALLE_SORTEN, davon, istSorte, mischung, nehmen, passen, umladen } from '../handel/waren.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert, zahl } from './werte.js';
 import { entfernen, freierPunkt, imGespraech, istEigen, ort, sieht, sprich, viertelName, viertelVon } from './figuren.js';
@@ -381,16 +381,32 @@ export const BEFEHLE = {
     if (!STEGE.includes(d.ort) || !halleDa(s, d.ort)) return nein(OHNE_HALLE);
     const steg = KARTEN.stadt.orte[d.ort], frei = bootFrei(s, d.ort), menge = Number.isFinite(d.menge) ? Math.floor(d.menge) : 0;
     if (!nah(s.ich, { ...steg, karte: 'stadt' }, ORT_NAH)) return nein(`Dafür musst du zum Ort: ${steg.name}.`);
-    if (frei < BOOT_AB) return nein('In der Halle ist kein Platz mehr. Hol erst etwas ab.');
-    if (menge < BOOT_AB) return nein(`Unter ${BOOT_AB / 10} kg fährt kein Boot los. Das kostet ${dollar(BOOT_AB * BOOTSPREIS)} bar.`);
-    if (menge > frei) return nein('So viel passt nicht in die Halle.');
-    const preis = menge * BOOTSPREIS, mehr = { preis, zahlart: 'bar', menge };
+    if (frei < BOOT_AB) return nein(s.logistik.unterwegsNach(d.ort) > bootLadung(s, d.ort) - BOOT_AB ? 'Dein Boot ist schon voll unterwegs.' : 'In der Halle ist kein Platz mehr. Hol erst etwas ab.');
+    if (menge < BOOT_AB) return nein(`Unter ${BOOT_AB / 10} kg fährt kein Boot los. Das kostet ${dollar(BOOT_AB * bootsPreis(s, d.ort))} bar.`);
+    if (menge > frei) return nein('So viel passt nicht.');
+    const preis = rund(menge * bootsPreis(s, d.ort), 2), mehr = { preis, zahlart: 'bar', menge };
     if (s.konto.geld < preis) return nein(`Dafür brauchst du ${dollar(preis)} bar.`, mehr);
     if (test) return ja('', mehr);
     s.zahlen(preis, 'bar');
     s.logistik.bestellen(d.ort, menge);
+    const sek = fahrtZeiten(fahrtWeg(menge)).an;
     s.zaehlen('gekauft', menge);
-    return ja(`${(menge / 10).toLocaleString('de-DE')} kg bestellt. Dein Boot holt die Ware und bringt sie zurück.`, mehr);
+    return ja(`${(menge / 10).toLocaleString('de-DE')} kg bestellt. Dein Boot holt die Ware, das dauert ${sek < 90 ? 'gut eine Minute' : `etwa ${Math.round(sek / 60)} Minuten`}.`, mehr);
+  },
+  /** Halle oder Boot an einem eigenen Steg vergrößern. Das Boot braucht eine Halle derselben Stufe. */
+  stegAusbauen(s, d, test) {
+    if (!STEGE.includes(d.ort) || !halleDa(s, d.ort)) return nein(OHNE_HALLE);
+    if (d.was !== 'halle' && d.was !== 'boot') return nein('Was denn?');
+    const n = stegStufe(s, d.ort, d.was), steg = KARTEN.stadt.orte[d.ort];
+    if (n >= STUFEN) return nein('Größer geht es nicht.');
+    const preis = AUSBAU[d.was][n - 1], mehr = { preis, zahlart: 'bar' };
+    if (d.was === 'boot' && stegStufe(s, d.ort, 'halle') <= n) return nein('Bau erst die Halle aus, sonst passt die Ware nicht hinein.', mehr);
+    if (!nah(s.ich, { ...steg, karte: 'stadt' }, ORT_NAH)) return nein(`Dafür musst du zum Ort: ${steg.name}.`, mehr);
+    if (s.konto.geld < preis) return nein(`Dafür brauchst du ${dollar(preis)} bar.`, mehr);
+    if (test) return ja('', mehr);
+    s.zahlen(preis, 'bar');
+    s.wege.stufen[d.ort] = { halle: stegStufe(s, d.ort, 'halle'), boot: stegStufe(s, d.ort, 'boot'), [d.was]: n + 1 };
+    return ja(d.was === 'halle' ? `In die Halle passen jetzt ${hallenPlatz(s, d.ort) / 10} kg. Jetzt kannst du auch das Boot vergrößern.` : `Dein Boot bringt jetzt bis zu ${bootLadung(s, d.ort) / 10} kg auf einmal.`, mehr);
   },
   /** Bei mehreren Hallen: an welchem Steg die eigenen Boote anlegen. */
   hafenWaehlen(s, d, test) {
@@ -597,10 +613,14 @@ export function moeglich(s, id) {
     if (STEGE.includes(tuer) && s.ich.karte === 'stadt') {
       if (!halleDa(s, tuer)) dazu('halleBauen', { ort: tuer }, 'Halle bauen');
       else {
-        const x = regler('menge', 'g', 50, [bootFrei(s, tuer), 'Mehr passt nicht in die Halle.'], [s.konto.geld / BOOTSPREIS, OHNE_GELD]);
-        Object.assign(x.regler, { min: Math.min(BOOT_AB, x.regler.max), stueckpreis: BOOTSPREIS, etwa: false });
+        const x = regler('menge', 'g', 50, [bootFrei(s, tuer), s.logistik.frei(tuer) < bootLadung(s, tuer) ? 'Mehr passt nicht in die Halle.' : 'Mehr passt nicht ins Boot. Bau es aus.'], [s.konto.geld / bootsPreis(s, tuer), OHNE_GELD]);
+        Object.assign(x.regler, { min: Math.min(BOOT_AB, x.regler.max), stueckpreis: bootsPreis(s, tuer), etwa: false });
         x.regler.vorgabe = Math.max(x.regler.min, x.regler.vorgabe);
         dazu('bootBestellen', { ort: tuer, menge: x.regler.vorgabe }, 'Ware mit dem Boot bestellen', x);
+        for (const [was, name, l] of [['halle', 'Größere Halle', HALLEN[tuer].stufen], ['boot', 'Größeres Boot', HALLEN[tuer].boot]]) {
+          const n = stegStufe(s, tuer, was);
+          if (n < STUFEN) dazu('stegAusbauen', { ort: tuer, was }, `${name}: ${l[n] / 10} statt ${l[n - 1] / 10} kg`);
+        }
       }
       if (halleDa(s, tuer) && zielhafen(s) !== tuer) dazu('hafenWaehlen', { ort: tuer }, 'Boote hier anlegen lassen');
     }
@@ -644,7 +664,7 @@ function regler(feld, einheit, vorgabe, ...grenzen) {
   return { regler: { feld, min, max: m, schritt: 1, vorgabe: Math.max(min, Math.min(m, Math.floor(vorgabe))), einheit, grund } };
 }
 
-const bootFrei = (s, id) => Math.max(0, s.logistik.frei(id) - s.logistik.unterwegsNach(id));
+const bootFrei = (s, id) => Math.max(0, Math.min(bootLadung(s, id), s.logistik.frei(id)) - s.logistik.unterwegsNach(id));
 
 function moeglichIch(s, dazu) {
   for (const w of Object.keys(WAFFEN)) if (w !== s.ich.waffe && (w === 'keine' || s.waffen[w] > 0)) dazu('waffeGeben', { figur: 'ich', waffe: w }, w === 'keine' ? 'Waffe wegstecken' : `${WAFFEN[w].name} anlegen`);

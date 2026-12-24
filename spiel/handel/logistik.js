@@ -25,7 +25,7 @@
 // Drei Sorten (waren.js): `was` ist eine Sorte, eine Mischung oder nur { gras?, lsd? }, dann ist der Rest Schnee.
 // Fehlt es, wird anteilig von allem genommen. Platz zählt nach Raum: Gras 2, Schnee 1, LSD 0,25.
 import { KARTEN, ampelPhase, strassenpunkt, strassenweg, viertelBei } from '../stadt/welt.js';
-import { HALLEN, FAHRT_AN, FAHRT_ENDE, FAHRT_REIN, STEGE, ankuenfteBei, fahrtLage, halleDa, liegegeld, linieZur, linienLage, zielhafen } from './hallen.js';
+import { FAHRT, HALLEN, STEGE, ankuenfteBei, bootLadung, fahrtLage, fahrtWeg, fahrtZeiten, hallenPlatz, halleDa, liegegeld, linieZur, linienLage, stegStufe, zielhafen } from './hallen.js';
 import { TAG } from '../regeln/werte.js';
 import { ALLE_SORTEN, SORTEN, geben, istSorte, leer, menge as summe, mischung, mixText, nehmen, raumVon, sortenLaden } from './waren.js';
 
@@ -312,7 +312,7 @@ export class Logistik {
     this.schranken = this.strecke.schranken.map((b) => ({ x: b.x, y: b.y, zu: false }));
     this.fracht = [];                // [{ id, von, nach, menge, mengeSorten?, zustand: 'wartet'|'faehrt'|'pruefung', warnung }]
     this.anbord = [];                // Lieferungen, die noch nicht in der Halle sind: [{ halle, menge, mengeSorten?, da, faellig, gemeldet }]
-    this.fahrten = new Map();        // Halle -> Uhrzeit, zu der das eigene Boot abgelegt hat
+    this.fahrten = new Map();        // Halle -> { ab, weg }: wann das eigene Boot abgelegt hat, wie lange es draußen bleibt
     this.entladen = new Map();       // Halle -> { menge, bis }: was das Boot oder Flugzeug gerade ausgeladen hat
     this.lademeisterBis = 0;
     this.bahnraub = null;            // { bande, rest }
@@ -455,7 +455,7 @@ export class Logistik {
   get hallen() {
     return new Map(Object.entries(HALLEN).filter(([id]) => halleDa(this.imp, id)).map(([id, h]) => {
       const o = this.netz.orte[id], mix = this.mischungVon(id);
-      return [id, { id, art: h.art, name: h.name, x: o.x, y: o.y, ware: this.vorrat(id), sorten: { gras: mix.gras, lsd: mix.lsd }, platz: h.platz, unterwegs: this.unterwegsNach(id), bootIn: Math.ceil(this.#bootIn(id)) }];
+      return [id, { id, art: h.art, name: h.name, x: o.x, y: o.y, ware: this.vorrat(id), sorten: { gras: mix.gras, lsd: mix.lsd }, platz: hallenPlatz(this.imp, id), ...(h.boot && { stufe: stegStufe(this.imp, id, 'halle'), boot: stegStufe(this.imp, id, 'boot'), ladung: bootLadung(this.imp, id) }), unterwegs: this.unterwegsNach(id), bootIn: Math.ceil(this.#bootIn(id)) }];
     }));
   }
 
@@ -486,17 +486,27 @@ export class Logistik {
   /** An jeder eigenen Halle am Wasser liegt ein eigenes Boot, das bei jeder Bestellung losfährt. */
   #eigenesBoot(halle) { return STEGE.includes(halle) && halleDa(this.imp, halle); }
   /** Sekunden seit dem Ablegen, null, wenn es am Steg liegt. */
-  #seit(halle) { const ab = this.fahrten.get(halle); return ab === undefined ? null : Math.max(0, this.#uhr() - ab); }
-  #bootLage(halle) { return fahrtLage(linieZur(halle), this.#seit(halle)); }
-  #bootIn(halle) { const s = this.#seit(halle); return !this.#eigenesBoot(halle) ? 0 : s === null ? FAHRT_AN : s < FAHRT_AN && !this.anbord.some((e) => e.halle === halle && e.warten) ? FAHRT_AN - s : FAHRT_ENDE - s + FAHRT_AN; }
+  #seit(halle) { const f = this.fahrten.get(halle); return f ? Math.max(0, this.#uhr() - f.ab) : null; }
+  #zeiten(halle, weg = this.fahrten.get(halle)?.weg) { return fahrtZeiten(weg ?? fahrtWeg(this.unterwegsNach(halle))); }
+  #bootLage(halle) { return fahrtLage(linieZur(halle), this.#seit(halle), this.fahrten.get(halle)?.weg); }
+  #bootIn(halle) {
+    if (!this.#eigenesBoot(halle)) return 0;
+    const s = this.#seit(halle), { an, ende } = this.#zeiten(halle), spaeter = this.anbord.reduce((n, e) => n + (e.halle === halle && e.warten ? e.menge : 0), 0);
+    return s === null ? an : spaeter ? Math.max(0, ende - s) + fahrtZeiten(fahrtWeg(spaeter)).an : Math.max(0, an - s);
+  }
   /** Liegt etwas zum Holen vor, legt es ab. Ist die Ware in der Halle und das Boot leer, bleibt es liegen. */
   #bootTakt(halle) {
     const s = this.#seit(halle);
-    if (s !== null && s >= FAHRT_ENDE) this.fahrten.delete(halle);
-    if (this.fahrten.has(halle)) return;
+    if (s !== null && s >= this.#zeiten(halle).ende) this.fahrten.delete(halle);
+    const da = this.fahrten.get(halle);
+    if (da) {
+      // Was bestellt wird, solange es hinausfährt, kommt noch dazu und dauert etwas länger
+      if (s < FAHRT.faehrt + da.weg) da.weg = Math.max(da.weg, fahrtWeg(this.unterwegsNach(halle)));
+      return;
+    }
     let los = false;
     for (const e of this.anbord) if (e.halle === halle && !e.da) { e.warten = false; los = true; }
-    if (los) this.fahrten.set(halle, this.#uhr());
+    if (los) this.fahrten.set(halle, { ab: this.#uhr(), weg: fahrtWeg(this.unterwegsNach(halle)) });
   }
 
   /** Für den Spieler am Steg gekauft: Das Boot fährt los und holt es. */
@@ -536,11 +546,11 @@ export class Logistik {
   }
 
   #anBordTakt() {
-    for (const id of STEGE) if (this.#eigenesBoot(id) && !(this.#seit(id) >= FAHRT_REIN && this.anbord.some((e) => e.halle === id && !e.da && !e.warten))) this.#bootTakt(id);
+    for (const id of STEGE) if (this.#eigenesBoot(id) && !(this.#seit(id) >= this.#zeiten(id).rein && this.anbord.some((e) => e.halle === id && !e.da && !e.warten))) this.#bootTakt(id);
     for (const e of [...this.anbord]) {
       if (!e.da) {
         // Beim eigenen Boot erst, wenn der erste Träger in der Halle ist
-        if (this.#eigenesBoot(e.halle) ? e.warten || !(this.#seit(e.halle) >= FAHRT_REIN) : linienLage(linieZur(e.halle), this.#uhr())?.phase !== 'laedt') continue;
+        if (this.#eigenesBoot(e.halle) ? e.warten || !(this.#seit(e.halle) >= this.#zeiten(e.halle).rein) : linienLage(linieZur(e.halle), this.#uhr())?.phase !== 'laedt') continue;
         Object.assign(e, { da: true, faellig: this.zeit + TAG });
       }
       this.#inDieHalle(e);
@@ -628,7 +638,7 @@ export class Logistik {
   #istLager(platz) { return !!this.eigener(platz) || (Object.hasOwn(HALLEN, platz) && halleDa(this.imp, platz)); }
 
   #raum(ort) {
-    const platz = Object.hasOwn(HALLEN, ort) ? HALLEN[ort].platz : ANKUNFTSORTE.includes(ort) ? Infinity : this.kapazitaet(ort);
+    const platz = Object.hasOwn(HALLEN, ort) ? hallenPlatz(this.imp, ort) : ANKUNFTSORTE.includes(ort) ? Infinity : this.kapazitaet(ort);
     return Math.max(0, platz - raumVon(this.mischungVon(ort)));
   }
 
@@ -3205,7 +3215,8 @@ export class Logistik {
       verstecke: [...this.verstecke.values()].slice(0, 20).map((v) => ({ ...v, bis: Math.round(v.bis), ab: Math.round(v.ab) })),
       reisen: [...this.fahrzeuge.values()].filter((f) => f.reise).map((f) => ({ figur: this.reisen.get(f.reise)?.figur, auto: f.auto ?? null, x: Math.round(f.x), y: Math.round(f.y) })).concat([...this.reisen.values()].filter((e) => e.mittel === 'zug' && e.zustand === 'faehrt').map((e) => ({ figur: e.figur, auto: null, x: this.#halt(e.nach).x, y: this.#halt(e.nach).y }))),
       fracht: this.fracht.slice(0, 20).map((f) => ({ ...f, warnung: null })),
-      anbord: this.anbord.slice(0, 40).map((e) => ({ halle: e.halle, menge: e.menge, ...(e.mengeSorten && { mengeSorten: e.mengeSorten }), da: e.da, rest: Math.max(0, Math.round(e.faellig - this.zeit)), gemeldet: e.gemeldet })), lademeisterBis: Math.round(this.lademeisterBis),
+      ...(this.fahrten.size && { fahrten: [...this.fahrten].map(([id, f]) => [id, Math.round(this.#uhr() - f.ab), Math.round(f.weg)]) }),
+      anbord: this.anbord.slice(0, 40).map((e) => ({ halle: e.halle, menge: e.menge, ...(e.mengeSorten && { mengeSorten: e.mengeSorten }), da: e.da, ...(e.warten && { warten: true }), rest: Math.max(0, Math.round(e.faellig - this.zeit)), gemeldet: e.gemeldet })), lademeisterBis: Math.round(this.lademeisterBis),
       sperren: this.sperren, bekannteSperren: this.bekannteSperren.slice(0, 20),
       fahrplaene: this.fahrplaene.map((p) => ({ ...p, rest: Math.round(p.rest) })),
       bilanz: { ...this.bilanz },
@@ -3272,10 +3283,12 @@ export class Logistik {
     for (const e of liste(s.anbord).slice(0, 40).map(objekt)) {
       const menge = zahl(e.menge, 0, 1e6, 0);
       if (!(menge > 0) || !Object.hasOwn(HALLEN, e.halle)) continue;
-      const neu = { halle: e.halle, menge, da: e.da === true || !linieZur(e.halle), faellig: this.zeit + zahl(e.rest, 0, TAG, TAG), gemeldet: e.gemeldet === true };
+      const neu = { halle: e.halle, menge, da: e.da === true || !linieZur(e.halle), faellig: this.zeit + zahl(e.rest, 0, TAG, TAG), gemeldet: e.gemeldet === true, warten: e.warten === true };
       sortenLaden(neu, e.mengeSorten, 'menge');
       this.anbord.push(neu);
     }
+    // Fahrten gehen da weiter, wo sie waren
+    for (const r of liste(s.fahrten).slice(0, STEGE.length)) if (Array.isArray(r) && STEGE.includes(r[0]) && Number.isFinite(r[1]) && Number.isFinite(r[2])) this.fahrten.set(r[0], { ab: this.#uhr() - Math.max(0, r[1]), weg: zahl(r[2], 1, 267, 27) });
     // Die Leute lädt das Imperium erst nach uns, deshalb kommen sie im ersten Takt dran.
     this.heimkehrer = liste(s.reisen).slice(0, 20).map(objekt).filter((h) => typeof h.figur === 'string' && Number.isFinite(h.x) && Number.isFinite(h.y));
     for (const k of Object.keys(this.bilanz)) this.bilanz[k] = zahl(objekt(s.bilanz)[k], 0, 1e12, 0);

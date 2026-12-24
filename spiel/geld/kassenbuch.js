@@ -15,7 +15,7 @@ const BEFEHLE = {
   verkauf: 'verkaufenAn', wirte: 'beliefern wirtKasse wirtDruck wirtKuendigen', grosshandel: 'grosshandel grosshandelAnnehmen grosshandelAblehnen', arbeit: 'trinkgeld arbeiten schichtAbbrechen', klub: 'klubKasse',
   auftraege: 'entscheiden', beute: 'ueberfallen angreifen schiessen drohen einsammeln zugUeberfallen feldUeberfall', ware: 'wareKaufen bootBestellen einkaufen zutatKaufen', waffen: 'waffeKaufen',
   transport: 'flugPlanen zugFahren zugFracht lasterKaufen lademeisterSchmieren reisen unfallAnweisung', lohn: 'lohnZahlen lohn praemie', anwerben: 'anheuern befoerdern mannschaftWerben mannschaftGruenden mannschaftVerlegen', miete: 'mieteZahlen',
-  bauen: 'bauen ausbauen reparieren halleBauen wegAusbauen klubAusbauen versteckAusbauen filiale strasseAusbauen verkaufen', haus: 'hausKaufen hausVerkaufen umziehen',
+  bauen: 'bauen ausbauen reparieren halleBauen stegAusbauen wegAusbauen klubAusbauen versteckAusbauen filiale strasseAusbauen verkaufen', haus: 'hausKaufen hausVerkaufen umziehen',
   autos: 'autoKaufen autoVerkaufen autoReparieren autoAbschleppen abschleppen kanisterKaufen tanken', felder: 'feldKaufen feldPachten feldAbgeben feldAusbauen feldArbeiter feldBestellen feldErnten feldVersorgen dorfHelfen',
   schmieren: 'bestechen revierSchmieren polizeiSchutz schmieren dienst informant informantBezahlen fragen senderBieten senderMeldung kontrolleSchmieren revierZahlen', waesche: 'waschen', kasino: 'wetten', boerse: 'aktieKaufen aktieVerkaufen kryptoKaufen kryptoVerkaufen',
   kredit: 'abheben einzahlen kreditAnnehmen kreditAnfragen kreditTilgen kredithai anteilKaufen anteilVerkaufen anteilAbkaufen firmaRetten', strafe: 'freikaufen anwalt befreien bussgeldZahlen bussgeldSchmieren kontrolleHalten',

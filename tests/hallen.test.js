@@ -305,22 +305,28 @@ test('Am eigenen Steg bestellen: bezahlt, Boot kommt, dann erst liegt es in der 
   assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 100 }).ok, false, 'zu weit weg');
   zu(s, 'bootssteg_2');
   const a = s.moeglich('bootssteg_2');
-  assert.ok(a.some((x) => x.befehl === 'bootBestellen' && x.regler.max === 200 && x.regler.min === 20));
+  assert.ok(a.some((x) => x.befehl === 'bootBestellen' && x.regler.max === 200 && x.regler.min === 20 && x.regler.stueckpreis < 7.5));
   assert.ok(!a.some((x) => x.befehl === 'einkaufen'));
   assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 10 }).ok, false);
   assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg', menge: 20 }).ok, false, 'keine Halle');
   gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 150 }));
-  assert.equal(s.konto.geld, 5000 - 150 * 14);
+  assert.equal(s.konto.geld, 5000 - 150 * 6.5);
   assert.equal(s.logistik.vorrat('bootssteg_2'), 0);
   assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 60 }).ok, false, 'was unterwegs ist, belegt Platz');
   const lage = () => s.logistik.ankuenfte.find((a) => a.id === 'boot_yacht'), folge = [];
   assert.equal(lage().phase, 'faehrt');
-  assert.ok(s.logistik.hallen.get('bootssteg_2').bootIn <= 48);
-  for (let i = 0; i < 90; i++) { const x = lage()?.phase ?? 'weg'; if (folge.at(-1) !== x && x !== 'liegt') folge.push(x); if (i === 40) gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 20 })); s.weiter(1); if (i === 60) assert.equal(s.logistik.vorrat('bootssteg_2'), 150); }
+  assert.ok(s.logistik.hallen.get('bootssteg_2').bootIn <= 83);
+for (let i = 0; i < 125; i++) {
+    const x = lage()?.phase ?? 'weg';
+    if (folge.at(-1) !== x && x !== 'liegt') folge.push(x);
+    if (i === 75) gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 20 }));
+    s.weiter(1);
+    if (i === 70) assert.equal(s.logistik.vorrat('bootssteg_2'), 0, 'noch auf See');
+    if (i === 98) assert.equal(s.logistik.vorrat('bootssteg_2'), 150);
+  }
   assert.deepEqual(folge.slice(0, 5), ['faehrt', 'weg', 'kommt', 'laedt', 'faehrt'], 'die zweite Bestellung holt es danach');
   bisZu(s, () => s.logistik.vorrat('bootssteg_2') === 170, 100);
   s.logistik.entnehmen('bootssteg_2', 20);
-  bisZu(s, () => s.logistik.vorrat('bootssteg_2') === 150, 200);
   assert.equal(alles(s), 150);
   assert.equal(s.logistik.unterwegsNach('bootssteg_2'), 0);
 });
@@ -333,4 +339,48 @@ test('Verkäufer holen nur aus Hallen, die man gebaut hat oder wirklich nutzt', 
   assert.deepEqual(da(), ['versteck', 'bootssteg_3']);
   s.logistik.ankunft('gueterbahnhof', 10);
   assert.deepEqual(da(), ['versteck', 'bootssteg_3', 'gueterbahnhof']);
+});
+
+test('Halle und Boot ausbauen: erst die Halle, am Hafen passt mehr als im Yachthafen, bleibt im Spielstand', () => {
+  const s = neu();
+  s.wege.hallen = ['bootssteg', 'bootssteg_2'];
+  s.konto.geld = 1e5;
+  zu(s, 'bootssteg_2');
+  assert.match(s.befehl('stegAusbauen', { ort: 'bootssteg_2', was: 'boot' }).text, /erst die Halle/);
+  gut(s.befehl('stegAusbauen', { ort: 'bootssteg_2', was: 'halle' }));
+  gut(s.befehl('stegAusbauen', { ort: 'bootssteg_2', was: 'boot' }));
+  const h = s.logistik.hallen;
+  assert.deepEqual([h.get('bootssteg_2').platz, h.get('bootssteg_2').ladung], [500, 300]);
+  assert.ok(HALLEN.bootssteg.boot.every((n, i) => n > HALLEN.bootssteg_2.boot[i] && n <= HALLEN.bootssteg.stufen[i]));
+  const langsam = s.logistik.hallen.get('bootssteg_2').bootIn;
+  gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 300 }));
+  assert.ok(s.logistik.hallen.get('bootssteg_2').bootIn > langsam + 30, 'mehr Ware dauert länger');
+  s.weiter(40);
+  const stand = JSON.parse(JSON.stringify(s.stand())), b = neu(1, { stand, jetzt: s.jetzt });
+  b.wege.hallen = ['bootssteg', 'bootssteg_2'];
+  assert.deepEqual(b.wege.stufen.bootssteg_2, { halle: 2, boot: 2 });
+  assert.ok(Math.abs(b.logistik.hallen.get('bootssteg_2').bootIn - s.logistik.hallen.get('bootssteg_2').bootIn) <= 2, 'die Fahrt geht weiter');
+});
+
+test('Mehr als 2 kg holen: hin und her, bis alles da ist', () => {
+  for (const wie of [{ menge: 70 }, { alles: true }]) {
+    const s = neu(3), f = laeufer(s);
+    s.wege.hallen = ['bootssteg', 'bootssteg_2'];
+    s.logistik.ankunft('gueterbahnhof', 100);
+    gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', danach: 'zurueck', schritte: [{ handlung: 'holen', was: 'ware', ziel: { ort: 'gueterbahnhof' }, ...wie }, { handlung: 'bringen', was: 'ware', ziel: { ort: 'bootssteg' } }] } }));
+    const soll = wie.menge ?? 100;
+    let gaenge = 0, war = 0, meist = 0;
+    for (let i = 0; i < 1500 && f.auftrag.typ === 'liste'; i++) { s.weiter(1); meist = Math.max(meist, f.ware); if (f.ware >= 1 && war < 1) gaenge++; war = f.ware; }
+    assert.equal(s.logistik.vorrat('bootssteg'), soll);
+    assert.deepEqual([gaenge, meist], [Math.ceil(soll / 20), 20]);
+    assert.ok(s.meldungen.some((m) => /2 von 2 erledigt/.test(m)), s.meldungen.slice(-3).join(' / '));
+  }
+});
+
+test('Nach Hause holen: mehrere Gänge auch ohne eigenen Schritt fürs Abliefern', () => {
+  const s = neu(4), f = laeufer(s);
+  s.logistik.ankunft('gueterbahnhof', 50);
+  gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', danach: 'zurueck', schritte: [{ handlung: 'holen', was: 'ware', ziel: { ort: 'gueterbahnhof' }, menge: 38 }] } }));
+  bisZu(s, () => f.auftrag.typ !== 'liste', 900);
+  assert.equal(s.konto.lagerWare, 38);
 });

@@ -200,8 +200,16 @@ function reist(s, f, ziel, mittel) {
   const { k } = f;
   if (f.imFahrzeug) { f.animation = 'stehen'; return true; }
   if (k.reise) {
-    if (s.logistik.reisen.get(k.reise)?.zustand === 'wartet') { f.animation = 'stehen'; return true; }
-    k.reise = null; k.reiseAb = s.zeit + 8;
+    if (s.logistik.reisen.get(k.reise)?.zustand === 'wartet') {
+      f.animation = 'stehen';
+      if (s.zeit < (k.wartetBis ??= s.zeit + 70)) return true;
+      // Der Bus kommt nicht: dann eben zu Fuß
+      s.logistik.reiseAbbrechen(f.id);
+      k.reise = null; k.wartetBis = undefined; k.reiseAb = s.zeit + 90;
+      if (k.seit !== undefined) k.seit = s.zeit;
+      return false;
+    }
+    k.reise = null; k.wartetBis = undefined; k.reiseAb = s.zeit + 8;
     if (k.seit !== undefined) k.seit = s.zeit;
     return false;
   }
@@ -209,7 +217,7 @@ function reist(s, f, ziel, mittel) {
   k.reiseAb = s.zeit + 15;
   k.reise = s.logistik.reise(f, { x: ziel.x, y: ziel.y }, mittel ?? 'egal')?.id ?? null;
   if (!k.reise) return false;
-  k.pfad.length = 0; k.amPlatz = false;
+  k.pfad.length = 0; k.amPlatz = false; k.wartetBis = undefined;
   return true;
 }
 /** Wie gehen(), nimmt für weite Wege aber ein Verkehrsmittel. */

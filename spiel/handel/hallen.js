@@ -6,9 +6,9 @@ import { SORTEN, mischung, passen, raumVon, umladen } from './waren.js';
 
 /** platz in Raumeinheiten (Gras 2, Schnee 1, LSD 0,25). Jeder Spieler hat seinen eigenen. */
 export const HALLEN = {
-  bootssteg: { art: 'hafen', name: 'Hafenhalle', in: 'in deiner Hafenhalle am Bootssteg', platz: 200, preis: 800 },
-  bootssteg_2: { art: 'hafen', name: 'Halle im Yachthafen', in: 'in deiner Halle im Yachthafen', platz: 200, preis: 800 },
-  bootssteg_3: { art: 'hafen', name: 'Halle am Pier Ost', in: 'in deiner Halle am Pier Ost', platz: 200, preis: 800 },
+  bootssteg: { art: 'hafen', name: 'Hafenhalle', in: 'in deiner Hafenhalle am Bootssteg', platz: 400, preis: 800, stufen: [400, 900, 1800, 3000], boot: [300, 600, 1200, 2000] },
+  bootssteg_2: { art: 'hafen', name: 'Halle im Yachthafen', in: 'in deiner Halle im Yachthafen', platz: 200, preis: 800, stufen: [200, 500, 1000, 1600], boot: [200, 300, 500, 800] },
+  bootssteg_3: { art: 'hafen', name: 'Halle am Pier Ost', in: 'in deiner Halle am Pier Ost', platz: 300, preis: 800, stufen: [300, 700, 1400, 2300], boot: [250, 450, 800, 1400] },
   flugplatz: { art: 'flugplatz', name: 'Halle am Flugplatz', in: 'in der Halle am Flugplatz', platz: 300 },
   gueterbahnhof: { art: 'bahnhof', name: 'Güterhalle', in: 'in der Güterhalle am Bahnhof', platz: 300 },
 };
@@ -19,8 +19,14 @@ export const halleDa = (s, id) => !HALLEN[id]?.preis || (s?.wege?.hallen?.includ
  * wenn dort wirklich etwas für einen ankommt oder liegt.
  */
 export const halleGenutzt = (s, id) => halleDa(s, id) && (Boolean(HALLEN[id]?.preis) || (id === 'flugplatz' && s.wege?.flugzeug > 0) || (s.logistik?.vorrat?.(id) ?? 0) >= 1);
-/** Bestellung per Boot: Preis je Paket (100 g), kleinste Menge. Nach oben zählt nur der Platz in der Halle. */
-export const BOOTSPREIS = 14, BOOT_AB = 20;
+/** Bestellung per Boot: Preis je Paket (100 g) nach Stufe des Boots, immer billiger als bei den Bauern im Dorf. BOOT_AB: kleinste Menge. */
+export const BOOTSPREISE = [6.5, 6, 5.5, 5], BOOT_AB = 20;
+/** Was die nächste Stufe kostet. Das Boot wird nie größer als die Halle: erst die Halle, dann das Boot. */
+export const AUSBAU = { halle: [1500, 6000, 20000], boot: [2500, 9000, 30000] }, STUFEN = 4;
+export const stegStufe = (s, id, was) => s?.wege?.stufen?.[id]?.[was] ?? 1;
+export const hallenPlatz = (s, id) => HALLEN[id].stufen?.[stegStufe(s, id, 'halle') - 1] ?? HALLEN[id].platz;
+export const bootLadung = (s, id) => HALLEN[id].boot[stegStufe(s, id, 'boot') - 1];
+export const bootsPreis = (s, id) => BOOTSPREISE[stegStufe(s, id, 'boot') - 1];
 export const STEGE = Object.keys(HALLEN).filter((id) => HALLEN[id].preis);
 /** Der Steg, an dem die eigenen Boote anlegen; null, solange keine Halle steht. */
 export const zielhafen = (s) => { const da = STEGE.filter((id) => halleDa(s, id)); return da.includes(s?.wege?.hafen) ? s.wege.hafen : da[0] ?? null; };
@@ -83,14 +89,16 @@ export function linienLage(linie, t) {
  * Das eigene Boot an einer eigenen Halle: Es liegt am Steg. Bei einer Bestellung fährt es weg, holt die Ware,
  * kommt zurück und wird entladen. Sekunden je Abschnitt; `rein`: dann ist der erste Träger in der Halle.
  */
-export const FAHRT = { faehrt: 15, weg: 15, kommt: 18, laedt: 28 };
-export const FAHRT_AN = FAHRT.faehrt + FAHRT.weg + FAHRT.kommt, FAHRT_REIN = FAHRT_AN + 10, FAHRT_ENDE = FAHRT_AN + FAHRT.laedt;
+export const FAHRT = { faehrt: 15, kommt: 18, laedt: 28 };
+/** Je mehr geholt wird, desto länger ist das Boot draußen: insgesamt eine bis fünf Minuten. */
+export const fahrtWeg = (menge) => Math.min(267, 27 + Math.max(0, menge) * 0.15);
+export const fahrtZeiten = (weg) => { const an = FAHRT.faehrt + weg + FAHRT.kommt; return { an, rein: an + 10, ende: an + FAHRT.laedt }; };
 /** Lage `s` Sekunden nach der Bestellung, null auf hoher See. Ohne `s` liegt es fest. */
-export function fahrtLage(linie, s = null) {
+export function fahrtLage(linie, s = null, weg = 27) {
   const amSteg = { ...linie.weg.kommt[2], winkel: bogen(...linie.weg.kommt, 1).winkel };
-  if (s === null || s < 0 || s >= FAHRT_ENDE) return { phase: 'liegt', ...amSteg, rest: 0, dauer: 1 };
+  if (s === null || s < 0 || s >= fahrtZeiten(weg).ende) return { phase: 'liegt', ...amSteg, rest: 0, dauer: 1 };
   for (const phase of ['faehrt', 'weg', 'kommt', 'laedt']) {
-    const dauer = FAHRT[phase], u = s / dauer;
+    const dauer = FAHRT[phase] ?? weg, u = s / dauer;
     if (s < dauer) return phase === 'weg' ? null : { phase, ...(phase === 'laedt' ? amSteg : bogen(...linie.weg[phase], phase === 'kommt' ? u * (2 - u) : u * u)), rest: dauer - s, dauer };
     s -= dauer;
   }

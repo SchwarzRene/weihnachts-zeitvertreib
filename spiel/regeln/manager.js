@@ -9,7 +9,7 @@ import { dealerMax, traglast } from './handel.js';
 import { heim } from './orte.js';
 import { imWagen, viertelVon } from './figuren.js';
 
-const HORIZONT = 360, VORLAUF = 200, VIEL_GELD = 150, JE_GANG = 3;
+const HORIZONT = 360, VORLAUF = 200, VIEL_GELD = 150, JE_GANG = 2;
 const byId = (a, b) => (a.id < b.id ? -1 : 1);
 
 /** Mehr Leute behält ein Manager nicht im Blick. */
@@ -148,7 +148,9 @@ function quelle(s, m, w, n, geldUnterwegs) {
 /** Ein Gang: holen, was fehlt, die Dealer der Reihe nach kassieren und versorgen, Geld abliefern. */
 function gang(s, m, w, gruppe, klub) {
   const braucht = Math.min(gruppe.reduce((a, x) => a + x.bedarf, 0), traglast(w));
-  const fehlt = Math.min(Math.max(0, traglast(w) - Math.floor(w.ware)), Math.max(0, braucht - Math.floor(w.ware)));
+  const luft = Math.max(0, traglast(w) - Math.floor(w.ware)), knapp = Math.max(0, braucht - Math.floor(w.ware));
+  // Wenn schon jemand losgeht, dann mit voller Tasche: Der Rest liegt danach zu Hause bereit
+  const fehlt = knapp >= 5 ? luft : Math.min(luft, knapp);
   const q = fehlt >= 1 ? quelle(s, m, w, fehlt, Math.floor(gruppe.reduce((a, x) => a + x.d.geld, 0))) : { menge: 0, schritte: [] };
   let da = Math.floor(w.ware) + (q.menge ?? 0);
   const kassieren = [], liefern = [];
@@ -168,7 +170,7 @@ function gang(s, m, w, gruppe, klub) {
   return { schritte, grund: q.grund };
 }
 
-/** Der Manager denkt nach: Ist seine Liste fertig, verteilt er neue Gänge. Ohne Läufer geht er selbst. */
+/** Der Manager denkt nach: Ist seine Liste fertig, verteilt er neue Gänge. Ohne oder mit zu wenigen Läufern geht er selbst. */
 export function planen(s, m) {
   const a = m.auftrag, r = (m.manager ??= neueRegeln());
   restHeute(s, m);
@@ -184,7 +186,9 @@ export function planen(s, m) {
     return { d, bedarf, leer };
   }).filter((x) => x.bedarf >= 1 || x.d.geld >= VIEL_GELD).sort((x, y) => (x.bedarf ? x.leer : 1e6 - x.d.geld) - (y.bedarf ? y.leer : 1e6 - y.d.geld));
   let klub = s.klub.kasse > 200 && !vergeben.has('klub');
-  const geher = laeufer.length ? laeufer.filter((g) => frei(g) && g.karte === 'stadt').sort((x, y) => abstand(x, heim(s)) - abstand(y, heim(s))) : [m];
+  const geher = laeufer.filter((g) => frei(g) && g.karte === 'stadt').sort((x, y) => abstand(x, heim(s)) - abstand(y, heim(s)));
+  // Schaffen es die Läufer nicht, packt er selbst mit an
+  if (!laeufer.length || offen.length > geher.length * JE_GANG || (!geher.length && offen.length)) geher.push(m);
   let grund = null, nr = 0;
   for (const w of geher) {
     if (!offen.length && !klub) break;

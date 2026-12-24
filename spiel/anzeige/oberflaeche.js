@@ -223,7 +223,7 @@ const BEFEHL_ZEICHEN = {
   entnehmen: 'einsammeln', bestechen: 'schmieren', ueberfallen: 'angreifen', schiessen: 'angreifen', reisen: 'flugzeug', sagen: 'reden', botschaft: 'bote', klan: 'klan',
   drohen: 'warnung', befoerdern: 'ruf', bauen: 'hammer', ausbauen: 'hoch', reparieren: 'hammer', verkaufen: 'geld', waschen: 'waschen',
   lasterKaufen: 'laster', lasterVerkaufen: 'geld', fahren: 'laster', umleiten: 'ueber', anhalten: 'halt', weiterfahren: 'weiter', abwerfen: 'abwerfen', fliehen: 'fliehen',
-  schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', halleBauen: 'lager', bootBestellen: 'boot', hafenWaehlen: 'boot', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
+  schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', halleBauen: 'lager', bootBestellen: 'boot', stegAusbauen: 'hammer', hafenWaehlen: 'boot', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
   fragen: 'ohr', informant: 'ohr', informantEntlassen: 'entlassen', informantBezahlen: 'geld', autoVerkaufen: 'geld', vollgas: 'fliehen', arbeiten: 'laden', helfen: 'ansehen', versorgen: 'ansehen', ausspaehen: 'auge', praemie: 'geld', wareNehmen: 'einsammeln', verkaufenAn: 'verkaufen', grossverkauf: 'verkaufen', uebergeben: 'geld', klubKasse: 'geld', klubAusbauen: 'klub', versteckAusbauen: 'hoch', plantageHolen: 'einsammeln', freikaufen: 'geld', filiale: 'flugzeug', auftrag: 'auftrag',
   feldPachten: 'baum', feldKaufen: 'baum', feldBestellen: 'baum', feldErnten: 'einsammeln', feldAbgeben: 'entlassen', feldArbeiter: 'leute', feldUeberfall: 'angreifen', feldAusbauen: 'hammer', dorfHelfen: 'dorf', flugPlanen: 'flugzeug', einkaufen: 'ware', grosshandel: 'verkaufen', beliefern: 'ware', wirtKasse: 'geld', wirtKuendigen: 'entlassen', wirtDruck: 'warnung', hausKaufen: 'wohnhaus', hausVerkaufen: 'geld', hausNutzen: 'wohnhaus', umziehen: 'laster', mannschaftGruenden: 'runde', mannschaftWerben: 'leute', mannschaftVerlegen: 'folgen', mannschaftAufloesen: 'entlassen', kundenFragen: 'ohr', kredithai: 'geld', naeherHolen: 'hoch', beschuldigen: 'warnung', wegschieben: 'runter', falleStellen: 'lupe', anwalt: 'rathaus', befreien: 'fliehen', familieVersorgen: 'wohnhaus', verzeihen: 'reden', umdrehen: 'runde', unfallAnweisung: 'warnung', dienst: 'schmieren', revierSchmieren: 'schmieren', senderBieten: 'geld', senderMeldung: 'radio',
   einsteigen: 'auto', aussteigen: 'folgen', autoKaufen: 'auto', kofferraum: 'ware', bussgeldZahlen: 'bank', bussgeldSchmieren: 'schmieren', kontrolleHalten: 'halt', kontrolleSchmieren: 'schmieren', kontrolleFliehen: 'fliehen',
@@ -2038,9 +2038,11 @@ export class Oberflaeche {
       return g.max < 1 ? h('p.warnzeile', { key: 'leer' }, ic('warnung'), g.grund) : this.schieber('Menge', s.menge, { min: 1, ...g, einheit, stueckpreis: preis, etwa: true }, setzen);
     }
     if (s.handlung === 'holen') {
-      const da = halle ? (geld ? 0 : halle.ware) : daheim ? (geld ? k.lagerGeld : k.lagerWare) : z ? (geld ? z.geld : z.ware) : null, max = Math.max(1, geld ? Math.max(da ?? 0, 1000) : HOECHSTENS);
+      const da = halle ? (geld ? 0 : halle.ware) : daheim ? (geld ? k.lagerGeld : k.lagerWare) : z ? (geld ? z.geld : z.ware) : null, lager = !geld && (halle || daheim || s.ziel.platz), liegt = halle || daheim ? da : lager ? this.imp.logistik?.vorrat?.(s.ziel.platz) ?? 0 : 0;
+      const max = Math.max(1, geld ? Math.max(da ?? 0, 1000) : lager ? Math.max(HOECHSTENS, Math.floor(liegt)) : HOECHSTENS), gaenge = lager && f.art !== 'dealer' ? Math.ceil((s.menge ?? liegt) / HOECHSTENS) : 0;
       return [this.haken('Alles, was da ist', s.menge == null, (an) => { if (an) delete s.menge; else { delete s.alles; s.menge = klemmen(da || 5, 1, max); } }),
-        s.menge == null ? da != null && h('p.leise', { key: 'da' }, da >= 1 ? `Gerade ${geld ? dollar(da) : gewicht(da)}.` : 'Gerade nichts da.') : this.schieber(geld ? 'Geld' : 'Menge', s.menge, { min: 1, max, einheit, grund: geld ? null : trag[1] }, setzen)];
+        s.menge == null ? da != null && h('p.leise', { key: 'da' }, da >= 1 ? `Gerade ${geld ? dollar(da) : gewicht(da)}.` : 'Gerade nichts da.') : this.schieber(geld ? 'Geld' : 'Menge', s.menge, { min: 1, max, einheit, grund: geld ? null : lager ? 'Mehr liegt dort nicht.' : trag[1] }, setzen),
+        gaenge > 1 && h('p.leise', { key: 'g' }, `Auf einmal gehen 2 kg. ${text(f.name, 24)} läuft ${gaenge} Mal hin und her.`)];
     }
     const da = geld ? f.geld + (haus ? k.lagerGeld : 0) : f.ware + (haus ? k.lagerWare : 0);
     const g = this.knapp([geld ? [1e9, ''] : trag, [einzeln ? da : geld ? Math.max(da, 1000) : 1e9, geld ? 'Mehr Geld ist nicht da.' : 'Mehr Ware ist nicht da.']]);
@@ -2087,7 +2089,7 @@ export class Oberflaeche {
   hallenTeil(x) {
     const alle = this.moeglich(x.id), nah = alle.some((a) => !a.gesperrt), voll = x.ware >= 1;
     return [h('p', { key: 'was' }, voll ? `${gewicht(x.ware)} ${x.ware < 2 ? 'liegt' : 'liegen'} hier für dich.` : x.art === 'hafen' ? 'Bestell hier Ware. Dein Boot fährt los und holt sie, dann kommt sie in deine Halle.' : `Hier landet, was du ${{ flugplatz: 'mit dem Flugzeug', bahnhof: 'mit dem Zug' }[x.art] ?? ''} bestellst.`),
-      x.unterwegs >= 1 && h('p.kassenzettel', { key: 'boot' }, h('span', null, `Dein Boot bringt ${gewicht(x.unterwegs)}`), h('b', null, `in etwa ${x.bootIn} Sekunden`)),
+      x.unterwegs >= 1 && h('p.kassenzettel', { key: 'boot' }, h('span', null, `Dein Boot bringt ${gewicht(x.unterwegs)}`), h('b', null, x.bootIn < 90 ? `in etwa ${x.bootIn} Sekunden` : `in etwa ${Math.round(x.bootIn / 60)} Minuten`)),
       x.platz > 0 && this.platzBalken('Platz', x.ware, x.platz, `${gewicht(x.ware)} von ${gewicht(x.platz)}`),
       this.lieferantTeil(x.id),
       alle.length > 0 && this.taten(alle, x.id),

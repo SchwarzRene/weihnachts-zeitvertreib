@@ -7,9 +7,11 @@ import { einflussBewegen } from './gebiete.js';
 import { hitzePlus, stufe } from './polizei.js';
 import { ALLE_SORTEN, geben, mischung, nachbuchen, nehmen, passen, umladen } from '../handel/waren.js';
 
+/** Mehr als 2 kg trägt niemand auf einmal. Wer mehr holen soll, geht öfter (siehe listeTick). Aus dem Ausland kommt man mit vollem Koffer zurück. */
+export const TRAGEN = 20;
 export const dealerMax = (f) => 20 + Math.round(f.werte.verkauf * 8);
 const LEER_WARTEN = 45;
-export const traglast = (f) => (f.art === 'dealer' ? dealerMax(f) : 30 + Math.round(f.werte.tempo * 15));
+export const traglast = (f) => (f.art === 'dealer' ? dealerMax(f) : f.karte === 'stadt' ? TRAGEN : 30 + Math.round(f.werte.tempo * 15));
 
 /** Verkäufe eines Dealers, einmal pro Sekunde. Wie viele kommen und was sie zahlen, weiß markt.js. */
 export function dealerSekunde(s, f) {

@@ -17,7 +17,7 @@ export const WAFFEN = {
   mp: { name: 'Maschinenpistole', streuung: 0.17, reichweite: 250, schaden: 9, pause: 0.28, preis: 1800, staerke: 3, laerm: 2 },
 };
 export const WEGE = {
-  boot: { name: 'Boot', ort: 'bootssteg', dauer: 180, stueck: 13, stufen: [{ preis: 1500, menge: 40 }, { preis: 7000, menge: 90 }, { preis: 25000, menge: 180 }] },
+  boot: { name: 'Boot', ort: 'bootssteg', dauer: 180, stueck: 6.5, stufen: [{ preis: 1500, menge: 40 }, { preis: 7000, menge: 90 }, { preis: 25000, menge: 180 }] },
   flugzeug: { name: 'Flugzeug', ort: 'flugplatz', dauer: 240, stueck: 9, stufen: [{ preis: 12000, menge: 120 }, { preis: 40000, menge: 260 }, { preis: 120000, menge: 500 }] },
 };
 // einnahme und waesche je Spieltag auf Stufe 1 bei Wohlstand 1
