@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { KARTEN } from './welt.js';
-import { Finanzen, wuerfel } from './bank.js';
-import { BANDEN, IDS, Rivalen, haltung, machtanteile, neuerStand, schritt } from './rivalen.js';
+import { AUSSCHUETTUNG, Finanzen, wuerfel } from './bank.js';
+import { firmenname, pleiteSeit } from './boerse.js';
+import { BANDEN, IDS, Rivalen, ZUG, haltung, machtanteile, neuerStand, schritt } from './rivalen.js';
 
 const BEGINN = 1.7e12;
 function welt({ name = 'Anna', saat = 's', geld = 1000, leute = 2, stand = null, zeit = BEGINN } = {}) {
@@ -299,4 +300,40 @@ test('Mit dem echten Imperium: Angriffe kommen an, Speichern und Laden ändert n
   assert.ok(trupps.some(z => z > 0), 'kein Angriff kam an');
   const neu = new Imperium({ name: 'Anna', saat: 'q', stand: JSON.parse(JSON.stringify(i.stand())), jetzt: () => t });
   assert.deepEqual(neu.rivalen.st, i.rivalen.st);
+});
+
+test('Anteile werfen je nach Klasse ab, erst ab 10 %', () => {
+  const lage = { viertel: [], bauten: [], frei: [], spieler: [], radio: [], firmen: { bank: { wert: 1e6, frei: 0 }, reederei: { wert: 1e6, frei: 0 }, zeitung: { wert: 1e6, frei: 0 }, mine: { wert: 1e6, frei: 0 } } };
+  const nach = (an) => { const s = neuerStand(5); s.v = Object.fromEntries(IDS.map((id) => [id, id])); Object.assign(s.g.krone, { geld: 5000, an }); return schritt(s, { ...lage, viertel: IDS.map((id) => ({ id, name: id, wohlstand: 1, besitzer: id, einfluss: 50, nachbarn: [] })) }, 's').stand.g.krone.geld; };
+  const ohne = nach({});
+  for (const [f, klasse] of [['bank', 'riese'], ['reederei', 'solide'], ['zeitung', 'wechselhaft'], ['mine', 'zock']]) assert.ok(Math.abs(nach({ [f]: 20 }) - ohne - 2e5 * AUSSCHUETTUNG[klasse] * ZUG / 3600) < 0.02, f);
+  assert.equal(nach({ zeitung: 5 }), ohne);
+});
+
+test('Pleite: Anteile der Banden sind weg, auch nach einer Pause, und die Meldung nennt den alten Namen', () => {
+  const beginn = 1.7984e12;
+  let p = beginn; while (!pleiteSeit('mine', p, p + 3600000, 's')) p += 3600000;
+  p = pleiteSeit('mine', p, p + 3600000, 's');
+  for (const pause of [false, true]) {
+    const w = welt({ zeit: p - 60000 });
+    w.rivalen.tick(1);
+    Object.assign(w.rivalen.st.g.krone.an, { mine: 25, bank: 5 });
+    assert.equal(w.finanzen.frei('mine'), 75);
+    if (pause) { w.zeit = p + 60000; w.laufen(1); } else w.laufen(100);
+    assert.equal(w.rivalen.st.g.krone.an.mine, undefined);
+    assert.equal(w.rivalen.st.g.krone.an.bank, 5);
+    assert.equal(w.finanzen.frei('mine'), 100);
+    if (!pause) assert.ok(w.texte.some((t) => t.includes('25 %') && t.includes(firmenname('mine', p - 1000, 's')) && t.includes('pleite')), w.texte.join());
+  }
+});
+
+test('Sechs Stunden: Banden werden reich, aber nicht unermesslich, und halten höchstens vier Beteiligungen', (t) => {
+  const w = welt({ zeit: 1.7984e12, saat: 'e' });
+  w.laufen(6 * 3600);
+  for (const id of IDS) {
+    const { geld, an } = w.rivalen.st.g[id];
+    t.diagnostic(`${id}: ${Math.round(geld)} $, ${JSON.stringify(an)}`);
+    assert.ok(geld < 1e6 && Object.keys(an).length <= 4 && Object.values(an).every((n) => n <= 25));
+  }
+  assert.ok(Object.keys(w.rivalen.st.g.krone.an).length > 0);
 });

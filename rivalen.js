@@ -16,7 +16,8 @@
 // (Banden bieten nur, wenn man allein spielt).
 
 import { KARTEN } from './welt.js';
-import { FIRMEN, dollar, firmenname, firmenwert, uebernahmepreis, wuerfel } from './bank.js';
+import { AUSSCHUETTUNG, FIRMEN, dollar, firmenname, firmenwert, uebernahmepreis, wuerfel } from './bank.js';
+import { AKTIEN, pleiteSeit } from './boerse.js';
 
 export const ZUG = 10;                       // Sekunden
 const SICHERN = 12, NACHHOLEN = 3;           // Züge
@@ -36,7 +37,9 @@ export const BANDEN = {
 export const IDS = Object.keys(BANDEN);
 const LAGE = { 1: 1, 2: 1.4, 3: 1.9 };
 const ERTRAG = 62;                           // je Zug für ein volles Viertel bei Wohlstand 1
-const GEWINN = 0.055 / 24;                   // Ausschüttung je Zug, wie bei den Spielern
+const GEWINN = Object.fromEntries(AKTIEN.map(a => [a.id, AUSSCHUETTUNG[a.klasse] * ZUG / 3600])); // Ausschüttung je Zug, ab 10 % wie bei den Spielern
+const FIRMEN_MAX = 4;                        // an so vielen Firmen ist eine Bande höchstens beteiligt
+const SATT = 100000, PRASSEN = 0.002;        // was darüber in der Kasse liegt, wird je Zug zu diesem Teil verprasst
 const BAUERTRAG = { wohnhaus: 15, laden: 35, hotel: 165 };
 
 const grenze = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -50,7 +53,7 @@ const alsText = x => JSON.stringify(x, (k, w) => w && typeof w === 'object' && !
 
 // --- Der gemeinsame Teil: reine Funktionen aus Stand, Lage, Zug und Saat. Spieler heißen hier 's:<Name>'. ---
 // lage = { viertel: [{ id, name, wohlstand, besitzer, einfluss, nachbarn }], bauten: [{ id, viertel, besitzer, art, stufe, wert }], frei: [{ id, viertel }],
-//          firmen: { id: { wert, frei } }, spieler: [{ id, geld, leute, wut: { bande }, zuege: [...] }],
+//          firmen: { id: { wert, frei } }, pleiten: [Firmen, die seit dem letzten Zug pleitegingen], spieler: [{ id, geld, leute, wut: { bande }, zuege: [...] }],
 //          radio: [{ art, viertel, gegen, ab }] }
 
 export function neuerStand(zug = 0) {
@@ -151,7 +154,8 @@ function entscheiden(stand, lage, id, w, nebenbei = false) {
       dazu('bauen', 0.9, Math.round((bau === 'hotel' ? 20000 : 4000) * lagewert), { platz: p.id, art: bau }, 3);
     }
   }
-  const firmen = Object.keys(lage.firmen).filter(f => lage.firmen[f].frei >= 30 && (g.an[f] ?? 0) < 25);
+  const voll = Object.keys(g.an).length >= FIRMEN_MAX;
+  const firmen = Object.keys(lage.firmen).filter(f => lage.firmen[f].frei >= 30 && (g.an[f] ?? 0) < 25 && (g.an[f] || !voll));
   if (firmen.length) {
     const f = firmen[Math.floor(w('firma') * firmen.length)], { wert, frei } = lage.firmen[f];
     dazu('anteil', 0.8, uebernahmepreis(wert, 100 - frei, 5), { firma: f, n: 5 }, 3);
@@ -249,6 +253,17 @@ const GEHOERT = {
   },
 };
 
+// Nach einer Pleite sind Anteile wertlos, und ein geplanter Kauf gilt der alten Firma
+function streichen(stand, pleiten, raus) {
+  for (const f of pleiten) for (const id of IDS) {
+    const g = stand.g[id];
+    if (g.plan?.typ === 'anteil' && g.plan.firma === f) g.plan = null;
+    if (!g.an[f]) continue;
+    raus.push({ typ: 'pleite', gruppe: id, firma: f, anteil: g.an[f] });
+    delete g.an[f];
+  }
+}
+
 /** Ein Zug weiter. Liefert { stand, ereignisse }, verändert stand und lage der Aufrufer nicht. */
 export function schritt(alt, altLage, saat = '') {
   const stand = kopie(alt), lage = kopie(altLage), raus = [];
@@ -258,6 +273,8 @@ export function schritt(alt, altLage, saat = '') {
     ZUEGE[z.art](stand, stand.g[z.g], s.id, z);
     stand.z[s.id] = z.nr;
   }
+
+  streichen(stand, lage.pleiten ?? [], raus);
 
   for (const z of lage.radio ?? []) if (z.ab === zug) for (const id of IDS) {
     if (z.gegen !== id && w(id)(`radio${z.art}${z.viertel ?? z.gegen}`) < BANDEN[id].glaubt) GEHOERT[z.art](stand, stand.g[id], z, id, w(id)('zweifel'));
@@ -283,8 +300,8 @@ export function schritt(alt, altLage, saat = '') {
     let plus = 60 - g.leute * 6;
     for (const v of vonWem(lage, id)) plus += ERTRAG * (LAGE[v.wohlstand] ?? 1) * v.einfluss / 100 * 1.3 ** g.handel;
     for (const b of lage.bauten) if (b.besitzer === id) plus += (BAUERTRAG[b.art] ?? 0) * b.stufe;
-    for (const [f, p] of Object.entries(g.an)) plus += (lage.firmen[f]?.wert ?? 0) * p / 100 * GEWINN;
-    g.geld = rund(Math.max(0, g.geld + plus));
+    for (const [f, p] of Object.entries(g.an)) plus += (lage.firmen[f]?.wert ?? 0) * (p >= 10 ? p : 0) / 100 * GEWINN[f];
+    g.geld = rund(Math.max(0, g.geld + plus - Math.max(0, g.geld - SATT) * PRASSEN));
     if (g.geld <= 0 && g.leute > 3) g.leute--;
     for (const s of Object.keys(g.h)) { g.h[s] = rund(g.h[s] - Math.sign(g.h[s]) * Math.min(0.25, Math.abs(g.h[s]))); if (!g.h[s]) delete g.h[s]; }
     for (const s of Object.keys(g.f)) if (g.f[s] <= zug) delete g.f[s];
@@ -491,9 +508,13 @@ export class Rivalen {
     if (!this.radio.some(x => x.ab === z.ab && x.art === z.art && x.viertel === z.viertel && x.gegen === z.gegen)) this.radio.push(z);
   }
 
+  /** Pleiten zwischen zwei Zügen. Hängt nur an Zug und Saat, damit alle im Raum dasselbe streichen. */
+  pleiten(von, bis, firmen = Object.keys(FIRMEN)) { return firmen.filter(f => pleiteSeit(f, von * ZUG * 1000, bis * ZUG * 1000, this.imperium.saat)); }
+
   /** Anteile der Banden an einer Firma, für bank.js. */
   anteile(firma) {
     const a = {}, offen = this.offeneZuege();
+    if (this.pleiten(this.st.zug - 1, this.st.zug, [firma]).length) return a;
     for (const id of IDS) if (this.st.g[id].an[firma]) a[id] = Math.max(0, this.st.g[id].an[firma] - offen.reduce((n, z) => n + (z.art === 'abkauf' && z.g === id && z.f === firma ? z.n : 0), 0));
     return a;
   }
@@ -517,7 +538,7 @@ export class Rivalen {
       .map(([name, s]) => ({ id: `s:${name}`, geld: s.geld, leute: s.leute, wut: s.wut, zuege: s.z })).sort((a, b) => a.id < b.id ? -1 : 1);
     const firmen = {};
     if (imp.finanzen?.frei) for (const id of Object.keys(FIRMEN)) firmen[id] = { wert: Math.round(firmenwert(id, zeit, imp.saat)), frei: imp.finanzen.frei(id) };
-    return { viertel, bauten: gebaut, frei: plaetze.filter(p => p.id !== 'b_flug' && !bauten.get(p.id)?.art), firmen, spieler, radio: this.radio };
+    return { viertel, bauten: gebaut, frei: plaetze.filter(p => p.id !== 'b_flug' && !bauten.get(p.id)?.art), firmen, pleiten: this.pleiten(this.st.zug - 1, this.st.zug), spieler, radio: this.radio };
   }
 
   teileMich(immer = false) {
@@ -563,10 +584,15 @@ export class Rivalen {
   neuerTag() {}
 
   // Nach einer Pause (Tab im Hintergrund, Spiel geschlossen) wird nichts nachgeholt
+  springen(d) {
+    if (d > 0) streichen(this.st, this.pleiten(this.st.zug - 1, this.st.zug + d - 1, [...new Set(IDS.flatMap(id => Object.keys(this.st.g[id].an)))]), []);
+    verschieben(this.st, d);
+  }
+
   sprung(ziel) {
     const d = ziel - this.st.zug;
     if (!d) return;
-    verschieben(this.st, d);
+    this.springen(d);
     for (const z of this.zuege) z.ab = Math.min(z.ab, ziel);
     for (const z of this.radio) z.ab += d;
     this.frisch = Math.max(this.frisch, 15);
@@ -613,7 +639,7 @@ export class Rivalen {
     this.st = fremd;
     this.schnappschuss = { zug: fremd.zug, text: alsText(fremd) };
     this.frisch = 0;
-    if (zug - fremd.zug > SICHERN) verschieben(this.st, zug - fremd.zug);
+    if (zug - fremd.zug > SICHERN) this.springen(zug - fremd.zug);
     while (this.st.zug < zug) this.weiter(true);
     this.lage = this.lageHolen();
   }
@@ -626,7 +652,8 @@ export class Rivalen {
       imp.gebietSetzen?.(e.viertel, e.gruppe, 60);
       this.melden(e.opfer ? `${name} nehmen ${BANDEN[e.opfer].name} das Viertel ${this.viertelname(e.viertel)} ab.` : `${name} breiten sich aus: ${this.viertelname(e.viertel)}.`);
     } else if (e.typ === 'bau') imp.bauSetzen?.(e.platz, { art: e.art, stufe: 1, besitzer: e.gruppe });
-    else if (e.typ === 'anteil' && e.anteil % 10 === 0) this.melden(`Börsengeflüster: ${name} besitzen jetzt ${e.anteil} % von ${firmenname(e.firma)}.`);
+    else if (e.typ === 'anteil' && e.anteil % 10 === 0) this.melden(`Börsengeflüster: ${name} besitzen jetzt ${e.anteil} % von ${firmenname(e.firma, this.st.zug * ZUG * 1000, imp.saat)}.`);
+    else if (e.typ === 'pleite') this.melden(`Börsengeflüster: ${name} verlieren ${e.anteil} % von ${firmenname(e.firma, (this.st.zug - 2) * ZUG * 1000, imp.saat)}. Die Firma ist pleite.`);
     else if (e.typ === 'angriff' && trifftMich) imp.truppe?.(e.gruppe, { viertel: e.viertel }, e.n, stark);
     else if (e.typ === 'raub' && trifftMich) {
       const laster = [...(imp.logistik?.fahrzeuge?.values?.() ?? [])].find(f => f.besitzer === 'ich' && f.zustand === 'faehrt' && f.ladung);

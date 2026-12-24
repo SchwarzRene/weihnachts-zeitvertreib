@@ -18,7 +18,7 @@ export const FREI_EINZAHLEN = 500, HOECHSTENS_EINZAHLEN = 5000;
 const SCHWELLE = 22, PFAND = 0.5, GEBUEHR = 0.01, TAGE_MAX = 10, HAIZINS = 0.25;
 const VERKAUFSABSCHLAG = 0.08, AUFSCHLAG = 0.5, MEHRHEIT = 51, JE_TAG = 5;
 // Gewinnausschüttung je echter Stunde nach Klasse, Zockerpapiere zahlen nichts
-const AUSSCHUETTUNG = { riese: 0.03, solide: 0.08, wechselhaft: 0.15, zock: 0 };
+export const AUSSCHUETTUNG = { riese: 0.03, solide: 0.08, wechselhaft: 0.15, zock: 0 };
 const RETTUNG_DAUER = 2 * 3600000, RETTUNG_CHANCE = 0.9;
 const BANKIER = { rahmen: 1.5, zins: 0.7, einzahlen: 4 };
 const VERFALL = 3 * 86400000;      // Anteile von Leuten, die so lange weg sind, werden wieder frei

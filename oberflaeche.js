@@ -273,6 +273,7 @@ const BAUARTEN = {
 const bauname = (art) => eigen(BAUTEN, art)?.name ?? 'Gebäude';
 const MIT_LAGER = new Set(['lager', 'hotel', 'laden']);
 const THEMEN = {
+  firma: ['geld', 'Weißt du etwas über eine Firma?', 'Börsentipp'],
   hitze: ['fahndung', 'Wie nervös ist die Polizei hier?', 'Stimmung im Viertel'], razzia: ['warnung', 'Ist eine Razzia geplant?', 'Razzia'], revier: ['polizei', 'Wird das Revier ausgetauscht?', 'Revier'],
   streifen: ['auge', 'Wo fahren die Streifen?', 'Streifen'], radar: ['blitzer', 'Wo wird geblitzt?', 'Radarfallen'], militaer: ['kaserne', 'Kommt das Militär?', 'Militär'], angriff: ['angreifen', 'Hat es jemand auf mich abgesehen?', 'Angriff'],
   lager: ['lager', 'Wo lagern die anderen?', 'Lager der anderen'], verraeter: ['ohr', 'Redet jemand von meinen Leuten?', 'Verräter'], geschaeft: ['geld', 'Kommt bald ein Geschäft rein?', 'Geschäft'],

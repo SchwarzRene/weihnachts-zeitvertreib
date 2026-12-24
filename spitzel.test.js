@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Spitzel } from './spitzel.js';
+import { AKTIEN, marktwert, pleiteSeit, schicksal, spanne } from './boerse.js';
 import { KARTEN } from './welt.js';
 
 const VIERTEL = ['hafen', 'altstadt', 'markt', 'villen', 'industrie', 'strand', 'siedlung', 'zentrum'];
-const THEMEN = ['razzia', 'militaer', 'revier', 'radar', 'streifen', 'hitze', 'angriff', 'lager', 'verraeter', 'geschaeft', 'wer_zahlt'];
+const THEMEN = ['razzia', 'militaer', 'revier', 'radar', 'streifen', 'hitze', 'angriff', 'lager', 'verraeter', 'geschaeft', 'wer_zahlt', 'firma'];
 const mitte = (id) => { const v = KARTEN.stadt.viertel.find((x) => x.id === id); return { x: v.x + v.b / 2, y: v.y + v.h / 2 }; };
 function wuerfeln(saat) {
   return () => { saat = (saat + 0x6d2b79f5) | 0; let t = Math.imul(saat ^ (saat >>> 15), 1 | saat); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -296,7 +297,7 @@ test('vergleich nennt Zustimmung und Widerspruch, sonst nichts', () => {
 test('Speichern und Laden, auch voll und mit neuer Uhr', () => {
   const w = new Welt(12);
   for (let i = 0; i < 12; i++) w.spitzel.befehl('informant', { figur: w.neu(i % 2 ? 'passant' : 'wirt').id, lohnProTag: 900 });
-  for (let i = 0; i < 80; i++) w.fragen(w.neu('haendler', 'markt', { name: 'Maximiliane „der lange Name“ X' }), THEMEN[i % 11], 900);
+  for (let i = 0; i < 80; i++) w.fragen(w.neu('haendler', 'markt', { name: 'Maximiliane „der lange Name“ X' }), THEMEN[i % THEMEN.length], 900);
   w.spitzel.befehl('senderBieten', { sender: 'welle', betrag: 1000 });
   w.warten(600);
   const roh = JSON.stringify(w.spitzel.stand());
@@ -409,4 +410,71 @@ test('Gleicher Lohn noch einmal ist eine Lohnzahlung, keine Erhöhung (Boten zah
     assert.ok(w.konto.geld < geld && w.spitzel.informanten.get(f.id).guthaben > vorher, a.text);
   }
   assert.ok(geprueft > 0);
+});
+
+// --- Börsentipps ---
+
+const STUNDE = 3600000;
+/** Kauf auf einen Tipp hin, zwei Stunden halten, mit beiden Gebühren. */
+function ertrag(id, ms, saat) {
+  return pleiteSeit(id, ms, ms + 2 * STUNDE, saat) ? -1 : marktwert(id, ms + 2 * STUNDE, saat) / marktwert(id, ms, saat) * (1 - spanne(id)) / (1 + spanne(id)) - 1;
+}
+/** Viele Leute zu vielen Zeiten fragen. Liefert { e, wahr, ms, von }. */
+function tipps(saat, runden = 250) {
+  const w = new Welt(saat, { saat: `b${saat}`, start: 1.7984e12, konto: { geld: 1e12, ansehen: 0, tag: 1 } }), aus = [], leute = [...Array.from({ length: 6 }, () => w.neu('politiker')), ...Array.from({ length: 3 }, () => w.neu('rivale')), { id: 'person:wirt' }, { id: 'person:beamter' }, { id: 'sender:welle' }, { id: 'sender:pirat' }];
+  for (let r = 0; r < runden; r++) {
+    w.start += 2.1 * STUNDE;
+    for (const f of leute) {
+      const n = w.spitzel.nummer;
+      w.fragen(f, 'firma', 9000);
+      if (w.spitzel.nummer > n) aus.push({ e: w.spitzel.wissen.at(-1), wahr: w.spitzel.stand().wissen.at(-1).e === true, ms: w.jetzt(), saat: w.saat, r });
+    }
+    w.spitzel.neuerTag();
+  }
+  return aus;
+}
+const mittelwert = (l) => l.reduce((s, x) => s + x, 0) / l.length;
+
+// Zockerpapiere streuen für einen Mittelwert zu stark und bleiben beim Kaufen außen vor
+test('Börsentipp: ehrlich hilft er, bei gemischten Quellen bleibt der Gewinn bescheiden', (t) => {
+  const alle = [1, 2, 3, 4, 5, 6].flatMap((s) => tipps(s)), kauf = alle.filter((x) => x.e.wert === 2 && !['mine', 'funk'].includes(x.e.firma)), gewinn = (l) => mittelwert(l.map((x) => ertrag(x.e.firma, x.ms, x.saat)));
+  const ehrlich = gewinn(kauf.filter((x) => x.wahr)), gemischt = gewinn(kauf), quote = mittelwert(alle.map((x) => x.wahr));
+  // Wer alle fragt und nur kauft, wo sich mindestens zwei einig sind und keiner widerspricht
+  const runden = Map.groupBy(alle, (x) => `${x.saat}|${x.r}|${x.e.firma}`), einig = [...runden.values()].filter((l) => l.length > 1 && l.every((x) => x.e.wert === 2)).map((l) => l[0]);
+  t.diagnostic(`${alle.length} Tipps, ${Math.round(quote * 100)} % richtig, ${kauf.length} Käufe: ehrlich ${(ehrlich * 100).toFixed(1)} %, gemischt ${(gemischt * 100).toFixed(1)} %, einig ${(gewinn(einig) * 100).toFixed(1)} % (${einig.length})`);
+  for (const [k, l] of Map.groupBy(kauf, (x) => AKTIEN.find((a) => a.id === x.e.firma).klasse)) t.diagnostic(`${k}: ${l.length} Käufe, gemischt ${(gewinn(l) * 100).toFixed(1)} %, richtig ${Math.round(mittelwert(l.map((x) => x.wahr)) * 100)} %`);
+  assert.ok(ehrlich > 0.15, `${ehrlich}`);
+  assert.ok(gemischt > 0 && gemischt < 0.1, `${gemischt}`);
+  assert.ok(quote > 0.35 && quote < 0.75, `${quote}`);
+});
+
+test('Börsentipp: Nachfragen bringt nichts Neues, das Schicksal steht nirgends offen', () => {
+  const w = new Welt(4, { start: 1.7984e12 }), leute = Array.from({ length: 12 }, () => w.neu('politiker')), gesagt = new Map();
+  for (let i = 0; i < 6; i++) {
+    for (const f of leute) {
+      const n = w.spitzel.nummer;
+      w.fragen(f, 'firma', 9000);
+      if (w.spitzel.nummer === n) continue;
+      const e = w.spitzel.wissen.at(-1), g = `${e.firma}|${e.wert}`;
+      assert.equal(gesagt.get(f.id) ?? g, g);
+      gesagt.set(f.id, g);
+      assert.ok(AKTIEN.some((a) => a.id === e.firma) && e.ab === null && e.gilt - e.zeit === 5400 && e.bestaetigt === null);
+      const offen = JSON.stringify(e), s = schicksal(e.firma, w.jetzt(), w.saat);
+      for (const x of [s.beginnt, s.endet, s.art]) assert.ok(!offen.includes(String(x)), offen);
+    }
+    w.spitzel.neuerTag();
+  }
+  assert.ok(gesagt.size > 3);
+});
+
+test('Börsentipp klärt sich, wenn die Geschichte vorbei ist, auch nach Speichern und Pause', () => {
+  const w = new Welt(6, { start: 1.7984e12 }), f = Array.from({ length: 30 }, () => w.neu('politiker')).find((x) => { const n = w.spitzel.nummer; w.fragen(x, 'firma', 9000); return w.spitzel.nummer > n; });
+  const wahr = w.spitzel.stand().wissen.at(-1).e === true, neu = new Welt(6, { start: w.jetzt() + 9 * STUNDE });
+  assert.ok(f && w.spitzel.weiss('firma', w.spitzel.wissen.at(-1).firma));
+  w.warten(4);
+  assert.equal(w.spitzel.wissen.at(-1).bestaetigt, null);
+  neu.spitzel = new Spitzel(neu, JSON.parse(JSON.stringify(w.spitzel.stand())));
+  assert.equal(neu.spitzel.wissen.at(-1).bestaetigt, null);
+  neu.warten(4);
+  assert.equal(neu.spitzel.wissen.at(-1).bestaetigt, wahr);
 });

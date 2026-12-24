@@ -16,10 +16,11 @@
 //            Figuren in `informanten` dürfen nicht wie Passanten aufgeräumt werden.
 //
 // Ob eine Aussage stimmt, steht nur in privaten Feldern (und im Spielstand), nie in `wissen`.
-// Einträge haben außer den Feldern aus dem Bauplan: ja (tritt ein / nichts los), ab (wann, null = ungenau), gruppe (Bande oder Spieler), von (ID der Quelle).
+// Einträge haben außer den Feldern aus dem Bauplan: ja (tritt ein / nichts los), ab (wann, null = ungenau), firma (Aktie, wert 0 schlecht, 1 ruhig, 2 gut), gruppe (Bande oder Spieler), von (ID der Quelle).
 
 import { KARTEN, viertelBei } from './welt.js';
 import { NAMEN } from './geschichten.js';
+import { AKTIEN, firmenname, schicksal } from './boerse.js';
 import { ABSTAND, geschaeftImFenster } from './geschaefte.js';
 import { wuerfel } from './bank.js';
 import { ZUG } from './rivalen.js';
@@ -30,6 +31,10 @@ const HOECHSTENS = { wissen: 40, personen: 40, informanten: 12, dienste: 6 };
 const WO = { hafen: 'am Hafen', altstadt: 'in der Altstadt', markt: 'im Marktviertel', villen: 'auf dem Villenhügel', industrie: 'im Industrieviertel', strand: 'am Strand', siedlung: 'in der Siedlung', zentrum: 'im Zentrum', umland: 'im Umland' };
 const VIERTEL = Object.keys(WO).filter((v) => v !== 'umland');
 const BANDEN = { vipern: 'die Vipern', krone: 'die Leute der Krone', docks: 'die Leute von den Docks' };
+const STUNDE_MS = 3600000;
+// Firmentipps: Auch Eingeweihte irren, und zwar alle gemeinsam. Je wilder das Papier, desto öfter.
+const IRRTUM = { riese: 0.1, solide: 0.12, wechselhaft: 0.22, zock: 0.35 }, KENNT = 3, VERALTET = 0.2;
+const FIRMEN = AKTIEN.map((a) => a.id);
 const KOMMEND = ['razzia', 'militaer', 'revier', 'angriff'];
 
 // kann: Chance, an ein Thema heranzukommen, bevor die Person selbst zählt. lokal: kennt vor allem das eigene Viertel.
@@ -39,7 +44,7 @@ const ROLLEN = {
   haendler: { name: 'aus dem Laden', preis: 25, lohn: 45, gefahr: 0.5, lokal: true, dienste: { warnen: 50 },
     kann: { hitze: 0.65, streifen: 0.5, radar: 0.25, angriff: 0.3, razzia: 0.18, geschaeft: 0.2 } },
   wirt: { name: 'hinter der Theke', preis: 40, lohn: 80, gefahr: 0.6, dienste: { warnen: 80 },
-    kann: { angriff: 0.45, hitze: 0.5, verraeter: 0.3, geschaeft: 0.35, razzia: 0.25, lager: 0.25, wer_zahlt: 0.35 } },
+    kann: { angriff: 0.45, hitze: 0.5, verraeter: 0.3, geschaeft: 0.35, razzia: 0.25, lager: 0.25, firma: 0.35, wer_zahlt: 0.35 } },
   eigene: { name: 'von deinen Leuten', preis: 10, lohn: 25, gefahr: 0.3, lokal: true, dienste: { warnen: 20 },
     kann: { hitze: 0.7, streifen: 0.6, verraeter: 0.25, angriff: 0.2, razzia: 0.08 } },
   polizist: { name: 'von der Streife', preis: 120, lohn: 150, gefahr: 1.3, staat: true, dienste: { wegschauen: 250, durchfahrt: 400 },
@@ -51,17 +56,17 @@ const ROLLEN = {
   offizier: { name: 'Offizierskasino', preis: 1200, lohn: 900, gefahr: 1.5, staat: true, dienste: { durchfahrt: 3000 },
     kann: { militaer: 1, hitze: 0.7, revier: 0.3 } },
   beamter: { name: 'Rathaus', preis: 250, lohn: 300, gefahr: 0.8, staat: true, dienste: {},
-    kann: { geschaeft: 0.9, radar: 0.7, revier: 0.45, militaer: 0.3, wer_zahlt: 0.3 } },
+    kann: { geschaeft: 0.9, radar: 0.7, firma: 0.75, revier: 0.45, militaer: 0.3, wer_zahlt: 0.3 } },
   rivale: { name: 'von der Konkurrenz', preis: 180, lohn: 200, gefahr: 2.2, dienste: {},
-    kann: { angriff: 0.85, lager: 0.85, verraeter: 0.4, wer_zahlt: 0.4 } },
-  moderator: { name: 'vom Sender', preis: 80, lohn: 150, gefahr: 0.3, dienste: {}, kann: { hitze: 0.5, angriff: 0.3, geschaeft: 0.3 } },
+    kann: { angriff: 0.85, lager: 0.85, verraeter: 0.4, firma: 0.25, wer_zahlt: 0.4 } },
+  moderator: { name: 'vom Sender', preis: 80, lohn: 150, gefahr: 0.3, dienste: {}, kann: { hitze: 0.5, angriff: 0.3, geschaeft: 0.3, firma: 0.4 } },
   fremd: { name: 'arbeitet für jemand anderen', preis: 200, dienste: {}, kann: { lager: 1, angriff: 1 } },
 };
-const AUFPREIS = { razzia: 1.5, militaer: 1.5, verraeter: 1.5, angriff: 1.3, lager: 1.3, hitze: 0.7, wer_zahlt: 1.2 };
+const AUFPREIS = { razzia: 1.5, militaer: 1.5, verraeter: 1.5, angriff: 1.3, lager: 1.3, hitze: 0.7, wer_zahlt: 1.2, firma: 2.5 };
 const FRAGE = {
   razzia: 'Nach der nächsten Razzia fragen', militaer: 'Nach dem Militär fragen', revier: 'Fragen, ob das Revier ausgetauscht wird', radar: 'Nach Radarfallen fragen',
   streifen: 'Nach Streifen fragen', hitze: 'Fragen, wie heiß es ist', angriff: 'Nach Angriffsplänen fragen', lager: 'Nach Lager und Kasse fragen',
-  verraeter: 'Fragen, wer gegen dich redet', geschaeft: 'Nach dem nächsten Geschäft fragen', wer_zahlt: 'Fragen, wer sonst noch zahlt',
+  verraeter: 'Fragen, wer gegen dich redet', geschaeft: 'Nach dem nächsten Geschäft fragen', firma: 'Nach einem Börsentipp fragen', wer_zahlt: 'Fragen, wer sonst noch zahlt',
 };
 const DIENSTE = {
   wegschauen: { rest: 120, text: 'Einen halben Tag wegschauen lassen', ok: 'Ich hab heute was im Auge. In beiden.' },
@@ -122,6 +127,11 @@ const KERN = {
   },
   geschaeft: {
     ja: ['{zeit} kommt etwas unter den Hammer: „{titel}“.', 'Halt Geld bereit. „{titel}“, {zeit}.', 'Es wird bald geboten: „{titel}“, {zeit}. Von mir hast du das nicht.', '„{titel}“ heißt die Sache, los geht es {zeit}.'],
+  },
+  firma: {
+    0: ['Bei {name} stimmt etwas nicht. Die Zahlen werden nur noch bei geschlossener Tür gelesen.', '{name}? Der Buchhalter kauft Koffer.', 'Wer Papiere von {name} hat, sollte sie nicht vererben wollen.', 'Bei {name} zahlen sie die Rechnungen neuerdings mit Entschuldigungen.', 'Der Direktor von {name} verkauft sein eigenes Paket. Leise.'],
+    1: ['Bei {name} passiert gerade gar nichts.', '{name}? Da schläft sogar der Pförtner.', 'Von {name} gibt es nichts Neues, und das bleibt erst mal so.', 'Bei {name} läuft alles wie immer.'],
+    2: ['Bei {name} steht etwas Großes an. Der Direktor pfeift im Aufzug.', '{name} bekommt einen Vertrag, von dem noch keiner weiß.', 'Die Leute von {name} kaufen ihre eigenen Papiere. Frag dich, warum.', 'Bei {name} haben sie schon den Schaumwein kaltgestellt.', 'Ich würde mir {name} ansehen, bevor es alle tun.'],
   },
   wer_zahlt: {
     ja: ['Da zahlt noch jemand, ja: {gruppe}.', '{gruppe}. Mehr sag ich nicht.', 'Frag {gruppe}, die Umschläge kennen sich inzwischen.', 'Da kommen Umschläge von {gruppeDat}.', 'Ja, {gruppe} haben sich gemeldet. Mit Bargeld.'],
@@ -257,11 +267,11 @@ export class Spitzel {
     }
     for (const w of liste(s.wissen).slice(0, HOECHSTENS.wissen)) {
       if (!istObjekt(w) || !themaOk(w.thema) || !saubererText(w.text, 260)) continue;
-      const e = { id: `w${++this.nummer}`, thema: w.thema, text: saubererText(w.text, 260), viertel: viertelOk(w.viertel), figur: kurzeId(w.figur) ?? undefined, ort: punkt(w.ort), wert: Number.isFinite(w.wert) ? klemme(w.wert, 0, 1e12) : undefined,
+      const e = { id: `w${++this.nummer}`, thema: w.thema, text: saubererText(w.text, 260), firma: FIRMEN.includes(w.firma) ? w.firma : undefined, viertel: viertelOk(w.viertel), figur: kurzeId(w.figur) ?? undefined, ort: punkt(w.ort), wert: Number.isFinite(w.wert) ? klemme(w.wert, 0, 1e12) : undefined,
         ja: w.ja === true, ab: Number.isFinite(w.ab) ? jetzt + klemme(w.ab, -1e6, 1e6) : null, gruppe: saubererText(w.gruppe, 24) || undefined, quelle: saubererText(w.quelle, 60) || 'Jemand', von: kurzeId(w.von) ?? '', sicherheit: ganz(w.sicherheit, 1, 3),
         zeit: jetzt - zahl(w.alter, 0, 1e6), gilt: jetzt + zahl(w.gilt, -1e6, 1e6, 0), bestaetigt: typeof w.bestaetigt === 'boolean' ? w.bestaetigt : null };
       this.wissen.push(e);
-      this.#echt.set(e, { wahr: w.e === true, pruefenAb: jetzt + zahl(w.p, 0, TAG, 0) });
+      this.#echt.set(e, { wahr: w.e === true, pruefenAb: jetzt + zahl(w.p, 0, TAG, 0), bis: zahl(w.m, 0, 1e15, 0) });
     }
   }
 
@@ -471,6 +481,14 @@ export class Spitzel {
     return weiter ? geschaeftImFenster(nr + weiter, this.imperium.saat) : g;
   }
 
+  /** Was mit einer Firma wirklich geschieht: wert 0 schlecht, 1 ruhig, 2 gut. Verlässt diese Klasse nie, nur als Satz einer Person. */
+  #firmenlage(id, ms = this.ms) {
+    const s = schicksal(id, ms, this.imperium.saat), wert = s.beginnt - ms > STUNDE_MS ? 1 : { pleite: 0, krise: 0, aufschwung: 2, hoehenflug: 2 }[s.art] ?? 1;
+    return { firma: id, wert, von: s.beginnt, bis: wert === 1 ? ms + 1.5 * STUNDE_MS : s.endet };
+  }
+  #kennt(wer) { return [...FIRMEN].sort((a, b) => wuerfel(`${this.geheim}|${wer}|kennt|${a}`) - wuerfel(`${this.geheim}|${wer}|kennt|${b}`)).slice(0, KENNT); }
+  #firmentipp(firma, wert) { return this.#aussage('firma', { firma, wert, ja: wert !== 1, name: firmenname(firma, this.ms, this.imperium.saat) }); }
+
   #stimmt(a) {
     const jetzt = this.zeit;
     switch (a.thema) {
@@ -484,6 +502,7 @@ export class Spitzel {
       }
       case 'verraeter': return a.ja ? this.#verraeter().some((f) => f.id === a.figur) : !this.#verraeter().length;
       case 'geschaeft': { const g = this.#naechstesGeschaeft(); return Boolean(g) && g.titel === a.titel && Math.abs(jetzt + (g.beginnt - this.ms) / 1000 - (a.ab ?? jetzt)) < 90; }
+      case 'firma': return this.#firmenlage(a.firma).wert === a.wert;
       case 'wer_zahlt': { const andere = this.#gebote(a.figur).filter((g) => g.wer !== 'ich').map((g) => g.wer.replace(/^s:/, '')); return a.ja ? andere.includes(a.gruppe) : !andere.length; }
       default: {
         if (this.#schonDa(a.thema, a.viertel)) return a.ja;
@@ -497,7 +516,7 @@ export class Spitzel {
 
   #aussage(thema, felder) {
     const jetzt = this.zeit, a = { thema, ja: true, ab: null, ...felder };
-    a.gilt = jetzt + ({ streifen: 120, lager: 3 * TAG, verraeter: 4 * TAG, wer_zahlt: 2 * TAG }[thema] ?? TAG);
+    a.gilt = jetzt + ({ streifen: 120, lager: 3 * TAG, verraeter: 4 * TAG, wer_zahlt: 2 * TAG, firma: 5400 }[thema] ?? TAG);
     if (KOMMEND.includes(thema) && a.ja) a.gilt = (a.ab ?? jetzt + TAG) + 80;
     if (thema === 'geschaeft') a.gilt = (a.ab ?? jetzt + 180) + 90;
     return a;
@@ -524,6 +543,14 @@ export class Spitzel {
       }
       case 'verraeter': { const v = this.#verraeter(); const f = v.length ? nimm(v, z) : null; return this.#aussage(thema, f ? { figur: f.id, name: f.name } : { ja: false }); }
       case 'geschaeft': { const g = this.#naechstesGeschaeft(); return g ? this.#aussage(thema, { titel: g.titel, ab: Math.round(jetzt + (g.beginnt - this.ms) / 1000) }) : null; }
+      case 'firma': {
+        // Jeder hört in den Firmen, die er kennt, früher oder später davon. Manches ist beim Erzählen schon vorbei.
+        const ms = this.ms - (z() < VERALTET ? (0.75 + 1.25 * z()) * STUNDE_MS : 0), kennt = this.#kennt(ziel);
+        const l = kennt.map((f) => this.#firmenlage(f, ms)).filter((s) => s.wert !== 1 && ms >= s.von + (s.bis - s.von) * (0.9 * wuerfel(`${this.geheim}|${ziel}|hoert|${s.firma}|${s.von}`) - 0.3));
+        if (!l.length) return this.#firmentipp(nimm(kennt, z), 1);
+        const s = nimm(l, z), irrt = wuerfel(`${this.imperium.saat ?? ''}|irrt|${s.firma}|${s.von}`) < IRRTUM[AKTIEN.find((a) => a.id === s.firma).klasse];
+        return this.#firmentipp(s.firma, irrt ? 2 - s.wert : s.wert);
+      }
       case 'wer_zahlt': { const g = this.#gebote(ziel).filter((x) => x.wer !== 'ich').sort((a, b) => b.betrag - a.betrag)[0]; return this.#aussage(thema, { figur: ziel, ...(g ? { gruppe: g.wer.replace(/^s:/, '') } : { ja: false }) }); }
       default: {
         if (this.#schonDa(thema, viertel)) return this.#aussage(thema, { viertel, ab: jetzt });
@@ -555,6 +582,7 @@ export class Spitzel {
       }
       case 'verraeter': { const l = this.#eigeneLeute(); const f = l.length && z() < 0.65 ? nimm(l, z) : null; return this.#aussage(thema, f ? { figur: f.id, name: f.name } : { ja: false }); }
       case 'geschaeft': { const g = this.#naechstesGeschaeft(2 + Math.floor(z() * 20)); return g ? this.#aussage(thema, { titel: g.titel, ab: Math.round(jetzt + 20 + z() * 160) }) : null; }
+      case 'firma': return this.#firmentipp(nimm(this.#kennt(ziel), z), nimm([0, 1, 1, 1, 2], z));
       case 'wer_zahlt': return this.#aussage(thema, { figur: ziel, ...(z() < 0.35 ? { gruppe: nimm(this.gruppen, z) } : { ja: false }) });
       default:
         if (z() < 0.4) return this.#aussage(thema, { viertel, ja: false });
@@ -563,12 +591,12 @@ export class Spitzel {
   }
 
   #luege(thema, viertel, z, ziel) {
-    for (let i = 0; i < 12; i++) { const a = this.#erfinden(thema, viertel, z, ziel); if (a && !this.#stimmt(a)) return a; }
+    for (let i = thema === 'firma' ? 10 : 0; i < 12; i++) { const a = this.#erfinden(thema, viertel, z, ziel); if (a && !this.#stimmt(a)) return a; }
     return null;
   }
 
   #kern(a, z) {
-    const formen = KERN[a.thema], vorlage = nimm(a.thema === 'hitze' ? formen[a.wert] : a.ja ? formen.ja : formen.nein ?? formen.ja, z);
+    const formen = KERN[a.thema], vorlage = nimm(a.thema === 'hitze' || a.thema === 'firma' ? formen[a.wert] : a.ja ? formen.ja : formen.nein ?? formen.ja, z);
     const gruppe = this.#gruppenname(a.gruppe ?? ''), spieler = a.gruppe && !Object.hasOwn(BANDEN, a.gruppe);
     const werte = { wo: WO[a.viertel] ?? 'hier', zeit: zeitwort(a.ab, this.zeit), zahl: a.wert === 1 ? 'eine' : a.wert, geld: dollar(a.wert ?? 0), name: a.name, titel: a.titel,
       gruppe: spieler ? `die Leute von ${gruppe}` : gruppe, gruppeDat: spieler ? `den Leuten von ${gruppe}` : gruppe.replace(/^die Leute/, 'den Leuten').replace(/^die /, 'den ') };
@@ -577,8 +605,8 @@ export class Spitzel {
 
   #eintragen(a, von, quelle, sicherheit, text, z = this.zufall) {
     const jetzt = this.zeit, wahr = this.#stimmt(a);
-    const e = { id: `w${++this.nummer}`, thema: a.thema, text, viertel: a.viertel, figur: a.figur, ort: a.ort, wert: a.wert, ja: a.ja, ab: a.ab, gruppe: a.gruppe, quelle, von, sicherheit, zeit: jetzt, gilt: a.gilt, bestaetigt: null };
-    this.#echt.set(e, { wahr, pruefenAb: jetzt + (a.thema === 'hitze' ? 60 + 120 * z() : a.thema === 'streifen' ? 15 + 30 * z() : 0) });
+    const e = { id: `w${++this.nummer}`, thema: a.thema, text, firma: a.firma, viertel: a.viertel, figur: a.figur, ort: a.ort, wert: a.wert, ja: a.ja, ab: a.ab, gruppe: a.gruppe, quelle, von, sicherheit, zeit: jetzt, gilt: a.gilt, bestaetigt: null };
+    this.#echt.set(e, { wahr, pruefenAb: jetzt + (a.thema === 'hitze' ? 60 + 120 * z() : a.thema === 'streifen' ? 15 + 30 * z() : 0), bis: a.thema === 'firma' ? this.#firmenlage(a.firma).bis : 0 });
     this.wissen.push(e);
     while (this.wissen.length > HOECHSTENS.wissen) this.#echt.delete(this.wissen.shift());
     return e;
@@ -586,7 +614,9 @@ export class Spitzel {
 
   /** Was eine Person zu einem Thema von sich gibt: { a, sicherheit } oder { satz } ohne verwertbaren Inhalt. */
   #antwort(id, p, thema, { viertel, mehr = 0, ziel } = {}) {
-    const z = this.zufall, r = ROLLEN[p.rolle], e = this.#eigenschaften(id), bez = this.beziehung(id), ehrlich = klemme(e.ehrlich + (bez - 30) / 250, 0.05, 0.98);
+    // Zu Firmen bleibt jeder zwei Stunden bei seiner Geschichte, sonst ließe sich die Wahrheit durch Nachfragen auszählen.
+    if (thema === 'firma') ziel = id;
+    const z = thema === 'firma' ? folge(`${this.geheim}|firma|${id}|${Math.floor(this.ms / (2 * STUNDE_MS))}`) : this.zufall, r = ROLLEN[p.rolle], e = this.#eigenschaften(id), bez = this.beziehung(id), ehrlich = klemme(e.ehrlich + (bez - 30) / 250, 0.05, 0.98);
     const v = viertelOk(viertel) ?? p.viertel ?? nimm(VIERTEL, z);
     const lautstark = () => (z() < 0.35 + 0.4 * e.mut ? 3 : z() < 0.6 ? 2 : 1);
     if (this.#undicht(id) ? z() < 0.7 : this.#gekauft(id) && z() < 0.8 - 0.55 * e.treue * (bez / 100)) {
@@ -705,7 +735,7 @@ export class Spitzel {
     for (const r of i.fahren?._fallen ? liste(i.fahren.radar) : []) if (punkt(r)) this.ereignis('blitzer', r);
     for (const e of this.wissen) {
       if (e.bestaetigt !== null) continue;
-      const { wahr, pruefenAb } = this.#echt.get(e), nahDran = (weite) => e.ort && i.ich && ich && abstand(i.ich, e.ort) < weite;
+      const { wahr, pruefenAb, bis } = this.#echt.get(e), nahDran = (weite) => e.ort && i.ich && ich && abstand(i.ich, e.ort) < weite;
       if (KOMMEND.includes(e.thema)) {
         const merktMan = e.thema === 'razzia' || sichtbar.has(e.viertel) || (e.thema === 'angriff' && i.gebiete?.get?.(e.viertel)?.besitzer === 'ich');
         const da = this.#schonDa(e.thema, e.viertel) || this.#vorfaelle.some((f) => f.thema === e.thema && f.viertel === e.viertel && f.zeit >= e.zeit && f.zeit <= e.gilt && (!e.ja || !e.gruppe || !f.gruppe || f.gruppe === e.gruppe));
@@ -719,6 +749,8 @@ export class Spitzel {
         if (jetzt <= e.gilt && nahDran(220)) this.#klaeren(e, wahr);
       } else if (e.thema === 'geschaeft') {
         if (jetzt > (e.ab ?? e.gilt - 60)) this.#klaeren(e, wahr);
+      } else if (e.thema === 'firma') {
+        if (this.ms > bis) this.#klaeren(e, wahr);      // Die Geschichte ist zu Ende, der Kurs hat sie allen erzählt
       }
     }
     this.#vorfaelle = this.#vorfaelle.filter((f) => jetzt - f.zeit < 2 * TAG).slice(-40);
@@ -764,7 +796,7 @@ export class Spitzel {
     const z = this.zufall, jetzt = this.zeit;
     for (const n of SENDER) this.gesendet[n] = 0;
     for (const e of this.wissen) if (e.thema === 'radar') e.gilt = Math.min(e.gilt, jetzt);
-    this.wissen = this.wissen.filter((e) => jetzt - e.zeit < 4 * TAG || (this.#echt.delete(e), false));
+    this.wissen = this.wissen.filter((e) => jetzt - e.zeit < 4 * TAG || (e.thema === 'firma' && e.bestaetigt === null) || (this.#echt.delete(e), false));
     for (const [id, i] of [...this.informanten]) {
       const p = this.#person(id, i.rolle), e = this.#eigenschaften(id);
       if (i.versetzt || (!Object.hasOwn(AEMTER, id) && this.#figur(id) && !lebt(this.#figur(id)))) { this.#verlieren(id, `${i.name} meldet sich nicht mehr.`); continue; }
@@ -817,7 +849,7 @@ export class Spitzel {
 
   weiss(thema, bezug) {
     const jetzt = this.zeit, bleibt = ['hitze', 'streifen', 'lager', 'verraeter', 'wer_zahlt'].includes(thema);
-    const passt = (e) => bezug === undefined || bezug === null || e.viertel === bezug || e.figur === bezug || e.gruppe === bezug || (istObjekt(bezug) && e.ort && abstand(e.ort, bezug) < 150);
+    const passt = (e) => bezug === undefined || bezug === null || e.viertel === bezug || e.figur === bezug || e.firma === bezug || e.gruppe === bezug || (istObjekt(bezug) && e.ort && abstand(e.ort, bezug) < 150);
     return this.wissen.findLast((e) => e.thema === thema && e.bestaetigt !== false && (bleibt || jetzt <= e.gilt) && passt(e)) ?? null;
   }
 
@@ -831,6 +863,7 @@ export class Spitzel {
       let gleich;
       if (e.thema === 'lager') { if (w.gruppe !== e.gruppe) continue; gleich = w.ort && e.ort ? abstand(w.ort, e.ort) < 60 : !w.ort && !e.ort; }
       else if (e.thema === 'radar') { if (w.viertel !== e.viertel) continue; gleich = w.ja === e.ja && (!w.ort || abstand(w.ort, e.ort) < 150); if (!gleich && w.ja && e.ja) continue; }
+      else if (e.thema === 'firma') { if (w.firma !== e.firma) continue; gleich = w.wert === e.wert; }
       else if (e.thema === 'verraeter' || e.thema === 'geschaeft') gleich = w.ja === e.ja && w.figur === e.figur && Math.abs((w.ab ?? 0) - (e.ab ?? 0)) < 60;
       else {
         if (w.viertel !== e.viertel || w.figur !== e.figur) continue;
@@ -1190,7 +1223,7 @@ export class Spitzel {
       for (const betrag of [100, 500, 2500]) dazu('senderBieten', { sender: n, betrag }, `${AEMTER[amt].sender} etwas zustecken`, betrag, hindernis);
       if (bezahlt) for (const [art, text] of Object.entries(MELDUNG)) dazu('senderMeldung', { sender: n, art }, text, 0, hindernis ?? (this.gesendet[n] >= MELDUNGEN ? 'Heute schon drei Meldungen' : null));
     }
-    const themen = Object.keys(r.kann).filter((t) => t !== 'wer_zahlt').sort((a, b) => r.kann[b] - r.kann[a]).slice(0, 6);
+    const themen = Object.keys(r.kann).filter((t) => t !== 'wer_zahlt').sort((a, b) => r.kann[b] - r.kann[a]).slice(0, 7);
     if (rolle !== 'fremd') themen.push('wer_zahlt');
     for (const thema of themen) {
       const preis = Math.ceil(this.#grundpreis(rolle, thema) * mal);
@@ -1330,8 +1363,8 @@ export class Spitzel {
       toepfe: topf.slice(-30),
       dienste: this.dienste.map((d) => ({ ...d, rest: rund(d.rest), h: this.#haelt.get(d) })),
       wissen: this.wissen.slice(-22).map((e) => {
-        const { wahr, pruefenAb } = this.#echt.get(e), { id, zeit, gilt, ab, ...rest } = e;
-        return { ...rest, bestaetigt: e.bestaetigt ?? undefined, ab: ab === null ? undefined : rund(ab - jetzt), alter: rund(jetzt - zeit), gilt: rund(gilt - jetzt), e: wahr || undefined, p: pruefenAb > jetzt ? rund(pruefenAb - jetzt) : undefined };
+        const { wahr, pruefenAb, bis } = this.#echt.get(e), { id, zeit, gilt, ab, ...rest } = e;
+        return { ...rest, bestaetigt: e.bestaetigt ?? undefined, ab: ab === null ? undefined : rund(ab - jetzt), alter: rund(jetzt - zeit), gilt: rund(gilt - jetzt), e: wahr || undefined, p: pruefenAb > jetzt ? rund(pruefenAb - jetzt) : undefined, m: bis || undefined };
       }),
     };
     while (JSON.stringify(s).length > 11500 && (s.wissen.length || s.personen.length > s.informanten.length)) { if (s.wissen.length > 8 || s.personen.length <= s.informanten.length) s.wissen.shift(); else s.personen.pop(); }
