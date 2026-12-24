@@ -6230,6 +6230,1837 @@ def diner_b():
     return b
 
 
+# ================================================================ Mehr Häuser für die große Stadt
+
+
+LILA, GELBH, MINZ, PFIRSICH = ("t12", "t11", "u2", "u1"), ("h4", "w8", "h3", "h2"), ("m4", "w2", "w3", "g1"), ("e4", "w6", "w7", "h2")
+ROTDACH, GRUENDACH = ("z2", "z1", "z0", "u1"), ("w3", "g2", "g1", "g0")
+
+
+def fundament(h, x0, x1, u, t=6):
+    h.r(x0, u - t, x1 - x0, t, "b1")
+    h.r(x0, u - t, x1 - x0, 1, "b3")
+
+
+@sprite(4, 3)
+def haus_d():
+    """Scheunendach: geknickter Giebel zur Straße, blaugraue Bretter, zwei Fenster oben, rote Tür mit Vordach."""
+    b, h, x0, x1, u, y = bau(4, 50, 20, 52)
+    m = b.ax
+    form = h.vieleck([(m, y - 38), (m + 1, y - 38), (m + 26, y - 26), (m + 43, y + 2), (m - 42, y + 2), (m - 25, y - 26)])
+    hinten = np.zeros_like(form)                                    # Dachfläche läuft nach hinten
+    for v in range(1, 19):
+        hinten |= np.roll(form, -v, 0)
+    hinten = (hinten | h.rm(m - 45, y - 14, 90, 18)) & ~h.rm(0, y + 4, h.w, h.h)
+    h.maske(hinten, "s2")
+    for xx in range(m - 48, m + 49, 4):
+        h.maske(hinten & h.rm(xx, 0, 1, h.h), "s1")
+    for k in range(60):
+        xx, yy = m - 44 + (k * 37) % 88, y - 56 + (k * 23) % 58
+        h.maske(hinten & h.rm(xx, yy, 3, 1), "s3" if xx < m else "s0")
+    h.maske(hinten & h.rm(m + 1, 0, 60, h.h) & h.rm(0, 0, h.w, h.h) & (np.indices(hinten.shape).sum(0) % 4 == 0) & h.rm(m + 28, 0, 40, h.h), "s1")
+    bretter(h, x0, y - 40, x1 - x0, 90, ("w4", "w5"), 4, form | h.rm(x0, y, x1 - x0, 50))
+    pts = [(m - 45, y + 3), (m - 27, y - 27), (m, y - 40), (m + 1, y - 40), (m + 28, y - 27), (m + 46, y + 3)]
+    for (a, c), (d, e_) in zip(pts, pts[1:]):
+        h.l(a, c, d, e_, "t0" if d <= m + 1 else "t1", 3)
+    for x in (m - 21, m + 8):
+        fenster(h, x, y - 19, 13, 17, WEISS, CREME)
+    h.e(m, y - 30, 3, 3, "t0")
+    h.e(m, y - 30, 2, 2, "m0")
+    h.r(x0, y + 3, x1 - x0, 2, "t0")
+    h.dunkler(h.rm(x0, y + 5, x1 - x0, 3))
+    fenster(h, x0 + 8, y + 15, 18, 17, WEISS, ("t8", "t7", "t6"), licht=True)
+    fenster(h, x1 - 26, y + 15, 18, 17, WEISS, CREME)
+    tuer(h, m - 6, y + 15, 13, 28, ("t8", "t7", "t6"), WEISS, flieg=False)
+    fundament(h, x0, x1, u)
+    h.dunkler(h.rm(m - 12, y + 12, 25, 5))
+    for x in (m - 13, m + 11):
+        h.r(x, y + 12, 3, u - y - 14, "t0")
+        h.r(x + 2, y + 12, 1, u - y - 14, "t2")
+    h.poly([(m - 17, y + 12), (m, y + 3), (m + 1, y + 3), (m + 18, y + 12)], "s2")
+    h.l(m - 17, y + 11, m, y + 3, "s3")
+    h.r(m - 17, y + 11, 36, 2, "t0")
+    h.umriss()
+    treppe(h, m - 9, u + 4, 19, 3)
+    b.drauf(h)
+    busch(b, x0 + 14, u + 4, 26, 12, LAUB, ("t0", "t8"))
+    busch(b, x1 - 15, u + 4, 20, 9, OLIV)
+    b.stell(SPRITES["briefkasten"][0](), x1 + 2, u + 7)
+    return b
+
+
+@sprite(4, 3)
+def haus_e():
+    """Viktorianisches Holzhaus: zweistöckig, violett und creme, spitzer Giebel links, runder Erker mit Haube rechts."""
+    b, h, x0, x1, u, y = bau(4, 80, 16, 46)
+    bretter(h, x0, y, x1 - x0, 80, ("w6", "w7"), 4)
+    fundament(h, x0, x1, u, 7)
+    schindeln(h, x0 + 30, y - 14, x1 - x0 - 26, 16, ("t12", "t11", "u2", "u1"), flick=0)
+    dachkante(h, x0 + 30, y + 2, x1 - x0 - 26, WEISS, 3, 4)
+    m = x0 + 21                                                      # Giebelteil
+    bretter(h, x0 - 4, y - 32, 52, 38, ("t0", "w0"), 4, dreieck(h, m, 24, y + 4, 34))
+    for i in range(4):                                               # Schuppenmuster
+        for k in range(-3 + i, 4 - i):
+            h.karte(m + k * 5 - 2, y - 4 - i * 6, "#...#\n.###.", {"#": "t12"})
+    giebeldach(h, m, 27, y + 6, 38, 14, ("t12", "t11", "u2", "u1"))
+    h.r(x0 - 1, y + 4, 46, 3, "t0")
+    h.r(x0 - 1, y + 6, 46, 1, "t2")
+    for x in (x0 + 7, x0 + 26):
+        fenster(h, x, y + 14, 10, 18, WEISS, ("t12", "t11", "u2"))
+    ex = x1 - 26                                                      # Erker
+    bretter(h, ex, y - 8, 28, 88, ("w6", "w7"), 4)
+    h.r(ex + 22, y - 8, 6, 88, "w7")
+    h.r(ex, y - 8, 1, 88, "u2")
+    for yy in (y + 2, y + 42):
+        for x, w in ((ex + 3, 5), (ex + 11, 7), (ex + 21, 4)):
+            fenster(h, x, yy + 6, w, 18, WEISS, None, sims=False)
+        h.r(ex - 1, yy + 26, 30, 3, "t0")
+        h.r(ex - 1, yy + 28, 30, 1, "t2")
+        for x in range(ex + 1, ex + 27, 5):
+            h.r(x, yy + 30, 3, 5, "t12")
+    h.poly([(ex - 4, y - 8), (ex + 5, y - 26), (ex + 13, y - 42), (ex + 14, y - 42), (ex + 22, y - 26), (ex + 32, y - 8)], "t11")
+    h.poly([(ex - 4, y - 8), (ex + 5, y - 26), (ex + 13, y - 42), (ex + 10, y - 8)], "t12")
+    h.poly([(ex + 20, y - 8), (ex + 14, y - 42), (ex + 22, y - 26), (ex + 32, y - 8)], "u2")
+    for yy in range(y - 34, y - 8, 5):
+        h.maske(h.vieleck([(ex - 4, y - 8), (ex + 5, y - 26), (ex + 13, y - 42), (ex + 22, y - 26), (ex + 32, y - 8)]) & h.rm(0, yy, h.w, 1), "u2")
+    h.r(ex - 4, y - 9, 36, 3, "t0")
+    h.r(ex + 13, y - 49, 2, 8, "t13")
+    vx, vw = x0 - 2, 62                                               # Veranda
+    tuer(h, x0 + 30, y + 45, 12, 28, ("m4", "m3", "m2"), WEISS, flieg=False)
+    fenster(h, x0 + 8, y + 50, 13, 17, WEISS, CREME, licht=True)
+    h.dunkler(h.rm(x0, y + 40, 60, 6))
+    h.r(vx, y + 33, vw, 7, "t11")
+    h.r(vx, y + 33, vw, 1, "t12")
+    h.r(vx, y + 39, vw, 3, "t0")
+    for x in range(vx + 2, vx + vw - 2, 5):
+        h.karte(x, y + 42, "###\n.#.", {"#": "t0"})
+    for x in (vx + 1, vx + 26, vx + 47, vx + 58):
+        h.r(x, y + 42, 3, 34, "t0")
+        h.r(x + 2, y + 42, 1, 34, "t2")
+    for a, c in ((vx + 4, vx + 26), (vx + 50, vx + 58)):
+        h.r(a, u - 17, c - a, 2, "t0")
+        for x in range(a + 1, c, 3):
+            h.r(x, u - 15, 1, 8, "t0")
+    h.umriss()
+    treppe(h, vx + 30, u + 4, 16, 3, HOLZ)
+    b.drauf(h)
+    busch(b, x0 + 10, u + 4, 24, 9, LAUB, ("t12", "t0"))
+    busch(b, x1 - 12, u + 4, 26, 11, LAUB, ("t8", "t0"))
+    return b
+
+
+@sprite(4, 3)
+def haus_f():
+    """Moderner Bungalow der 60er: Schmetterlingsdach, türkis, Lochsteinwand, Carport rechts."""
+    b, h, x0, x1, u, y = bau(4, 48, 24, 24)
+    putz(h, x0, y - 6, 56, 54, ("m4", "w2", "w3", "g1"), 0)
+    h.r(x0 + 56, y, x1 - x0 - 56, 48, "u2")                            # Carport
+    h.r(x0 + 58, y + 4, x1 - x0 - 62, 36, "w3")
+    for x in range(x0 + 60, x1 - 4, 5):
+        h.r(x, y + 4, 1, 36, "g1")
+    h.r(x0 + 56, u - 8, x1 - x0 - 56, 8, "b1")
+    h.r(x0 + 56, u - 8, x1 - x0 - 56, 1, "b2")
+    for x in (x1 - 4,):
+        h.r(x, y, 3, 48, "t0")
+        h.r(x + 2, y, 1, 48, "t2")
+    schaufenster(h, x0 + 5, y + 8, 24, 26, WEISS)                       # Panoramafenster
+    reflex(h, x0 + 5, y + 8, 24, 26)
+    h.r(x0 + 5, y + 8, 4, 26, "z3")
+    h.r(x0 + 25, y + 8, 4, 26, "z3")
+    h.r(x0 + 16, y + 8, 1, 26, "t0")
+    h.leucht(x0 + 5, y + 8, 24, 26)
+    tuer(h, x0 + 38, y + 12, 12, 30, ("z4", "z3", "z2"), WEISS, flieg=False)
+    fundament(h, x0, x0 + 56, u, 5)
+    for i in range(3):                                                   # Lochsteine
+        for j in range(4):
+            xx, yy = x0 + 54 + i * 7, u - 34 + j * 7
+            h.r(xx, yy, 7, 7, "t0")
+            h.r(xx + 2, yy + 2, 3, 3, "u2")
+            h.r(xx + 6, yy, 1, 7, "t1")
+            h.r(xx, yy + 6, 7, 1, "t1")
+    d = h.vieleck([(x0 - 8, y - 24), (x0 + 48, y - 10), (x1 + 8, y - 24), (x1 + 8, y - 12), (x0 + 48, y + 4), (x0 - 8, y - 10)])
+    h.maske(d, "b2")
+    for k in range(50):
+        h.maske(d & h.rm(x0 - 6 + (k * 31) % 100, y - 22 + (k * 13) % 24, 2, 1), "b1" if k % 2 else "b3")
+    for (a, c), (dd, e_), f in (((x0 - 8, y - 11), (x0 + 48, y + 3), "t0"), ((x0 + 48, y + 3), (x1 + 8, y - 13), "t0"), ((x0 - 8, y - 8), (x0 + 48, y + 6), "z3"), ((x0 + 48, y + 6), (x1 + 8, y - 10), "z2")):
+        h.l(a, c, dd, e_, f, 3)
+    h.r(x0 + 18, y - 32, 7, 16, "z2")
+    h.r(x0 + 18, y - 32, 2, 16, "z3")
+    h.r(x0 + 17, y - 34, 9, 3, "b2")
+    h.umriss()
+    b.drauf(h)
+    agave(b, x0 + 2, u + 4)
+    b.stell(SPRITES["yucca"][0](), x0 + 20, u + 5)
+    fahrrad(b, x1 - 16, u + 3)
+    halme(b, x0 + 44, u + 4, 2)
+    return b
+
+
+@sprite(4, 3)
+def haus_g():
+    """Lehmhaus mit Flachdach: abgerundete Brüstung, Holzbalken, Rundbogenveranda, blaue Rahmen, Kakteen."""
+    b, h, x0, x1, u, y = bau(4, 58, 18, 18)
+    w = ("e4", "e3", "e2", "e1")
+    putz(h, x0, y - 4, x1 - x0, 62, w, 4)
+    h.r(x0, y - 18, x1 - x0, 15, "e2")                                   # Dachfläche
+    for k in range(22):
+        h.r(x0 + 6 + (k * 29) % 72, y - 14 + (k * 7) % 9, 3, 1, "e1" if k % 2 else "e3")
+    h.r(x0 - 1, y - 21, x1 - x0 + 2, 4, "e4")
+    for x in (x0 - 1, x1 - 3):
+        h.r(x, y - 21, 4, 22, "e4" if x < x0 + 5 else "e3")
+    h.r(x0 - 1, y - 5, x1 - x0 + 2, 6, "e4")
+    h.r(x0 - 1, y, x1 - x0 + 2, 1, "e2")
+    putz(h, x0 + 48, y - 26, x1 - x0 - 48, 30, w, 0)                      # höherer Kubus rechts
+    h.r(x0 + 48, y - 26, x1 - x0 - 47, 2, "w0")
+    h.r(x0 + 47, y - 24, 1, 28, "e1")
+    for yy, a, c in ((y + 6, x0 + 4, x1 - 2),):                           # Balkenköpfe
+        for x in range(a, c, 9):
+            h.r(x, yy, 4, 4, "h2")
+            h.r(x, yy, 4, 1, "h3")
+            h.r(x + 1, yy + 4, 4, 3, "e2")
+    arkade(h, x0 + 1, y + 18, 46, 34, 2, 19, "w0")
+    q = B(b.w, b.h)
+    q.r(x0, y + 10, 50, 44, "e1")
+    tuer(q, x0 + 30, y + 24, 11, 26, ("t5", "t4", "t3"), MARINE, flieg=False)
+    fenster(q, x0 + 8, y + 28, 11, 13, MARINE, CREME, licht=True)
+    q.dunkler(q.rm(x0, y + 10, 50, 14))
+    oeff = np.zeros((h.h, h.w), bool)
+    ab = (46 - 38) / 3
+    for i in range(2):
+        xx = round(x0 + 1 + ab + i * (19 + ab))
+        oeff |= h.ellipse(xx + 9, y + 27.5, 9.5, 9.5) & h.rm(xx, y + 18, 19, 10) | h.rm(xx, y + 27, 19, 25)
+    h.aus(q, oeff)
+    fenster(h, x0 + 57, y + 20, 19, 19, MARINE, ("z3", "z2", "z1"))
+    h.r(x0 + 53, y + 18, 3, 24, "t4")
+    h.r(x0 + 79, y + 18, 3, 24, "t4")
+    fenster(h, x0 + 60, y - 17, 12, 11, MARINE, None, sims=False)
+    fundament(h, x0, x1, u, 5)
+    h.l(x0 + 40, y - 34, x0 + 45, y + 2, "h2", 2)                          # Leiter aufs Dach
+    h.l(x0 + 34, y - 34, x0 + 39, y + 2, "h3", 2)
+    for i in range(6):
+        h.r(x0 + 36 + i, y - 30 + i * 6, 6, 1, "h3")
+    h.umriss()
+    b.drauf(h)
+    b.stell(SPRITES["kaktus"][0](), x1 - 10, u + 5)
+    kaktus_feige(b, x0 + 6, u + 4)
+    blumentopf(b, x0 + 48, u + 4)
+    agave(b, x1 - 28, u + 5)
+    return b
+
+
+@sprite(4, 3)
+def haus_h():
+    """Backsteinhaus mit grünem Walmdach, großem Kamin außen, Quergiebel rechts, Garagentor."""
+    b, h, x0, x1, u, y = bau(4, 50, 36, 26)
+    zi = ("z4", "z3", "z2", "z1")
+    ziegelwand(h, x0, y, x1 - x0, 50, zi)
+    fenster(h, x0 + 20, y + 14, 14, 18, WEISS, ("t10", "g2", "g1"), licht=True)
+    tuer(h, x0 + 42, y + 13, 11, 31, ("t10", "t9", "l1"), WEISS, flieg=False)
+    fundament(h, x0, x1, u, 6)
+    walm = h.vieleck([(x0 - 6, y + 4), (x0 + 14, y - 34), (x1 - 12, y - 34), (x1 + 6, y + 4)])
+    schindeln(h, x0 - 6, y - 34, x1 - x0 + 12, 38, GRUENDACH, flick=1, maske=walm)
+    h.maske(walm & h.vieleck([(x0 - 6, y + 4), (x0 + 14, y - 34), (x0 + 17, y - 34), (x0 - 1, y + 4)]), "w2")
+    h.r(x0 + 14, y - 36, x1 - x0 - 26, 2, "w2")
+    dachkante(h, x0 - 6, y + 4, x1 - x0 + 12, WEISS, 3, 5)
+    gx = x1 - 17                                                            # Quergiebel mit Garage
+    ziegelwand(h, gx - 17, y - 14, 34, 58 + 6, zi, )
+    aus = h.rm(gx - 17, y - 14, 34, 20) & ~dreieck(h, gx, 18, y + 6, 20)
+    bretter(h, gx - 17, y - 14, 34, 20, ("t0", "t1"), 4, dreieck(h, gx, 18, y + 6, 20))
+    schindeln(h, gx - 17, y - 14, 34, 20, GRUENDACH, flick=0, maske=aus)
+    giebeldach(h, gx, 21, y + 7, 23, 13, GRUENDACH)
+    h.r(gx - 14, y + 16, 28, 34, "t1")
+    for j in range(4):
+        for i in range(3):
+            h.r(gx - 12 + i * 8, y + 18 + j * 8, 7, 6, "t0")
+            h.r(gx - 12 + i * 8, y + 23 + j * 8, 7, 1, "t2")
+    h.r(gx - 14, y + 13, 28, 3, "w1")
+    for i in range(3):
+        h.r(gx - 11 + i * 8, y + 19, 5, 4, "m0")
+        h.leucht(gx - 11 + i * 8, y + 19, 5, 4)
+    kx = x0 + 3                                                              # Kamin
+    ziegelwand(h, kx, y - 40, 11, u - y + 40, ZIEGEL)
+    ziegelwand(h, kx - 3, y + 18, 17, u - y - 18, ZIEGEL)
+    h.r(kx, y - 40, 1, 60, "z2")
+    h.r(kx - 1, y - 43, 13, 4, "b2")
+    h.r(kx - 1, y - 40, 13, 1, "b0")
+    h.umriss()
+    treppe(h, x0 + 40, u + 4, 15, 3)
+    b.drauf(h)
+    busch(b, x0 + 27, u + 4, 18, 10, LAUB, ("t13", "t0"))
+    gartenzwerg(b, x0 + 14, u + 5)
+    halme(b, x1 - 30, u + 4, 2)
+    return b
+
+
+@sprite(4, 3)
+def haus_i():
+    """Ärmliches Holzhaus: verwaschenes Gelb, Blechdach mit Flicken, Fliegengitterveranda, vernageltes Fenster."""
+    b, h, x0, x1, u, y = bau(4, 44, 34, 18)
+    bretter(h, x0, y, x1 - x0, 44, ("w0", "h4"), 4)
+    for x, yy, w in ((x0 + 60, y + 24, 9), (x0 + 74, y + 30, 8), (x0 + 58, y + 34, 5)):
+        h.r(x, yy, w, 2, "h3")
+        h.r(x + 1, yy + 2, w - 3, 1, "h2")
+    h.r(x0 + 2, y + 6, 50, 30, "u2")                                          # Veranda hinter Gitter
+    h.r(x0 + 8, y + 10, 12, 16, "x2")
+    h.r(x0 + 8, y + 10, 12, 2, "x1")
+    h.r(x0 + 32, y + 9, 12, 27, "h1")
+    h.r(x0 + 42, y + 22, 1, 2, "t13")
+    for yy in range(y + 6, y + 36, 3):
+        for x in range(x0 + 2 + (yy % 2), x0 + 52, 3):
+            h.p(x, yy, "a2")
+    for x in (x0, x0 + 26, x0 + 51):
+        h.r(x, y + 4, 3, 36, "h4")
+        h.r(x + 2, y + 4, 1, 36, "h2")
+    h.r(x0, u - 9, 54, 3, "h3")
+    h.r(x0, u - 9, 54, 1, "h4")
+    for x in range(x0 + 2, x1, 14):                                             # Pfähle, dunkler Hohlraum
+        h.r(x, u - 6, 4, 6, "b1")
+    h.r(x0, u - 6, x1 - x0, 6, "u1")
+    for x in range(x0 + 2, x1, 14):
+        h.r(x, u - 6, 5, 6, "b1")
+        h.r(x, u - 6, 5, 1, "b2")
+    h.r(x0 + 61, y + 9, 17, 17, "t1")
+    h.r(x0 + 62, y + 10, 15, 15, "u1")
+    for yy, f, w in ((y + 9, "h3", -1), (y + 15, "h4", 1), (y + 21, "h3", 0)):
+        h.l(x0 + 59, yy + 1 + w, x0 + 80, yy + 1 - w, f, 4)
+        h.p(x0 + 61, yy + 2 + w, "a1")
+        h.p(x0 + 78, yy + 2 - w, "a1")
+    welldach(h, x0 - 5, y - 34, x1 - x0 + 10, 38, ("s4", "s3", "s2", "u2"))
+    for x, yy, w, t in ((x0 + 6, y - 26, 16, 12), (x0 + 58, y - 14, 20, 11), (x0 + 38, y - 31, 11, 9)):
+        rostfeld(h, x, yy, w, t)
+    h.r(x0 + 26, y - 14, 17, 11, "t4")                                          # blaue Plane, mit Reifen beschwert
+    h.r(x0 + 26, y - 14, 17, 1, "t5")
+    h.e(x0 + 34, y - 9, 5, 3.4, "a0")
+    h.e(x0 + 34, y - 9, 2.4, 1.4, "t4")
+    dachkante(h, x0 - 5, y + 3, x1 - x0 + 10, ("h4", "h3", "h1", "h0"), 3, 9)
+    h.r(x1 - 16, y - 42, 6, 14, "a2")
+    h.r(x1 - 18, y - 44, 10, 3, "a3")
+    schuessel(h, x0 + 4, y - 41)
+    h.umriss()
+    treppe(h, x0 + 31, u + 4, 14, 3, HOLZ)
+    b.drauf(h)
+    reifen(b, x1 - 8, u + 4)
+    muellsack(b, x0 + 4, u + 5)
+    b.stell(SPRITES["fass"][0](), x1 - 24, u + 6)
+    halme(b, x0 + 22, u + 4, 3)
+    halme(b, x1 - 2, u + 5, 3)
+    return b
+
+
+def reihenhaus(ramp, stein, kranz, tuerf, putzbau=False):
+    b, h, x0, x1, u, y = bau(3, 100, 16, 24)
+    x0, x1 = x0 - 2, x1 + 2                                                    # volle Breite, Wand an Wand
+    (putz if putzbau else ziegelwand)(h, x0, y, x1 - x0, 100, ramp)
+    fundament(h, x0, x1, u, 8)
+    flachdach(h, x0, y - 16, x1 - x0, 14, BETON)
+    schornstein(h, x0 + 8, y - 22, 13)
+    h.r(x0 - 1, y - 4, x1 - x0 + 2, 8, kranz[1])                                # Kranzgesims mit Konsolen
+    h.r(x0 - 1, y - 4, x1 - x0 + 2, 2, kranz[0])
+    h.r(x0 - 1, y + 3, x1 - x0 + 2, 1, kranz[3])
+    for x in range(x0 + 2, x1 - 3, 8):
+        h.r(x, y + 4, 3, 4, kranz[1])
+        h.r(x, y + 7, 3, 1, kranz[2])
+    return b, h, x0, x1, u, y
+
+
+@sprite(3, 3)
+def reihenhaus_a():
+    """Brownstone: dunkler Backstein, hohe Freitreppe, Fensterstürze, Kellerfenster."""
+    b, h, x0, x1, u, y = reihenhaus(("z2", "z1", "z0", "u1"), "w1", GRUEN, None)
+    for j, yy in enumerate((y + 14, y + 42)):
+        for i in range(3):
+            x = x0 + 8 + i * 21
+            fenster(h, x, yy, 11, 18, WEISS, (CREME, ("t12", "t11", "u2"), ("m4", "m3", "m2"))[(i + j) % 3])
+            h.r(x - 3, yy - 5, 17, 3, "e3")
+            h.r(x - 3, yy - 5, 17, 1, "e4")
+    fenster(h, x0 + 8, y + 70, 11, 17, WEISS, CREME, licht=True)
+    fenster(h, x0 + 29, y + 70, 11, 17, WEISS, CREME, licht=True)
+    dx = x1 - 17
+    h.r(dx - 5, y + 60, 21, 5, "e3")
+    h.r(dx - 5, y + 60, 21, 1, "e4")
+    h.r(dx - 4, y + 65, 19, 24, "e2")
+    tuer(h, dx, y + 66, 11, 23, ("t10", "t9", "l1"), HOLZ[1:] + ("u1",), flieg=False)
+    for x in (x0 + 9, x0 + 30):
+        h.r(x, u - 7, 9, 5, "u1")
+        h.r(x + 1, u - 6, 7, 3, "x2")
+        for xx in range(x + 2, x + 9, 3):
+            h.r(xx, u - 7, 1, 5, "a2")
+    h.r(x0 + 24, y + 4, 2, 84, "a2")
+    h.umriss()
+    treppe(h, dx - 2, u + 4, 15, 5, ("e4", "e3", "e2", "e1"))
+    b.drauf(h)
+    q = B(b.w, b.h)
+    for x in (dx - 7, dx + 17):
+        q.r(x, u - 9, 1, 13, "a1")
+        q.l(x, u - 9, x, u - 9, "a1")
+    q.umriss("u1")
+    b.drauf(q)
+    muelltonne_(b, x0 + 8, u + 4)
+    b.stell(SPRITES["paket"][0](), x0 + 26, u + 4)
+    return b
+
+
+@sprite(3, 3)
+def reihenhaus_b():
+    """Pastellgelbes Reihenhaus mit Erkerfenstern über zwei Etagen, rosa Tür, Blumenkästen, Katze."""
+    b, h, x0, x1, u, y = reihenhaus(("w0", "h4", "w8", "h3"), "t0", WEISS, None, True)
+    ex, ew = x0 + 6, 32
+    h.r(ex, y + 11, ew, 80, "t0")
+    h.r(ex + ew - 4, y + 11, 4, 80, "t1")
+    h.r(ex + ew, y + 13, 3, 79, "w8")
+    for yy in (y + 14, y + 41, y + 68):
+        for x, w in ((ex + 2, 5), (ex + 10, 12), (ex + 25, 5)):
+            h.r(x, yy, w, 18, "m0")
+            h.r(x, yy, w, 1, "u0")
+            h.r(x, yy + 9, w, 1, "t0")
+            h.r(x, yy, 2, 18, "w6")
+            h.p(x + w - 2, yy + 3, "m2")
+            h.p(x + w - 3, yy + 4, "m2")
+            if yy != y + 41:
+                h.leucht(x, yy, w, 18)
+        h.r(ex - 1, yy + 20, ew + 2, 2, "m3")
+        h.r(ex - 1, yy + 22, ew + 2, 1, "m2")
+    for x in (x1 - 23,):
+        for yy in (y + 14, y + 41):
+            fenster(h, x + 3, yy, 11, 18, WEISS, ("m4", "m3", "m2"), licht=yy > y + 20)
+            h.r(x + 1, yy + 20, 15, 4, "h2")
+            for xx in range(x + 1, x + 16, 3):
+                h.r(xx, yy + 18, 2, 3, ("t8", "g3", "t0")[xx % 3])
+    dx = x1 - 20
+    h.maske(h.ellipse(dx + 5.5, y + 68, 8, 7) & h.rm(0, 0, h.w, y + 68), "t0")
+    h.maske(h.ellipse(dx + 5.5, y + 68, 6, 5) & h.rm(0, 0, h.w, y + 68), "x1")
+    tuer(h, dx, y + 69, 12, 23, ("t8", "w7", "t7"), WEISS, flieg=False)
+    h.umriss()
+    treppe(h, dx - 2, u + 4, 16, 4, WEISS)
+    b.drauf(h)
+    busch(b, x0 + 14, u + 4, 24, 9, LAUB, ("t8", "t0"))
+    ding(b, x0 + 38, u + 4, "u...u....\nuuuuu...u\nuxuxu...u\nuuuuuuu.u\n.uuuuuuuu\n.uuuuuuu.\n.u.u.u.u.", {"u": "u1", "x": "t13"}, "a1")
+    return b
+
+
+@sprite(5, 4)
+def wohnblock_c():
+    """Mietskaserne: fünf Etagen Backstein, Feuertreppen im Zickzack, Wassertank auf dem Dach."""
+    b, h, x0, x1, u, y = bau(5, 138, 26, 40)
+    m = b.ax
+    ziegelwand(h, x0, y, x1 - x0, 138, ("z3", "z2", "z1", "z0"))
+    fundament(h, x0, x1, u, 6)
+    for j in range(5):
+        yy = y + 10 + j * 26
+        for i in range(6):
+            x = x0 + 7 + i * 18
+            if j == 4 and i in (2, 3):
+                continue
+            fenster(h, x, yy, 10, 15, WEISS, (CREME, ("t12", "t11", "u2"), ("m4", "m3", "m2"), ("t13", "h3", "h2"))[(i * 2 + j) % 4])
+            h.r(x - 2, yy - 4, 14, 2, "e3")
+            if (i * 5 + j * 3) % 7 == 0:
+                klima(h, x, yy + 8)
+    h.r(m - 14, y + 108, 29, 30, "e3")                                            # Eingang
+    h.r(m - 14, y + 108, 29, 1, "e4")
+    glastuer(h, m - 9, y + 114, 19, 22, GRUEN)
+    h.r(m - 18, y + 105, 37, 4, "t9")
+    h.r(m - 18, y + 105, 37, 1, "t10")
+    for s, fx in ((0, x0 + 4), (1, x1 - 40)):                                      # Feuertreppen
+        for j in range(4):
+            yy = y + 28 + j * 26
+            h.r(fx, yy, 36, 2, "a1")
+            h.r(fx, yy + 2, 36, 1, "u1")
+            h.r(fx, yy - 8, 36, 1, "a1")
+            for x in range(fx, fx + 36, 4):
+                h.r(x, yy - 8, 1, 8, "a1")
+            if j < 3:
+                a, c = (fx + 8, fx + 27) if (j + s) % 2 else (fx + 27, fx + 8)
+                h.l(a, yy + 3, c, yy + 25, "a2", 2)
+                h.l(a, yy - 2, c, yy + 19, "a1")
+        h.r(fx + 8, y + 108, 1, 14, "a1")
+        h.r(fx + 13, y + 108, 1, 14, "a1")
+        for yy in range(y + 110, y + 122, 3):
+            h.r(fx + 8, yy, 6, 1, "a2")
+    flachdach(h, x0 - 2, y - 26, x1 - x0 + 4, 24, ("e4", "e3", "e2", "e1"))
+    for x in range(x0, x1, 7):
+        h.r(x, y + 1, 4, 3, "e2")
+    dachgeraet(h, x0 + 54, y - 20)
+    antenne(h, x0 + 48, y - 8, 14)
+    for x in (x1 - 38, x1 - 20):                                                   # Wassertank
+        h.r(x, y - 24, 2, 14, "h1")
+    h.r(x1 - 30, y - 24, 2, 16, "h1")
+    h.r(x1 - 42, y - 48, 26, 25, "h3")
+    for x in range(x1 - 42, x1 - 16, 4):
+        h.r(x, y - 48, 1, 25, "h2")
+    h.r(x1 - 22, y - 48, 6, 25, "h2")
+    for yy in (y - 42, y - 32):
+        h.r(x1 - 42, yy, 26, 1, "a1")
+    h.poly([(x1 - 45, y - 48), (x1 - 30, y - 60), (x1 - 28, y - 60), (x1 - 13, y - 48)], "h2")
+    h.l(x1 - 45, y - 49, x1 - 30, y - 60, "h4")
+    h.r(x0 + 12, y - 38, 20, 24, "z2")                                             # Treppenhaus
+    h.r(x0 + 12, y - 38, 20, 2, "b2")
+    h.r(x0 + 18, y - 30, 8, 16, "t9")
+    h.umriss()
+    b.drauf(h)
+    for i in range(3):
+        muelltonne_(b, x0 + 8 + i * 12, u + 4 + i % 2)
+    hy = SPRITES["hydrant"][0]()
+    b.stell(hy, x1 - 12, u + 6)
+    return b
+
+
+@sprite(5, 4)
+def wohnblock_d():
+    """Plattenbau: sechs Etagen Beton mit bunten Balkonen und Wandbild an der Treppenhausrippe."""
+    b, h, x0, x1, u, y = bau(5, 150, 24, 22)
+    m = b.ax
+    putz(h, x0, y, x1 - x0, 150, ("b3", "b2", "b1", "b0"), 0)
+    farben = (("t13", "h3"), ("m3", "m2"), ("t8", "t7"), ("t10", "t9"))
+    for j in range(6):
+        yy = y + 6 + j * 24
+        h.r(x0, yy - 4, x1 - x0, 1, "b1")
+        for i, x in enumerate((x0 + 3, x1 - 45)):
+            for k in range(2):
+                xx = x + k * 22
+                if j == 5:
+                    fenster(h, xx + 3, yy + 3, 14, 11, STAHL, CREME, sims=False)
+                    continue
+                h.r(xx, yy, 20, 13, "u2")
+                h.r(xx + 2, yy + 1, 7, 12, "m0")
+                h.r(xx + 11, yy + 1, 7, 12, "m1")
+                h.r(xx + 2, yy + 1, 2, 12, ("t0", "w6", "m4")[(i + j + k) % 3])
+                if (i * 3 + j * 2 + k) % 5 not in (1, 3):
+                    h.leucht(xx + 2, yy + 1, 16, 12)
+                f = farben[(i + j * 3 + k * 2) % 4]
+                h.r(xx - 1, yy + 11, 22, 8, f[0])
+                h.r(xx - 1, yy + 11, 22, 1, "t0")
+                h.r(xx - 1, yy + 17, 22, 2, f[1])
+                if (i + j * 2 + k) % 4 == 0:                                         # Wäsche
+                    for q_, fa in enumerate(("t0", "t5", "t8")):
+                        h.r(xx + 2 + q_ * 5, yy + 4, 4, 6, fa)
+                elif (i + j + k * 3) % 5 == 0:
+                    schuessel(h, xx + 11, yy + 4)
+    h.r(m - 9, y - 10, 19, 160, "t1")                                                # Treppenhausrippe
+    h.r(m - 9, y - 10, 2, 160, "t0")
+    h.r(m + 7, y - 10, 3, 160, "t2")
+    for yy in range(y - 2, y + 112, 16):
+        h.r(m - 4, yy, 9, 10, "m0")
+        h.r(m - 4, yy + 5, 9, 1, "t2")
+        h.leucht(m - 4, yy, 9, 10)
+    glastuer(h, m - 6, y + 122, 13, 24, MARINE)
+    h.r(m - 13, y + 114, 27, 5, "t4")
+    h.r(m - 13, y + 114, 27, 1, "t5")
+    fundament(h, x0, x1, u, 4)
+    flachdach(h, x0 - 2, y - 22, x1 - x0 + 4, 18, BETON)
+    h.r(m - 11, y - 18, 23, 10, "b2")
+    h.r(m - 11, y - 18, 23, 2, "b3")
+    dachgeraet(h, x0 + 8, y - 17)
+    antenne(h, x1 - 18, y - 10, 16)
+    antenne(h, x1 - 34, y - 8, 12)
+    h.umriss()
+    b.drauf(h)
+    busch(b, x0 + 20, u + 4, 38, 10, OLIV)
+    b.stell(SPRITES["einkaufswagen"][0](), x1 - 18, u + 6)
+    return b
+
+
+@sprite(4, 4)
+def hochhaus_a():
+    """Glasturm: blaugrüne Spiegelfassade mit Wolkenreflex, Technikgeschoss, Antenne mit Warnlicht."""
+    b, h, x0, x1, u, y = bau(4, 226, 18, 46)
+    m = b.ax
+    h.r(x0, y, x1 - x0, 226, "m1")
+    refl = h.rm(x0, y, x1 - x0, 200) & (h.vieleck([(x0, y + 60), (x1, y + 10), (x1, y + 62), (x0, y + 116)]) | h.vieleck([(x0, y + 132), (x1, y + 84), (x1, y + 96), (x0, y + 146)]))
+    h.maske(refl, "m2")
+    h.maske(h.rm(x0, y, x1 - x0, 200) & h.vieleck([(x0, y + 74), (x1, y + 24), (x1, y + 36), (x0, y + 88)]), "m3")
+    h.r(x1 - 12, y, 12, 200, "m0")
+    for i, x in enumerate(range(x0, x1, 8)):
+        h.r(x, y, 1, 200, "w5")
+    for yy in range(y + 8, y + 200, 9):
+        h.r(x0, yy, x1 - x0, 2, "w4")
+        h.r(x0, yy + 1, x1 - x0, 1, "t3")
+    for k, yy in enumerate(range(y, y + 198, 9)):                                    # zufällig erleuchtete Büros
+        for i, x in enumerate(range(x0 + 1, x1 - 1, 8)):
+            if (i * 7 + k * 5 + i * k) % 11 in (0, 3, 4, 8):
+                h.leucht(x, yy + (1 if yy > y else 0), 7, 7)
+    h.r(x0 - 1, y + 196, x1 - x0 + 2, 30, "t1")                                       # Lobby
+    h.r(x0 - 1, y + 196, x1 - x0 + 2, 3, "t0")
+    h.r(x0 + 3, y + 202, x1 - x0 - 6, 21, "x1")
+    h.r(x0 + 3, y + 202, x1 - x0 - 6, 3, "x0")
+    h.r(x0 + 3, y + 215, x1 - x0 - 6, 8, "x2")
+    for x in range(x0 + 13, x1 - 6, 14):
+        h.r(x, y + 202, 2, 21, "t2")
+    glastuer(h, m - 9, y + 203, 19, 21)
+    h.r(m - 15, y + 197, 31, 4, "m3")
+    h.r(m - 15, y + 197, 31, 1, "m4")
+    sockel(h, x0, x1, u, 3)
+    flachdach(h, x0 - 1, y - 18, x1 - x0 + 2, 15, STAHL)
+    h.r(m - 22, y - 32, 45, 22, "t2")
+    h.r(m - 22, y - 32, 45, 2, "t1")
+    for x in range(m - 20, m + 22, 4):
+        h.r(x, y - 28, 2, 16, "a1")
+    h.r(m + 18, y - 32, 5, 22, "a1")
+    h.r(m - 1, y - 58, 3, 26, "t1")
+    h.r(m + 1, y - 58, 1, 26, "a2")
+    h.r(m, y - 64, 1, 8, "t0")
+    h.r(m - 1, y - 64, 3, 3, "x3")
+    schuessel(h, m + 8, y - 38)
+    h.umriss()
+    treppe(h, m - 14, u + 3, 29, 2)
+    b.drauf(h)
+    for x in (x0 + 10, x1 - 10):
+        blumenkuebel(b, x, u + 5, ("t0", "g3"))
+    return b
+
+
+@sprite(4, 4)
+def hochhaus_b():
+    """Steinerner Stufenturm der 30er: Rücksprünge, senkrechte Fensterbänder, grüne Kupferkrone mit Laterne."""
+    b, h, x0, x1, u, y = bau(4, 110, 12, 148)
+    m = b.ax
+    st = ("w0", "w1", "b1", "b0")
+
+    def stufe(hw, oben, unten):
+        h.r(m - hw, oben, 2 * hw + 1, unten - oben, "w1")
+        h.r(m - hw, oben, 3, unten - oben, "w0")
+        h.r(m + hw - 4, oben, 5, unten - oben, "b1")
+        h.r(m - hw - 1, oben - 3, 2 * hw + 3, 4, "w0")
+        h.r(m - hw - 1, oben, 2 * hw + 3, 1, "b0")
+        n = (2 * hw - 8) // 8
+        a = m - n * 4 + 1
+        for i in range(n):
+            x = a + i * 8
+            h.r(x, oben + 6, 5, unten - oben - 8, "e1")
+            h.r(x + 5, oben + 6, 1, unten - oben - 8, "w0")
+            for k, yy in enumerate(range(oben + 7, unten - 8, 9)):
+                h.r(x, yy, 5, 6, "m0")
+                h.p(x + 3, yy + 1, "m2")
+                if (i * 5 + k * 3 + hw + i * k) % 7 in (0, 2, 3):
+                    h.leucht(x, yy, 5, 6)
+    stufe(22, y - 92, y - 40)
+    stufe(32, y - 44, y + 12)
+    stufe(42, y + 8, u - 26)
+    h.r(x0, u - 28, x1 - x0, 28, "b2")                                                  # Sockelgeschoss
+    h.r(x0, u - 28, x1 - x0, 2, "w0")
+    for x in (x0 + 4, x0 + 20, x1 - 32, x1 - 16):
+        schaufenster(h, x, u - 21, 12, 15, GOLDM, True)
+        h.r(x, u - 12, 12, 6, "x2")
+    h.r(m - 12, u - 36, 25, 36, "e2")
+    h.r(m - 12, u - 36, 25, 2, "t13")
+    glastuer(h, m - 8, u - 26, 17, 24, GOLDM)
+    h.karte(m - 6, u - 34, "x.x.x.x.x.x.x\n.xx.xxxxx.xx.\n..xxxxxxxxx..\n...xxxxxxx...", {"x": "x1"})
+    sockel(h, x0, x1, u, 3)
+    h.r(m - 14, y - 112, 29, 20, "w1")                                                    # Krone
+    h.r(m - 14, y - 112, 2, 20, "w0")
+    h.r(m + 11, y - 112, 4, 20, "b1")
+    for x in (m - 10, m - 3, m + 4):
+        bogenoeffnung(h, x, y - 108, 6, 14, "x1")
+    h.r(m - 16, y - 114, 33, 3, "t13")
+    kr = h.vieleck([(m - 15, y - 114), (m - 5, y - 136), (m + 6, y - 136), (m + 16, y - 114)])
+    h.maske(kr, "m3")
+    h.maske(kr & h.vieleck([(m - 15, y - 114), (m - 5, y - 136), (m - 2, y - 136), (m - 7, y - 114)]), "m4")
+    h.maske(kr & h.vieleck([(m + 7, y - 114), (m + 3, y - 136), (m + 6, y - 136), (m + 16, y - 114)]), "m2")
+    h.r(m - 3, y - 143, 7, 8, "x1")
+    h.r(m - 4, y - 144, 9, 2, "t13")
+    h.r(m, y - 156, 1, 12, "t13")
+    for x, yy in ((m - 32, y - 45), (m + 29, y - 45), (m - 42, y + 7), (m + 39, y + 7)):    # Eckfiguren
+        h.karte(x, yy - 7, ".#..\n###.\n###.\n####\n####", {"#": "w1"})
+    h.umriss()
+    b.drauf(h)
+    q = B(b.w, b.h)
+    q.poly([(m - 7, u - 2), (m + 8, u - 2), (m + 11, u + 7), (m - 10, u + 7)], "t7")
+    q.umriss("t6")
+    b.drauf(q)
+    palmtopf(b, m - 19, u + 5)
+    palmtopf(b, m + 20, u + 5)
+    return b
+
+
+def becken(b, x, y, w, t):
+    """Rechteckiger Pool mit Rand, Leiter und Wellen."""
+    b.r(x, y, w, t, "b3")
+    b.r(x + 2, y + 2, w - 4, t - 4, "m1")
+    b.r(x + 2, y + 5, w - 4, t - 7, "m3")
+    for i in range(w * t // 160):
+        b.karte(x + 6 + (i * 29) % (w - 16), y + 7 + (i * 7) % max(1, t - 12), ".##..\n#..##", {"#": ("t0", "m4")[i % 2]})
+    b.karte(x + 6, y - 3, ".##\n#..\n#..\n#..\n#..\n#..", {"#": "t0"})
+    b.karte(x + 10, y - 3, ".##\n#..\n#..\n#..\n#..\n#..", {"#": "t0"})
+
+
+@sprite(6, 4)
+def villa_b():
+    """Moderne Villa: gestapelte weiße Kuben, raumhohes Glas, Holzlamellen, langer Pool."""
+    b = B(184, 140, 86, 128)
+    x0, x1, u = 16, 156, 98
+    bodenschatten(b, x0, x1, u, 50)
+    h = B(b.w, b.h)
+    h.r(x0, 62, 140, 36, "x1")                                                            # Erdgeschoss Glas
+    h.r(x0, 62, 140, 3, "x0")
+    h.r(x0, 86, 140, 9, "x2")
+    for x, k in ((26, "t10"), (62, "t7"), (100, "t4")):                                     # Möbel im Licht
+        h.r(x, 82, 18, 9, k)
+        h.r(x, 78, 4, 8, k)
+        h.r(x, 78, 18, 1, "t0")
+    h.r(48, 66, 9, 12, "t13")
+    h.r(49, 67, 7, 10, "m3")
+    h.r(88, 72, 1, 19, "a1")
+    h.r(85, 69, 7, 4, "x0")
+    for x in range(x0, x1, 20):
+        h.r(x, 62, 2, 34, "a1")
+    h.r(118, 62, 38, 36, "t0")
+    h.r(148, 62, 8, 36, "t1")
+    tuer(h, 126, 66, 14, 29, ("h4", "h3", "h2"), DUNKEL, flieg=False)
+    h.r(x0, 95, 140, 3, "b1")
+    for (x, y, w, t) in ((8, 50, 156, 12), (48, 12, 92, 40)):                                 # Decke, oberer Kubus
+        h.r(x, y, w, t, "t0")
+        h.r(x + w - 5, y, 5, t, "t1")
+        h.r(x, y + t - 2, w, 2, "t1")
+    h.r(8, 38, 40, 12, "b2")
+    h.r(8, 38, 40, 2, "b3")
+    h.r(140, 38, 24, 12, "b2")
+    h.r(140, 38, 24, 2, "b3")
+    h.r(48, 2, 92, 11, "b1")
+    h.r(48, 2, 92, 2, "t0")
+    for i in range(18):
+        h.r(52 + (i * 23) % 82, 5 + (i * 5) % 7, 2, 1, "b2" if i % 2 else "b0")
+    h.r(54, 18, 46, 26, "m1")
+    reflex(h, 54, 18, 22, 26, "m3")
+    reflex(h, 78, 18, 22, 26)
+    h.r(76, 18, 2, 26, "t0")
+    h.leucht(54, 18, 46, 26)
+    for x in range(106, 134, 4):                                                                # Lamellen
+        h.r(x, 16, 3, 32, "h3")
+        h.r(x, 16, 1, 32, "h4")
+        h.r(x + 2, 16, 1, 32, "h1")
+    for x in range(10, 48, 4):
+        h.r(x, 42, 1, 8, "m4")
+    h.r(9, 41, 39, 1, "t0")
+    h.dunkler(h.rm(x0, 62, 102, 3))
+    h.umriss()
+    b.drauf(h)
+    q = B(b.w, b.h)                                                                             # Holzdeck, Pool
+    q.r(16, 99, 142, 28, "h3")
+    for y in range(99, 127, 4):
+        q.r(16, y, 142, 1, "h2")
+    for i in range(16):
+        q.r(18 + (i * 37) % 136, 99 + (i % 7) * 4, 1, 4, "h2")
+    becken(q, 24, 105, 88, 18)
+    q.umriss("h1")
+    b.drauf(q)
+    liege(b, 126, 119, ("t0", "t13", "t1"))
+    liege(b, 142, 126, ("t0", "t13", "t1"))
+    palmtopf(b, 154, 112)
+    palme(b, 12, 126, 52, -2, .75, dick=3)
+    return b
+
+
+@sprite(6, 4)
+def villa_c():
+    """Herrenhaus: hohe Säulenhalle, Mansarddach mit Gauben, Rosenbeete, Zierhecken, Springbrunnen."""
+    b = B(184, 164, 86, 152)
+    x0, x1, u, m = 18, 154, 124, 86
+    bodenschatten(b, x0, x1, u, 66)
+    h = B(b.w, b.h)
+    bretter(h, x0, 54, x1 - x0, 70, ("t0", "t1"), 5)
+    for yy in (62, 92):
+        for i, x in enumerate((26, 44, 118, 136)):
+            fenster(h, x, yy, 10, 18, WEISS, ("m4", "m3", "m2") if i % 2 else CREME, licht=yy > 80 and i in (0, 3))
+            for xx in (x - 5, x + 12):
+                h.r(xx, yy - 1, 3, 21, "t9")
+                h.r(xx, yy - 1, 1, 21, "t10")
+    fundament(h, x0, x1, u, 6)
+    ds = h.vieleck([(12, 54), (24, 22), (148, 22), (160, 54)])
+    schindeln(h, 12, 22, 148, 32, ("s3", "s2", "s1", "s0"), flick=1, maske=ds)
+    h.r(22, 20, 128, 3, "s4")
+    dachkante(h, 12, 52, 148, WEISS, 4, 5)
+    for x in (32, 128):                                                                         # Gauben
+        h.r(x, 34, 13, 16, "t0")
+        h.r(x + 11, 34, 2, 16, "t1")
+        h.r(x + 3, 38, 7, 10, "m0")
+        h.leucht(x + 3, 38, 7, 10)
+        h.poly([(x - 3, 34), (x + 6, 25), (x + 7, 25), (x + 16, 34)], "s1")
+        h.l(x - 3, 34, x + 6, 25, "t0")
+        h.l(x + 7, 25, x + 16, 34, "t1")
+    schornstein(h, 22, 10, 18)
+    schornstein(h, 142, 10, 18)
+    h.r(m - 26, 54, 53, 66, "w1")                                                                # Säulenhalle
+    h.r(m - 26, 54, 53, 8, "w5")
+    tuer(h, m - 7, 88, 15, 30, ("t8", "t7", "t6"), WEISS, flieg=False)
+    h.maske(h.ellipse(m + .5, 85, 10, 7) & h.rm(0, 0, h.w, 85), "x1")
+    for x in (m - 20, m + 12):
+        h.r(x, 88, 9, 27, "x1")
+        h.r(x, 100, 9, 1, "t0")
+        h.r(x + 4, 88, 1, 27, "t0")
+    h.r(m - 11, 66, 23, 14, "m0")
+    h.leucht(m - 11, 66, 23, 14)
+    for x in (m - 4, m + 4):
+        h.r(x, 66, 1, 14, "t0")
+    h.r(m - 14, 80, 29, 2, "t0")
+    for x in range(m - 14, m + 15, 3):
+        h.r(x, 74, 1, 7, "u1")
+    h.r(m - 14, 74, 29, 1, "u1")
+    h.r(m, 60, 1, 5, "a1")
+    h.r(m - 2, 64, 5, 5, "x1")
+    for x in (m - 28, m - 17, m + 12, m + 23):
+        rundsaeule(h, x, 54, u, 6)
+    giebelfront(h, m, 33, 54, 26, WEISS, "w0")
+    h.e(m, 43, 5, 5, "t0")
+    h.e(m, 43, 3.4, 3.4, "x1")
+    h.umriss()
+    treppe(h, m - 28, u + 5, 57, 4, WEISS)
+    b.drauf(h)
+    q = B(b.w, b.h)                                                                                # Kiesweg
+    q.poly([(m - 26, u + 5), (m + 27, u + 5), (m + 34, 152), (m - 33, 152)], "e4")
+    for i in range(40):
+        q.r(m - 24 + (i * 19) % 50, u + 7 + (i * 5) % 20, 2, 1, "e3" if i % 2 else "w0")
+    q.umriss("e2")
+    b.drauf(q)
+    for x in (26, 44, 126, 144):                                                                      # Kugelbäume, Hecken
+        q = B(b.w, b.h)
+        q.r(x, u - 2, 2, 12, "h2")
+        q.e(x + .5, u - 7, 8, 8, "l2")
+        q.e(x - 2, u - 9, 4.6, 4.6, "l3")
+        q.r(x - 4, u - 12, 3, 1, "l4")
+        q.e(x + 4, u - 3, 2.6, 2.6, "l1")
+        q.umriss("l0")
+        b.sch |= b.ellipse(x + 3, u + 10, 8, 2.4)
+        b.drauf(q)
+    for x, w in ((14, 40), (118, 40)):
+        q = B(b.w, b.h)
+        q.r(x, u + 14, w, 5, "l3")
+        q.r(x, u + 19, w, 6, "l1")
+        q.r(x, u + 14, w, 1, "l4")
+        for i in range(w // 5):
+            q.r(x + 2 + i * 5, u + 16 + i % 2 * 5, 2, 2, ("t8", "t0", "t7")[i % 3])
+        q.umriss("l0")
+        b.sch |= b.rm(x + 3, u + 25, w + 2, 3)
+        b.drauf(q)
+    q = B(b.w, b.h)                                                                                     # Brunnen
+    q.e(m, 147, 15, 5.6, "b1")
+    q.e(m, 144, 15, 5.6, "b3")
+    q.e(m, 144, 12.5, 4, "m3")
+    q.r(m - 1, 134, 3, 10, "b2")
+    q.e(m, 134, 6, 2.4, "b3")
+    q.r(m, 126, 1, 8, "t0")
+    for d in (-5, 5):
+        q.l(m, 126, m + d, 133, "m4")
+        q.r(m + d, 134, 1, 9, "m4")
+    q.umriss("u1")
+    b.sch |= b.ellipse(m + 5, 149, 16, 5)
+    b.drauf(q)
+    return b
+
+
+@sprite(4, 3)
+def eckladen_b():
+    """Obst- und Gemüseladen: grünes Holz, gelbe Markise, Kisten voller Obst, Riesenorange auf dem Dach."""
+    b, h, x0, x1, u, y = bau(4, 54, 24, 32)
+    m = b.ax
+    bretter(h, x0, y, x1 - x0, 54, ("t10", "g2"), 4)
+    sockel(h, x0, x1, u, 5)
+    for x in (x0 + 5, x1 - 33):
+        schaufenster(h, x, y + 20, 28, 24, WEISS, True)
+        for j, yy in enumerate((y + 30, y + 40)):
+            h.r(x, yy, 28, 1, "h2")
+            for i in range(6):
+                f = ("t7", "t13", "z3", "g4", "t11", "t0")[(i + j * 2 + x) % 6]
+                h.r(x + 1 + i * 5, yy - 4, 3, 4, f)
+    glastuer(h, m - 8, y + 18, 17, 33, WEISS)
+    blende(h, x0, x1, y - 2, 11, WEISS)
+    for i, x in enumerate(range(x0 + 6, x1 - 6, 11)):                                                        # Obstzeichen
+        f = (("t7", "t8"), ("t13", "h4"), ("t11", "t12"), ("z3", "z4"))[i % 4]
+        h.r(x, y + 1, 5, 5, f[0])
+        h.r(x + 1, y + 1, 2, 2, f[1])
+        h.r(x + 2, y - 1, 1, 2, "g2")
+    markise(h, x0 - 2, y + 9, x1 - x0 + 4, 9, ("t13", "t0"), 6)
+    flachdach(h, x0 - 2, y - 24, x1 - x0 + 4, 20, GRUEN)
+    dachgeraet(h, x0 + 6, y - 18)
+    for d in (-9, 8):
+        h.r(m + 14 + d, y - 22, 2, 12, "a1")
+    o = m + 14                                                                                                 # Orange
+    h.e(o, y - 31, 17, 16, "z3")
+    h.e(o - 3, y - 34, 11, 10, "z4")
+    h.maske(h.ellipse(o, y - 31, 17, 16) & ~h.ellipse(o - 4, y - 35, 17, 16), "z2")
+    h.r(o - 9, y - 40, 4, 3, "e4")
+    for dx, dy in ((-4, 2), (3, -3), (6, 5), (-9, -2), (0, 8)):
+        h.p(o + dx, y - 31 + dy, "z2")
+    h.r(o, y - 51, 2, 5, "h2")
+    h.poly([(o + 2, y - 48), (o + 9, y - 54), (o + 16, y - 51), (o + 9, y - 46)], "l3")
+    h.l(o + 3, y - 48, o + 14, y - 51, "l4")
+    lichterkette(h, x0, x1 - 1, y - 4, 6)
+    h.umriss()
+    b.drauf(h)
+    for x, f in ((x0 + 17, (("t7", "t8"), ("g3", "g4"))), (x1 - 18, (("t13", "h4"), ("z3", "z4")))):               # Kisten davor
+        q = B(b.w, b.h)
+        for j in range(2):
+            yy = u - 7 + j * 7
+            q.r(x - 16, yy, 32, 7, "h2")
+            q.r(x - 16, yy, 32, 1, "h4")
+            for s in range(2):
+                for i in range(5):
+                    q.e(x - 13 + s * 16 + i * 2.8, yy - 1 + i % 2, 1.8, 1.8, f[(s + j) % 2][0])
+                    q.p(round(x - 14 + s * 16 + i * 2.8), yy - 2 + i % 2, f[(s + j) % 2][1])
+            q.r(x, yy, 1, 7, "h1")
+        q.umriss("u1")
+        b.sch |= b.rm(x - 12, u + 7, 32, 3)
+        b.drauf(q)
+    return b
+
+
+@sprite(4, 3)
+def eckladen_c():
+    """Nachtkiosk: niedriger blauer Bau mit abgerundeter Ecke, halb offenes Rollgitter, Neontasse und Mond."""
+    b, h, x0, x1, u, y = bau(4, 50, 22, 40)
+    m = b.ax
+    for yy in range(y, u, 5):                                                                                   # Kacheln
+        h.r(x0, yy, x1 - x0, 5, "t4")
+        h.r(x0, yy, x1 - x0, 1, "t5")
+        for x in range(x0 + (yy // 5 % 2) * 4, x1, 8):
+            h.r(x, yy, 1, 5, "t3")
+    sockel(h, x0, x1, u, 5, STAHL)
+    schaufenster(h, x0 + 5, y + 14, 46, 29, STAHL, True)
+    for j, yy in enumerate((y + 24, y + 33)):
+        h.r(x0 + 5, yy, 46, 1, "t2")
+        for i in range(11):
+            f = ("t7", "t0", "m3", "t13", "t11", "z3")[(i * 5 + j * 2) % 6]
+            h.r(x0 + 7 + i * 4, yy - 5 + i % 2, 3, 5 - i % 2, f)
+    h.r(x0 + 5, y + 35, 46, 8, "t7")
+    h.r(x0 + 5, y + 35, 46, 1, "t0")
+    h.r(x0 + 22, y + 26, 9, 9, "t11")                                                                             # Verkäufer
+    h.r(x0 + 23, y + 19, 7, 7, "k4")
+    h.r(x0 + 22, y + 17, 9, 3, "a0")
+    for yy in range(y + 14, y + 19, 3):                                                                            # Rollgitter oben
+        h.r(x0 + 5, yy, 46, 2, "t2")
+        h.r(x0 + 5, yy, 46, 1, "t1")
+    glastuer(h, x0 + 58, y + 14, 14, 32, doppelt=False)
+    h.r(x0 + 76, y + 14, 8, 28, "t7")                                                                               # Automat
+    h.r(x0 + 77, y + 16, 6, 14, "x5")
+    for i in range(6):
+        h.r(x0 + 78 + i % 2 * 3, y + 17 + i // 2 * 4, 2, 3, ("t7", "t13", "t10")[i % 3])
+    h.r(x0 + 77, y + 35, 6, 3, "u1")
+    h.r(x0 - 3, y - 2, x1 - x0 + 6, 10, "t3")                                                                          # Leuchtband
+    h.r(x0 - 3, y - 2, x1 - x0 + 6, 1, "t5")
+    h.r(x0 - 3, y + 1, x1 - x0 + 6, 1, "x4")
+    h.r(x0 - 3, y + 4, x1 - x0 + 6, 1, "x5")
+    flachdach(h, x0 - 2, y - 22, x1 - x0 + 4, 18, MARINE)
+    dachgeraet(h, x1 - 22, y - 17)
+    leuchtkasten(h, x0 + 14, y - 40, 40, 23, None, stuetzen=8)
+    h.karte(x0 + 19, y - 36, """
+.....s....s..........mm......
+....s....s..........mm.......
+.....s....s........mmm.......
+...................mmm....o..
+xxxxxxxxxxxxx......mmmm......
+xccccccccccccxxx...mmmmm...m.
+xcccccccccccx..x....mmmmmmmm.
+xcccccccccccx..x.....mmmmmm..
+xcccccccccccx..x.......mm....
+xcccccccccccxxx..............
+.xcccccccccx........o........
+.xcccccccccx..............o..
+..xxxxxxxxx..................
+xxxxxxxxxxxxx................
+""", {"x": "x5", "c": "x2", "s": "x0", "m": "x1", "o": "x0"})
+    h.umriss()
+    b.drauf(h)
+    zeitung(b, x0 + 8, u + 5, "t7")
+    zeitung(b, x0 + 21, u + 5, "t13")
+    muellsack(b, x1 - 2, u + 4)
+    return b
+
+
+@sprite(3, 3)
+def polizeiposten():
+    """Kleine Wache: heller Ziegel, blaue Bänder, zwei blaue Kugellampen, Stern, Funkmast."""
+    b, h, x0, x1, u, y = bau(3, 58, 24, 40)
+    m = b.ax
+    ziegelwand(h, x0, y, x1 - x0, 58, ("w0", "w1", "b2", "b1"))
+    h.r(x0, u - 18, x1 - x0, 13, "t4")
+    h.r(x0, u - 18, x1 - x0, 1, "t5")
+    sockel(h, x0, x1, u, 5)
+    fenster(h, x0 + 5, y + 18, 12, 16, MARINE, None, gitter=True, nachts=True)
+    fenster(h, x1 - 17, y + 18, 12, 16, MARINE, None, gitter=True, nachts=True)
+    h.r(m - 11, y + 14, 23, 41, "t3")
+    glastuer(h, m - 7, y + 22, 15, 31, MARINE)
+    h.r(m - 14, y + 12, 29, 6, "t4")
+    h.r(m - 14, y + 12, 29, 1, "t5")
+    for x in (m - 13, m + 11):
+        h.r(x, y + 27, 3, 2, "a1")
+        h.r(x - 1, y + 21, 5, 6, "x5")
+        h.p(x, y + 22, "x0")
+    blende(h, x0, x1, y - 2, 6, MARINE)
+    flachdach(h, x0 - 2, y - 24, x1 - x0 + 4, 21, MARINE)
+    dachgeraet(h, x0 + 5, y - 17)
+    gittermast(h, x1 - 10, y - 10, 34, 8, False)
+    h.r(m - 9, y - 12, 19, 18, "t3")                                                                                  # Wappenschild
+    h.rahmen(m - 9, y - 12, 19, 18, "t13")
+    h.karte(m - 6, y - 9, "......x......\n.....xxx.....\nxxxxxxxxxxxxx\n..xxxxxxxxx..\n...xxxxxxx...\n...xxxxxxx...\n..xxxx.xxxx..\n..xx.....xx..", {"x": "t13"})
+    h.umriss()
+    treppe(h, m - 9, u + 3, 19, 2)
+    b.drauf(h)
+    blumenkuebel(b, x0 + 6, u + 4, ("t0", "t5"))
+    b.stell(SPRITES["muell"][0](), x1 - 8, u + 5)
+    return b
+
+
+@sprite(4, 3)
+def buero_a():
+    """Bürohaus der 70er: vier Etagen Fensterbänder zwischen braunem Beton, Innenleben hinter Glas, Sonnenschutz."""
+    b, h, x0, x1, u, y = bau(4, 104, 20, 24)
+    m = b.ax
+    h.r(x0, y, x1 - x0, 104, "e3")
+    h.r(x0, y, 2, 104, "e4")
+    h.r(x1 - 4, y, 4, 104, "e2")
+    for j in range(3):
+        yy = y + 10 + j * 25
+        h.r(x0 + 3, yy, x1 - x0 - 6, 15, "m1")
+        for i, x in enumerate(range(x0 + 3, x1 - 6, 13)):
+            w = min(12, x1 - 3 - x)
+            if (i + j * 2) % 3 != 1:
+                h.r(x, yy, w, 2 + (i * 3 + j) % 6, "w1")                                                                  # Jalousie
+                for z in range(yy + 1, yy + 2 + (i * 3 + j) % 6, 2):
+                    h.r(x, z, w, 1, "t2")
+            h.r(x + w - 4, yy + 8, 1, 4, "m3")
+            h.r(x + w - 5, yy + 12, 1, 3, "m3")
+            h.r(x + 2, yy + 10, 5, 5, ("a1", "h2", "a1")[(i + j) % 3])
+            h.r(x + 12, yy, 1, 15, "h1")
+            if (i * 2 + j * 3) % 5 != 2:
+                h.leucht(x, yy, w, 15)
+        h.r(x0 - 2, yy - 4, x1 - x0 + 4, 3, "w0")
+        h.r(x0 - 2, yy - 2, x1 - x0 + 4, 1, "e1")
+        h.dunkler(h.rm(x0 + 3, yy, x1 - x0 - 6, 2))
+    h.r(x0 + 3, y + 82, x1 - x0 - 6, 18, "x1")
+    h.r(x0 + 3, y + 82, x1 - x0 - 6, 2, "x0")
+    h.r(x0 + 3, y + 94, x1 - x0 - 6, 6, "x2")
+    for x in range(x0 + 14, x1 - 8, 13):
+        h.r(x, y + 82, 2, 18, "h1")
+    h.r(x0 + 8, y + 91, 14, 9, "h2")
+    h.r(x0 + 8, y + 91, 14, 1, "h4")
+    glastuer(h, m - 8, y + 79, 17, 22, DUNKEL)
+    h.r(m - 17, y + 74, 35, 6, "z3")
+    h.r(m - 17, y + 74, 35, 1, "z4")
+    sockel(h, x0, x1, u, 4)
+    flachdach(h, x0 - 2, y - 20, x1 - x0 + 4, 18, ("w0", "e3", "e2", "e1"))
+    dachgeraet(h, x0 + 8, y - 15)
+    dachgeraet(h, x0 + 30, y - 15)
+    schuessel(h, x1 - 14, y - 13)
+    leuchtkasten(h, x1 - 38, y - 30, 20, 17, "x2", stuetzen=4)
+    h.karte(x1 - 33, y - 26, "........xx\n.......xx.\n..x...xx..\n.xxx.xx...\nxx.xxx....\n....x.....\n..........\nxxxxxxxxxx", {"x": "x5"})
+    h.umriss()
+    b.drauf(h)
+    busch(b, x0 + 13, u + 4, 24, 8, LAUB)
+    blumenkuebel(b, x1 - 12, u + 5, ("z4", "t0"))
+    return b
+
+
+@sprite(5, 3)
+def werkstatt():
+    """Autowerkstatt: zwei Buchten, ein Wagen auf der Hebebühne, Riesenschlüssel auf dem Dach, Reifenstapel."""
+    b, h, x0, x1, u, y = bau(5, 56, 26, 28)
+    m = b.ax
+    ziegelwand(h, x0, y, x1 - x0, 56, ("b3", "b2", "b1", "b0"))
+    h.r(x0, u - 14, x1 - x0, 9, "z3")
+    h.r(x0, u - 14, x1 - x0, 1, "z4")
+    sockel(h, x0, x1, u, 3)
+    for x in (x0 + 30, x0 + 73):
+        h.r(x - 2, y + 13, 42, 43, "a2")
+        h.r(x, y + 15, 38, 41, "u2")
+        h.r(x, y + 15, 38, 5, "t1")                                                                                             # hochgerolltes Tor
+        h.r(x, y + 17, 38, 1, "a3")
+        h.r(x + 12, y + 21, 14, 2, "x0")
+        h.r(x, u - 5, 38, 5, "b0")
+    x = x0 + 30
+    h.r(x + 4, y + 42, 30, 2, "t13")                                                                                             # Bühne
+    for xx in (x + 10, x + 26):
+        h.r(xx, y + 44, 3, 10, "a3")
+    s = SPRITES["schrottkarre_s"][0]()
+    s.sch[:] = False
+    q = B(b.w, b.h)
+    q.stell(s, x + 18, y + 43)
+    q.da &= q.rm(x, y + 20, 38, 24)
+    h.drauf(q)
+    h.r(x + 28, y + 47, 5, 5, "t4")                                                                                                # Mechaniker darunter
+    x = x0 + 73
+    for i, f in enumerate(("t7", "t13", "t4", "t10")):                                                                                # Werkzeugwand
+        h.r(x + 4 + i * 8, y + 26, 5, 2, f)
+        h.r(x + 6 + i * 8, y + 28, 1, 6, "t1")
+    h.r(x + 3, y + 38, 14, 14, "t7")
+    for yy in range(y + 41, y + 52, 4):
+        h.r(x + 3, yy, 14, 1, "t6")
+        h.r(x + 8, yy + 1, 4, 1, "t1")
+    h.r(x + 22, y + 34, 11, 18, "t4")
+    h.r(x + 24, y + 28, 7, 7, "k2")
+    h.r(x + 23, y + 26, 9, 3, "z3")
+    fenster(h, x0 + 5, y + 16, 15, 12, STAHL, None, nachts=True)
+    tuer(h, x0 + 7, y + 34, 11, 19, ("t5", "t4", "t3"), STAHL, flieg=False)
+    blende(h, x0, x1, y - 2, 11, ("z4", "z3", "z2", "z0"))
+    for xx in range(x0 + 2, x1, 10):
+        h.poly([(xx, y + 8), (xx + 4, y), (xx + 8, y), (xx + 4, y + 8)], "u1")
+    flachdach(h, x0 - 2, y - 26, x1 - x0 + 4, 21)
+    dachgeraet(h, x0 + 6, y - 20)
+    for xx in (m - 6, m + 26):
+        h.r(xx, y - 28, 2, 16, "a1")
+    k = B(h.w, h.h)                                                                                                                    # Schraubenschlüssel
+    k.l(m - 6, y - 24, m + 30, y - 38, "t1", 7)
+    k.l(m - 6, y - 26, m + 30, y - 40, "t0", 2)
+    k.l(m - 5, y - 21, m + 31, y - 35, "a3", 1)
+    for cx, cy, s_ in ((m - 11, y - 21, -1), (m + 36, y - 40, 1)):
+        k.e(cx, cy, 9, 9, "t1")
+        k.e(cx - 1, cy - 2, 6, 6, "t0")
+        k.da &= ~(k.vieleck([(cx, cy - 4), (cx + s_ * 14, cy - 5 - s_ * 4), (cx + s_ * 14, cy + 4 - s_ * 4), (cx, cy + 4)]))
+    k.umriss("u1")
+    h.drauf(k)
+    h.umriss()
+    b.drauf(h)
+    for i in range(3):
+        reifen(b, x0 + 3, u + 5 - i * 5)
+    reifen(b, x0 + 17, u + 6)
+    b.stell(SPRITES["fass"][0](), x1 - 2, u + 5)
+    return b
+
+
+def zapfsaeule(b, x, y, f=("t8", "t7", "t6")):
+    ding(b, x, y, """
+..aaaaaa....
+.abbbbbbc...
+.abxxxxbc.k.
+.abxxxxbckk.
+.abbbbbbc.k.
+.awwwwwwc.k.
+.awuwuwwc.k.
+.awwwwwwckk.
+.abbbbbbck..
+.abbbbbbc...
+.abbbbbbc...
+.abbbbbbc...
+.abbbbbbc...
+.abbbbbbc...
+gggggggggg..
+""", {"a": f[0], "b": f[1], "c": f[2], "x": "x0", "w": "t0", "u": "u1", "k": "a0", "g": "b2"}, "u1")
+
+
+@sprite(5, 3)
+def tankstelle():
+    """Tankstelle: geschwungenes Dach auf Säulen über zwei Zapfsäulen, Kassenhaus dahinter, Mastschild mit Tropfen."""
+    b = B(164, 124, 74, 110)
+    u = 110
+    h = B(b.w, b.h)                                                                                                                       # Kassenhaus hinten
+    bodenschatten(b, 18, 112, 84, 34)
+    h.r(18, 48, 94, 36, "t0")
+    h.r(18, 74, 94, 7, "t7")
+    schaufenster(h, 24, 56, 44, 17, STAHL, True)
+    for i in range(10):
+        h.r(27 + i * 4, 66 - i % 3, 3, 6 + i % 3, ("t7", "m3", "t13", "t10", "t4")[i % 5])
+    glastuer(h, 76, 54, 14, 27)
+    h.r(96, 56, 11, 13, "m0")
+    h.leucht(96, 56, 11, 13)
+    h.r(18, 81, 94, 3, "b1")
+    flachdach(h, 15, 30, 100, 16, ("t0", "t7", "t6", "u1"))
+    h.umriss()
+    b.drauf(h)
+    b.r(14, 85, 106, 24, "b1")                                                                                                              # Betonfläche
+    b.r(14, 85, 106, 1, "b2")
+    b.r(14, 107, 106, 2, "b0")
+    for x in range(32, 120, 22):
+        b.r(x, 86, 1, 21, "b0")
+    b.r(52, 98, 9, 2, "a2")
+    b.r(24, 103, 6, 1, "a2")
+    for x in (30, 98):
+        q = B(b.w, b.h)
+        q.r(x, 48, 5, 56, "t0")
+        q.r(x + 3, 48, 2, 56, "t1")
+        q.r(x - 2, 101, 9, 3, "t13")
+        q.umriss("u1")
+        b.drauf(q)
+    for x in (50, 82):
+        q = B(b.w, b.h)
+        q.r(x - 10, 101, 21, 4, "b3")
+        q.r(x - 10, 104, 21, 1, "b2")
+        q.umriss("u1")
+        b.drauf(q)
+        zapfsaeule(b, x, 102, ("t8", "t7", "t6") if x < 60 else ("t5", "t4", "t3"))
+    q = B(b.w, b.h)                                                                                                                           # Dach
+    d = q.vieleck([(6, 34), (16, 20), (118, 20), (128, 34)])
+    q.maske(d, "t0")
+    for x in range(18, 124, 12):
+        q.maske(d & q.rm(x, 20, 1, 14), "t1")
+    q.r(4, 34, 126, 11, "t7")
+    q.r(4, 34, 126, 1, "t8")
+    q.r(4, 38, 126, 3, "t0")
+    q.r(4, 44, 126, 1, "t6")
+    q.r(4, 45, 126, 2, "x0")
+    for i in range(4):                                                                                                                         # runde Ecken
+        q.da[34 + i, 4:4 + 3 - i] = False
+        q.da[34 + i, 130 - 3 + i:130] = False
+    q.umriss("u1")
+    b.drauf(q)
+    b.sch |= b.rm(20, 108, 106, 6)
+    q = B(b.w, b.h)                                                                                                                               # Mast
+    q.r(141, 30, 4, 78, "t1")
+    q.r(144, 30, 1, 78, "a3")
+    q.r(138, 104, 10, 5, "b2")
+    q.r(129, 6, 28, 26, "u1")
+    q.rahmen(130, 7, 26, 24, "x2")
+    q.karte(138, 10, ".....x.....\n.....x.....\n....xxx....\n...xxxxx...\n...xxxxx...\n..xxxxxxx..\n.xxxxxxxxx.\n.xxoxxxxxx.\nxxooxxxxxxx\nxxooxxxxxxx\nxxoooxxxxxx\n.xxooxxxxx.\n.xxxxxxxxx.\n..xxxxxxx..\n....xxx....", {"x": "x3", "o": "x0"})
+    q.r(132, 34, 22, 13, "t0")
+    for i in range(3):
+        q.r(134, 36 + i * 4, 4, 2, ("t7", "t4", "t10")[i])
+        q.r(141, 36 + i * 4, 10, 2, "a1")
+    q.umriss("u1")
+    b.sch |= b.ellipse(147, 110, 9, 2.4)
+    b.drauf(q)
+    muelltonne_(b, 122, 112)
+    return b
+
+
+# ================================================================ Wahrzeichen
+
+
+@sprite(3, 3)
+def leuchtturm():
+    """Rot-weißer Leuchtturm auf Felsen, mit Wärterhäuschen."""
+    b = B(96, 208, 44, 194)
+    q = B(96, 208)                                                      # Felsen
+    q.poly([(6, 190), (10, 176), (22, 168), (66, 167), (78, 174), (84, 190), (74, 198), (16, 198)], "b1")
+    q.poly([(10, 178), (22, 168), (66, 167), (74, 172), (40, 176), (16, 184)], "b3")
+    q.poly([(50, 182), (78, 175), (84, 190), (74, 198), (54, 198)], "b0")
+    for x0, y0, x1, y1 in ((24, 180, 20, 196), (42, 177, 46, 196), (62, 176, 60, 186)):
+        q.l(x0, y0, x1, y1, "u2")
+    for x, y in ((14, 193), (34, 195), (66, 194)):
+        q.r(x, y, 8, 2, "g1")
+    q.umriss("u1")
+    b.sch |= b.ellipse(50, 193, 40, 9)
+    b.drauf(q)
+    h = B(96, 208)
+    oben, unten = 50, 176
+    for y in range(oben, unten):                                        # Schaft
+        t = (y - oben) / (unten - oben)
+        hw = round(9 + 7 * t)
+        band = int((y - oben) // 21) % 2
+        f = ("t0", "w1", "b1") if band else ("t8", "t7", "t6")
+        h.r(36 - hw, y, 2 * hw + 1, 1, f[1] if not band else f[0])
+        h.r(36 - hw, y, max(3, hw // 2), 1, f[0])
+        h.r(36 + hw - hw // 2, y, hw // 2 + 1, 1, f[2] if not band else "t1")
+    for y in (64, 102, 138):
+        h.r(33, y, 6, 9, "m0")
+        h.r(32, y - 1, 8, 1, "t2")
+        h.p(36, y + 2, "m2")
+        h.leucht(33, y, 6, 9)
+    h.r(31, 156, 11, 20, "t4")
+    h.r(31, 156, 11, 1, "t5")
+    h.r(39, 166, 1, 2, "t13")
+    h.r(22, 45, 29, 4, "a2")                                            # Umgang
+    h.r(22, 45, 29, 1, "a3")
+    for x in range(22, 51, 4):
+        h.r(x, 37, 1, 8, "a1")
+    h.r(22, 37, 29, 1, "a1")
+    h.r(28, 24, 17, 21, "x1")                                           # Lampe
+    h.r(32, 27, 9, 14, "x0")
+    for x in (28, 34, 39, 44):
+        h.r(x, 24, 1, 21, "a1")
+    h.r(28, 33, 17, 1, "a1")
+    h.r(25, 21, 23, 4, "t7")
+    h.r(25, 21, 23, 1, "t8")
+    h.maske(h.ellipse(36.5, 21, 10, 11) & h.rm(0, 0, 96, 21), "t7")
+    h.maske(h.ellipse(33, 21, 5, 9) & h.rm(0, 0, 96, 21), "t8")
+    h.r(35, 7, 4, 4, "t13")
+    h.r(36, 1, 1, 7, "a1")
+    h.umriss()
+    b.drauf(h)
+    h = B(96, 208)                                                      # Häuschen
+    putz(h, 52, 158, 26, 24, WEISS, 0)
+    fenster(h, 58, 164, 9, 10, ROT, CREME, licht=True)
+    schindeln(h, 49, 146, 32, 12, ROTDACH, flick=0)
+    dachkante(h, 49, 157, 32, WEISS, 2)
+    h.r(71, 138, 5, 10, "t0")
+    h.r(70, 137, 7, 2, "a2")
+    h.umriss()
+    b.drauf(h)
+    halme(b, 80, 196, 2)
+    return b
+
+
+@sprite(6, 3)
+def riesenrad():
+    """Riesenrad mit bunten Gondeln, Lichterkranz und Kassenhäuschen."""
+    b = B(176, 190, 80, 176)
+    cx, cy, r = 80, 78, 66
+    b.sch |= b.vieleck([(30, 172), (136, 172), (160, 184), (54, 184)])
+    q = B(b.w, b.h)                                                      # Podest
+    q.r(18, 168, 126, 8, "b2")
+    q.r(18, 168, 126, 1, "b3")
+    q.r(18, 173, 126, 3, "b0")
+    for x in range(18, 144, 8):
+        q.r(x, 170, 4, 2, "t7")
+    q.umriss("u1")
+    b.drauf(q)
+    q = B(b.w, b.h)
+    for rr, f in ((r, "t4"), (r - 9, "t5")):                            # Kränze
+        m = q.ellipse(cx, cy, rr, rr) & ~q.ellipse(cx, cy, rr - 2, rr - 2)
+        q.maske(m, f)
+    n = 12
+    for i in range(n):
+        w = 2 * math.pi * (i + .5) / n
+        q.l(cx + math.cos(w) * 7, cy + math.sin(w) * 7, cx + math.cos(w) * r, cy + math.sin(w) * r, "t1")
+        w2 = w + math.pi / n
+        q.l(cx + math.cos(w) * (r - 10), cy + math.sin(w) * (r - 10), cx + math.cos(w2) * (r - 1), cy + math.sin(w2) * (r - 1), "t5")
+        q.l(cx + math.cos(w2) * (r - 1), cy + math.sin(w2) * (r - 1), cx + math.cos(w2 + math.pi / n) * (r - 10), cy + math.sin(w2 + math.pi / n) * (r - 10), "t5")
+    q.umriss("u1")
+    for i in range(n * 3):                                               # Lichter
+        w = 2 * math.pi * i / (n * 3)
+        x, y = round(cx + math.cos(w) * (r - 1)), round(cy + math.sin(w) * (r - 1))
+        q.r(x, y, 2, 2, ("x1", "x4", "x5")[i % 3])
+    for i in range(n):
+        w = 2 * math.pi * (i + .5) / n
+        for rr in (20, 34, 47):
+            q.r(round(cx + math.cos(w) * rr), round(cy + math.sin(w) * rr), 1, 1, "x1")
+    b.drauf(q)
+    q = B(b.w, b.h)                                                      # Stützen
+    for x0 in (34, 124):
+        q.l(cx, cy, x0, 170, "t0", 5)
+        q.l(cx + 2, cy, x0 + 2, 170, "t1", 2)
+        q.r(x0 - 4, 164, 13, 5, "t4")
+    q.l(52, 134, 110, 134, "t0", 3)
+    q.e(cx, cy, 9, 9, "t13")
+    q.e(cx, cy, 6, 6, "t7")
+    q.karte(cx - 4, cy - 4, "....x....\n....x....\n.xxxxxxx.\n..xxxxx..\n..xxxxx..\n..xx.xx..\n.xx...xx.", {"x": "x1"})
+    q.umriss("u1")
+    b.drauf(q)
+    gf = (("t8", "t7", "t6"), ("h4", "t13", "h3"), ("m4", "m3", "m2"), ("t5", "t4", "t3"), ("w6", "t12", "t11"), ("g4", "t10", "t9"))
+    for i in range(n):                                                   # Gondeln
+        w = 2 * math.pi * (i + .5) / n
+        x, y = round(cx + math.cos(w) * r), round(cy + math.sin(w) * r)
+        f = gf[i % 6]
+        g = B(b.w, b.h)
+        g.karte(x - 6, y - 1, """
+.....tt......
+..aaaaaaaaa..
+.aabbbbbbbcc.
+.t.........t.
+.t.kk...hh.t.
+.t.kk...hh.t.
+.t.ss...oo.t.
+abbbbbbbbbbbc
+abbbbbbbbbbbc
+.abbbbbbbbbc.
+..ccccccccc..
+""", {"t": "t0", "a": f[0], "b": f[1], "c": f[2], "k": "k4" if i % 2 else "k2", "h": "k1" if i % 3 else "k5", "s": "t0", "o": "t13"})
+        g.umriss("u1")
+        b.drauf(g)
+    q = B(b.w, b.h)                                                       # Kasse, Zaun
+    q.r(132, 146, 20, 30, "t0")
+    q.r(148, 146, 4, 30, "t1")
+    q.r(135, 152, 13, 11, "x1")
+    q.r(139, 155, 5, 5, "k3")
+    q.r(138, 160, 7, 3, "t7")
+    q.r(132, 164, 20, 3, "t13")
+    markise(q, 129, 140, 26, 7, ("t7", "t0"), 4)
+    q.poly([(129, 140), (141, 131), (143, 131), (155, 140)], "t7")
+    q.r(141, 128, 2, 4, "t13")
+    q.umriss("u1")
+    b.sch |= b.rm(136, 175, 24, 5)
+    b.drauf(q)
+    kordel(b, 60, 180, 4, 13)
+    return b
+
+
+@sprite(3, 3)
+def wasserturm():
+    """Wasserturm der Stadt: runder Tank auf Beinen, Welle als Zeichen, Umgang und Leiter."""
+    b = B(110, 172, 48, 158)
+    b.sch |= b.vieleck([(22, 154), (76, 154), (96, 166), (42, 166)])
+    q = B(b.w, b.h)
+    for x0, x1, f in ((34, 26, "a2"), (62, 70, "a2")):
+        q.l(x0, 78, x1, 150, f, 3)
+    for y, d in ((102, 5), (128, 9)):
+        q.r(34 - d, y, 28 + 2 * d + 2, 2, "a2")
+    q.r(44, 78, 9, 78, "t2")
+    q.r(44, 78, 3, 78, "t1")
+    for x0, x1 in ((24, 12), (70, 82)):
+        q.l(x0, 78, x1, 156, "t1", 4)
+        q.l(x0 + 2, 78, x1 + 2, 156, "a3", 1)
+        q.r(x1 - 3, 153, 11, 5, "b2")
+        q.r(x1 - 3, 157, 11, 1, "b0")
+    for y, d in ((102, 4), (128, 8)):
+        q.r(24 - d, y + 3, 48 + 2 * d, 3, "t1")
+        q.r(24 - d, y + 5, 48 + 2 * d, 1, "a3")
+    for (y0, d0), (y1, d1) in (((80, 0), (104, 4)), ((108, 4), (130, 8))):
+        q.l(25 - d0, y0, 72 + d1, y1, "a3")
+        q.l(72 + d0, y0, 25 - d1, y1, "a3")
+    q.umriss("u1")
+    b.drauf(q)
+    q = B(b.w, b.h)
+    tank = q.rm(12, 32, 73, 36) | q.ellipse(48, 67, 36.5, 13) & q.rm(0, 67, b.w, 30)
+    q.maske(tank, "w4")
+    q.maske(tank & q.rm(12, 0, 12, b.h), "t5")
+    q.maske(tank & q.rm(12, 0, 5, b.h), "m4")
+    q.maske(tank & q.rm(68, 0, 20, b.h), "w5")
+    q.maske(tank & q.rm(79, 0, 20, b.h), "t3")
+    dach = q.vieleck([(8, 32), (44, 8), (53, 8), (89, 32)])
+    q.maske(dach, "t7")
+    q.maske(dach & q.vieleck([(8, 32), (44, 8), (47, 8), (30, 32)]), "t8")
+    q.maske(dach & q.vieleck([(66, 32), (50, 8), (53, 8), (89, 32)]), "t6")
+    q.r(8, 32, 81, 2, "t6")
+    q.r(46, 2, 5, 7, "t13")
+    q.r(48, 0, 1, 3, "x3")
+    for x in range(16, 82):                                                # Wellenband
+        y = 50 + round(3.4 * math.sin(x * .42))
+        q.r(x, y, 1, 3, "t0")
+        q.r(x, y + 7, 1, 3, "t4")
+    for x in range(14, 84, 10):
+        q.r(x, 36, 1, 1, "t3")
+        q.r(x, 64, 1, 1, "t3")
+    for x in range(8, 90, 5):                                               # Umgang
+        q.r(x, 66, 1, 9, "a1")
+    q.r(8, 65, 82, 1, "a1")
+    q.r(8, 74, 82, 4, "a2")
+    q.r(8, 74, 82, 1, "a3")
+    q.umriss("u1")
+    b.drauf(q)
+    for x in (62, 67):
+        b.r(x, 78, 1, 76, "u1")
+    for y in range(80, 154, 4):
+        b.r(63, y, 4, 1, "t0")
+    halme(b, 14, 160, 3)
+    halme(b, 80, 161, 2)
+    return b
+
+
+@sprite(3, 3)
+def denkmal():
+    """Denkmal: Seefahrerin aus Bronze mit Fernrohr und Anker auf hohem Sockel, Blumenrondell."""
+    b = B(94, 128, 42, 114)
+    q = B(b.w, b.h)                                                          # Rondell
+    q.e(42, 100, 36, 14, "b1")
+    q.e(42, 97, 36, 14, "b3")
+    q.e(42, 97, 33, 11.6, "l1")
+    q.e(42, 96, 32, 10.6, "l2")
+    for i in range(56):
+        w = i * 2.4
+        rr = .45 + (i % 7) / 13
+        x, y = 42 + math.cos(w) * 31 * rr, 97 + math.sin(w) * 10 * rr
+        q.karte(round(x), round(y), "#o\n.#", {"#": ("t8", "t13", "t0", "t12")[i % 4], "o": ("t7", "h4", "h4", "w6")[i % 4]})
+    q.umriss("u1")
+    b.sch |= b.ellipse(47, 103, 37, 13)
+    b.drauf(q)
+    q = B(b.w, b.h)                                                           # Sockel
+    for x, y, w, t in ((22, 92, 41, 8), (26, 85, 33, 8), (30, 56, 25, 30), (27, 52, 31, 5)):
+        q.r(x, y, w, t, "b2")
+        q.r(x, y, w, 2, "b3")
+        q.r(x + w - 5, y + 1, 5, t - 1, "b1")
+        q.r(x, y + t - 1, w, 1, "b0")
+    q.r(35, 64, 14, 12, "h2")
+    q.r(35, 64, 14, 1, "t13")
+    q.karte(38, 66, "...x....\nxxxxxxx.\n...x....\n...x....\nx..x..x.\n.xxxxx..\n...x....", {"x": "t13"})
+    q.umriss("u1")
+    b.drauf(q)
+    q = B(b.w, b.h)                                                            # Figur
+    q.karte(24, 8, """
+.................................
+..............aaab...............
+.............aaaabb..............
+............aaaaabbb.............
+.............aaabbd..............
+.............aaaabd..........aab.
+.............aaaabd.......aabbbb.
+..............aabd.....aabbbbd...
+...........aaaaabbbb.aabbbdd.....
+..........aaaaabbbbbabbbd........
+.........aaaaabbbbbbbbbd.........
+.........aaaaabbbbbbbbd..........
+.........aaacaaabbbbdd...........
+.........aaacaaabbbd.............
+.........aabcaaabbbd.............
+..........abdcccccbd.............
+.....a....abdaaabbbd.............
+....aba...aabaaabbbbd............
+.....a.....baaaabbbbd............
+...aaaaa...aaaaabbbbbd...........
+.....a.....aaaaabbbbbd...........
+.....a....aaaaaabbbbbbd..........
+.....a....aaaaaabbbbbbd..........
+.....a....aaaaaabbbbbbbd.........
+.a...a...aaaaaaabbbbbbbd.........
+.aa..a..aaaaaaabbbbbbbbbd........
+.a...a...aaaaaabbbbbbbbbd........
+.ab..b..aaaaaaabbbbbbbbbbd.......
+..bbbbbb.aaaaaabbbbbbbbbd........
+...bbbb...bbb...bbbb.............
+.........aabbb..bbbbb............
+....cccccccccccccccccccccc.......
+....dddddddddddddddddddddd.......
+""", {"a": "w3", "b": "g1", "c": "t9", "d": "l0"})
+    q.maske(q.da & (np.roll(~q.da, 1, 1) | np.roll(~q.da, 1, 0)), "m3")
+    q.umriss("u1")
+    b.drauf(q, 0, 11)
+    return b
+
+
+@sprite(8, 6)
+def stadion():
+    """Stadion von schräg oben: Oval mit vollen Rängen, Rasen mit Streifen, vier Flutlichtmasten, Fahnen."""
+    b = B(226, 214, 104, 200)
+    cx = 104
+    b.sch |= b.ellipse(cx + 8, 128, 102, 74)
+    h = B(b.w, b.h)
+    aussen = h.ellipse(cx, 104, 100, 70)
+    for v in range(28):                                                          # Außenwand
+        h.maske(np.roll(aussen, 28 - v, 0) & ~aussen, "b2")
+    wand = h.da.copy()
+    h.maske(wand & h.rm(cx + 50, 0, 80, b.h), "b1")
+    h.maske(wand & h.rm(cx + 80, 0, 80, b.h), "b0")
+    for i in range(-11, 12):                                                      # Bögen in der Wand
+        x = cx + round(97 * math.sin(i / 11.5 * math.pi / 2)) - 3
+        rand = 104 + round(70 * math.sqrt(max(0, 1 - ((x + 3 - cx) / 100) ** 2)))
+        w = max(3, round(9 * math.cos(i / 11.5 * math.pi / 2)))
+        m = h.rm(x, rand + 7, w, 17) & wand
+        h.maske(m, "u2")
+        h.maske(m & h.rm(x, rand + 19, w, 5), "x2")
+        h.maske(h.rm(x, rand + 3, w, 2) & wand, "t4")
+    h.maske(aussen, "b3")
+    h.maske(h.ellipse(cx, 104, 97, 67), "t1")
+    raenge = h.ellipse(cx, 105, 94, 64)
+    h.maske(raenge, "t4")
+    farben = ("t7", "t0", "t13", "t5", "k3", "t8", "m3", "k5", "t10", "t3")
+    yy, xx = np.indices((b.h, b.w))
+    rad_ = np.sqrt(((xx - cx) / 94) ** 2 + ((yy - 105) / 64) ** 2)
+    stufe = (rad_ * 26).astype(int)
+    for y in range(40, 172, 2):                                                    # Zuschauer
+        for x in range(8, 202, 3):
+            if raenge[y, x] and rad_[y, x] < .97 and R.random() < .8:
+                h.r(x + (y // 2) % 2, y, 2, 1, farben[R.randrange(10)])
+    h.maske(raenge & (stufe % 5 == 0), "t3")
+    for i in range(14):                                                             # Treppen in den Rängen
+        w = 2 * math.pi * i / 14 + .2
+        for t in range(60, 98):
+            x, y = round(cx + math.cos(w) * 94 * t / 100), round(105 + math.sin(w) * 64 * t / 100)
+            h.r(x, y, 2, 1, "t1")
+    h.maske(h.ellipse(cx, 106, 62, 42), "t2")                                        # Bande
+    h.maske(h.ellipse(cx, 107, 60, 40), "z2")                                         # Laufbahn
+    for d in (4, 8):
+        h.maske(h.ellipse(cx, 107, 60 - d, 40 - d) & ~h.ellipse(cx, 107, 59 - d, 39 - d), "w6")
+    h.maske(h.ellipse(cx, 107, 49, 30), "g2")
+    for i in range(8):
+        h.r(cx - 40 + i * 10, 87, 10, 40, ("g3", "g2")[i % 2])
+    h.rahmen(cx - 39, 88, 79, 38, "t0")
+    h.r(cx, 88, 1, 38, "t0")
+    h.maske(h.ellipse(cx, 107, 8, 7) & ~h.ellipse(cx, 107, 7, 6), "t0")
+    for x in (cx - 39, cx + 28):
+        h.rahmen(x, 97, 12, 20, "t0")
+    for x in (cx - 42, cx + 40):
+        h.r(x, 102, 3, 10, "t1")
+    for i, (x, y) in enumerate(((-28, 96), (-15, 111), (-9, 97), (8, 116), (17, 101), (27, 111), (-22, 119), (12, 93))):
+        h.r(cx + x, y, 2, 4, ("t7", "t4")[i % 2])
+        h.p(cx + x, y - 1, "k3")
+    h.p(cx + 3, 105, "x0")
+    h.r(cx - 20, 168, 41, 31, "t0")                                                   # Haupttor
+    h.r(cx + 15, 168, 6, 31, "t1")
+    h.r(cx - 23, 163, 47, 6, "t7")
+    h.r(cx - 23, 163, 47, 1, "t8")
+    for x in (cx - 15, cx - 4, cx + 7):
+        h.r(x, 180, 9, 19, "x1")
+        h.r(x, 191, 9, 8, "x2")
+        h.r(x + 4, 180, 1, 19, "a1")
+    h.karte(cx - 5, 170, "...xxxx...\n.xxxuuxxx.\nxxxxuuxxxx\nxuxxxxxxux\nxuuxxxxuux\nxxxxuuxxxx\n.xxxuuxxx.\n...xxxx...", {"x": "t13", "u": "u1"})
+    h.umriss()
+    b.drauf(h)
+    for i, x in enumerate((36, 60, cx, 148, 172)):                                      # Fahnen am hinteren Rand
+        y = 105 - round(70 * math.sqrt(1 - ((x - cx) / 100) ** 2))
+        q = B(b.w, b.h)
+        q.r(x, y - 16, 1, 17, "t0")
+        q.r(x + 1, y - 16, 9, 6, ("t7", "t13", "t4", "m3", "t7")[i])
+        q.r(x + 1, y - 13, 9, 1, "t0")
+        q.umriss("u1")
+        b.drauf(q)
+    for x, y in ((12, 78), (196, 78), (22, 184), (186, 184)):                              # Flutlicht
+        q = B(b.w, b.h)
+        q.r(x - 1, y - 58, 3, 58, "t1")
+        q.r(x + 1, y - 58, 1, 58, "a3")
+        q.r(x - 3, y - 2, 7, 3, "a2")
+        q.r(x - 9, y - 72, 19, 14, "a1")
+        for j in range(3):
+            for i in range(4):
+                q.r(x - 7 + i * 4, y - 70 + j * 4, 3, 3, "x0")
+        q.umriss("u1")
+        b.drauf(q)
+    return b
+
+
+# ================================================================ Brücke
+
+
+@sprite(1, 1)
+def bruecke_h():
+    """Fahrbahn der waagrechten Brücke, genau ein Feld: Betonplatten mit Dehnfuge."""
+    q = B(24, 24, 12, 23)
+    q.r(0, 0, 24, 24, "a2")
+    q.r(0, 0, 1, 24, "a0")
+    q.r(1, 0, 1, 24, "a3")
+    for x, y, w in ((6, 5, 3), (15, 12, 4), (9, 19, 2), (19, 3, 2)):
+        q.r(x, y, w, 1, "a1")
+    return q
+
+
+@sprite(1, 1)
+def bruecke_v():
+    q = B(24, 24, 12, 23)
+    q.r(0, 0, 24, 24, "a2")
+    q.r(0, 0, 24, 1, "a0")
+    q.r(0, 1, 24, 1, "a3")
+    for x, y, w in ((5, 6, 3), (14, 11, 4), (8, 18, 2), (18, 20, 3)):
+        q.r(x, y, w, 1, "a1")
+    return q
+
+
+def gelaender_h(q, y):
+    """Stahlgeländer über 24 px, y = Fußlinie."""
+    q.r(0, y - 13, 24, 3, "t9")
+    q.r(0, y - 13, 24, 1, "t10")
+    q.r(0, y - 14, 24, 1, "u1")
+    q.r(0, y - 10, 24, 1, "u1")
+    for x in range(4, 24, 4):
+        q.r(x, y - 9, 1, 7, "t9")
+    q.r(0, y - 2, 24, 1, "t9")
+    q.r(0, y - 1, 24, 1, "u1")
+    q.r(0, y - 16, 4, 16, "t9")
+    q.r(0, y - 16, 1, 16, "t10")
+    q.r(3, y - 16, 1, 16, "l1")
+    q.r(0, y - 17, 4, 1, "u1")
+    q.r(4, y - 9, 1, 8, "u1")
+
+
+@sprite(1, 1)
+def bruecke_h_oben():
+    """Hinteres Geländer: steht an der oberen Feldkante, mit Bordstein."""
+    q = B(24, 46, 12, 43)
+    q.r(0, 20, 24, 4, "b2")
+    q.r(0, 20, 24, 1, "b3")
+    q.r(0, 23, 24, 1, "b0")
+    gelaender_h(q, 20)
+    q.sch |= q.rm(0, 24, 24, 3)
+    return q
+
+
+def _bruecke_unten(pfeiler_):
+    def f():
+        q = B(24, 78, 12, 27)
+        q.r(0, 24, 24, 4, "b2")
+        q.r(0, 24, 24, 1, "b3")
+        gelaender_h(q, 27)
+        q.r(0, 27, 24, 9, "b1")                                        # Brückenkante
+        q.r(0, 27, 24, 2, "b3")
+        q.r(0, 34, 24, 2, "b0")
+        q.r(0, 28, 1, 6, "b0")
+        q.r(0, 36, 24, 1, "u1")
+        if pfeiler_:
+            q.r(4, 37, 16, 26, "b1")
+            q.r(4, 37, 4, 26, "b2")
+            q.r(16, 37, 4, 26, "b0")
+            q.r(4, 37, 16, 5, "u2")
+            q.r(3, 37, 1, 26, "u1")
+            q.r(20, 37, 1, 26, "u1")
+            q.r(3, 60, 18, 3, "g1")
+            q.karte(0, 63, "..####.####.####..\n####..####..####..", {"#": "t0"})
+        else:
+            q.sch |= q.rm(0, 37, 24, 9)
+        return q
+    return f
+
+
+SPRITES["bruecke_h_unten"] = (_bruecke_unten(False), (1, 1), {})
+SPRITES["bruecke_h_pfeiler"] = (_bruecke_unten(True), (1, 1), {})
+
+
+def _bruecke_seite(links):
+    """Geländer der senkrechten Brücke, ein Feld lang; das unterste Stück zeigt die Höhe."""
+    def f():
+        q = B(40, 40, 20, 39)                                            # Feld = x 8..31, y 16..39
+        bx = 8 if links else 28
+        q.r(bx, 16, 4, 24, "b2")
+        q.r(bx if links else bx + 3, 16, 1, 24, "b3" if links else "b0")
+        gx = 6 if links else 30
+        if links:
+            q.r(3, 16, 5, 24, "b1")
+            q.r(3, 16, 1, 24, "b0")
+            q.r(2, 16, 1, 24, "u1")
+        else:
+            q.r(32, 16, 5, 24, "b0")
+            q.r(37, 16, 1, 24, "u1")
+            q.sch |= q.rm(38, 16, 2, 24)
+        q.r(gx - 1, 3, 1, 24, "u1")
+        q.r(gx + 3, 3, 1, 24, "u1")
+        q.r(gx, 3, 3, 24, "t9")
+        q.r(gx, 3, 1, 24, "t10")
+        for y in (27, 33):
+            q.r(gx + 1, y, 1, 6, "t9")
+        q.r(gx - 1, 26, 5, 14, "t9")
+        q.r(gx - 1, 26, 1, 14, "t10")
+        q.r(gx + 3, 26, 1, 14, "l1")
+        q.r(gx - 1, 23, 5, 4, "t10")
+        q.r(gx - 1, 22, 5, 1, "u1")
+        q.r(gx - 1, 39, 5, 1, "u1")
+        return q
+    return f
+
+
+SPRITES["bruecke_v_links"] = (_bruecke_seite(True), (1, 1), {})
+SPRITES["bruecke_v_rechts"] = (_bruecke_seite(False), (1, 1), {})
+
+
+# ================================================================ Kleinkram an der Straße
+
+
+@sprite(1, 1)
+def zeitungskasten():
+    b = B(26, 32, 11, 27)
+    zeitung(b, 11, 27, "t7")
+    return b
+
+
+@sprite(2, 1)
+def haltestelle():
+    """Buswartehäuschen mit Glaswand, Bank, Plan und Busschild."""
+    b = B(78, 66, 32, 58)
+    b.sch |= b.vieleck([(8, 56), (56, 56), (64, 63), (16, 63)])
+    q = B(b.w, b.h)
+    q.r(6, 18, 48, 34, "w4")
+    for x in (10, 28):
+        q.l(x + 10, 19, x, 46, "m4", 2)
+    for x in (5, 21, 37, 53):
+        q.r(x, 16, 2, 42, "a2")
+        q.r(x, 16, 1, 42, "a3")
+    q.r(5, 50, 50, 2, "a2")
+    q.r(39, 20, 13, 28, "t0")                                             # Leuchtplakat
+    q.r(40, 21, 11, 26, "x2")
+    q.r(40, 21, 11, 12, "x4")
+    q.e(45.5, 33, 4.4, 4.4, "x1")
+    q.r(40, 34, 11, 1, "t11")
+    q.r(40, 38, 11, 1, "t11")
+    q.r(9, 41, 27, 3, "h3")
+    q.r(9, 41, 27, 1, "h4")
+    q.r(11, 44, 2, 12, "a1")
+    q.r(32, 44, 2, 12, "a1")
+    q.r(2, 8, 56, 9, "t4")
+    q.r(2, 8, 56, 2, "t5")
+    q.r(2, 15, 56, 2, "t3")
+    q.r(8, 17, 28, 1, "x0")
+    q.umriss("u1")
+    b.drauf(q)
+    q = B(b.w, b.h)
+    q.r(65, 12, 2, 46, "t1")
+    q.r(66, 12, 1, 46, "a3")
+    q.r(59, 4, 14, 13, "t13")
+    q.karte(61, 6, ".########.\n#oo##oo##.\n#oo##oo##.\n##########\n##########\n.oo....oo.", {"#": "u1", "o": "t0"})
+    q.r(61, 19, 10, 11, "t0")
+    for i in range(3):
+        q.r(63, 21 + i * 3, 6, 1, "t2")
+    q.umriss("u1")
+    b.sch |= b.ellipse(69, 58, 6, 2)
+    b.drauf(q)
+    return b
+
+
+@sprite(1, 1)
+def basketballkorb():
+    b = B(44, 74, 19, 66)
+    q = B(b.w, b.h)
+    q.r(18, 14, 3, 52, "a2")
+    q.r(18, 14, 1, 52, "a3")
+    q.r(14, 62, 11, 4, "b2")
+    q.r(14, 65, 11, 1, "b0")
+    q.r(4, 3, 31, 21, "t0")
+    q.r(32, 3, 3, 21, "t1")
+    q.rahmen(4, 3, 31, 21, "t7")
+    q.rahmen(13, 10, 13, 9, "t7")
+    q.r(12, 21, 15, 2, "z3")
+    q.r(12, 21, 15, 1, "z4")
+    q.umriss("u1")
+    q.karte(13, 23, "x.x.x.x.x.x.x\n.x.x.x.x.x.x.\n..x.x.x.x.x..\n..x.x.x.x.x..\n...x.x.x.x...\n...x.x.x.x...\n....x.x.x....", {"x": "t0"})
+    b.sch |= b.ellipse(23, 66, 9, 2.6)
+    b.drauf(q)
+    q = B(b.w, b.h)                                                           # Ball
+    q.e(34, 64, 4, 4, "z3")
+    q.r(34, 60, 1, 9, "z1")
+    q.r(30, 64, 9, 1, "z1")
+    q.r(32, 61, 1, 2, "z4")
+    q.umriss("u1")
+    b.sch |= b.ellipse(37, 68, 4.5, 1.4)
+    b.drauf(q)
+    return b
+
+
+@sprite(3, 1)
+def graffitiwand():
+    """Mauer mit Wandbild: Sonne, Palme, Augen und bunte Formen, keine Schrift."""
+    b = B(86, 50, 38, 42)
+    b.sch |= b.rm(7, 40, 74, 7)
+    q = B(b.w, b.h)
+    ziegelwand(q, 2, 8, 72, 34, ("b3", "b2", "b1", "b0"))
+    m = q.rm(3, 11, 70, 27)
+    q.maske(m & q.vieleck([(3, 36), (10, 13), (30, 12), (44, 15), (72, 12), (72, 34), (50, 37), (24, 36)]), "t11")
+    q.maske(m & q.vieleck([(6, 35), (12, 15), (30, 14), (24, 34)]), "t12")
+    q.e(24, 26, 9, 9, "t13")
+    q.e(23, 25, 6.6, 6.6, "h4")
+    for y in (27, 30, 33):
+        q.r(14, y, 21, 1, "t11")
+    q.poly([(38, 34), (44, 16), (53, 22), (62, 15), (69, 32), (56, 35)], "m3")
+    q.poly([(41, 32), (45, 20), (53, 25), (61, 19), (65, 31), (55, 33)], "m4")
+    for x in (48, 57):                                                          # Augen
+        q.e(x, 27, 3.4, 3, "t0")
+        q.r(x, 26, 2, 3, "u1")
+    q.r(47, 32, 12, 2, "t7")
+    q.l(8, 35, 11, 20, "u1", 2)
+    for wx, wy in ((-6, -2), (-4, -6), (4, -6), (7, -2), (5, 3), (-5, 3)):
+        q.l(11, 20, 11 + wx, 20 + wy, "u1", 1)
+    for x, y, f in ((33, 36, "t8"), (44, 35, "m3"), (62, 34, "m4"), (18, 35, "t12")):        # Farbnasen
+        q.r(x, y, 1, 4, f)
+    q.karte(66, 14, "..#..\n..#..\n#####\n.###.\n.#.#.", {"#": "t13"})
+    q.r(1, 5, 74, 4, "b3")
+    q.r(1, 8, 74, 1, "b0")
+    q.umriss("u1")
+    b.drauf(q)
+    for x, f in ((68, "t7"), (74, "m3")):                                          # Sprühdosen
+        k = B(b.w, b.h)
+        k.r(x, 38, 4, 7, f)
+        k.r(x, 38, 1, 7, "t0")
+        k.r(x + 1, 36, 2, 2, "t1")
+        k.umriss("u1")
+        b.drauf(k)
+    halme(b, 8, 44, 3)
+    return b
+
+
+@sprite(1, 1)
+def zaun_spiel():
+    """Bunter Spielplatzzaun, nahtlos."""
+    q = zaunfeld(17)
+    g = q.ay
+    for y in (13, 5):
+        q.r(0, g - y, 24, 2, "t0")
+        q.r(0, g - y + 2, 24, 1, "u1")
+    for i, x in enumerate(range(0, 24, 6)):
+        f = (("t8", "t7", "t6"), ("h4", "t13", "h3"), ("m4", "m3", "m2"), ("t5", "t4", "t3"))[i]
+        q.r(x, g - 15, 4, 15, f[1])
+        q.r(x, g - 15, 1, 15, f[0])
+        q.r(x + 3, g - 15, 1, 15, f[2])
+        q.r(x + 1, g - 17, 2, 2, f[0])
+        q.r(x, g - 16, 4, 1, f[1])
+        q.r(x + 1, g - 18, 2, 1, "u1")
+        q.r(x, g - 17, 1, 1, "u1")
+        q.r(x + 3, g - 17, 1, 1, "u1")
+        q.r(x + 4, g - 15, 1, 14, "u1")
+        q.r(x, g - 1, 4, 1, "u1")
+    q.sch |= q.rm(0, g, 24, 3)
+    return q
+
+
+@sprite(1, 1)
+def zaun_spiel_v():
+    q = zaun_laengs(("t0", "t0", "t1", "t2"), 16, 4, 6)
+    g = q.ay
+    for i, y in enumerate(range(g - 40, g - 16, 6)):
+        q.r(2, y, 4, 4, ("t7", "t13", "m3", "t4")[i])
+        q.r(2, y, 1, 4, ("t8", "h4", "m4", "t5")[i])
+    q.r(2, g - 16, 4, 15, "t4")
+    q.r(2, g - 16, 1, 15, "t5")
+    return q
+
+
 # ================================================================ Ausgabe
 
 
