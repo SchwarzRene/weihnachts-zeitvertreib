@@ -13,7 +13,7 @@
 
 import { KARTEN, viertelBei } from '../stadt/welt.js';
 import { wuerfel } from '../geld/bank.js';
-import { OHNE_HALLE, zielhafen } from './hallen.js';
+import { OHNE_HALLE, zielhafen, heimDazu } from './hallen.js';
 import { ALLE_SORTEN, SORTEN, davon, geben, istSorte, menge as summeVon, mischung, nehmen, passen, sortenLaden, sortenRaus } from './waren.js';
 import { EIGENE, STRASSE, TAG, WEGE, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text as saubererText, wert, zahl } from '../regeln/werte.js';
 
@@ -201,7 +201,7 @@ export class Markt {
     }
     this.angebote = [];                       // was mir andere anbieten: { id, von, menge, preis, bis }
     this.verkaeufe = [];                      // was ich anderen anbiete, die Ware ist zurückgelegt: { nr, an, menge, preis, bis }
-    for (const r of (Array.isArray(s.verkaeufe) ? s.verkaeufe : []).filter(istObjekt).slice(0, 5)) this.#zurueck({ [istSorte(r.sorte) ? r.sorte : 'schnee']: ganz(r.menge, 0, 500, 0) });
+    for (const r of (Array.isArray(s.verkaeufe) ? s.verkaeufe : []).filter(istObjekt).slice(0, 5)) geben(this.imperium.konto, { [istSorte(r.sorte) ? r.sorte : 'schnee']: ganz(r.menge, 0, 500, 0) }, 'lagerWare');
     for (const r of (Array.isArray(s.wartet) ? s.wartet : []).filter(istObjekt).slice(0, 5)) this.#kasse(zahl(r.summe, 0, 1e5, 0));
     this.#preiseZeigen();
   }
@@ -256,7 +256,7 @@ export class Markt {
   #nahe(ort) { return this.imperium.nahe?.(ort) === true; }
   #beiFeld(id) { const p = PARZELLEN.get(id), i = this.imperium.ich; return Boolean(p && i) && ((i.karte === p.karte && abstand(i, p) <= BEI_FELD) || this.#imDorf(p.karte)); }
   #imDorf(karte) { return this.imperium.ich?.karte === karte && this.#nahe('dorf'); }
-  #zurueck(mix) { geben(this.imperium.konto, mix, 'lagerWare'); }
+  #zurueck(mix) { return heimDazu(this.imperium, mix); }   // was nicht nach Hause passt, geht in die Hafenhalle
   #kasse(n) { if (n > 0) this.imperium.konto.lagerGeld = rund(this.imperium.konto.lagerGeld + n, 2); }
   /** Laufende Kosten im Ausland kommen aus dem Versteck. */
   #ausKasse(n) { const k = this.imperium.konto; if (!(k.lagerGeld >= n)) return false; k.lagerGeld = rund(k.lagerGeld - n, 2); return true; }
@@ -879,7 +879,7 @@ export class Markt {
     const n = Math.floor(f.menge), mix = mischung(f, 'menge');
     if (n < 1) return;
     const ort = eigen ? 'landebahn' : m.ort;
-    if (s.logistik?.ankunft?.(ort, n, mix, true) !== true) { this.#zurueck(mix); this.#melden(`${m.name} ist da: ${n} Pakete liegen zu Hause.`, 'gut'); }
+    if (s.logistik?.ankunft?.(ort, n, mix, true) !== true) { const halle = this.#zurueck(mix); this.#melden(`${m.name} ist da: ${n} Pakete liegen zu Hause${halle ? `, ${halle} davon in der Hafenhalle` : ''}.`, 'gut'); }
   }
 
   #risiko({ von, mittel, strecke, menge, nachts, wieder = 0 }) {

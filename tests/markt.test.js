@@ -367,10 +367,10 @@ test('Mehrspieler: Großhandel ist ein Tausch, abgelaufene Angebote kommen zurü
   assert.equal(b.markt_.angebote.length, 1);
   assert.equal(b.markt_.befehl('grosshandelAnnehmen', { id: b.markt_.angebote[0].id }).ok, true);
   tausch(); tausch();
-  assert.deepEqual([a.konto.lagerWare, b.konto.lagerWare, a.konto.lagerGeld - ga, gb - b.konto.geld], [40, 60, 1200, 1200]);
+  assert.deepEqual([a.konto.lagerWare, b.konto.lagerWare, a.konto.lagerGeld - ga, gb - b.konto.geld], [40, 40, 1200, 1200]);   // zu Hause passen 40, der Rest geht in die Halle
   a.markt_.befehl('grosshandel', { an: 'Bob', menge: 40, preis: 20 });
   laufen(130);
-  assert.deepEqual([a.konto.lagerWare, b.konto.lagerWare, b.markt_.angebote.length], [40, 60, 0]);
+  assert.deepEqual([a.konto.lagerWare, b.konto.lagerWare, b.markt_.angebote.length], [40, 40, 0]);
   a.markt_.befehl('grosshandel', { an: 'Bob', menge: 40, preis: 20 });
   const c = new Welt(4, {}, JSON.parse(JSON.stringify(a.markt_.stand())));
   assert.equal(c.konto.lagerWare, 40, 'zurückgelegte Ware übersteht das Neuladen');

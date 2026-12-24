@@ -1,5 +1,6 @@
 // Verkauf, Importe, Löhne, Stimmung.
-import { heimDazu } from '../handel/hallen.js';
+import { KARTEN } from '../stadt/welt.js';
+import { heimDazu, HALLEN } from '../handel/hallen.js';
 import { KLUB, STAEDTE, WEGE, abstand, dollar, ganz, klemme, lebt, nah, rund } from './werte.js';
 import { entfernen, freierPunkt, gehen, hat, hinkommen, nachKarte, imWagen, mitBeruf, ort, punktIn, sprich, tempoVon, viertelVon, vorPlatz } from './figuren.js';
 import { einflussBewegen } from './gebiete.js';
@@ -50,8 +51,8 @@ export function verkaufenTick(s, f, dt) {
   if (f.ware < 2 && !k.lager && s.zeit >= (k.lagerZeit ?? 0)) { k.lagerZeit = s.zeit + 5; k.lager = naechstesLager(s, f); k.lagerZiel = null; }
   if (k.lager) {
     k.amPlatz = false;
-    if (!(s.logistik.bestand?.get(k.lager) >= 1)) { k.lager = null; return; }
-    k.lagerZiel ??= vorPlatz(k.lager);
+    if (!(lagerMenge(s, k.lager) >= 1)) { k.lager = null; return; }
+    k.lagerZiel ??= lagerOrt(k.lager);
     if (!k.lagerZiel || hinkommen(s, f, dt, k.lagerZiel, tempoVon(f), 40)) { if (k.lagerZiel) { const vorher = f.ware; nachbuchen(f, vorher, ganz(s.logistik.entnehmen?.(k.lager, passen(f, dealerMax(f), s.logistik.mischungVon?.(k.lager)), null, f), 0, 200, 0)); } k.lager = null; }
     return;
   }
@@ -76,11 +77,15 @@ export function verkaufenTick(s, f, dt) {
   else if (viertelVon(f) !== a.viertel) k.amPlatz = false;
 }
 
+const lagerMenge = (s, id) => s.logistik.vorrat?.(id) ?? s.logistik.bestand?.get(id) ?? 0;
+const lagerOrt = (id) => (Object.hasOwn(HALLEN, id) ? KARTEN.stadt.orte[id] : vorPlatz(id));
+/** Das nächste eigene Lager mit Ware: ein Gebäude oder eine Halle am Steg, Flugplatz oder Bahnhof. */
 export function naechstesLager(s, f) {
+  const eigene = [...(s.logistik.bestand?.keys() ?? [])].filter((id) => s.bauten.get(id)?.besitzer === 'ich'), hallen = [...(s.logistik.hallen?.keys() ?? [])];
   let id = null, d = Infinity;
-  for (const [platz, menge] of s.logistik.bestand ?? []) {
-    if (!(menge >= 1) || s.bauten.get(platz)?.besitzer !== 'ich') continue;
-    const p = vorPlatz(platz), e = p ? abstand(p, f) : Infinity;
+  for (const platz of [...eigene, ...hallen]) {
+    if (!(lagerMenge(s, platz) >= 1)) continue;
+    const p = lagerOrt(platz), e = p ? abstand(p, f) : Infinity;
     if (e < d) { d = e; id = platz; }
   }
   return id;

@@ -7,6 +7,7 @@
 // Wer führt, hat `rolle: 'fuehrer'`; gerufen ist die Mannschaft, solange der Führer den Auftrag `folgen` hat.
 // Für andere Module: schutz(viertel) 0..1 für Wachen, haende(karte) für Feldarbeit in Arbeitern, personen für die Gesamtzahl.
 
+import { heimDazu } from '../handel/hallen.js';
 import { KARTEN } from '../stadt/welt.js';
 import { vomAsphalt } from '../stadt/fussweg.js';
 import { freierPunkt, gehen, hinkommen, nachKarte, tempoVon, vorPlatz } from '../regeln/figuren.js';
@@ -236,7 +237,7 @@ export class Mannschaften {
 
   #aufloesen(m) {
     this.liste.delete(m.id);
-    geben(this.imperium.konto, { schnee: Math.floor(m.ware + (m.holt?.menge ?? 0)) }, 'lagerWare');
+    heimDazu(this.imperium, { schnee: Math.floor(m.ware + (m.holt?.menge ?? 0)) });
     for (const [id, g] of this.gesichter) if (g.m === m) this.#weg(id);
     this.#rollen();
   }

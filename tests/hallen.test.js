@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Imperium } from '../spiel/regeln/imperium.js';
 import { Logistik } from '../spiel/handel/logistik.js';
-import { HALLEN, ankuenfteBei, heimDazu, liegegeld } from '../spiel/handel/hallen.js';
+import { HALLEN, ankuenfteBei, heimDazu, heimPlatz, liegegeld } from '../spiel/handel/hallen.js';
+import { naechstesLager } from '../spiel/regeln/handel.js';
 import { KARTEN, untergrund } from '../spiel/stadt/welt.js';
 import { einstellen, schrittPruefen } from '../spiel/regeln/handlungen.js';
 import { neueFigur, vorPlatz } from '../spiel/regeln/figuren.js';
@@ -269,4 +270,30 @@ test('Yachthafen und Pier Ost: eigene Halle, Boote legen dort an, umstellen, abh
   assert.equal(b.logistik.anbord[0].halle, 'bootssteg_2');
   s.weiter(200);
   assert.ok(s.logistik.vorrat('bootssteg_2') >= 30);
+});
+
+test('Zurückgegebene Ware hält die Grenze zu Hause ein, der Rest geht in die Halle', () => {
+  const s = neu(21);
+  const { platz } = heimPlatz(s);
+  s.konto.lagerWare = platz - 2;
+  const d = einstellen(s, neueFigur(s, 'passant', 'stadt', { x: s.heim.x + 40, y: s.heim.y }), 'dealer');
+  s.konto.geld = 5000;
+  d.erfahrung = 200; d.werte.verkauf = 5;
+  const { mannschaft } = gut(s.befehl('mannschaftGruenden', { figur: d.id, art: 'verkauf', ort: 'hafen' }));
+  s.bewohner.mannschaften.liste.get(mannschaft).ware = 10;
+  gut(s.befehl('mannschaftAufloesen', { mannschaft }));
+  assert.equal(s.konto.lagerWare, platz);
+  assert.equal(s.logistik.anbord.reduce((n, e) => n + e.menge, s.logistik.vorrat('bootssteg')), 8, 'der Rest ist unterwegs zur Halle');
+});
+
+test('Ein leerer Dealer holt Ware aus der eigenen Halle', () => {
+  const s = neu(22);
+  s.logistik.ankunft('bootssteg', 30);
+  const d = einstellen(s, neueFigur(s, 'passant', 'stadt', { ...KARTEN.stadt.orte.bootssteg }), 'dealer');
+  Object.assign(d, { merkmale: [], ware: 0 });
+  d.k.zivil = false;
+  assert.equal(naechstesLager(s, d), 'bootssteg');
+  d.auftrag = { typ: 'verkaufen', viertel: 'hafen' };
+  s.weiter(60);
+  assert.ok(s.logistik.vorrat('bootssteg') < 30, `${s.logistik.vorrat('bootssteg')}`);
 });

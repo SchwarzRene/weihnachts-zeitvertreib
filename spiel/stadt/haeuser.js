@@ -1,10 +1,11 @@
 // Häuser: das eigene Zuhause, gekaufte Häuser, Umzug und welche Adresse Polizei und Räuber kennen.
 // liste (imperium.haeuser): Haustür-Id -> { besitzer: 'ich'|Name, name, zuhause, nutzung, stufe, ware, geld, preis, seit, gemietet?, gekuendigt? }
+import { heimDazu } from '../handel/hallen.js';
 import { KARTEN } from './welt.js';
 import { LAGE, TAG, VERSTECK, abstand, dollar, ganz, istObjekt, lebt, nah, rund, zahl } from '../regeln/werte.js';
 import { freierPunkt, imWagen, viertelDaten } from '../regeln/figuren.js';
 import { auftragSetzen } from '../regeln/handlungen.js';
-import { davon, istSorte, mischung, passen, sortenLaden, umladen } from '../handel/waren.js';
+import { davon, istSorte, mischung, passen, sortenLaden, umladen, nehmen } from '../handel/waren.js';
 
 const ja = (text = '', mehr) => ({ ok: true, text, ...mehr });
 const nein = (text, mehr) => ({ ok: false, text, ...mehr });
@@ -141,7 +142,7 @@ export class Haeuser {
   #verloren(id, h) {
     const { imp } = this;
     if (!h.gemietet) { imp.gutschreiben(h.bezahlt ?? h.preis, 'bank'); imp.melden('Jemand war beim Hauskauf schneller. Dein Geld ist zurück.', 'info'); }
-    umladen(h, imp.konto, h.ware, { nachFeld: 'lagerWare' }); imp.konto.lagerGeld = rund(imp.konto.lagerGeld + h.geld, 2);
+    heimDazu(imp, nehmen(h, h.ware)); imp.konto.lagerGeld = rund(imp.konto.lagerGeld + h.geld, 2);
     if (id !== this.wohnt) return;
     this.#ausweichen();
     if (this.fest) this.#melden(this.wohnt);
@@ -262,10 +263,11 @@ export class Haeuser {
     // Alles liegt erst einmal am alten Ort, die Kasse zu Hause fängt neu an.
     Object.assign(alt, { zuhause: false, name: 'Dein Haus', stufe: imp.versteck, geld: rund(alt.geld + konto.lagerGeld, 2), nutzung: alt.gemietet ? null : 'versteck', ...(alt.gemietet && { gekuendigt: true }) });
     umladen(konto, alt, Math.floor(konto.lagerWare), { feld: 'lagerWare' });
-    umladen(h, konto, h.ware, { nachFeld: 'lagerWare' }); konto.lagerGeld = h.geld;
+    const mit = nehmen(h, h.ware); konto.lagerGeld = h.geld;
     h.geld = 0;
     this.#einziehen(d.haus);
     imp.versteck = h.stufe;
+    heimDazu(imp, mit);   // was dort lag, liegt jetzt zu Hause, soweit Platz ist
     if (auto) {
       const r = auto.kofferraum, n = Math.min(alt.ware, passen(r, imp.fahren.stauraum(auto), mischung(alt))), geld = Math.floor(alt.geld);
       umladen(alt, r, n); r.geld += geld; alt.geld = 0;
