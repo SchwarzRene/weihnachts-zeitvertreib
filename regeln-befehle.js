@@ -1,11 +1,12 @@
 // Alle Befehle und was man wo gerade tun kann. Jeder Befehl prüft zuerst; mit `test` bleibt es beim Prüfen.
 import { KARTEN } from './welt.js';
-import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert } from './regeln-werte.js';
+import { LIEFERANTEN } from './markt.js';
+import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert } from './regeln-werte.js';
 import { entfernen, freierPunkt, istEigen, ort, sprich, viertelName, viertelVon } from './regeln-figuren.js';
 import { aufstehen, schiessen } from './regeln-kampf.js';
 import { hitzePlus, stufe } from './regeln-polizei.js';
-import { filialPreis, lohnFuer, stadtName, strassenpreis } from './regeln-handel.js';
-import { HANDLUNGEN, auftragSetzen, ausfuehren, rundeAlsListe, schrittPruefen, waffeAnlegen } from './regeln-handlungen.js';
+import { filialPreis, lohnFuer, stadtName } from './regeln-handel.js';
+import { HANDLUNGEN, MITTEL, auftragSetzen, ausfuehren, rundeAlsListe, schrittPruefen, waffeAnlegen } from './regeln-handlungen.js';
 import { aktieKaufen, aktieVerkaufen, arbeiten, bieten, schichtLohn, trinkgeld, wetten } from './regeln-geld.js';
 import { ausbauen, bauen, moeglichBau, platzDaten, reparieren, verkaufen, waschen, waschgrenze } from './regeln-bauten.js';
 
@@ -21,8 +22,8 @@ const selbst = (baue) => (s, d, test) => { const st = schrittPruefen(baue(d, s))
 // --- Bestechung, für Spieler und Boten gleich (`b` ist die Tasche, aus der bezahlt wird) ---
 
 const BESTECHUNG = {
-  polizei: { ort: 'polizei', name: 'Polizei', preis: (s) => 250 + s.konto.ruf * 2 + s.bestochen * 40 },
-  militaer: { ort: 'kaserne', name: 'Militär', preis: (s) => 2500 + s.konto.ruf * 6 },
+  polizei: { ort: 'polizei', name: 'Polizei', preis: (s) => 350 + s.konto.ruf * 3 + s.bestochen * 50 },
+  militaer: { ort: 'kaserne', name: 'Militär', preis: (s) => 4000 + s.konto.ruf * 9 },
   politik: { ort: 'rathaus', name: 'Politik', preis: (s) => 5000 * 2.3 ** s.gunst.politik },
 };
 
@@ -42,7 +43,7 @@ export function bestechen(s, wer, b, test) {
 }
 export function gunstGeben(s, wer) {
   if (wer === 'politik') s.gunst.politik = Math.min(POLITIK_MAX, s.gunst.politik + 1);
-  else s.gunst[wer] = Math.min(720, s.gunst[wer] + (wer === 'polizei' ? 240 : 360));
+  else s.gunst[wer] = Math.min(3 * TAG, s.gunst[wer] + (wer === 'polizei' ? 1 : 1.5) * TAG);
   if (wer === 'polizei') s.konto.fahndung = rund(s.konto.fahndung * 0.6, 2);
 }
 
@@ -51,7 +52,7 @@ export function revierSchmieren(s, viertel, b, test) {
   const r = s.reviere.get(viertel) ?? { bis: 0, mal: 0, streng: 0 }, h = s.hitze.get(viertel), streng = r.streng > s.zeit;
   if (stufe(s, viertel) === 4) return nein('Hier hat das Militär das Sagen.');
   if (r.bis > s.zeit) return nein('Das Revier hält schon still.');
-  const preis = Math.round((120 * (1 + h / 50) * (1 + r.mal * 0.25) * (streng ? 2 : 1) * (1 - 0.3 * s.konto.ansehen / 100)) / 10) * 10, mehr = { preis, zahlart: 'bar' };
+  const preis = Math.round((180 * (1 + h / 50) * (1 + r.mal * 0.25) * (streng ? 2 : 1) * (1 - 0.3 * s.konto.ansehen / 100)) / 10) * 10, mehr = { preis, zahlart: 'bar' };
   if (b.geld < preis) return nein(`Kostet ${dollar(preis)} bar.`, mehr);
   if (test) return ja('', mehr);
   if (streng && s.zufall() < 0.6) { s.fahndungPlus(4, 'Bestechungsversuch'); return nein('Die neuen Beamten schreiben sich deinen Namen auf.'); }
@@ -66,6 +67,13 @@ export function revierSchmieren(s, viertel, b, test) {
 
 // --- Auftrag ---
 
+/** Eigenes Feld mit den wenigsten Leuten, am liebsten dort, wo die Person schon ist. */
+export function freiesFeld(s, f) {
+  let id = null, n = Infinity;
+  for (const [i, x] of s.markt.felder) if (x.besitzer === 'ich') { const m = x.arbeiter.length + (x.karte === f.karte ? 0 : 20); if (m < n && x.arbeiter.length < 8) { n = m; id = i; } }
+  return id;
+}
+const wegArt = (a) => ({ ...(MITTEL.includes(a.mittel) && a.mittel !== 'egal' && { mittel: a.mittel }), ...(a.verteilt === true && { verteilt: true }) });
 const AUFTRAG = {
   folgen: () => ({ typ: 'folgen' }),
   warten: () => ({ typ: 'warten' }),
@@ -83,14 +91,18 @@ const AUFTRAG = {
   },
   verfolgen: (s, a) => { const z = s.figur(a.figur); return z && !istEigen(z) && z !== s.ich ? { typ: 'verfolgen', figur: z.id } : 'Diese Person gibt es hier nicht.'; },
   produzieren(s, a, f) {
+    if (a.platz === undefined) {
+      if (!['arbeiter', 'kaempfer'].includes(f.art) && s.markt.felder.get(a.feld)?.verwalter !== f.id) return 'Aufs Feld gehen nur Arbeiter und Wachen.';
+      const feld = s.markt.felder.get(a.feld)?.besitzer === 'ich' ? a.feld : freiesFeld(s, f);
+      return feld ? { typ: 'produzieren', feld } : 'Dafür brauchst du zuerst ein eigenes Feld.';
+    }
     if (f.art !== 'arbeiter') return 'Das können nur Arbeiter.';
-    if (a.platz === undefined) return { typ: 'produzieren' };
     const b = s.bauten.get(a.platz);
     return b?.besitzer === 'ich' && ['lager', 'hotel'].includes(b.art) && b.fertigIn <= 0 ? { typ: 'produzieren', platz: a.platz } : 'Dort kann man nicht arbeiten.';
   },
   runde(s, a, f) {
     if (f.art !== 'laeufer') return 'Runden laufen nur Läufer.';
-    const st = (Array.isArray(a.stationen) ? a.stationen : []).filter((id) => ['versteck', 'kontakt', 'klub'].includes(id) || eigen(s, id)?.art === 'dealer' || s.bauten.get(id)?.besitzer === 'ich').slice(0, 12);
+    const st = (Array.isArray(a.stationen) ? a.stationen : []).filter((id) => ['versteck', 'kontakt', 'bootssteg', 'klub'].includes(id) || eigen(s, id)?.art === 'dealer' || s.bauten.get(id)?.besitzer === 'ich').slice(0, 12);
     return st.length ? rundeAlsListe(s, st) : 'Wähle mindestens eine Station.';
   },
   zahlrunde(s, a) {
@@ -103,7 +115,7 @@ const AUFTRAG = {
     }
     if (!schritte.length) return 'Wer soll bezahlt werden?';
     const tage = ganz(a.wiederholen, 0, 30, 0);
-    return { typ: 'liste', schritte, wiederholen: tage > 0, pause: tage * s.tagDauer, danach: 'zurueck', ausKasse: a.ausKasse === true };
+    return { typ: 'liste', schritte, wiederholen: tage > 0, pause: tage * s.tagDauer, danach: 'zurueck', ausKasse: a.ausKasse === true, ...wegArt(a) };
   },
   bote(s, a) {
     if (!s.fremde.has(a.an)) return 'Dieser Spieler ist nicht da.';
@@ -119,7 +131,7 @@ const AUFTRAG = {
       if (x.handlung === 'verkaufen' && x.ziel.viertel && f.art !== 'dealer') return `${f.name} ist kein Dealer.`;
       if (x.handlung === 'angreifen' && x.ziel.ort) return 'Einen Überfall musst du selbst anführen.';
     }
-    return { typ: 'liste', schritte, wiederholen: a.wiederholen === true, danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true };
+    return { typ: 'liste', schritte, wiederholen: a.wiederholen === true, danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true, ...wegArt(a) };
   },
 };
 
@@ -152,7 +164,6 @@ export const BEFEHLE = {
   ueberfallen: selbst((d) => ({ handlung: 'angreifen', ziel: { ort: d.ort } })),
   praemie: selbst((d) => ({ handlung: 'bezahlen', betrag: d.betrag ?? 50, ziel: { figur: d.figur } })),
   verkaufenAn: selbst((d) => ({ handlung: 'verkaufen', ziel: { figur: d.figur } })),
-  grossverkauf: selbst(() => ({ handlung: 'verkaufen', ziel: { ort: 'dorf' } })),
   plantageHolen: selbst(() => ({ handlung: 'holen', was: 'ware', ziel: { ort: 'labor' } })),
   klubKasse: selbst(() => ({ handlung: 'holen', was: 'geld', ziel: { ort: 'klub' } })),
   uebergeben(s, d, test) {
@@ -191,7 +202,6 @@ export const BEFEHLE = {
     if (test) return ja();
     if (nah(f, s.ich, 200)) { s.konto.geld += Math.floor(f.geld); s.konto.ware += Math.floor(f.ware); f.geld = f.ware = 0; }
     if (f.waffe !== 'keine' && nah(f, s.ich, 200)) s.waffen[f.waffe]++;
-    if (f.merkmale.includes('verraeter')) s.fahndungPlus(6);
     sprich(s, f, 'entlassen');
     entfernen(s, f);
     return ja(`${f.name} geht seiner Wege.`);
@@ -203,14 +213,15 @@ export const BEFEHLE = {
     const a = auftragPruefen(s, f, d.auftrag);
     if (typeof a === 'string') return nein(a);
     if (test) return ja();
-    auftragSetzen(s, f, f.vorarbeiter && a.typ === 'warten' ? { typ: 'liste', art: 'vorarbeiter', schritte: [], wiederholen: true } : a);
+    if (a.typ === 'produzieren' && a.feld && s.markt.felder.get(a.feld).verwalter !== f.id && auftragSetzen(s, f, { typ: 'warten' })) return s.markt.befehl('feldArbeiter', { feld: a.feld, figur: f.id });
+    if (!auftragSetzen(s, f, f.vorarbeiter && a.typ === 'warten' ? { typ: 'liste', art: 'vorarbeiter', schritte: [], wiederholen: true } : a)) return nein(`${f.name} sitzt gerade fest und kann nicht umkehren.`);
     return ja(`${f.name}: verstanden.`);
   },
   lohn(s, d, test) {
     const f = eigen(s, d.figur);
     if (!f?.forderung) return nein('Es liegt keine Forderung vor.');
     if (test) return ja();
-    if (d.annehmen !== false) { f.lohn = f.forderung; f.stimmung = Math.min(100, f.stimmung + 15); sprich(s, f, 'bezahlt'); } else { f.stimmung = Math.max(0, f.stimmung - 18); f.k.lohnAb = s.zeit + 240; }
+    if (d.annehmen !== false) { f.lohn = f.forderung; f.stimmung = Math.min(100, f.stimmung + 15); sprich(s, f, 'bezahlt'); } else { f.stimmung = Math.max(0, f.stimmung - 18); f.k.lohnAb = s.zeit + 240; s.kreise.ereignis('absage', { figur: f.id }); }
     f.forderung = 0;
     return ja(d.annehmen !== false ? `${f.name} ist zufrieden.` : `${f.name} schluckt es. Vorerst.`);
   },
@@ -248,14 +259,16 @@ export const BEFEHLE = {
     f.verletzt = false; f.leben = f.maxLeben; f.animation = 'stehen'; f.k.ruhe = s.zeit + 8;
     s.ansehenPlus(4);
     s.spitzel.ereignis?.('hilfe', { figur: f.id });
+    s.kreise.leumundPlus('hilfe');
+    s.kreise.erinnern('geholfen', { figur: f.id, name: f.name, viertel: viertelVon(f) });
     return ja(`${f.name} bedankt sich. Das spricht sich herum.`);
   },
   freikaufen(s, d, test) {
     const i = s.haft.findIndex((h) => h.id === d.figur), h = s.haft[i];
-    if (!h) return nein('Diese Person sitzt nicht ein.');
+    if (!h) return s.kreise.befehl('freikaufen', d) ?? nein('Diese Person sitzt nicht ein.');
     const mehr = { preis: h.kaution, zahlart: 'bar' };
     if (!s.nahe('polizei')) return nein('Dafür musst du zur Wache.', mehr);
-    if (s.listen.eigene.length >= s.maxLeute) return nein('Im Versteck ist kein Platz mehr.', mehr);
+    if (s.listen.eigene.length >= s.maxLeute) return nein('Zu Hause ist kein Platz mehr.', mehr);
     const zu = bar(s, h.kaution);
     if (zu) return zu;
     if (test) return ja('', mehr);
@@ -294,7 +307,7 @@ export const BEFEHLE = {
   versteckAusbauen(s, d, test) {
     const v = VERSTECK[s.versteck + 1], mehr = v && { preis: v.preis, zahlart: 'bank' };
     if (!v) return nein('Mehr geht nicht.');
-    if (!s.nahe('versteck')) return nein('Dafür musst du ins Versteck.', mehr);
+    if (!s.nahe('versteck')) return nein('Dafür musst du nach Hause.', mehr);
     const zu = bank(s, v.preis);
     if (zu) return zu;
     if (test) return ja('', mehr);
@@ -311,7 +324,7 @@ export const BEFEHLE = {
     s.zahlen(preis, 'bank');
     s.filialen++;
     s.konto.ruf += 40;
-    return ja(`Niederlassung in ${stadtName(s.filialen - 1)} eröffnet. Sie verkauft Ware aus dem Versteck.`);
+    return ja(`Niederlassung in ${stadtName(s.filialen - 1)} eröffnet. Sie verkauft, was bei dir zu Hause liegt.`);
   },
   bauen, ausbauen, reparieren, waschen,
   verkaufen: (s, d, test) => (d.figur !== undefined ? BEFEHLE.verkaufenAn(s, d, test) : verkaufen(s, d, test)),
@@ -341,7 +354,7 @@ export const BEFEHLE = {
     if (s.fahren.verlassen?.() === false) return nein('Nicht jetzt, die Polizei ist an dir dran.');
     s.zahlen(preis);
     const von = { karte: s.ich.karte, x: s.ich.x, y: s.ich.y }, ziel = ort(d.karte, 'flugplatz');
-    const mit = s.listen.eigene.filter((f) => lebt(f) && nah(f, von, 260) && (f.auftrag.typ === 'folgen' || (f.auftrag.typ === 'produzieren' && !f.auftrag.platz && d.karte === 'plantage')));
+    const mit = s.listen.eigene.filter((f) => lebt(f) && nah(f, von, 260) && (f.auftrag.typ === 'folgen' || (f.auftrag.typ === 'produzieren' && s.markt.felder.get(f.auftrag.feld)?.karte === d.karte)));
     for (const [i, f] of [s.ich, ...mit].entries()) { const p = freierPunkt(d.karte, ziel.x + (i % 5) * 26 - 52, ziel.y + 20 + Math.floor(i / 5) * 26); f.karte = d.karte; f.x = p.x; f.y = p.y; f.k.pfad.length = 0; f.k.ziel = null; }
     s.zaehlen('reisen', 1, { karte: d.karte });
     return ja(`Gelandet: ${KARTEN[d.karte].name}.`);
@@ -356,16 +369,19 @@ export const BEFEHLE = {
   entscheiden(s, d) { return s.entscheiden(d.wahl); },
 };
 
+/** Zu Hause oder im Unterschlupf: Ware liegt da, wo man sie hingelegt hat. */
+export const warenlager = (s, karte) => (karte === 'stadt' ? s.konto.lagerWare : s.markt.auslandsware[karte]);
 function umlagern(s, d, richtung, test) {
   const { konto } = s;
-  if (!nah(s.ich, { ...ort(s.ich.karte, 'versteck'), karte: s.ich.karte }, ORT_NAH) || s.schicht) return nein('Dafür musst du ins Versteck.');
+  if (!nah(s.ich, { ...ort(s.ich.karte, 'versteck'), karte: s.ich.karte }, ORT_NAH) || s.schicht) return nein(s.ich.karte === 'stadt' ? 'Dafür musst du nach Hause.' : 'Dafür musst du in den Unterschlupf.');
   const grenze = (x, da) => (x === undefined ? 0 : ganz(x, 0, Math.floor(da), 0));
   const geld = grenze(d.geld, richtung > 0 ? konto.geld : konto.lagerGeld);
-  const ware = grenze(d.ware, richtung > 0 ? konto.ware : Math.min(konto.lagerWare, Math.max(0, s.maxWare - konto.ware)));
+  const ware = grenze(d.ware, richtung > 0 ? konto.ware : Math.min(warenlager(s, s.ich.karte), Math.max(0, s.maxWare - konto.ware)));
   if (!geld && !ware) return nein(richtung > 0 ? 'Nichts zum Einlagern.' : 'Nichts zum Mitnehmen.');
   if (test) return ja();
+  if (s.ich.karte !== 'stadt') s.markt.auslandsware[s.ich.karte] += ware * richtung;
   konto.geld = rund(konto.geld - geld * richtung, 2); konto.lagerGeld = rund(konto.lagerGeld + geld * richtung, 2);
-  konto.ware -= ware * richtung; konto.lagerWare += ware * richtung;
+  konto.ware -= ware * richtung; if (s.ich.karte === 'stadt') konto.lagerWare += ware * richtung;
   return ja([geld && dollar(geld), ware && `${ware} Pakete`].filter(Boolean).join(' und ') + (richtung > 0 ? ' eingelagert.' : ' mitgenommen.'));
 }
 
@@ -376,7 +392,7 @@ export function befehl(s, typ, daten) {
   // `verkaufen` und `klan` gehören hierher; alles, was hier unbekannt ist, bieten wir den Nachbarn an.
   if (Object.hasOwn(BEFEHLE, typ)) return BEFEHLE[typ](s, d, false);
   if (s.schicht) return nein('Erst die Schicht beenden.');
-  for (const nachbar of [s.fahren, s.logistik, s.finanzen, s.rivalen, s.spitzel]) {
+  for (const nachbar of [s.fahren, s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.kreise]) {
     const r = nachbar.befehl?.(typ, d);
     if (istObjekt(r)) return { ...r, ok: Boolean(r.ok), text: String(r.text ?? '') };
   }
@@ -388,7 +404,7 @@ export function befehl(s, typ, daten) {
 const HANDLUNG_ZU = {
   anheuern: 'reden', fragen: 'reden', botschaft: 'reden', drohen: 'reden', einsammeln: 'holen', wareNehmen: 'holen', entnehmen: 'holen', lagerHolen: 'holen', plantageHolen: 'holen', klubKasse: 'holen',
   wareGeben: 'bringen', waffeGeben: 'bringen', lagern: 'bringen', lagerBringen: 'bringen', wareKaufen: 'kaufen', waffeKaufen: 'kaufen', praemie: 'bezahlen', lohn: 'bezahlen', bestechen: 'bezahlen', revierSchmieren: 'bezahlen',
-  informant: 'bezahlen', dienst: 'bezahlen', senderBieten: 'bezahlen', ueberfallen: 'angreifen', verkaufenAn: 'verkaufen', grossverkauf: 'verkaufen',
+  informant: 'bezahlen', dienst: 'bezahlen', senderBieten: 'bezahlen', ueberfallen: 'angreifen', verkaufenAn: 'verkaufen',
 };
 
 /** Derselbe Knopf als Schritt für eine Liste, oder null, wenn man es selbst tun muss. */
@@ -411,6 +427,7 @@ export function alsSchritt(befehl, d) {
     case 'lagerHolen': return { handlung: 'holen', was: 'ware', ziel: { platz: d.platz } };
     case 'lagerBringen': return { handlung: 'bringen', was: 'ware', ziel: { platz: d.platz } };
     case 'verkaufenAn': return { handlung: 'verkaufen', ziel: z };
+    case 'einkaufen': { const l = LIEFERANTEN[d.lieferant]; return l && !d.lager ? { handlung: 'kaufen', was: 'ware', ziel: { ort: l.ort, karte: l.karte } } : null; }
     default: return null;
   }
 }
@@ -437,7 +454,7 @@ export function moeglich(s, id) {
   } else if (f?.art === 'rivale' && f.auftrag.typ !== 'angriff') dazu('drohen', { figur: id, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
   else if (platzDaten(id)) moeglichBau(s, id, dazu);
   else if (ort(s.ich.karte, id)) moeglichOrt(s, id, dazu);
-  for (const n of [s.logistik, s.finanzen, s.rivalen, s.spitzel, s.fahren]) for (const e of n.moeglich?.(id) ?? []) liste.push(e);
+  for (const n of [s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.fahren, s.kreise]) for (const e of n.moeglich?.(id) ?? []) liste.push(e);
   // Ob gerade jemand hingehen könnte, hängt nicht davon ab, wo der Spieler steht.
   const frei = s.listen.eigene.some((g) => lebt(g));
   for (const e of liste) {
@@ -466,7 +483,7 @@ function moeglichEigen(s, f, dazu) {
   dazu('auftrag', { figur, auftrag: { typ: 'folgen' } }, 'Folge mir');
   dazu('auftrag', { figur, auftrag: { typ: 'warten' } }, f.vorarbeiter ? 'Selbst planen lassen' : 'Warte hier');
   if (f.art === 'arbeiter') {
-    dazu('auftrag', { figur, auftrag: { typ: 'produzieren' } }, 'Auf der Plantage arbeiten');
+    dazu('auftrag', { figur, auftrag: { typ: 'produzieren' } }, 'Auf dem Feld arbeiten');
     for (const [platz, b] of s.bauten) if (b.besitzer === 'ich' && ['lager', 'hotel'].includes(b.art)) dazu('auftrag', { figur, auftrag: { typ: 'produzieren', platz } }, `Arbeiten: ${s.bauname(platz)}`);
   }
   dazu('entlassen', { figur }, 'Entlassen');
@@ -484,10 +501,11 @@ function moeglichOrt(s, id, dazu) {
   const { konto } = s;
   if (id === 'versteck') {
     dazu('lagern', { geld: Math.floor(konto.geld), ware: Math.floor(konto.ware) }, 'Alles einlagern');
-    if (konto.lagerWare >= 1) dazu('entnehmen', { ware: Math.floor(konto.lagerWare) }, `Ware mitnehmen (${Math.floor(konto.lagerWare)} da)`);
+    const da = Math.floor(warenlager(s, s.ich.karte));
+    if (da >= 1) dazu('entnehmen', { ware: da }, `Ware mitnehmen (${da} da)`);
     if (konto.lagerGeld >= 1) dazu('entnehmen', { geld: Math.floor(konto.lagerGeld) }, `Geld mitnehmen (${dollar(Math.floor(konto.lagerGeld))} da)`);
     if (s.ich.karte === 'stadt') {
-      if (s.versteck < VERSTECK.length - 1) dazu('versteckAusbauen', {}, `Versteck ausbauen (Platz für ${VERSTECK[s.versteck + 1].leute} Leute)`);
+      if (s.versteck < VERSTECK.length - 1) dazu('versteckAusbauen', {}, `Zuhause ausbauen (Platz für ${VERSTECK[s.versteck + 1].leute} Leute)`);
       const offen = Math.max(0, waschgrenze(s) - s.gewaschenHeute), b = Math.floor(konto.geld + konto.lagerGeld);
       if (waschgrenze(s)) dazu('waschen', { betrag: Math.min(offen, b) }, `Unauffällig waschen (heute noch ${dollar(offen)})`);
       if (b >= 100) dazu('waschen', { betrag: Math.min(b, 5000), eilig: true }, 'Eilig waschen (35 % weg, fällt auf)');
@@ -506,10 +524,9 @@ function moeglichOrt(s, id, dazu) {
     for (const h of s.haft) dazu('freikaufen', { figur: h.id }, `Kaution für ${h.name}`);
   } else if (id === 'kaserne' && s.ich.karte === 'stadt') dazu('bestechen', { ziel: 'militaer' }, 'Den Kommandanten bezahlen');
   else if (id === 'rathaus') dazu('bestechen', { ziel: 'politik' }, `Einen Politiker kaufen (${s.gunst.politik} von ${POLITIK_MAX})`);
-  else if (id === 'dorf') dazu('grossverkauf', {}, 'Ware im Dorf verkaufen');
-  else if (id === 'labor') dazu('plantageHolen', {}, `Ware mitnehmen (${Math.floor(s.plantage.ware)} da)`);
+  else if (id === 'labor') dazu('plantageHolen', {}, `Ware mitnehmen (${Math.floor(s.markt.auslandsware[s.ich.karte] ?? 0)} da)`);
   if (id === 'flugplatz') {
-    dazu('reisen', { karte: s.ich.karte === 'stadt' ? 'plantage' : 'stadt' }, s.ich.karte === 'stadt' ? 'Zur Plantage fliegen' : 'Nach Hause fliegen');
+    for (const karte of Object.keys(KARTEN)) if (karte !== s.ich.karte) dazu('reisen', { karte }, karte === 'stadt' ? 'Nach Hause fliegen' : `Nach ${KARTEN[karte].name} fliegen`);
     if (s.ich.karte === 'stadt') dazu('filiale', {}, `Niederlassung in ${stadtName(s.filialen)} gründen`);
   }
   for (const w of Object.keys(WEGE)) if (WEGE[w].ort === id && s.ich.karte === 'stadt' && s.wege[w] < 3) dazu('wegAusbauen', { art: w }, `${WEGE[w].name} auf Stufe ${s.wege[w] + 1} (${WEGE[w].stufen[s.wege[w]].menge} Pakete)`);
@@ -532,15 +549,15 @@ export function handlungenFuer(s, figurId) {
   const viertel = [...s.gebiete].map(([id, g]) => ({ id, art: 'viertel', text: viertelName(id), besitzer: g.besitzer }));
   const o = (id, extra) => ({ id, art: 'ort', text: ort(f.karte, id)?.name ?? id, ...extra });
   const ziele = {
-    kaufen: stadt ? [o('kontakt', { schritt: { handlung: 'kaufen', ziel: { ort: 'kontakt' }, was: 'ware' } }), ...['messer', 'pistole', 'mp'].map((w) => o('waffen', { text: WAFFEN[w].name, schritt: { handlung: 'kaufen', ziel: { ort: 'waffen' }, was: w, menge: 1 } }))] : [],
+    kaufen: stadt ? [...Object.values(LIEFERANTEN).filter((l) => l.karte === 'stadt' || (l.karte && s.kannAusland)).map((l) => ({ id: l.ort, art: 'ort', text: l.name, schritt: { handlung: 'kaufen', ziel: { ort: l.ort, karte: l.karte }, was: 'ware' } })), ...['messer', 'pistole', 'mp'].map((w) => o('waffen', { text: WAFFEN[w].name, schritt: { handlung: 'kaufen', ziel: { ort: 'waffen' }, was: w, menge: 1 } }))] : [],
     bringen: [...sortiert(dealer.filter((g) => g.ware < 8)).map((g) => figur(g, { schritt: { handlung: 'bringen', ziel: { figur: g.id }, was: 'ware' } })), o('versteck', { schritt: { handlung: 'bringen', ziel: { ort: 'versteck' }, was: f.geld >= 1 ? 'geld' : 'ware' } })],
     holen: [...dealer.filter((g) => g.geld >= 1).sort((a, b) => b.geld - a.geld).slice(0, 6).map((g) => figur(g, { text: `${g.name} (${dollar(Math.floor(g.geld))})`, schritt: { handlung: 'holen', ziel: { figur: g.id }, was: 'geld' } })), ...(s.klub.stufe && stadt ? [o('klub', { schritt: { handlung: 'holen', ziel: { ort: 'klub' }, was: 'geld' } })] : []), o('versteck', { schritt: { handlung: 'holen', ziel: { ort: 'versteck' }, was: 'ware' } })],
     bezahlen: stadt ? [...(s.spitzel.informanten ? [...s.spitzel.informanten].slice(0, 4).filter(([id]) => s.figuren.has(id)).map(([id, i]) => ({ id, text: i.name, schritt: { handlung: 'bezahlen', ziel: { figur: id }, zweck: 'informant', betrag: i.lohnProTag } })) : []), ...['polizei', 'kaserne', 'rathaus'].map((id) => o(id, { schritt: { handlung: 'bezahlen', ziel: { ort: id } } }))] : [],
     reden: [...fremde.map((g) => figur(g, { schritt: { handlung: 'reden', was: 'botschaft', ziel: { figur: g.id }, text: '' } })), ...passanten.map((g) => figur(g, { schritt: { handlung: 'reden', was: 'anheuern', als: 'dealer', ziel: { figur: g.id } } }))],
-    verkaufen: f.art === 'dealer' && stadt ? viertel.map((v) => ({ ...v, wert: strassenpreis(s, v.id) * (s.listen.eigene.some((g) => g !== f && g.auftrag.viertel === v.id) ? 0.7 : 1) * (v.besitzer === 'ich' ? 1.3 : v.besitzer ? 0.6 : 1) })).sort((a, b) => b.wert - a.wert).map(({ wert: _, ...v }) => ({ ...v, schritt: { handlung: 'verkaufen', ziel: { viertel: v.id } } })) : [],
+    verkaufen: f.art === 'dealer' && stadt ? viertel.map((v) => ({ ...v, wert: s.markt.preisVon(v.id) * (s.listen.eigene.some((g) => g !== f && g.auftrag.viertel === v.id) ? 0.7 : 1) * (v.besitzer === 'ich' ? 1.3 : v.besitzer ? 0.6 : 1) })).sort((a, b) => b.wert - a.wert).map(({ wert: _, ...v }) => ({ ...v, schritt: { handlung: 'verkaufen', ziel: { viertel: v.id } } })) : [],
     beschuetzen: [figur(s.ich, { id: 'ich', text: 'Mich', schritt: { handlung: 'beschuetzen', ziel: { figur: 'ich' } } }), ...sortiert([...dealer]).map((g) => figur(g, { schritt: { handlung: 'beschuetzen', ziel: { figur: g.id } } })), ...(stadt ? [...s.bauten].filter(([, b]) => b.besitzer === 'ich').slice(0, 6).map(([id]) => ({ id, art: 'platz', text: s.bauname(id), schritt: { handlung: 'beschuetzen', ziel: { platz: id } } })) : [])],
     angreifen: [...gegner.map((g) => figur(g, { schritt: { handlung: 'angreifen', ziel: { figur: g.id } } })), ...(stadt ? viertel.filter((v) => v.besitzer && v.besitzer !== 'ich').map((v) => ({ ...v, schritt: { handlung: 'angreifen', ziel: { viertel: v.id } } })) : [])],
-    beobachten: [...fremde, ...gegner].map((g) => figur(g, { schritt: { handlung: 'beobachten', ziel: { figur: g.id } } })),
+    beobachten: [...[...fremde, ...gegner].map((g) => figur(g, { schritt: { handlung: 'beobachten', ziel: { figur: g.id } } })), ...(stadt ? viertel.map((v) => ({ ...v, schritt: { handlung: 'beobachten', ziel: { viertel: v.id } } })) : [])],
   };
   const grund = { verkaufen: f.art === 'dealer' ? null : `${f.name} ist kein Dealer.`, angreifen: f.waffe === 'keine' && f.art !== 'kaempfer' ? 'Dafür braucht es eine Waffe.' : null };
   return HANDLUNGEN.map((handlung) => {
@@ -555,7 +572,7 @@ export function taetigkeit(s, figurId) {
   if (!f) return '';
   const a = f.auftrag, n = f.name, zielname = (z) => (z.figur ? (z.figur === 'ich' ? 'dir' : s.figur(z.figur)?.name ?? 'jemandem') : z.ort ? ort(f.karte, z.ort)?.name ?? z.ort : z.platz ? s.bauname(z.platz) : viertelName(z.viertel));
   if (!lebt(f)) return `${n} liegt am Boden und braucht Hilfe.`;
-  if (f.k.flieht > s.zeit) return `${n} ist auf der Flucht ins Versteck.`;
+  if (f.k.flieht > s.zeit) return `${n} ${f.karte === 'stadt' ? 'flieht zu dir nach Hause' : 'flieht in den Unterschlupf'}.`;
   if (a.typ === 'liste') {
     const st = a.schritte[a.i ?? 0];
     if (a.art === 'vorarbeiter' && !st) return `${n} plant die nächste Runde.`;

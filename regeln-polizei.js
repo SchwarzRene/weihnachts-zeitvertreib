@@ -4,6 +4,7 @@ import { ORT_NAH, abstand, dollar, ganz, klemme, lebt, nah, rund } from './regel
 import { entfernen, gehen, imWagen, neueFigur, ort, punktIn, sieht, sprich, stadtviertel, viertelVon, waehle } from './regeln-figuren.js';
 import { neuerPassant } from './regeln-passanten.js';
 import { kaempfen, naechsterVonMir } from './regeln-kampf.js';
+import { heimdruck } from './regeln-gefahr.js';
 
 const HOERT = { zentrum: 1, villen: 1, markt: 0.7, altstadt: 0.6, siedlung: 0.6, strand: 0.5, hafen: 0.3, industrie: 0.25 };
 const AB = [0, 30, 55, 75, 92], RUNTER = [0, 20, 45, 65, 60];
@@ -25,7 +26,7 @@ export function laerm(s, x, y, staerke) {
   l.pegel = Math.min(60, l.pegel + Math.min(3, staerke));
   s.laermpegel.set(id, l);
   hitzePlus(s, id, 0.08 * Math.min(3, staerke));
-  if (s.zeit < l.ruhe || s.zufall() > 0.035 * Math.sqrt(l.pegel) * (HOERT[id] ?? 0.03) * (s.nacht ? 1.4 : 1)) return;
+  if (s.zeit < l.ruhe || s.zufall() > 0.035 * s.kreise.wirkung.zeugen * Math.sqrt(l.pegel) * (HOERT[id] ?? 0.03) * (s.nacht ? 1.4 : 1)) return;
   l.ruhe = s.zeit + 60;
   const anzahl = ganz(1 + l.pegel / 15, 1, 4), dauer = Math.round(8 + s.zufall() * 12 + (s.gunst.polizei > 0 || geschmiert(s, id) ? 15 : 0));
   const wagen = s.logistik.einsatz?.(x, y, anzahl, dauer) || 0;
@@ -144,10 +145,9 @@ function festnahmen(s) {
   }
 }
 
-export function verhaften(s, f) {
-  s.melden(`${f.name} wurde verhaftet. Auf der Wache kannst du Kaution zahlen.`, 'schlecht');
+export function verhaften(s, f, grund = '') {
+  s.melden(`${f.name} wurde verhaftet${grund ? ` (${grund})` : ''}. Auf der Wache kannst du Kaution zahlen.`, 'schlecht');
   if (s.haft.length < 12) s.haft.push({ id: f.id, name: f.name, art: f.art, aussehen: f.aussehen, werte: { ...f.werte }, merkmale: [...f.merkmale], erfahrung: f.erfahrung, lohn: f.lohn, kaution: Math.round(150 + f.erfahrung + 60 * Math.max(f.werte.verkauf, f.werte.kampf)) });
-  if (f.merkmale.includes('verraeter')) s.fahndungPlus(10);
   entfernen(s, f);
 }
 
@@ -172,6 +172,8 @@ function razziaSekunde(s) {
     for (const f of s.listen.eigene) if (f.art === 'dealer') heiss = Math.max(heiss, (s.hitze.get(f.auftrag.viertel) ?? 0) - (geschmiert(s, f.auftrag.viertel) ? 30 : 0));
     const druck = Math.max(konto.fahndung - (s.gunst.polizei > 0 ? 90 : 55), heiss - 65);
     if (druck > 0 && s.zufall() < 0.004 * (1 + druck / 10)) razziaPlanen(s);
+    // Ein volles Haus fällt auf: Darum lohnt sich ein eigenes Lager.
+    else if (s.zufall() < 0.0005 * heimdruck(s) * (0.5 + konto.fahndung / 60) * (s.gunst.polizei > 0 ? 0.3 : 1)) razziaPlanen(s, 'versteck');
     return;
   }
   if (!r.bis) {
@@ -199,7 +201,7 @@ function zugriff(s) {
     const milde = 1 - 0.12 * s.versteck;
     const ware = Math.floor(konto.lagerWare * 0.4 * milde), geld = Math.floor(konto.lagerGeld * 0.15 * milde);
     konto.lagerWare -= ware; konto.lagerGeld -= geld;
-    s.melden(`Razzia im Versteck: ${ware} Pakete und ${dollar(geld)} beschlagnahmt.`, 'schlecht');
+    s.melden(`Razzia bei dir zu Hause: ${ware} Pakete und ${dollar(geld)} beschlagnahmt.`, 'schlecht');
   } else verhaften(s, s.figuren.get(r.ziel));
   konto.fahndung = rund(Math.max(0, konto.fahndung - 30), 2);
   hitzePlus(s, r.viertel, -10);
@@ -259,9 +261,12 @@ export function polizistTick(s, f, dt) {
   if (s.zeit >= k.denken) {
     k.denken = s.zeit + 0.5;
     const verdaechtig = konto.ware > 0 || (besetzt && (ich.waffe !== 'keine' || s.nacht));
-    if (verdaechtig && s.angreifbar && s.zeit > s.kontrolleAb && sieht(f, ich, 210) && !(soldat ? s.gunst.militaer > 0 : s.gunst.polizei > 0 || geschmiert(s, viertelVon(f)) || s.spitzel.dienstAktiv?.('wegschauen', { viertel: viertelVon(f) }))) {
+    if (verdaechtig && s.angreifbar && s.zeit > s.kontrolleAb && sieht(f, ich, 210) && !(soldat ? s.gunst.militaer > 0 : s.gunst.polizei > 0 || geschmiert(s, viertelVon(f)))) {
       const chance = besetzt || f.karte !== 'stadt' ? 0.5 : 0.01 + konto.fahndung / 500 + hitzeBei(s, f) / 400 - konto.ansehen / 1500;
       if (s.zufall() < chance) {
+        // Erst jetzt würde kontrolliert: Eine Absprache wird eingelöst, ob sie hält oder nicht.
+        const dienst = s.spitzel.dienstAktiv?.('wegschauen', { viertel: viertelVon(f) });
+        if (dienst && s.spitzel.dienstVerbraucht(dienst)) { s.kontrolleAb = s.zeit + 40; return; }
         k.jagd = s.zeit + 9;
         s.kontrolleAb = s.zeit + 20;
         sprich(s, f, 'kontrolle', 4);

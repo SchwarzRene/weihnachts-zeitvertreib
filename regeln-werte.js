@@ -1,10 +1,9 @@
 // Zahlen zum Einstellen der Spielbalance und kleine Helfer.
-export const TAG = 240;            // Sekunden pro Spieltag
+export const TAG = 480;            // Sekunden pro Spieltag
 export const NAH = 90;             // so nah muss man zum Reden und Übergeben stehen
 export const ORT_NAH = 120;
 export const TEMPO_ICH = 150;
 export const START = { geld: 100, bank: 100 };
-export const EINKAUF = 20;         // Grundpreis je Paket am Hafen
 export const STRASSE = 52;         // Grundpreis je Paket auf der Straße
 export const SCHUTZ = 10;          // Sekunden unverwundbar nach dem Aufwachen
 export const EIGENE = ['dealer', 'kaempfer', 'laeufer', 'arbeiter'];
@@ -22,9 +21,9 @@ export const WEGE = {
 };
 // einnahme und waesche je Spieltag auf Stufe 1 bei Wohlstand 1
 export const BAUTEN = {
-  wohnhaus: { name: 'Wohnhaus', preis: 1500, zeit: 30, einnahme: 350, waesche: 0, ansehen: 1 },
-  laden: { name: 'Laden', preis: 4000, zeit: 40, einnahme: 850, waesche: 1500, ansehen: 1 },
-  hotel: { name: 'Hotel', preis: 20000, zeit: 60, einnahme: 4000, waesche: 9000, ansehen: 2 },
+  wohnhaus: { name: 'Wohnhaus', preis: 1500, zeit: 30, einnahme: 700, waesche: 0, ansehen: 1 },
+  laden: { name: 'Laden', preis: 4000, zeit: 40, einnahme: 1700, waesche: 3000, ansehen: 1 },
+  hotel: { name: 'Hotel', preis: 20000, zeit: 60, einnahme: 8000, waesche: 18000, ansehen: 2 },
   spielplatz: { name: 'Spielplatz', preis: 2000, zeit: 30, einnahme: 0, waesche: 0, ansehen: 6 },
   schule: { name: 'Schule', preis: 9000, zeit: 60, einnahme: 0, waesche: 0, ansehen: 15 },
   lager: { name: 'Lager', preis: 5000, zeit: 40, einnahme: 0, waesche: 0, ansehen: 0 },
@@ -37,7 +36,7 @@ export const LAGE = { 1: 1, 2: 1.4, 3: 1.9 };   // Aufschlag nach Wohlstand, Ein
 export const WASCHVERLUST = 0.15;
 export const EILVERLUST = 0.35;
 export const HEISS_AB = 5000;                   // so viel Bargeld fällt noch nicht auf
-export const KLUB = [{ preis: 5000, proMinute: 90, waesche: 1500 }, { preis: 18000, proMinute: 220, waesche: 5000 }, { preis: 60000, proMinute: 500, waesche: 14000 }];
+export const KLUB = [{ preis: 5000, proMinute: 90, waesche: 3000 }, { preis: 18000, proMinute: 220, waesche: 10000 }, { preis: 60000, proMinute: 500, waesche: 28000 }];
 // Jede Stufe schafft Platz für mehr Leute und senkt den Verlust bei Razzien.
 export const VERSTECK = [{ preis: 0, leute: 6 }, { preis: 800, leute: 12 }, { preis: 4000, leute: 18 }, { preis: 14000, leute: 25 }, { preis: 45000, leute: 32 }, { preis: 130000, leute: 40 }];
 export const POLITIK_MAX = 5;

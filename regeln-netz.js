@@ -1,7 +1,7 @@
 // Mehrspieler. Alles, was hier ankommt, kann gefälscht sein: prüfen, begrenzen, sonst ignorieren.
 import { KARTEN } from './welt.js';
 import { BAUTEN, PLATZ_FLUG, WAFFEN, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './regeln-werte.js';
-import { ALLE_AUSSEHEN, imWagen, istEigen, viertelVon } from './regeln-figuren.js';
+import { ALLE_AUSSEHEN, aussehenPruefen, imWagen, istEigen, viertelVon } from './regeln-figuren.js';
 import { schadenAn } from './regeln-kampf.js';
 import { verlieren } from './regeln-gebiete.js';
 import { platzDaten } from './regeln-bauten.js';
@@ -17,7 +17,7 @@ export const spielername = (n) => { const t = text(n, 16) || 'Unbekannt'; return
 /** Kompakter Zustand für die anderen: nur was man sehen kann, nie Auftrag, Ziel oder Summe. */
 export function sicht(s) {
   const zeile = (f) => {
-    const z = [f.id, ARTEN.indexOf(f.art), ALLE_AUSSEHEN.indexOf(f.aussehen), KARTENLISTE.indexOf(f.karte), Math.round(f.x), Math.round(f.y), RICHTUNGEN.indexOf(f.richtung), ANIMATIONEN.indexOf(f.animation), Math.ceil((f.leben / f.maxLeben) * 100), WAFFENLISTE.indexOf(f.waffe), f === s.ich ? '' : f.name.slice(0, 18)];
+    const z = [f.id, ARTEN.indexOf(f.art), f.aussehen.startsWith('b:') ? f.aussehen : ALLE_AUSSEHEN.indexOf(f.aussehen), KARTENLISTE.indexOf(f.karte), Math.round(f.x), Math.round(f.y), RICHTUNGEN.indexOf(f.richtung), ANIMATIONEN.indexOf(f.animation), Math.ceil((f.leben / f.maxLeben) * 100), WAFFENLISTE.indexOf(f.waffe), f === s.ich ? '' : f.name.slice(0, 18)];
     if (f.koffer) z.push(1);
     return z;
   };
@@ -43,7 +43,7 @@ export function sichtRein(s, id, name, daten) {
     const x = klemme(z[4], 0, KARTEN[karte].breite * 48), y = klemme(z[5], 0, KARTEN[karte].hoehe * 48), fid = `${id}:${z[0]}`;
     const f = bekannt.get(fid) ?? { id: fid, x, y, netz: id, besitzer: id, auftrag: { typ: '' }, werte: {}, merkmale: [], maxLeben: 100, erfahrung: 0, ware: 0, geld: 0, lohn: 0, stimmung: 50, feind: false, spruch: '' };
     if (f.karte !== karte || Math.hypot(f.x - x, f.y - y) > 300) { f.x = x; f.y = y; }
-    Object.assign(f, { art, karte, zielX: x, zielY: y, aussehen: ALLE_AUSSEHEN[z[2]] ?? 'passant_a', richtung: RICHTUNGEN[z[6]] ?? 'unten', animation: ANIMATIONEN[z[7]] ?? 'stehen', leben: zahl(z[8], 0, 100, 100), waffe: WAFFENLISTE[z[9]] ?? 'keine', name: art === 'spieler' ? name : text(z[10], 18) || 'Jemand', koffer: z[11] === 1, imFahrzeug: undefined });
+    Object.assign(f, { art, karte, zielX: x, zielY: y, aussehen: aussehenPruefen(typeof z[2] === 'number' ? ALLE_AUSSEHEN[z[2]] : z[2]), richtung: RICHTUNGEN[z[6]] ?? 'unten', animation: ANIMATIONEN[z[7]] ?? 'stehen', leben: zahl(z[8], 0, 100, 100), waffe: WAFFENLISTE[z[9]] ?? 'keine', name: art === 'spieler' ? name : text(z[10], 18) || 'Jemand', koffer: z[11] === 1, imFahrzeug: undefined });
     if (art === 'spieler') { f.spruch = text(daten.s, 80); f.imAuto = daten.a === 1; }
     figuren.push(f);
   }
@@ -94,7 +94,7 @@ const EREIGNIS = {
   },
   drohung(s, d, vonId, name) {
     const betrag = ganz(d.betrag, 1, 1e7, 0);
-    if (betrag && inDerNaehe(s, vonId, s.ich, 260) && erlaubt(s, vonId, 'drohung', 1, 120)) schutzgeldFrage(s, vonId, name, betrag);
+    if (betrag && s.dabei && inDerNaehe(s, vonId, s.ich, 260) && erlaubt(s, vonId, 'drohung', 1, 120)) schutzgeldFrage(s, vonId, name, betrag);
   },
   schutzgeld(s, d, vonId, name) {
     const f = s.forderungen.get(vonId), betrag = ganz(d.betrag, 0, f?.betrag ?? 0, 0);
@@ -127,7 +127,7 @@ function empfangen(s, d, wer) {
 
 export function netzRein(s, ereignis, daten, vonId) {
   if (typeof ereignis !== 'string' || !istObjekt(daten)) return;
-  if (s.finanzen.netzRein?.(ereignis, daten, vonId) || s.spitzel.netzRein?.(ereignis, daten, vonId)) return;
+  if (s.markt.netzRein(ereignis, daten, String(vonId)) || s.finanzen.netzRein?.(ereignis, daten, vonId) || s.spitzel.netzRein?.(ereignis, daten, vonId)) return;
   vonId = String(vonId);
   const p = s.fremde.get(vonId);
   if (!p || !Object.hasOwn(EREIGNIS, ereignis) || (ereignis !== 'gebot' && daten.an !== s.name) || !erlaubt(s, vonId, 'alles', 120, 5)) return;
@@ -154,7 +154,7 @@ export function gebietRaus(s) {
   }
   for (const [id, wert] of s.geteilt) raus.push({ id, wert });
   s.geteilt.clear();
-  raus.push(...(s.spitzel.gebietRaus?.() ?? []));
+  raus.push(...s.markt.gebietRaus(), ...(s.spitzel.gebietRaus?.() ?? []));
   return raus;
 }
 
@@ -162,7 +162,7 @@ const besitzerRein = (s, b) => (b === null || b === undefined ? null : typeof b 
 
 export function gebietRein(s, id, wert) {
   if (typeof id !== 'string' || id.length > 100) return;
-  if (s.finanzen.gebietRein?.(id, wert) || s.rivalen.gebietRein?.(id, wert) || s.spitzel.gebietRein?.(id, wert)) return;
+  if (s.markt.gebietRein(id, wert) || s.finanzen.gebietRein?.(id, wert) || s.rivalen.gebietRein?.(id, wert) || s.spitzel.gebietRein?.(id, wert)) return;
   const frisch = s.zeit < s.geladenBis;
   if (id.startsWith('hitze:')) {
     const v = id.slice(6);

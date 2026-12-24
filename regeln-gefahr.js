@@ -1,7 +1,8 @@
 // Räuber, Bandenwachen in den Vierteln und Angriffstrupps. Was die Banden vorhaben, entscheidet rivalen.js.
 import { WAFFEN, abstand, dollar, ganz, klemme, lebt, nah, rund, zahl } from './regeln-werte.js';
-import { entfernen, freierPunkt, gehen, imWagen, neueFigur, punktIn, sprich, tempoVon, viertelDaten, viertelName, viertelVon, vorPlatz } from './regeln-figuren.js';
-import { ausrauben, kaempfen, naechsterVonMir } from './regeln-kampf.js';
+import { entfernen, freierPunkt, gehen, imWagen, neueFigur, ort, punktIn, sprich, tempoVon, viertelDaten, viertelName, viertelVon, vorPlatz } from './regeln-figuren.js';
+import { platzDaten } from './regeln-bauten.js';
+import { bandeSchlaegtZu, ausrauben, kaempfen, naechsterVonMir } from './regeln-kampf.js';
 
 /** Trupps starten außer Sicht, aber nicht am anderen Ende der Welt. */
 function startpunkt(s, ziel, von = 550, bis = 1100) {
@@ -13,32 +14,54 @@ function startpunkt(s, ziel, von = 550, bis = 1100) {
 }
 
 export function raeuberSchicken(s, zielId, anzahl) {
-  const ziel = zielId === 'ich' ? s.ich : s.figuren.get(zielId);
+  const heim = zielId === 'versteck', ziel = heim ? { ...ort('stadt', 'versteck'), karte: 'stadt' } : zielId === 'ich' ? s.ich : s.figuren.get(zielId);
   if (!ziel || ziel.karte !== 'stadt') return 0;
   const p = startpunkt(s, ziel);
   for (let i = 0; i < anzahl; i++) {
     const kampf = Math.min(4, 1.2 + s.haerte * 0.3 + s.zufall());
     neueFigur(s, 'raeuber', 'stadt', { x: p.x + i * 26, y: p.y }, {
       waffe: s.zufall() < klemme((s.haerte - 0.8) * 0.2, 0, 0.6) ? 'pistole' : 'messer', geld: ganz(20 + s.haerte * 40 * s.zufall(), 10, 500),
-      leben: 60 + s.haerte * 6, maxLeben: 60 + s.haerte * 6, werte: { verkauf: 1, kampf, tempo: 1.8 + s.zufall(), loyalitaet: 1 }, auftrag: { typ: 'rauben', ziel: zielId },
+      leben: 60 + s.haerte * 6, maxLeben: 60 + s.haerte * 6, werte: { verkauf: 1, kampf, tempo: 1.8 + s.zufall(), loyalitaet: 1 }, auftrag: heim ? { typ: 'einbruch' } : { typ: 'rauben', ziel: zielId },
     });
   }
   return anzahl;
 }
 
+/** 0..3: Wie sehr es sich lohnt, bei dir zu Hause nachzusehen. In der ersten halben Stunde bleibt die Familie verschont. */
+export const heimdruck = (s) => (s.zeit < 1800 ? 0 : klemme((s.konto.lagerGeld + s.konto.lagerWare * 40 - 6000) / 20000, 0, 3));
+
 /** Räuber suchen sich, wer viel Bargeld trägt und wenig Schutz hat. */
 export function raubSekunde(s) {
   if (s.zeit < s.naechsterRaub) return;
-  s.naechsterRaub = s.zeit + (120 / (1 + s.haerte * 0.15)) * (0.7 + s.zufall() * 0.6) * (s.nacht ? 0.7 : 1);
+  s.naechsterRaub = s.zeit + (Math.max(130, 220 - s.zeit / 15) / (1 + s.haerte * 0.15)) * (0.7 + s.zufall() * 0.6) * (s.nacht ? 0.7 : 1);
   let summe = 0;
   const ziele = [], waechter = s.listen.eigene.filter((f) => f.art === 'kaempfer' && lebt(f));
   const dazu = (f, geld) => { const g = geld / (1 + 2 * waechter.filter((w) => nah(w, f, 250)).length); ziele.push([f.id, g]); summe += g; };
   for (const f of s.listen.eigene) if (f.geld >= 120 && f.karte === 'stadt' && lebt(f) && !imWagen(f) && !(f.k.flieht > s.zeit)) dazu(f, f.geld);
   if (s.konto.geld >= 250 && s.angreifbar && s.ich.karte === 'stadt') dazu(s.ich, s.konto.geld * 0.7);
-  if (!summe) return;
+  const heim = heimdruck(s) * 400;
+  if (heim) { ziele.push(['versteck', heim]); summe += heim; }
+  // Kleine Beträge sprechen sich seltener herum.
+  if (!summe || s.zufall() > 0.25 + summe / 2500) return;
   let wurf = s.zufall() * summe;
   const [ziel] = ziele.find(([, g]) => (wurf -= g) <= 0) ?? ziele[0];
   raeuberSchicken(s, ziel, 1 + ganz(s.zufall() * s.haerte * 0.5, 0, 3));
+}
+
+/** Einbruch zu Hause: Wer dort bewaffnet steht, vertreibt sie. */
+function einbruchTick(s, f, dt) {
+  const { k } = f, tuer = ort('stadt', 'versteck');
+  if (s.zeit >= k.denken) { k.denken = s.zeit + 0.4; k.gegner = naechsterVonMir(s, f, 260)?.id ?? null; }
+  k.seit ??= s.zeit;
+  if (s.zeit - k.seit > 120) return abziehen(s, f);
+  if (!gehen(s, f, dt, tuer, tempoVon(f) + 4, 50)) return;
+  k.da ??= s.zeit;
+  if (s.zeit - k.da < 5) return;
+  const { konto } = s, geld = Math.floor(konto.lagerGeld * 0.1), ware = Math.floor(konto.lagerWare * 0.12);
+  konto.lagerGeld = rund(konto.lagerGeld - geld, 2); konto.lagerWare -= ware;
+  f.geld += geld; f.ware += ware;
+  s.melden(`Bei dir zu Hause wurde eingebrochen: ${dollar(geld)} und ${ware} Pakete fehlen.`, 'schlecht');
+  abziehen(s, f, 60);
 }
 
 const abziehen = (s, f, dauer = 30) => { f.auftrag = { typ: 'abzug' }; f.k.bis = s.zeit + dauer; f.k.ziel = null; f.k.gegner = null; };
@@ -74,6 +97,7 @@ export function raeuberTick(s, f, dt) {
   if (a.typ === 'abzug') { if (g && lebt(g) && nah(f, g, 60) && s.zeit - k.treffer < 2) return kaempfen(s, f, dt, g); return abzugTick(s, f, dt); }
   if (g && lebt(g) && nah(f, g, 330) && (g !== s.ich || s.angreifbar)) return kaempfen(s, f, dt, g);
   k.gegner = null;
+  if (a.typ === 'einbruch') return einbruchTick(s, f, dt);
   k.seit ??= s.zeit;
   const z = a.ziel === 'ich' ? s.ich : s.figuren.get(a.ziel);
   const lohnt = z === s.ich ? s.angreifbar && (s.konto.geld >= 20 || s.konto.ware >= 1) : z && (z.geld >= 20 || z.ware >= 2);
@@ -120,7 +144,7 @@ export function wachenPflegen(s, sofort = false) {
 
 /** Schnittstelle für rivalen.js: schickt einen sichtbaren Trupp los und gibt seine Größe zurück. */
 export function truppe(s, gruppe, ziel, anzahl, mehr = {}) {
-  if (!ziel || typeof gruppe !== 'string') return 0;
+  if (!ziel || typeof gruppe !== 'string' || (!s.dabei && s.istBande(gruppe))) return 0;
   anzahl = ganz(anzahl, 0, 7, 0);
   let unterwegs = 0;
   for (const f of s.figuren.values()) if (f.auftrag.typ === 'angriff') unterwegs++;
@@ -159,6 +183,7 @@ export function rivaleTick(s, f, dt) {
   }
   if (s.zeit >= k.denken) {
     k.denken = s.zeit + 0.4 + s.zufall() * 0.25;
+    if (angriff && a.viertel && !k.angekommen && viertelVon(f) === a.viertel) { k.angekommen = true; bandeSchlaegtZu(s, a.viertel, f.besitzer); }
     if (angriff && !k.gesehen && s.zeit > (s.gesehen.get(f.besitzer) ?? 0)) {
       // Gewarnt wird erst, wenn der Spieler oder eigene Leute den Trupp wirklich sehen.
       const wer = nah(f, s.ich, 450) ? s.ich : s.listen.eigene.find((g) => lebt(g) && nah(g, f, 320));
@@ -185,7 +210,7 @@ export function rivaleTick(s, f, dt) {
   if (a.bau) {
     const b = s.bauten.get(a.bau);
     if (b?.besitzer !== 'ich' || b.schaden >= 1) return abziehen(s, f);
-    if (gehen(s, f, dt, (k.ziel ??= vorPlatz(a.bau)), tempoVon(f), 40)) { b.schaden = rund(Math.min(1, b.schaden + 0.03 * dt), 4); k.bau = true; if (b.schaden >= 0.99) s.melden('Eines deiner Gebäude wurde verwüstet.', 'schlecht'); }
+    if (gehen(s, f, dt, (k.ziel ??= vorPlatz(a.bau)), tempoVon(f), 40)) { b.schaden = rund(Math.min(1, b.schaden + 0.03 * dt), 4); k.bau = true; if (b.schaden >= 0.99) s.kreise.erinnern('brand', { viertel: platzDaten(a.bau).viertel }); if (b.schaden >= 0.99) s.melden('Eines deiner Gebäude wurde verwüstet.', 'schlecht'); }
     return;
   }
   if (a.fahrzeug) {
@@ -194,7 +219,7 @@ export function rivaleTick(s, f, dt) {
     if (gehen(s, f, dt, w, 150, 60)) {
       f.animation = 'zielen';
       k.droht ??= s.zeit;
-      if (s.zeit - k.droht > 3) { const n = Math.floor(zahl(w.ladung, 0, 1e5, 0)); if (n) { w.ladung = 0; f.ware += n; s.melden(`Überfall auf einen Laster: ${n} Pakete weg!`, 'schlecht'); } abziehen(s, f); }
+      if (s.zeit - k.droht > 3) { const n = Math.floor(zahl(w.ladung, 0, 1e5, 0)); if (n && s.logistik.befehl('abwerfen', { fahrzeug: w.id }).ok) { f.ware += n; s.melden(`Überfall auf einen Laster: ${n} Pakete weg!`, 'schlecht'); } abziehen(s, f); }
     } else k.droht = undefined;
     return;
   }

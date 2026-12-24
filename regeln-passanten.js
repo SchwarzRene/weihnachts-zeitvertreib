@@ -109,6 +109,7 @@ export function schussZeugen(s, f, ziel, vonMir) {
 
 export function verletzen(s, p, vonMir) {
   p.verletzt = true;
+  if (vonMir) s.kreise.leumundPlus('unbeteiligte');
   p.animation = 'liegen';
   p.k.pfad.length = 0;
   p.k.abholung = s.zeit + 40;

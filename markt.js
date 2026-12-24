@@ -240,7 +240,7 @@ export class Markt {
     return n;
   }
   #stueckpreis(id, fuellung) {
-    const l = LIEFERANTEN[id], s = this.imperium, tag = 0.94 + 0.12 * wuerfel(`${this.saat}|einkauf|${id}|${this.tagnummer}`), lage = 0.85 + 0.15 * zahl(s.markt, 0.5, 2, 1);
+    const l = LIEFERANTEN[id], s = this.imperium, tag = 0.94 + 0.12 * wuerfel(`${this.saat}|einkauf|${id}|${this.tagnummer}`), lage = 0.85 + 0.15 * zahl(s.marktlage, 0.5, 2, 1);
     const freund = 1 - 0.0008 * this.beziehung[id] - Math.min(0.08, zahl(s.konto.ruf, 0, 1e9, 0) / 9000) - (l.ort === 'dorf' && this.dorf[l.karte] >= 60 ? 0.08 : 0);
     return l.preis * tag * lage * freund * (1 + 0.6 * (1 - klemme(fuellung, 0, 1)) ** 1.6);
   }
@@ -295,7 +295,7 @@ export class Markt {
     // Feste Eigenart des Viertels mal einer Laune, die sich über anderthalb Tage verschiebt
     const lage = 0.68 + 0.64 * wuerfel(`${this.saat}|lage|${v}`), t = this.ms / this.tagMs / 1.5 + wuerfel(`${this.saat}|versatz|${v}`), n = Math.floor(t), w = (k) => 0.85 + 0.3 * wuerfel(`${this.saat}|laune|${v}|${k}`);
     const x = this.imperium.exklusiv, recht = x && x.viertel === v && x.bis > this.zeit ? zahl(x.faktor, 1, 2, 1) : 1;
-    return STRASSE * (0.8 + 0.2 * wohlstand(v)) * lage * (w(n) + (w(n + 1) - w(n)) * (t - n)) * zahl(this.imperium.markt, 0.5, 2, 1) * recht * this.#schwemme();
+    return STRASSE * (0.8 + 0.2 * wohlstand(v)) * lage * (w(n) + (w(n + 1) - w(n)) * (t - n)) * zahl(this.imperium.marktlage, 0.5, 2, 1) * recht * this.#schwemme();
   }
   /** Zu viel Ware in der Stadt drückt überall den Preis. */
   #schwemme() {
@@ -1356,7 +1356,7 @@ const BEFEHLE = {
     const heute = x.bezahlt.get(an), frei = Math.floor(b.bedarf * (1 + m.abhaengig[an] / 100) - heute);
     if (frei < 10) return nein('Für heute sind sie versorgt.');
     // Sie zahlen nie so viel, dass sich reines Weiterreichen vom Großhändler lohnt
-    const grenze = LIEFERANTEN.gross.preis * (0.6 + 0.4 * zahl(s.markt, 0.5, 2, 1)) * (0.84 + 0.16 * wuerfel(`${m.saat}|gross|${an}|${m.tagnummer}`)) * (1 - 0.2 * (heute / b.bedarf)) * (1 + 0.0015 * m.abhaengig[an]) * (1 - zahl(s.wut?.get?.(an), 0, 100, 0) / 250);
+    const grenze = LIEFERANTEN.gross.preis * (0.6 + 0.4 * zahl(s.marktlage, 0.5, 2, 1)) * (0.84 + 0.16 * wuerfel(`${m.saat}|gross|${an}|${m.tagnummer}`)) * (1 - 0.2 * (heute / b.bedarf)) * (1 + 0.0015 * m.abhaengig[an]) * (1 - zahl(s.wut?.get?.(an), 0, 100, 0) / 250);
     if (preis > grenze) return nein(preis > grenze * 1.4 ? 'Sie lachen. Nicht nett.' : 'Sie zögern, dann schütteln sie den Kopf. Etwas weniger müsste es sein.');
     const n = Math.min(menge, frei), summe = rund(n * preis, 2);
     if (gruppe && zahl(gruppe.geld, 0, 1e12, 0) < summe) return nein('Sie sind gerade knapp bei Kasse. Sagen sie.');

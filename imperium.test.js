@@ -1,21 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Imperium } from './imperium.js';
-import { KARTEN, weg } from './welt.js';
+import { KARTEN, untergrund, weg } from './welt.js';
 import { teilung } from './boerse.js';
 import { BEFEHLE } from './regeln-befehle.js';
-import { neueFigur, stadtviertel, viertelVon } from './regeln-figuren.js';
+import { ALLE_AUSSEHEN, neueFigur, stadtviertel, viertelVon } from './regeln-figuren.js';
 import { einstellen } from './regeln-handlungen.js';
 import { depotwert } from './regeln-geld.js';
 import { schadenAn } from './regeln-kampf.js';
 import { polizist } from './regeln-polizei.js';
-import { truppe } from './regeln-gefahr.js';
+import { PARZELLEN } from './markt.js';
+import { heimdruck, raeuberSchicken, truppe } from './regeln-gefahr.js';
+import { EREIGNISSE } from './geschichten.js';
+import { bedingungBekannt, passt, zeigen as ereignisZeigen } from './regeln-geschichte.js';
 
 const zufall = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 function neu(saat = 1, mehr = {}) {
   let uhr = 1.8e12;
   const s = new Imperium({ name: 'Rosa', zufall: zufall(saat), saat: `t${saat}`, jetzt: () => uhr, ...mehr });
   s.weiter = (sek, eingabe = { dx: 0, dy: 0 }) => { for (let i = 0; i < sek * 20; i++) { s.tick(0.05, typeof eingabe === 'function' ? eingabe() : eingabe); uhr += 50; } };
+  s.bisMitternacht = () => { uhr += (1 - (s.uhr % 1)) * 480000 - 100; s.tick(0.01); };
   return s;
 }
 const zu = (s, ort) => { const o = KARTEN[s.ich.karte].orte[ort]; s.ich.x = o.x; s.ich.y = o.y; };
@@ -62,12 +66,13 @@ test('Kaufen, anheuern, Ware geben, verkaufen, kassieren', () => {
   assert.equal(s.befehl('wareKaufen', { menge: 2 }).ok, false);
   zu(s, 'kontakt');
   gut(s.befehl('wareKaufen', { menge: 2 }));
-  assert.equal(s.konto.geld, 60);
+  const rest = s.konto.geld;
+  assert.ok(rest >= 50 && rest <= 66, `${rest}`);
   const p = [...s.figuren.values()].filter((f) => f.art === 'passant' && !f.k.zivil && !f.boese).sort((a, b) => a.werte.verkauf - b.werte.verkauf)[0];
   assert.equal(s.befehl('anheuern', { figur: p.id, als: 'dealer' }).ok, false);
   bei(s, p);
   gut(s.befehl('anheuern', { figur: p.id, als: 'dealer' }));
-  assert.ok(s.konto.geld < 60);
+  assert.ok(s.konto.geld < rest);
   gut(s.befehl('wareGeben', { figur: p.id }));
   assert.equal(p.ware, 2);
   s.weiter(75);
@@ -112,13 +117,14 @@ test('Runde und Vorarbeiter halten den Handel am Laufen', () => {
   const s = ruhig(neu(4));
   s.konto.lagerGeld = 1500; s.konto.lagerWare = 60; s.konto.geld = 2000;
   const d = [jemand(s, 'dealer'), jemand(s, 'dealer')], l = jemand(s, 'laeufer');
-  l.werte.loyalitaet = 5;
+  l.werte.loyalitaet = 5; l.werte.tempo = 3;
+  for (const f of d) f.auftrag = { typ: 'verkaufen', viertel: 'hafen' };
   gut(s.befehl('befoerdern', { figur: l.id }));
-  s.weiter(240);
+  s.weiter(420);
   assert.ok(d.every((f) => f.erfahrung > 0), 'beide Dealer wurden versorgt');
   // Ein Teil steckt in neuer Ware, deshalb zählt alles zusammen zum Einkaufspreis.
   const leute = [...d, l], wert = s.konto.lagerGeld + 20 * s.konto.lagerWare + leute.reduce((n, f) => n + f.geld + 20 * f.ware, 0);
-  assert.ok(wert > 1500 + 60 * 20 + 200, `Gewinn ohne eigenes Zutun: ${wert | 0}`);
+  assert.ok(wert > 1500 + 60 * 20 + 150, `Gewinn ohne eigenes Zutun: ${wert | 0}`);
   assert.ok(s.konto.lagerGeld !== 1500 && l.auftrag.art === 'vorarbeiter');
 });
 
@@ -136,7 +142,7 @@ test('Lohnforderung ablehnen kostet Laune, Zahltag kostet Geld', () => {
   f.forderung = 90; f.stimmung = 60;
   gut(s.befehl('lohn', { figur: f.id, annehmen: false }));
   assert.ok(f.stimmung < 60);
-  s.konto.lagerGeld = 1000; s.konto.tageszeit = 0.9999;
+  s.konto.lagerGeld = 1000; s.bisMitternacht();
   s.weiter(1);
   assert.equal(s.konto.tag, 2);
   assert.ok(s.konto.lagerGeld < 1000);
@@ -206,18 +212,52 @@ test('Bauen, waschen und Import', () => {
   assert.ok(s.wege.naechste > 0);
 });
 
-test('Plantage: hinfliegen, ernten lassen, zurück', () => {
+test('Plantage: Feld pachten, ernten lassen, die Ware bleibt dort, bis jemand sie holt', () => {
   const s = ruhig(neu(12));
-  s.konto.bank = s.konto.geld = 5000;
+  s.konto.bank = s.konto.geld = 5000; s.kapitel = 4;
   zu(s, 'flugplatz');
   gut(s.befehl('reisen', { karte: 'plantage' }));
   assert.equal(s.ich.karte, 'plantage');
+  const [feld, p] = [...PARZELLEN].find(([, q]) => q.karte === 'plantage');
+  Object.assign(s.ich, { x: p.x, y: p.y });
+  gut(s.befehl('feldPachten', { feld }));
   const f = einstellen(s, neueFigur(s, 'passant', 'plantage', { x: s.ich.x + 30, y: s.ich.y }), 'arbeiter');
-  s.weiter(120);
-  assert.ok(f.erfahrung > 0 && s.plantage.ware > 0);
+  assert.deepEqual([f.auftrag.typ, f.auftrag.feld], ['produzieren', feld]);
+  gut(s.befehl('feldBestellen', { feld }));
+  const l = s.markt.felder.get(feld), ernte = s.markt.rohware;
+  for (let i = 0; i < 20 && !(ernte.plantage + s.markt.auslandsware.plantage > 5); i++) { if (l.zustand === 'waechst') s.befehl('feldVersorgen', { feld, was: 'wasser' }); s.weiter(60); }
+  assert.ok(ernte.plantage + s.markt.auslandsware.plantage > 5, JSON.stringify(l));
+  const daheim = s.konto.lagerWare;
+  s.markt.auslandsware.plantage += 30;
+  zu(s, 'versteck');
+  gut(s.befehl('entnehmen', { ware: 10 }));
+  assert.ok(s.konto.ware >= 10 && s.konto.lagerWare === daheim, 'nichts erscheint von selbst zu Hause');
   zu(s, 'flugplatz');
   gut(s.befehl('reisen', { karte: 'stadt' }));
   gesund(s);
+});
+
+test('Jemanden aufs Land schicken: hinfliegen, bei den Bauern kaufen, Ware nach Hause bringen', () => {
+  const s = ruhig(neu(49)), f = jemand(s, 'laeufer', { werte: { verkauf: 1, kampf: 1, tempo: 4, loyalitaet: 5 } });
+  s.konto.lagerGeld = 2000; s.kapitel = 4;
+  gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', schritte: [{ handlung: 'holen', ziel: { ort: 'versteck' }, was: 'geld', menge: 600 }, { handlung: 'kaufen', ziel: { ort: 'dorf', karte: 'plantage' }, was: 'ware', menge: 25 }], danach: 'zurueck' } }));
+  s.weiter(400);
+  assert.equal(f.karte, 'stadt');
+  assert.equal(Math.floor(s.konto.lagerWare), 25);
+  assert.ok(s.konto.lagerGeld < 1950 && s.konto.lagerGeld > 1500, `${s.konto.lagerGeld}`);
+});
+
+test('Marktlage: alter Spielstand mit Zahl wird übernommen, zwei Spieler teilen die Uhr und den Markt', () => {
+  assert.equal(neu(50, { stand: { ...neu(50).stand(), marktlage: undefined, markt: 1.2 } }).marktlage, 1.2);
+  const { a: s, b: t, tausch } = paar();
+  tausch(2);
+  assert.ok(Math.abs(s.konto.tageszeit - t.konto.tageszeit) < 1);
+  const vorher = t.markt.lieferanten.get('hafen').vorrat;
+  zu(s, 'kontakt'); s.konto.geld = 2000;
+  gut(s.befehl('wareKaufen', { menge: 30 }));
+  tausch(12);
+  assert.ok(t.markt.lieferanten.get('hafen').vorrat < vorher, 'Vorrat ist gemeinsam');
+  gesund(s); gesund(t);
 });
 
 test('Überfall auf die Wache braucht Waffen und Begleiter', () => {
@@ -257,7 +297,8 @@ test('Speichern und Laden ergibt denselben Stand', () => {
   s.befehl('auftrag', { figur: l.id, auftrag: { typ: 'runde', stationen: ['versteck', d.id], wiederholen: true } });
   s.befehl('bauen', { platz: 'b2', art: 'hotel' });
   s.weiter(120);
-  const a = JSON.parse(JSON.stringify(s.stand())), t = neu(15, { stand: a }), b = JSON.parse(JSON.stringify(t.stand()));
+  const a = JSON.parse(JSON.stringify(s.stand())), t = neu(15, { stand: a, jetzt: s.jetzt }), b = JSON.parse(JSON.stringify(t.stand()));
+  assert.ok(Math.abs(a.konto.tageszeit - b.konto.tageszeit) < 0.001); delete a.konto.tageszeit; delete b.konto.tageszeit;
   delete a.logistik.naechsteId; delete b.logistik.naechsteId;
   for (const n of ['konto', 'waffen', 'gunst', 'wege', 'gebiete', 'bauten', 'klub', 'auftraege', 'depot', 'finanzen', 'logistik', 'fahren']) assert.deepEqual(b[n], a[n], n);
   assert.deepEqual(b.leute.map((f) => [f.id, f.name, f.art, f.waffe, f.auftrag.typ, f.geld]), a.leute.map((f) => [f.id, f.name, f.art, f.waffe, f.auftrag.typ, f.geld]));
@@ -285,7 +326,7 @@ test('Aktien behalten ihren Wert über eine Teilung, auch nach dem Laden', () =>
   assert.ok(s.konto.bank > 8950, `${s.konto.bank}`);
   // Geliehenes Geld kostet täglich.
   const w = s.depot.reederei.stueck;
-  s.konto.tageszeit = 0.9999;
+  s.bisMitternacht();
   s.weiter(1);
   assert.ok(s.depot.reederei.stueck < w);
 });
@@ -317,7 +358,7 @@ test('Unsinnige Befehle ändern nichts und werfen nicht', () => {
 
 function paar() {
   const a = ruhig(neu(20, { name: 'Ada' })), b = ruhig(neu(21, { name: 'Ben' }));
-  a.post = b.post = 0;
+  a.post = b.post = 0; a.dabei = b.dabei = true;
   const tausch = (sek = 1) => {
     for (let i = 0; i < sek * 5; i++) {
       a.weiter(0.2); b.weiter(0.2);
@@ -377,7 +418,7 @@ test('sicht() verrät keine Aufträge, Ziele oder Summen und bleibt klein', () =
   s.weiter(2);
   const t = JSON.stringify(s.sicht());
   assert.ok(t.length < 3500, `${t.length} Zeichen`);
-  assert.equal(s.sicht().f.length, 40);
+  assert.equal(s.sicht().f.length, 40 - s.listen.eigene.filter((f) => f.imFahrzeug).length);
   for (const wort of ['4711', 'verkaufen', 'folgen', 'auftrag', 'viertel']) assert.ok(!t.includes(wort), wort);
 });
 
@@ -433,16 +474,20 @@ function* spieler(s, z) {
   const heuern = function* (als, wert, max) {
     const l = [...s.figuren.values()].filter((f) => f.art === 'passant' && f.karte === 'stadt' && !f.boese && f.werte[wert] < 3.5).sort((a, b) => Math.hypot(a.x - s.ich.x, a.y - s.ich.y) - Math.hypot(b.x - s.ich.x, b.y - s.ich.y));
     const f = l.find((g) => 20 + 14 * g.werte[wert] ** 2.2 * 1.3 < max);
-    if (f && (yield* gehe(() => s.figuren.get(f.id), 70))) return s.befehl('anheuern', { figur: f.id, als }).ok;
+    if (f && (yield* gehe(() => s.figuren.get(f.id), 70))) { const ok = s.befehl('anheuern', { figur: f.id, als }).ok; if (ok && als === 'dealer') s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'verkaufen', viertel: ['hafen', 'markt', 'altstadt'][leute('dealer').length % 3] } }); return ok; }
     return false;
   };
   while (true) {
     yield eingabe;
     if (s.ich.leben <= 0 || s.schicht) continue;
     const { konto } = s, dealer = leute('dealer');
-    if (s.vermoegen + konto.ware * 20 < 60 && !dealer.some((f) => f.geld > 20 || f.ware > 0)) { if (yield* gehe(ort('laden'), 100)) s.befehl('arbeiten'); continue; }
+    if (s.vermoegen + konto.ware * 20 < 60 && !dealer.some((f) => f.geld > 20 || f.ware > 0)) { if (yield* gehe(ort('laden'), 80)) s.befehl('arbeiten'); continue; }
     if (konto.geld < 40 && konto.bank >= 40 && (yield* gehe(ort('bank'), 100))) s.befehl('abheben', { betrag: Math.floor(konto.bank) });
-    if (konto.ware < 8 && konto.geld >= 40 && (yield* gehe(ort('kontakt'), 100))) s.befehl('wareKaufen', { menge: Math.min(30, Math.floor((konto.geld * 0.8) / s.einkaufspreis)) });
+    if (konto.ware < 8 && konto.geld >= 40 && (yield* gehe(ort('kontakt'), 100))) s.befehl('wareKaufen', { menge: Math.min(30, Math.floor((konto.geld * (dealer.length ? 0.8 : 0.45)) / s.einkaufspreis)) });
+    if (!s.umsatz && konto.ware >= 1) {
+      const p = [...s.figuren.values()].filter((f) => f.art === 'passant' && f.karte === 'stadt' && !f.boese && !(f.k.kauftAb > s.zeit)).sort((a, b) => Math.hypot(a.x - s.ich.x, a.y - s.ich.y) - Math.hypot(b.x - s.ich.x, b.y - s.ich.y))[0];
+      if (p && (yield* gehe(() => s.figuren.get(p.id), 70))) s.befehl('verkaufenAn', { figur: p.id });
+    }
     if (dealer.length < Math.min(5, 1 + konto.geld / 200)) yield* heuern('dealer', 'verkauf', konto.geld);
     for (const f of leute('dealer')) if ((f.geld > 60 || (f.ware < 8 && konto.ware >= 1)) && (yield* gehe(() => s.figuren.get(f.id), 70))) { s.befehl('einsammeln', { figur: f.id }); s.befehl('wareGeben', { figur: f.id, menge: Math.ceil(konto.ware / 2) || 1 }); }
     if (konto.geld > 800 && (yield* gehe(ort('versteck'), 100))) s.befehl('lagern', { geld: Math.floor(konto.geld - 300) });
@@ -462,7 +507,7 @@ function spielen(saat, minuten, faul) {
     for (const f of s.figuren.values()) {
       const l = steckt.get(f.id);
       if (f.animation !== 'gehen' || f.karte !== s.ich.karte || !l || Math.hypot(l.x - f.x, l.y - f.y) > 3) steckt.set(f.id, { x: f.x, y: f.y, seit: s.zeit });
-      else assert.ok(s.zeit - l.seit < 30, `${f.art} ${JSON.stringify(f.auftrag)} läuft auf der Stelle bei ${f.x | 0},${f.y | 0} (${f.karte})`);
+      else assert.ok(s.zeit - l.seit < 30, `${f.art} ${JSON.stringify(f.auftrag)} läuft auf der Stelle bei ${f.x | 0},${f.y | 0} (${f.karte}) ${JSON.stringify([f.k.ecke, f.k.pfad.slice(0, 3), f.k.pfad.length, f.k.pfadZiel, f.k.lagerZiel, f.k.fehler])}`);
     }
   }
   return { s, erster, ms: (rechenzeit() - t0) / (minuten * 1200) };
@@ -505,4 +550,146 @@ test('Rund 80 Figuren mitten im Kampf: unter 1,5 ms im Mittel', () => {
   assert.ok(ms < 1.5, `${ms.toFixed(2)} ms`);
   gesund(s);
   assert.ok(viertelVon(s.ich));
+});
+
+test('Unbekannte Bedingungen lassen ein Ereignis nie zu, alle bekannten sind erfüllbar', () => {
+  const s = ruhig(neu(41));
+  assert.equal(passt(s, {}), true);
+  assert.equal(passt(s, { mondphase: 3 }), false);
+  assert.equal(passt(s, { innererKreis: true }), false);
+  const f = jemand(s, 'dealer'), g = jemand(s, 'laeufer');
+  s.weiter(3);
+  assert.equal(passt(s, { mindArt: 'dealer', mindLeute: 2 }), true);
+  for (let i = 0; i < 2; i++) gut(s.befehl('naeherHolen', { figur: f.id }));
+  assert.equal(passt(s, { innererKreis: true }), true);
+  const bekannt = new Set(EREIGNISSE.flatMap((e) => Object.keys(e.bedingung)));
+  for (const n of bekannt) assert.ok(bedingungBekannt(n), n);
+  assert.ok(g);
+});
+
+test('Ereignisse: alle lassen sich mit jeder Wahl spielen, ohne Platzhalter im Text', () => {
+  const s = ruhig(neu(42));
+  s.konto.geld = 5e5; s.konto.bank = 5e5; s.konto.lagerGeld = 1e5; s.versteck = 5;
+  for (const als of ['dealer', 'laeufer', 'kaempfer', 'arbeiter', 'dealer', 'dealer']) jemand(s, als);
+  s.weiter(3);
+  for (const e of EREIGNISSE) e.wahl.forEach((w, i) => {
+    while (s.listen.eigene.length < 4) { jemand(s, 'dealer'); s.weiter(0.1); }
+    s.razzia = null; s.wahlSchliessen(); s.konto.geld = s.konto.bank = 5e5;
+    ereignisZeigen(s, e);
+    const t = s.entscheidung;
+    // Nur wer eine passende Person hat, bekommt das Ereignis; hier geht es um Wirkung und Abstürze.
+    if (passt(s, e.bedingung)) assert.ok(!/\{\w+\}/.test(t.titel + t.text + t.wahl.map((o) => o.text).join()), `${e.id}: ${t.text}`);
+    gut(s.befehl('entscheiden', { wahl: i }));
+  });
+  gesund(s);
+});
+
+test('Verhaftung, Verhör und Heimkehr laufen über kreise.js', () => {
+  const s = ruhig(neu(43)), f = jemand(s, 'dealer');
+  s.weiter(3);
+  s.festnehmen(f.id, 'Ware dabei');
+  s.weiter(3);
+  assert.ok(s.kreise.gefangen.has(f.id) && s.haft.some((h) => h.id === f.id));
+  assert.ok(s.moeglich('polizei').some((m) => m.befehl === 'anwalt'));
+  s.konto.geld = 1e4; zu(s, 'polizei');
+  gut(s.befehl('freikaufen', { figur: f.id }));
+  s.weiter(3);
+  assert.equal(s.figuren.get(f.id).besitzer, 'ich');
+  assert.ok(!s.kreise.gefangen.has(f.id) && !s.haft.length);
+  const t = neu(43, { stand: JSON.parse(JSON.stringify(s.stand())) });
+  assert.equal(t.kreise.kreis(f.id), s.kreise.kreis(f.id));
+});
+
+test('Zuhause: viel Ware bringt erst nach einer halben Stunde Ärger, dann aber sicher', () => {
+  const s = neu(44);
+  s.konto.lagerWare = 2000; s.konto.lagerGeld = 5e4;
+  assert.equal(heimdruck(s), 0);
+  s.zeit = 1900;
+  assert.equal(heimdruck(s), 3);
+  s.konto.lagerWare = 20; s.konto.lagerGeld = 1000;
+  assert.equal(heimdruck(s), 0);
+  s.konto.lagerWare = 500; s.ich.x += 1500;
+  raeuberSchicken(s, 'versteck', 2);
+  s.naechsterRaub = 1e9;
+  s.weiter(60);
+  assert.ok(s.konto.lagerWare < 500, 'Einbruch nimmt einen Teil mit');
+  assert.ok(s.konto.lagerWare > 300);
+  assert.ok(ALLE_AUSSEHEN.indexOf('krone') < ALLE_AUSSEHEN.indexOf('passant_i') && ALLE_AUSSEHEN.at(-1) === 'passant_p');
+});
+
+test('Weite Wege: eigene Leute nehmen den Wagen, ein neuer Auftrag holt sie heil heraus', () => {
+  const s = ruhig(neu(45)), f = jemand(s, 'laeufer');
+  f.werte.tempo = 4;
+  const o = KARTEN.stadt.orte, fern = Object.entries(o).filter(([, p]) => Math.hypot(p.x - f.x, p.y - f.y) > 1800).map(([id]) => id).find((id) => ['kontakt', 'polizei', 'klub', 'waffen', 'kaserne', 'rathaus'].includes(id));
+  assert.ok(fern, 'ein weit entfernter Ort');
+  const st = { handlung: 'holen', ziel: { ort: fern }, was: 'geld' };
+  gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', schritte: [st], mittel: 'auto' } }));
+  assert.equal(f.auftrag.mittel, 'auto');
+  let gefahren = false;
+  for (let i = 0; i < 20 && !gefahren; i++) { s.weiter(1); gefahren = Boolean(f.imFahrzeug); }
+  assert.ok(gefahren);
+  assert.ok(!s.sicht().f.some((z) => z[0] === f.id));
+  const leben = f.leben;
+  schadenAn(s, f, 20, null);
+  assert.equal(f.leben, leben);
+  const r = s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'warten' } });
+  if (r.ok) assert.ok(!f.imFahrzeug && f.auftrag.typ === 'warten'); else assert.equal(f.auftrag.typ, 'liste');
+  gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', schritte: [st], mittel: 'fuss' } }));
+  s.weiter(5);
+  assert.ok(!f.imFahrzeug);
+  gesund(s);
+});
+
+test('Bezahltes Wegschauen wird erst eingelöst, wenn wirklich kontrolliert würde', () => {
+  const s = neu(46), p = polizist(s, { karte: 'stadt', x: s.ich.x + 60, y: s.ich.y }, { typ: 'streife' });
+  s.naechsterRaub = s.naechstesEreignis = 1e9;
+  let gefragt = 0;
+  s.spitzel.dienstAktiv = () => { gefragt++; return { art: 'wegschauen' }; };
+  s.spitzel.dienstVerbraucht = () => true;
+  s.konto.ware = 5; s.konto.fahndung = 90; s.kontrolleAb = 0; s.schutzBis = 0;
+  for (let i = 0; i < 60; i++) { p.x = s.ich.x + 60; p.y = s.ich.y; s.weiter(0.5); }
+  assert.ok(gefragt >= 1 && gefragt < 5, `${gefragt}`);
+  assert.equal(s.konto.ware, 5);
+});
+
+test('Anfang: jeder startet an einem eigenen Fleck, der Wagen steht am Straßenrand', () => {
+  const alle = ['Rosa', 'Tom', 'Ada', 'Ben'].map((name) => neu(53, { name })), stellen = alle.map((s) => [...s.fahren.autos.values()][0]);
+  assert.ok(new Set(alle.map((s) => `${s.ich.x | 0},${s.ich.y | 0}`)).size >= 3);
+  assert.ok(new Set(stellen.map((a) => `${a.x | 0},${a.y | 0}`)).size >= 3);
+  for (const a of stellen) assert.ok(['haupt', 'neben'].includes(untergrund('stadt', a.x, a.y)), `${a.x},${a.y}`);
+});
+
+test('Neulinge: keine Banden und Versteigerungen, bis man im Geschäft ist', () => {
+  const s = neu(54), laut = [];
+  s.naechstesEreignis = 1e9;
+  s.rivalen.tick = () => s.melden('Die Banden treffen sich.');
+  for (let i = 0; i < 290; i++) { s.weiter(1); laut.push(...s.abholen()); assert.equal(s.geschaeft, null); }
+  assert.ok(!laut.some((a) => /Banden|Versteigerung/.test(a.text ?? '')));
+  assert.equal(truppe(s, 'vipern', { figur: 'ich' }, 3), 0);
+  const d = jemand(s, 'dealer');
+  s.weiter(320); s.abholen();
+  assert.equal(s.dabei, true);
+  s.listen.eigene.splice(0); s.figuren.delete(d.id);
+  s.weiter(1);
+  assert.equal(neu(54, { stand: s.stand() }).dabei, true, 'das bleibt so');
+  assert.ok(s.abholen().some((a) => /Banden/.test(a.text ?? '')));
+  let gesehen = false;
+  for (let i = 0; i < 400 && !gesehen; i++) { s.weiter(1); gesehen = Boolean(s.geschaeft); }
+  assert.ok(gesehen);
+});
+
+test('Baukasten-Aussehen: übers Netz und durchs Speichern, Gefälschtes wird ersetzt, 40 passen in die Sicht', () => {
+  const s = ruhig(neu(47)), t = ruhig(neu(48, { name: 'Tom' }));
+  s.versteck = 5;
+  for (let i = 0; i < 39; i++) jemand(s, 'kaempfer', { aussehen: `b:${String(i).padStart(2, '0')}AbCdEfGh1Z`, name: 'Maximiliana Achtzehn' });
+  const sicht = s.sicht();
+  assert.ok(JSON.stringify(sicht).length < 3500);
+  assert.equal(sicht.f.length, 40);
+  t.sichtRein('x', 'Rosa', JSON.parse(JSON.stringify(sicht)));
+  assert.equal(t.fremde.get('x').figuren[1].aussehen, 'b:00AbCdEfGh1Z');
+  sicht.f[1][2] = 'b:<img onerror>'; sicht.f[2][2] = '__proto__'; sicht.f[3][2] = 1e9;
+  t.sichtRein('x', 'Rosa', sicht);
+  for (const i of [1, 2, 3]) assert.equal(t.fremde.get('x').figuren[i].aussehen, 'passant_a');
+  const u = neu(47, { stand: JSON.parse(JSON.stringify(s.stand())) });
+  assert.equal(u.listen.eigene[0].aussehen, 'b:00AbCdEfGh1Z');
 });

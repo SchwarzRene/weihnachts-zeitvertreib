@@ -1,7 +1,7 @@
 // Straßenkämpfe: wer gegen wen, Treffer, Umfallen, Beute.
 import { freieSicht } from './welt.js';
 import { EIGENE, SCHUTZ, WAFFEN, abstand, dollar, klemme, lebt, nah, rund, zahl } from './regeln-werte.js';
-import { entfernen, freierPunkt, gehen, hat, imWagen, istEigen, ort, punktIn, schaue, sieht, sprich, tempoVon, viertelVon } from './regeln-figuren.js';
+import { entfernen, freierPunkt, gehen, hat, hinkommen, imWagen, istEigen, ort, punktIn, schaue, sieht, sprich, tempoVon, viertelVon } from './regeln-figuren.js';
 import { einflussBewegen } from './regeln-gebiete.js';
 import { schussZeugen } from './regeln-passanten.js';
 import { hitzePlus, laerm } from './regeln-polizei.js';
@@ -110,6 +110,7 @@ export function schadenAn(s, f, schaden, von) {
     f.k.imFenster += schaden;
   }
   f.leben = rund(Math.max(0, f.leben - schaden), 1);
+  if (f.karte === 'stadt' && s.istBande(von?.besitzer) && (f === s.ich || istEigen(f))) bandeSchlaegtZu(s, viertelVon(f), von.besitzer);
   f.k.treffer = s.zeit;
   if (von?.id) f.k.gegner = von.id;
   if (s.zufall() < 0.2) sprich(s, f, 'getroffen', 2);
@@ -117,6 +118,14 @@ export function schadenAn(s, f, schaden, von) {
   if (vonMir && f.art === 'rivale') alarm(s, f);
   if (vonMir && (f.art === 'polizist' || f.art === 'soldat')) s.polizeiAlarm = s.zeit + 40;
   if (f.leben <= 0) umfallen(s, f, von, vonMir);
+}
+
+/** Damit spitzel.js Warnungen mit dem vergleicht, was wirklich geschah. */
+export function bandeSchlaegtZu(s, viertel, gruppe) {
+  const key = `angriff:${viertel}:${gruppe}`;
+  if ((s.gesehen.get(key) ?? 0) > s.zeit) return;
+  s.gesehen.set(key, s.zeit + 90);
+  s.spitzel.ereignis?.('angriff', { viertel, gruppe });
 }
 
 export const wuetend = (s, bande, menge) => { if (s.istBande(bande)) s.wut.set(bande, klemme((s.wut.get(bande) ?? 0) + menge, 0, 100)); };
@@ -138,9 +147,17 @@ export function beuteNehmen(s, f, von) {
 
 /** Kämpfer, Räuber und Rivalen können sterben und bleiben als Bündel liegen. */
 function sterben(s, f, von) {
+  const viertel = viertelVon(f);
+  if (istEigen(f)) s.kreise.ereignis('tot', { figur: f.id });
   entfernen(s, f);
-  if (von === 'ich') s.tote++;
-  hitzePlus(s, viertelVon(f), 5);
+  if (von === 'ich') {
+    s.tote++;
+    s.kreise.leumundPlus('tot');
+    s.kreise.ereignis('gewissen', { figuren: s.listen.eigene.filter((g) => nah(g, f, 500)).map((g) => g.id) });
+    const zeuge = [...s.figuren.values()].find((p) => p.art === 'passant' && !p.k.zivil && nah(p, f, 260));
+    if (zeuge) s.kreise.erinnern('zeuge', { figur: zeuge.id, name: zeuge.name, viertel });
+  }
+  hitzePlus(s, viertel, 5);
   if ((s.fahren.buendel?.size ?? 0) < 8) s.fahren.buendelNeu?.({ x: f.x, y: f.y, karte: f.karte, opfer: f.name, von });
 }
 
@@ -166,6 +183,8 @@ function umfallen(s, f, von, vonMir) {
   }
   if (!vonMir) return;
   s.zaehlen('kaempfe');
+  s.kreise.leumundPlus('gewalt', 0.5);
+  s.kreise.ereignis('tat', { figuren: s.listen.eigene.filter((g) => g.waffe !== 'keine' && nah(g, f, 420)).slice(0, 6).map((g) => g.id) });
   if (f.karte === 'stadt') { hitzePlus(s, viertelVon(f), 2); s.spitzel.ereignis?.('gewalt', { viertel: viertelVon(f) }); }
   const geld = Math.floor(f.geld), ware = Math.floor(f.ware);
   f.geld = f.ware = 0;
@@ -189,12 +208,12 @@ export function liegenTick(s, f) {
     const v = ort(f.karte, 'versteck'), p = freierPunkt(f.karte, v.x, v.y);
     f.x = p.x; f.y = p.y; f.leben = f.maxLeben; f.animation = 'stehen'; f.k.liegtSeit = undefined;
     s.schutzBis = s.zeit + SCHUTZ;
-    s.melden('Du wachst im Versteck auf. Alles, was hier lag, ist noch da.', 'info');
+    s.melden(`Du wachst ${f.karte === 'stadt' ? 'zu Hause' : 'im Unterschlupf'} auf. Alles, was hier lag, ist noch da.`, 'info');
   } else if (istEigen(f)) {
     if (dauer < 45) return;
     if (s.zufall() < 0.45) {
       if (!f.koffer) s.melden(`${f.name} hat es nicht geschafft.`, 'schlecht');
-      if (f.art === 'kaempfer' && f.karte === 'stadt') sterben(s, f, null); else entfernen(s, f);
+      if (f.art === 'kaempfer' && f.karte === 'stadt') sterben(s, f, null); else { s.kreise.ereignis('tot', { figur: f.id }); entfernen(s, f); }
     } else {
       aufstehen(s, f, 0.35);
       f.stimmung = Math.max(0, f.stimmung - 20);
@@ -274,7 +293,7 @@ function angreifenTick(s, f, dt, g) {
   }
   if (g) return kaempfen(s, f, dt, g);
   k.ziel ??= punktIn(s, 'stadt', a.viertel);
-  if (gehen(s, f, dt, k.ziel, tempoVon(f))) k.ziel = null;
+  if (hinkommen(s, f, dt, k.ziel, tempoVon(f))) k.ziel = null;
 }
 
 const feindIm = (s, viertel, f) => s.listen.feinde.find((g) => lebt(g) && nah(f, g, 900) && viertelVon(g) === viertel) ?? null;

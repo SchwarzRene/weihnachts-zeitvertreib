@@ -1,65 +1,55 @@
 // Verkauf, Importe, Löhne, Stimmung.
-import { KLUB, STAEDTE, STRASSE, WEGE, abstand, dollar, ganz, klemme, lebt, nah, rund } from './regeln-werte.js';
-import { entfernen, gehen, hat, imWagen, mitBeruf, ort, punktIn, sprich, tempoVon, viertelDaten, viertelVon, vorPlatz } from './regeln-figuren.js';
+import { KLUB, STAEDTE, WEGE, abstand, dollar, ganz, klemme, lebt, nah, rund } from './regeln-werte.js';
+import { entfernen, freierPunkt, gehen, hat, hinkommen, nachKarte, imWagen, mitBeruf, ort, punktIn, sprich, tempoVon, viertelVon, vorPlatz } from './regeln-figuren.js';
 import { einflussBewegen } from './regeln-gebiete.js';
-import { hitzePlus, razziaPlanen, stufe } from './regeln-polizei.js';
+import { hitzePlus, stufe } from './regeln-polizei.js';
 
-export const dealerMax = (f) => 15 + Math.round(f.werte.verkauf * 5);
-export const traglast = (f) => (f.art === 'dealer' ? dealerMax(f) : 20 + Math.round(f.werte.tempo * 10));
+export const dealerMax = (f) => 20 + Math.round(f.werte.verkauf * 8);
+export const traglast = (f) => (f.art === 'dealer' ? dealerMax(f) : 30 + Math.round(f.werte.tempo * 15));
 
-/** Straßenpreis je Paket: Lage, Marktlage, Gebietskontrolle, Exklusivrecht. */
-export function strassenpreis(s, viertel) {
-  const w = viertelDaten(viertel)?.wohlstand ?? 1, g = s.gebiete.get(viertel);
-  const recht = s.exklusiv && s.exklusiv.viertel === viertel && s.exklusiv.bis > s.zeit ? s.exklusiv.faktor : 1;
-  return STRASSE * (0.8 + 0.2 * w) * s.markt * (g?.besitzer === 'ich' ? 1.12 : 1) * recht;
-}
-
-/** Verkäufe eines Dealers, einmal pro Sekunde. `dichte` = Dealer im selben Viertel. */
-export function dealerSekunde(s, f, dichte) {
+/** Verkäufe eines Dealers, einmal pro Sekunde. Wie viele kommen und was sie zahlen, weiß markt.js. */
+export function dealerSekunde(s, f) {
   const { k } = f, v = f.auftrag.viertel;
-  if (f.auftrag.typ !== 'verkaufen' || f.karte !== 'stadt' || !k.amPlatz || k.flieht > s.zeit || f.ware < 1 || stufe(s, v) === 4) return;
-  const g = s.gebiete.get(v), w = viertelDaten(v)?.wohlstand ?? 1, h = s.hitze.get(v) ?? 0;
-  const lage = g?.besitzer === 'ich' ? 1.25 : g?.besitzer ? 0.8 : 1;
-  k.offen = (k.offen ?? 0) + 0.115 * (0.45 + 0.28 * f.werte.verkauf) * (0.85 + 0.15 * w) * lage * (0.6 + f.stimmung / 160) * (s.nacht ? 1.2 : 1)
-    * (s.logistik.kundschaft?.(v) || 1) * (1 - Math.max(0, h - 60) / 70) / (1 + 0.28 * (dichte - 1));
-  if (k.offen < 1) return;
-  const n = Math.min(Math.floor(k.offen), Math.floor(f.ware)), preis = strassenpreis(s, v) * (0.92 + s.zufall() * 0.16);
-  k.offen -= Math.floor(k.offen);
+  if (f.auftrag.typ !== 'verkaufen' || f.karte !== 'stadt' || !k.amPlatz || k.flieht > s.zeit || stufe(s, v) === 4) return;
+  // Wer neu anfängt, bringt ein paar Bekannte mit.
+  if (!f.erfahrung && f.ware >= 1) { f.erfahrung = 0.01; for (let i = 0; i < 10 + f.werte.verkauf * 8; i++) s.markt.handverkauf(v, 2); }
+  const { menge: n, preis, verbrauch } = s.markt.absatz(v, f, 1);
+  if (!n) return;
   const meins = preis * n * (1 - f.lohn / 100);
-  f.ware -= n;
+  f.ware = Math.max(0, rund(f.ware - verbrauch, 2));
   f.geld = rund(f.geld + meins, 2);
   f.erfahrung += n;
   f.werte.verkauf = rund(Math.min(5, f.werte.verkauf + 0.004 * n * (5.3 - f.werte.verkauf)), 4);
-  verkauft(s, n, meins, v, 1 + 0.15 * (dichte - 1));
+  verkauft(s, n, meins, v);
   if (nah(f, s.ich, 700)) s.effekt({ typ: 'geld', x: f.x, y: f.y - 50, text: `+${dollar(meins)}`, karte: f.karte });
 }
 
-export function verkauft(s, n, geld, viertel, dichte = 1) {
+export function verkauft(s, n, geld, viertel) {
   s.zaehlen('wareVerkauft', n);
   s.zaehlen('geldVerdient', geld);
   s.konto.ruf += n * 0.06;
   s.fahndungPlus(n * 0.05);
-  if (viertel) { einflussBewegen(s, viertel, n * 0.22); hitzePlus(s, viertel, n * 0.075 * dichte); }
+  if (viertel) { einflussBewegen(s, viertel, n * 0.22); hitzePlus(s, viertel, n * 0.055); }
 }
 
 /** Auftrag `verkaufen`: an einer Ecke im Viertel stehen, nie neben Schule oder Spielplatz. */
 export function verkaufenTick(s, f, dt) {
   const { k, auftrag: a } = f;
-  if (f.karte !== 'stadt') { f.animation = 'stehen'; k.amPlatz = false; return; }
+  if (f.karte !== 'stadt') { k.amPlatz = false; nachKarte(s, f, dt, 'stadt'); return; }
   // Leere Taschen: beim nächsten eigenen Lager selbst nachholen.
   if (f.ware < 2 && !k.lager && s.zeit >= (k.lagerZeit ?? 0)) { k.lagerZeit = s.zeit + 5; k.lager = naechstesLager(s, f); k.lagerZiel = null; }
   if (k.lager) {
     k.amPlatz = false;
     if (!(s.logistik.bestand?.get(k.lager) >= 1)) { k.lager = null; return; }
     k.lagerZiel ??= vorPlatz(k.lager);
-    if (!k.lagerZiel || gehen(s, f, dt, k.lagerZiel, tempoVon(f), 40)) { if (k.lagerZiel) f.ware += ganz(s.logistik.entnehmen?.(k.lager, dealerMax(f) - Math.floor(f.ware)), 0, 200, 0); k.lager = null; }
+    if (!k.lagerZiel || hinkommen(s, f, dt, k.lagerZiel, tempoVon(f), 40)) { if (k.lagerZiel) f.ware += ganz(s.logistik.entnehmen?.(k.lager, dealerMax(f) - Math.floor(f.ware)), 0, 200, 0); k.lager = null; }
     return;
   }
   if (!k.ecke || k.eckeIn !== a.viertel || s.zeit > k.eckeBis) {
     for (let i = 0; i < 6; i++) { k.ecke = punktIn(s, 'stadt', a.viertel); if (!s.schulNah({ ...k.ecke, karte: 'stadt' })) break; }
     k.eckeIn = a.viertel; k.eckeBis = s.zeit + 60 + s.zufall() * 80;
   }
-  if (gehen(s, f, dt, k.ecke, tempoVon(f) * 0.8)) k.amPlatz = !s.schulNah(f);
+  if (hinkommen(s, f, dt, k.ecke, tempoVon(f) * 0.8)) k.amPlatz = !s.schulNah(f);
   else if (viertelVon(f) !== a.viertel) k.amPlatz = false;
 }
 
@@ -73,30 +63,15 @@ export function naechstesLager(s, f) {
   return id;
 }
 
-/** Auftrag `produzieren`: in einem eigenen Gebäude oder auf der Plantage. */
+/** Auftrag `produzieren`: in einem eigenen Gebäude oder auf einem eigenen Feld. */
 export function produzierenTick(s, f, dt) {
   const { k, auftrag: a } = f;
-  if (a.platz) { if (f.karte === 'stadt') { if (k.platz !== a.platz) { k.platz = a.platz; k.arbeit = vorPlatz(a.platz); } if (k.arbeit) gehen(s, f, dt, k.arbeit, tempoVon(f), 40); } return; }
-  if (f.karte === 'stadt') {
-    if (gehen(s, f, dt, ort('stadt', 'flugplatz'), tempoVon(f), 50)) { const p = ort('plantage', 'flugplatz'); f.karte = 'plantage'; f.x = p.x; f.y = p.y; k.pfad.length = 0; k.platz = undefined; }
-    return;
-  }
-  const l = ort('plantage', 'labor');
-  if (k.platz !== 'labor') { k.platz = 'labor'; k.arbeit = { x: l.x + (s.zufall() - 0.5) * 70, y: l.y + s.zufall() * 20 }; }
-  k.amWerk = gehen(s, f, dt, k.arbeit, tempoVon(f), 45);
-}
-
-export function plantageSekunde(s) {
-  let n = 0;
-  for (const f of mitBeruf(s, 'arbeiter')) {
-    if (f.karte !== 'plantage' || !lebt(f) || f.auftrag.typ !== 'produzieren' || !f.k.amWerk) continue;
-    n += 0.03 * (0.6 + 0.14 * (f.werte.tempo + f.werte.loyalitaet));
-    f.erfahrung = rund(f.erfahrung + 0.02, 2);
-  }
-  const vorher = Math.floor(s.plantage.ware);
-  s.plantage.ware = Math.min(600, s.plantage.ware + n);
-  const neu = Math.floor(s.plantage.ware) - vorher;
-  if (neu > 0) s.zaehlen('produziert', neu, { karte: 'plantage' });
+  if (a.platz) { if (f.karte === 'stadt') { if (k.platz !== a.platz) { k.platz = a.platz; k.arbeit = vorPlatz(a.platz); } if (k.arbeit) hinkommen(s, f, dt, k.arbeit, tempoVon(f), 40); } return; }
+  const l = s.markt.felder.get(a.feld);
+  if (l?.besitzer !== 'ich') { f.auftrag = { typ: 'warten' }; return; }
+  if (!nachKarte(s, f, dt, l.karte)) { k.amWerk = false; return; }
+  if (k.platz !== a.feld || s.zeit > k.arbeitBis) { k.platz = a.feld; k.arbeitBis = s.zeit + 12 + s.zufall() * 20; k.arbeit = freierPunkt(l.karte, l.x + (s.zufall() - 0.5) * 220, l.y + (s.zufall() - 0.5) * 160); }
+  k.amWerk = gehen(s, f, dt, k.arbeit, tempoVon(f) * 0.7, 20) || abstand(f, l) < 200;
 }
 
 // --- Importe, Klub, Filialen ---
@@ -124,17 +99,18 @@ export function importeSekunde(s) {
 
 function liefern(s, art, w) {
   const { konto } = s, name = WEGE[art].name;
-  let extra = 0;
-  if (art === 'flugzeug') { extra = Math.floor(s.plantage.ware); s.plantage.ware -= extra; }
   const vorrat = konto.lagerWare + [...(s.logistik.bestand?.values() ?? [])].reduce((a, b) => a + b, 0), voll = vorrat > w.menge * 4;
-  let n = voll ? 0 : Math.min(w.menge, Math.floor((konto.lagerGeld * 0.6) / w.stueck));
-  if (n < 1 && !extra) { s.melden(voll ? `${name}: Lager voll, Lieferung verschoben.` : `${name}: zu wenig Bargeld im Versteck für die Lieferung.`, 'info'); return; }
-  konto.lagerGeld = rund(Math.max(0, konto.lagerGeld - n * w.stueck), 2);
-  n += extra;
+  // Der Preis hängt am Vorrat in Übersee, den sich alle teilen.
+  const angebot = s.markt.einkauf('uebersee', w.menge), stueck = Math.max(1, angebot.preis * (w.stueck / 14));
+  let n = voll ? 0 : Math.min(angebot.moeglich, Math.floor((konto.lagerGeld * 0.6) / stueck));
+  if (!voll && !angebot.moeglich) { s.melden(`${name}: Drüben war nichts mehr zu bekommen.`, 'info'); return; }
+  n = n && s.markt.entnehmen('uebersee', n);
+  if (n < 1) { s.melden(voll ? `${name}: Lager voll, Lieferung verschoben.` : `${name}: zu wenig Bargeld zu Hause für die Lieferung.`, 'info'); return; }
+  konto.lagerGeld = rund(Math.max(0, konto.lagerGeld - n * stueck), 2);
   const risiko = klemme(0.05 + konto.fahndung / 400 - (s.gunst.militaer > 0 ? 0.12 : 0) - s.gunst.politik * 0.015, 0.01, 0.3);
   if (!w.bahn && s.zufall() < risiko) { const weg = Math.ceil(n * 0.5); n -= weg; s.melden(`${name} kontrolliert: ${weg} Pakete beschlagnahmt.`, 'schlecht'); }
   if (n > 0 && s.logistik.ankunft?.(w.bahn ? 'landebahn' : WEGE[art].ort, n) === true) s.melden(`${name} ist da: ${n} Pakete warten auf einen Laster.`, 'gut');
-  else { konto.lagerWare += n; s.melden(`${name} ist da: ${n} Pakete liegen im Versteck.`, 'gut'); }
+  else { konto.lagerWare += n; s.melden(`${name} ist da: ${n} Pakete liegen bei dir zu Hause.`, 'gut'); }
 }
 
 export function geschaefteSekunde(s) {
@@ -155,9 +131,9 @@ export const stadtName = (n) => STAEDTE[n % STAEDTE.length] + (n >= STAEDTE.leng
 
 /** Dealer: Anteil in Prozent, in heißen Vierteln mit Gefahrenzulage. Alle anderen: Dollar am Tag. */
 export function lohnFuer(s, f) {
-  if (f.art === 'dealer') return Math.round(klemme(16 + f.werte.verkauf * 3 + (hat(f, 'gierig') ? 4 : 0) + Math.max(0, (s.hitze.get(f.auftrag.viertel) ?? 0) - 40) / 8, 15, 45));
+  if (f.art === 'dealer') return Math.round(klemme(5 + f.werte.verkauf * 3 + (hat(f, 'gierig') ? 4 : 0) + Math.max(0, (s.hitze.get(f.auftrag.viertel) ?? 0) - 40) / 8, 6, 40));
   const kaempfer = f.art === 'kaempfer', w = kaempfer ? f.werte.kampf : f.werte.tempo;
-  return Math.round((kaempfer ? 18 : 12) + w * (kaempfer ? 14 : 9) + (f.vorarbeiter ? 40 : 0));
+  return Math.round((kaempfer ? 36 : 24) + w * (kaempfer ? 28 : 18) + (f.vorarbeiter ? 80 : 0));
 }
 
 /** Zahltag um Mitternacht: erst aus dem Versteck, dann aus der Tasche, immer bar. */
@@ -173,13 +149,14 @@ export function zahltag(s) {
       konto.lagerGeld = rund(konto.lagerGeld - a, 2); konto.geld = Math.max(0, rund(konto.geld - (lohn - a), 2));
       summe += lohn;
       f.stimmung = Math.min(100, f.stimmung + 4);
-    } else { offen++; f.stimmung = Math.max(0, f.stimmung - 25); }
+    } else { offen++; f.stimmung = Math.max(0, f.stimmung - 25); s.kreise.erinnern('betrogen', { figur: f.id, name: f.name }); }
   }
+  if (offen) s.kreise.leumundPlus('saeumig'); else if (summe) s.kreise.leumundPlus('zahltag');
   if (summe) s.melden(`Zahltag: ${dollar(summe)} Lohn ausgezahlt.`, 'info');
   if (offen) s.melden(`${offen} ${offen === 1 ? 'Person hat' : 'Leute haben'} keinen Lohn bekommen. Das wird sich rächen.`, 'schlecht');
 }
 
-/** Alle 10 Sekunden: Laune, Lohnforderungen, Weglaufen, Verrat. */
+/** Alle 10 Sekunden: Laune, Lohnforderungen, Weglaufen. Verrat entscheidet kreise.js. */
 export function launePruefen(s) {
   for (const f of [...s.listen.eigene]) {
     if (!lebt(f) || imWagen(f)) continue;
@@ -190,21 +167,14 @@ export function launePruefen(s) {
     if (f.leben < f.maxLeben && s.zeit - k.treffer > 12) f.leben = Math.min(f.maxLeben, f.leben + 8);
     f.stimmung = rund(klemme(f.stimmung, 0, 100), 2);
     const soll = lohnFuer(s, f);
-    if (!f.forderung && s.zeit > (k.lohnAb ?? 0) && soll >= f.lohn + (f.art === 'dealer' ? 2 : 5) && s.zufall() < 0.25) {
-      f.forderung = Math.round(soll * (hat(f, 'gierig') ? 1.1 : 1));
+    if (!f.forderung && s.zeit > (k.lohnAb ?? 0) && soll >= f.lohn + (f.art === 'dealer' ? 2 : 10) && s.zufall() < 0.25) {
+      f.forderung = Math.round(soll * (hat(f, 'gierig') ? 1.1 : 1) * s.kreise.wirkung.forderung);
       k.fordertSeit = s.zeit;
       sprich(s, f, 'gier', 6);
       s.melden(`${f.name} will mehr: ${f.art === 'dealer' ? `${f.forderung} % Anteil` : `${f.forderung} $ am Tag`}.`, 'info');
     }
     if (f.stimmung < 32 && !k.gewarnt) { k.gewarnt = true; s.melden(`${f.name} ist unzufrieden. Zeit für eine Prämie oder ein gutes Wort.`, 'info'); } else if (f.stimmung > 45) k.gewarnt = false;
-    if (hat(f, 'verraeter') && f.stimmung < 42 && s.zufall() < 0.025) {
-      s.fahndungPlus(18);
-      if (f.auftrag.viertel) hitzePlus(s, f.auftrag.viertel, 10);
-      s.spitzel.ereignis?.('verrat', { figur: f.id });
-      s.melden(`${f.name} ist untergetaucht. Man munkelt, bei der Polizei.`, 'schlecht');
-      entfernen(s, f);
-      if (s.zufall() < 0.5) razziaPlanen(s);
-    } else if (!hat(f, 'treu') && ((f.stimmung < 22 && s.zufall() < 0.07) || (hat(f, 'gierig') && f.art === 'dealer' && f.geld > 700 && s.zufall() < 0.02))) {
+    if (!hat(f, 'treu') && ((f.stimmung < 22 && s.zufall() < 0.07) || (hat(f, 'gierig') && f.art === 'dealer' && f.geld > 700 && s.zufall() < 0.02))) {
       s.melden(`${f.name} ist abgehauen${f.geld >= 1 || f.ware >= 1 ? `, mit ${dollar(f.geld)} und ${Math.floor(f.ware)} Paketen` : ''}.`, 'schlecht');
       entfernen(s, f);
     }
@@ -213,7 +183,7 @@ export function launePruefen(s) {
 
 /** Neuer Tag: Marktlage ändert sich. */
 export function markttag(s) {
-  s.markt = rund(klemme(s.markt + (s.zufall() - 0.5) * 0.24 + (1 - s.markt) * 0.4, 0.8, 1.25), 2);
-  if (s.markt > 1.12) s.melden('Die Nachfrage ist hoch, die Preise steigen.', 'gut');
-  else if (s.markt < 0.9) s.melden('Der Markt ist überschwemmt, die Preise fallen.', 'info');
+  s.marktlage = rund(klemme(s.marktlage + (s.zufall() - 0.5) * 0.24 + (1 - s.marktlage) * 0.4, 0.8, 1.25), 2);
+  if (s.marktlage > 1.12) s.melden('Die Nachfrage ist hoch, die Preise steigen.', 'gut');
+  else if (s.marktlage < 0.9) s.melden('Der Markt ist überschwemmt, die Preise fallen.', 'info');
 }

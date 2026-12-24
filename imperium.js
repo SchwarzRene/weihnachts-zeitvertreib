@@ -1,20 +1,22 @@
 // Die ganze Simulation eines Spielers. Ohne DOM, ohne Netz. Die Regeln stehen nach Themen in regeln-*.js.
-import { KARTEN } from './welt.js';
+import { KARTEN, startpunkt } from './welt.js';
 import { Logistik } from './logistik.js';
 import { Fahren } from './fahren.js';
-import { Finanzen } from './bank.js';
+import { Finanzen, wuerfel } from './bank.js';
 import { Rivalen } from './rivalen.js';
 import { Spitzel } from './spitzel.js';
+import { Kreise } from './kreise.js';
+import { Markt } from './markt.js';
 import { AKTIEN } from './boerse.js';
-import { BAUTEN, EIGENE, EINKAUF, HEBEL, KLUB, ORT_NAH, PLATZ_FLUG, SCHUTZ, START, TAG, VERSTECK, WAFFEN, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './regeln-werte.js';
-import { ALLE_AUSSEHEN, MERKMALE, WERTE, entfernen, freierPunkt, ichBewegen, imWagen, neuerKopf, ort, punktIn, stadtviertel, viertelName, viertelVon } from './regeln-figuren.js';
+import { BAUTEN, EIGENE, HEBEL, KLUB, ORT_NAH, PLATZ_FLUG, SCHUTZ, START, TAG, VERSTECK, WAFFEN, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './regeln-werte.js';
+import { ALLE_AUSSEHEN, amBordstein, aussehenPruefen, MERKMALE, WERTE, entfernen, freierPunkt, ichBewegen, imWagen, istEigen, neuerKopf, ort, punktIn, stadtviertel, viertelName, viertelVon } from './regeln-figuren.js';
 import { passantTick, passantenPflegen } from './regeln-passanten.js';
 import { kaempferTick, liegenTick, listenBauen, notwehr, selbstverteidigung } from './regeln-kampf.js';
 import { gebieteSekunde, verlieren } from './regeln-gebiete.js';
 import { raeuberTick, raubSekunde, rivaleTick, truppe, wachenPflegen } from './regeln-gefahr.js';
-import { einsatzDa, fahndungAbbauen, geplant, geschmiert, hitzePlus, hitzeRunde, laerm, polizeiSekunde, polizistTick, stufe, ueberfallSekunde } from './regeln-polizei.js';
-import { dealerSekunde, geschaefteSekunde, importeSekunde, launePruefen, markttag, plantageSekunde, produzierenTick, verkaufenTick, zahltag } from './regeln-handel.js';
-import { ausfuehren, listeTick, schrittPruefen, verfolgenTick } from './regeln-handlungen.js';
+import { einsatzDa, fahndungAbbauen, geplant, geschmiert, hitzePlus, hitzeRunde, laerm, polizeiSekunde, polizistTick, razziaPlanen, stufe, ueberfallSekunde, verhaften } from './regeln-polizei.js';
+import { dealerSekunde, geschaefteSekunde, importeSekunde, launePruefen, markttag, produzierenTick, verkaufenTick, zahltag } from './regeln-handel.js';
+import { MITTEL, ausfuehren, listeTick, schrittPruefen, spaehen, verfolgenTick } from './regeln-handlungen.js';
 import { bandeBietet, depotAufloesen, depotSekunde, depotTag, depotwert, geschaeftSekunde, schichtTick, tischlimit } from './regeln-geld.js';
 import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from './regeln-bauten.js';
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './regeln-geschichte.js';
@@ -32,6 +34,9 @@ export class Imperium {
     this.zufall = zufall;
     this.jetzt = jetzt;
     this.neu = !g.version;
+    // Eine Uhr für alle im Raum: aus echter Zeit und Saat.
+    this._versatz = wuerfel(`${this.saat}|uhr`);
+    this._spieltag = Math.floor(this.uhr);
     // Seitenwechsel: Nach dem Laden gilt kurz der gemeinsame Stand mehr als der eigene.
     this.zeit = zahl(g.zeit, 0, 1e9, 0);
     this.geladenBis = this.zeit + 15;
@@ -42,6 +47,7 @@ export class Imperium {
     this.listen = { eigene: [], feinde: [] };
     this._ausgabe = []; this._ereignisse = []; this._wahl = null; this._boni = {}; this._vermoegen = { bis: -1, wert: 0 };
     for (const n of ['krieg', 'alarm', 'druck', 'nachschub', 'gesehen', 'laermpegel', 'hitzeDelta', 'forderungen', 'geplantesMilitaer', 'geteilt', 'getroffen', 'raten', 'gebote', 'gesehenBis']) this[n] = new Map();
+    this.bekannte = new Map();   // wer für mich arbeitet oder gearbeitet hat: { id, name, aussehen }
     this.geaendert = new Set();
     this.einsaetze = []; this.vermisst = [];
     Object.assign(this, { polizeiAlarm: 0, schreckZeit: 0, ueberfall: null, razzia: null, schicht: null, geschaeft: null, letztesGeschaeft: null, gebotTakt: 0, hitzeSenden: this.zeit + 20, dorfAb: 0, drohenAb: 0, waffenZu: 0, kontrolleAb: this.zeit + 20, steuerAb: this.zeit + 200, exklusiv: null, umsatz: 0, kapitel: 1 });
@@ -51,9 +57,12 @@ export class Imperium {
     this.#laden(g);
     this.logistik = new Logistik(this, istObjekt(g.logistik) ? g.logistik : null);
     this.fahren = new Fahren(this, istObjekt(g.fahren) ? g.fahren : null);
+    if (!istObjekt(g.fahren)) amBordstein(this);
+    this.markt = new Markt(this, istObjekt(g.markt) ? g.markt : null);
     this.finanzen = new Finanzen(this, istObjekt(g.finanzen) ? g.finanzen : null);
     this.rivalen = new Rivalen(this, istObjekt(g.rivalen) ? g.rivalen : null);
     this.spitzel = new Spitzel(this, istObjekt(g.spitzel) ? g.spitzel : null);
+    this.kreise = new Kreise(this, istObjekt(g.kreise) ? g.kreise : null);
     this.#leuteLaden(g);
     listenBauen(this);
     auftraegeAnlegen(this, istObjekt(g.auftraege) ? g.auftraege : {});
@@ -70,11 +79,12 @@ export class Imperium {
     const k = istObjekt(g.konto) ? g.konto : {}, geld = (n, sonst = 0) => rund(zahl(k[n], 0, 1e13, sonst), 2);
     this.konto = {
       geld: geld('geld', this.neu ? START.geld : 0), ware: ganz(k.ware, 0, 1e6, 0), bank: geld('bank', this.neu ? START.bank : 0), lagerGeld: geld('lagerGeld'), lagerWare: zahl(k.lagerWare, 0, 1e7, 0),
-      fahndung: zahl(k.fahndung, 0, 100, 0), ansehen: zahl(k.ansehen, 0, 100, 10), ruf: zahl(k.ruf, 0, 1e9, 0), tag: ganz(k.tag, 1, 1e6, 1), tageszeit: zahl(k.tageszeit, 0, 0.9999, 0.3),
+      fahndung: zahl(k.fahndung, 0, 100, 0), ansehen: zahl(k.ansehen, 0, 100, 10), ruf: zahl(k.ruf, 0, 1e9, 0), tag: ganz(k.tag, 1, 1e6, 1), tageszeit: this.uhr % 1,
     };
     this.umsatz = zahl(g.umsatz, 0, 1e13, 0);
     this.kapitel = ganz(g.kapitel, 1, 99, 1);
-    this.markt = zahl(g.markt, 0.8, 1.25, 1);
+    this.dabei = g.dabei === true;   // erst wer im Geschäft ist, hört von Banden, Versteigerungen und Schutzgeld
+    this.marktlage = zahl(g.marktlage ?? g.markt, 0.8, 1.25, 1);
     this.schichten = ganz(g.schichten, 0, 1e6, 0); this.bestochen = ganz(g.bestochen, 0, 1e6, 0); this.tote = ganz(g.tote, 0, 1e6, 0);
     this.filialen = ganz(g.filialen, 0, 500, 0); this.versteck = ganz(g.versteck, 0, VERSTECK.length - 1, 0); this.baurabatt = zahl(g.baurabatt, 0, 0.5, 0); this.gewaschenHeute = zahl(g.gewaschenHeute, 0, 1e12, 0);
     this.waffen = Object.fromEntries(['messer', 'pistole', 'mp'].map((w) => [w, ganz(g.waffen?.[w], 0, 9999, 0)]));
@@ -82,7 +92,6 @@ export class Imperium {
     this.wege = { boot: ganz(g.wege?.boot, 0, 3, 0), flugzeug: ganz(g.wege?.flugzeug, 0, 3, 0), naechste: 0, menge: 0 };
     this.lieferung = { boot: zahl(g.lieferung?.boot, 0, 600, 60), flugzeug: zahl(g.lieferung?.flugzeug, 0, 600, 60) };
     this.klub = { stufe: ganz(g.klub?.stufe, 0, KLUB.length, 0), kasse: zahl(g.klub?.kasse, 0, 1e5, 0) };
-    this.plantage = { ware: zahl(g.plantage?.ware, 0, 600, 0) };
     this.klan = text(g.klan, 16) || null;
     this.wut = new Map(['vipern', 'krone', 'docks'].map((b) => [b, zahl(g.wut?.[b], 0, 100, 0)]));
     this.sauberTage = (Array.isArray(g.sauber) ? g.sauber : []).slice(-5).map((n) => zahl(n, 0, 1e12, 0));
@@ -111,7 +120,7 @@ export class Imperium {
       if (!platzDaten(id) || !istObjekt(b) || typeof b.art !== 'string' || !Object.hasOwn(BAUTEN, b.art) || (b.art === 'landebahn') !== (id === PLATZ_FLUG)) continue;
       this.bauten.set(id, { art: b.art, stufe: ganz(b.stufe, 1, 3, 1), besitzer: b.besitzer === 'ich' || this.istBande(b.besitzer) ? b.besitzer : spielername(b.besitzer), schaden: zahl(b.schaden, 0, 1, 0), fertigIn: zahl(b.fertigIn, 0, 200, 0), ...(b.produktion === true && { produktion: true }) });
     }
-    const i = istObjekt(g.ich) ? g.ich : {}, karte = typeof i.karte === 'string' && Object.hasOwn(KARTEN, i.karte) ? i.karte : 'stadt', v = ort(karte, 'versteck');
+    const i = istObjekt(g.ich) ? g.ich : {}, karte = typeof i.karte === 'string' && Object.hasOwn(KARTEN, i.karte) ? i.karte : 'stadt', v = startpunkt(karte, this.name);
     const p = freierPunkt(karte, zahl(i.x, 0, 1e5, v.x), zahl(i.y, 0, 1e5, v.y));
     this.ich = {
       id: 'ich', art: 'spieler', aussehen: ALLE_AUSSEHEN.slice(0, 4).includes(i.aussehen) ? i.aussehen : ALLE_AUSSEHEN[[...this.name].reduce((a, c) => a + c.charCodeAt(0), 0) % 4], name: this.name, karte, x: p.x, y: p.y, richtung: 'unten', animation: 'stehen',
@@ -126,7 +135,7 @@ export class Imperium {
 
   #person(r) {
     return {
-      id: typeof r.id === 'string' && /^n\d{1,9}$/.test(r.id) ? r.id : `n${++this.nummer}`, art: r.art, aussehen: ALLE_AUSSEHEN.includes(r.aussehen) ? r.aussehen : 'passant_a', name: text(r.name, 40) || 'Jemand',
+      id: typeof r.id === 'string' && /^n\d{1,9}$/.test(r.id) ? r.id : `n${++this.nummer}`, art: r.art, aussehen: aussehenPruefen(r.aussehen), name: text(r.name, 40) || 'Jemand',
       werte: Object.fromEntries(WERTE.map((w) => [w, zahl(r.werte?.[w], 1, 5, 2)])), merkmale: (Array.isArray(r.merkmale) ? r.merkmale : []).filter((m) => MERKMALE.includes(m)).slice(0, 2), erfahrung: zahl(r.erfahrung, 0, 1e7, 0), lohn: ganz(r.lohn, 0, 1000, 20),
     };
   }
@@ -144,7 +153,7 @@ export class Imperium {
     const liste = (Array.isArray(g.leute) ? g.leute : []).filter((r) => istObjekt(r) && EIGENE.includes(r.art)).slice(0, 60);
     for (const r of liste) {
       const maxLeben = zahl(r.maxLeben, 50, 250, 100);
-      this.#aufstellen(r, { besitzer: 'ich', maxLeben, leben: zahl(r.leben, 1, maxLeben, maxLeben), waffe: typeof r.waffe === 'string' && Object.hasOwn(WAFFEN, r.waffe) ? r.waffe : 'keine', ware: ganz(r.ware, 0, 5000, 0), geld: zahl(r.geld, 0, 1e9, 0), stimmung: zahl(r.stimmung, 0, 100, 60), forderung: ganz(r.forderung, 0, 1000, 0), vorarbeiter: r.vorarbeiter === true && r.art === 'laeufer', vorab: zahl(r.vorab, 0, 1e6, 0), ...(istObjekt(r.kiste) && { kiste: Object.fromEntries(['messer', 'pistole', 'mp'].map((w) => [w, ganz(r.kiste[w], 0, 99, 0)])) }) });
+      this.#aufstellen(r, { besitzer: 'ich', maxLeben, leben: zahl(r.leben, 1, maxLeben, maxLeben), waffe: typeof r.waffe === 'string' && Object.hasOwn(WAFFEN, r.waffe) ? r.waffe : 'keine', ware: ganz(r.ware, 0, 5000, 0), geld: zahl(r.geld, 0, 1e9, 0), stimmung: zahl(r.stimmung, 0, 100, 60), forderung: ganz(r.forderung, 0, 1000, 0), vorarbeiter: r.vorarbeiter === true && r.art === 'laeufer', vorab: zahl(r.vorab, 0, 1e6, 0), ...(r.mitwisser === true && { mitwisser: true }), ...(r.frei && { frei: ganz(r.frei, 0, 1e6, 0) }), ...(istObjekt(r.kiste) && { kiste: Object.fromEntries(['messer', 'pistole', 'mp'].map((w) => [w, ganz(r.kiste[w], 0, 99, 0)])) }) });
     }
     for (const r of (Array.isArray(g.quellen) ? g.quellen : []).filter(istObjekt).slice(0, 12)) {
       const f = this.#aufstellen({ ...r, art: 'passant' }, { auftrag: { typ: 'bummeln' }, haushalt: r.id }), p = { x: f.x, y: f.y };
@@ -158,16 +167,17 @@ export class Imperium {
       if (a.typ === 'mitfahren' && this.logistik.fahrzeuge?.has(a.fahrzeug)) f.auftrag = { typ: 'mitfahren', fahrzeug: a.fahrzeug };
       else if (a.typ === 'liste') {
         const schritte = (Array.isArray(a.schritte) ? a.schritte : []).slice(0, 40).map(schrittPruefen).filter(Boolean), art = ['runde', 'vorarbeiter'].includes(a.art) && f.art === 'laeufer' ? a.art : undefined;
-        if (schritte.length || art === 'vorarbeiter') f.auftrag = { typ: 'liste', ...(art && { art }), schritte, i: ganz(a.i, 0, schritte.length, 0), wiederholen: a.wiederholen === true, danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true, pause: zahl(a.pause, 0, 30 * TAG, 0) };
+        if (schritte.length || art === 'vorarbeiter') f.auftrag = { typ: 'liste', ...(art && { art }), schritte, i: ganz(a.i, 0, schritte.length, 0), wiederholen: a.wiederholen === true, danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true, ...(MITTEL.includes(a.mittel) && { mittel: a.mittel }), ...(a.verteilt === true && { verteilt: true }), pause: zahl(a.pause, 0, 30 * TAG, 0) };
       } else { const b = auftragPruefen(this, f, a); if (typeof b !== 'string') f.auftrag = b; }
     }
   }
 
   /** Jemand kommt aus der Haft zurück. */
   zurueck(h) {
+    if (this.figuren.get(h.id)?.besitzer === 'ich') return this.figuren.get(h.id);
     const f = this.#aufstellen({ ...h, karte: 'stadt', ...ort('stadt', 'polizei') }, { besitzer: 'ich', stimmung: 70 });
     f.maxLeben = f.leben = Math.round(80 + f.werte.kampf * 10);
-    f.werte.loyalitaet = Math.min(5, f.werte.loyalitaet + 0.5);
+    f.frei = this.konto.tag;
     listenBauen(this);
     return f;
   }
@@ -179,16 +189,23 @@ export class Imperium {
     if (!dt) return;
     const { konto, ich } = this, dx = zahl(eingabe?.dx, -1, 1, 0), dy = zahl(eingabe?.dy, -1, 1, 0), vorher = this.zeit;
     this.zeit += dt;
-    konto.tageszeit += dt / TAG;
-    if (konto.tageszeit >= 1) { konto.tageszeit -= 1; this.#neuerTag(); }
+    const uhr = this.uhr, spieltag = Math.floor(uhr);
+    konto.tageszeit = uhr - spieltag;
+    // Nach einer Pause wird nur ein Tag abgerechnet, nicht jeder verschlafene.
+    if (spieltag > this._spieltag) this.#neuerTag();
+    this._spieltag = spieltag;
     this.wegBudget = 1;
     this.fahren.tick(dt, { dx, dy, vollgas: eingabe?.vollgas === true });
-    if (lebt(ich) && !this.schicht && !this.fahren.auto && !this.fahren.gesperrt) ichBewegen(this, dt, dx, dy);
+    if (lebt(ich) && !this.schicht && !this.fahren.auto && !ich.imFahrzeug && !this.fahren.gesperrt) ichBewegen(this, dt, dx, dy);
     schichtTick(this, dt);
     this.logistik.tick(dt);
+    this.markt.tick(dt);
     this.finanzen.tick(dt);
+    this._leise = !this.dabei;
     this.rivalen.tick(dt);
+    this._leise = false;
     this.spitzel.tick(dt);
+    this.kreise.tick(dt);
     listenBauen(this);
     for (const f of this.figuren.values()) this.#figurTick(f, dt);
     fremdeBewegen(this, dt);
@@ -201,7 +218,8 @@ export class Imperium {
     const { k } = f;
     if (f.spruch && this.zeit > k.spruchBis) f.spruch = '';
     if (f.leben <= 0 || (f.animation === 'liegen' && f.art !== 'passant')) return liegenTick(this, f);
-    if (f === this.ich || imWagen(f)) return;
+    if (f === this.ich) return;
+    if (imWagen(f)) { f.animation = 'stehen'; return; }
     switch (f.art) {
       case 'passant': if (f.karte === this.ich.karte) passantTick(this, f, dt); return;
       case 'raeuber': return raeuberTick(this, f, dt);
@@ -222,13 +240,12 @@ export class Imperium {
     const { konto, ich } = this;
     switch (teil) {
       case 0: {
-        const dichte = new Map();
-        for (const f of this.listen.eigene) if (f.art === 'dealer' && f.k.amPlatz) dichte.set(f.auftrag.viertel, (dichte.get(f.auftrag.viertel) ?? 0) + 1);
         for (const f of this.listen.eigene) {
-          if (f.art === 'dealer') dealerSekunde(this, f, dichte.get(f.auftrag.viertel) ?? 1);
+          if (f.art === 'dealer') dealerSekunde(this, f);
+          if (f.auftrag.spaeht) spaehen(this, f);
           f.koffer = f.auftrag.typ === 'liste' && f.geld >= 200;
         }
-        geschaefteSekunde(this); plantageSekunde(this);
+        geschaefteSekunde(this);
         return;
       }
       case 1: gebieteSekunde(this); fahndungAbbauen(this, 1); return;
@@ -236,8 +253,10 @@ export class Imperium {
       case 3: raubSekunde(this); wachenPflegen(this); return;
       case 4: importeSekunde(this); bautenSekunde(this); return;
       case 5: passantenPflegen(this); return;
-      case 6: auftraegePruefen(this); ereignisSekunde(this); return;
-      case 7: depotSekunde(this); geschaeftSekunde(this); return;
+      case 6: for (const f of this.listen.eigene) if (!this.bekannte.has(f.id)) this.bekannte.set(f.id, { id: f.id, name: f.name, aussehen: f.aussehen }); auftraegePruefen(this); ereignisSekunde(this); return;
+      case 7:
+        if (!this.dabei && this.zeit >= 600 && (this.listen.eigene.some((f) => f.art === 'dealer') || this.vermoegen >= 1000)) this.dabei = true;
+        depotSekunde(this); geschaeftSekunde(this); return;
       case 8:
         if (sekunde % 5 === 0) { hitzeRunde(this, 5); druckSenden(this); this._boni = this.finanzen.boni?.() ?? {}; }
         if (sekunde % 10 === 0) launePruefen(this);
@@ -261,7 +280,8 @@ export class Imperium {
     this.sauberHeute = 0;
     this.gewaschenHeute = 0;
     depotTag(this);
-    this.finanzen.neuerTag?.(); this.rivalen.neuerTag?.(); this.spitzel.neuerTag?.();
+    this.markt.neuerTag();
+    this.finanzen.neuerTag?.(); this.rivalen.neuerTag?.(); this.spitzel.neuerTag?.(); this.kreise.neuerTag();
     this.kasseOffen = false;
     this.ansehenPlus(this._boni.ansehen ?? 0);
     markttag(this);
@@ -271,10 +291,13 @@ export class Imperium {
   // --- Abgeleitete Werte ---
 
   get tagDauer() { return TAG; }
+  /** Spieltage seit Beginn aller Zeiten, für den ganzen Raum gleich; die Nachkommastellen sind die Tageszeit. */
+  get uhr() { return zahl(this.jetzt(), 0, 1e15, 0) / 1000 / TAG + this._versatz; }
+  get kannAusland() { return this.markt.anzahlFelder > 0 || this.kapitel >= 4; }
   get nacht() { return this.konto.tageszeit < 0.22 || this.konto.tageszeit > 0.86; }
-  get angreifbar() { return lebt(this.ich) && !this.schicht && !this.fahren?.auto && this.zeit >= this.schutzBis; }
+  get angreifbar() { return lebt(this.ich) && !this.schicht && !this.fahren?.auto && !this.ich.imFahrzeug && this.zeit >= this.schutzBis; }
   get haerte() { return this.zeit / 1200 + Math.log10(1 + this.umsatz / 1000); }
-  get einkaufspreis() { return rund(EINKAUF * (0.85 + 0.15 * this.markt) * (1 - Math.min(0.15, this.konto.ruf / 5000)), 1); }
+  get einkaufspreis() { return rund(this.markt.lieferanten.get('hafen').preis * (this.kreise?.wirkung.preis ?? 1), 1); }
   get maxWare() { return 40; }
   get maxLeute() { return VERSTECK[this.versteck].leute; }
   get tischlimit() { return tischlimit(this); }
@@ -312,7 +335,7 @@ export class Imperium {
   // --- Für die Regelmodule und die Nachbarn (logistik, fahren, bank, rivalen, spitzel) ---
 
   melden(t, art = 'info') {
-    if (!t || this._ausgabe.some((a) => a.typ === 'meldung' && a.text === t)) return;
+    if (!t || this._leise || this._ausgabe.some((a) => a.typ === 'meldung' && a.text === t)) return;
     if (this._ausgabe.length < 200) this._ausgabe.push({ typ: 'meldung', text: String(t), art });
   }
   meldung(t, art) { this.melden(t, art); }
@@ -349,7 +372,8 @@ export class Imperium {
   einsatzDa(x, y) { einsatzDa(this, x, y); }
   laerm(x, y, staerke) { laerm(this, x, y, staerke); }
   revierGeschmiert(id) { return geschmiert(this, id); }
-  zaehlen(typ, n = 1, zusatz) { zaehlen(this, typ, n, zusatz); }
+  /** Ohne Angabe stammt Produziertes aus den Laboren im Ausland. */
+  zaehlen(typ, n = 1, zusatz = typ === 'produziert' ? { karte: 'plantage' } : undefined) { zaehlen(this, typ, n, zusatz); }
   raubFrage(f) { raubFrage(this, f); }
   steuerpruefung() { steuerpruefung(this); }
   bonus(name) { return zahl(this._boni[name], 0.1, 5, 1); }
@@ -384,6 +408,8 @@ export class Imperium {
     const r = st.was === 'revier' ? revierSchmieren(this, st.viertel, tasche, true) : wer ? bestechen(this, wer, tasche, true) : null;
     return r?.preis ?? 50;
   }
+  razziaPlanen(ziel, wartezeit) { return razziaPlanen(this, ziel, wartezeit) || undefined; }
+  festnehmen(id, grund) { const f = this.figuren.get(id); if (istEigen(f)) verhaften(this, f, grund); }
   truppe(gruppe, ziel, anzahl, mehr) { return truppe(this, gruppe, ziel, anzahl, mehr); }
   bandeBietet(gruppe, betrag) { return bandeBietet(this, gruppe, betrag); }
   depotAufloesen() { return depotAufloesen(this); }
@@ -423,7 +449,7 @@ export class Imperium {
   }
   rufen(name, daten) { if (this._ereignisse.length <= 80) this._ereignisse.push({ name, daten }); }
   teilen(id, wert) { if (this.geteilt.size < 100) this.geteilt.set(id, wert); }
-  netzRaus() { const e = [...this._ereignisse, ...(this.spitzel.netzRaus?.() ?? [])]; this._ereignisse = []; return e; }
+  netzRaus() { const e = [...this._ereignisse, ...this.markt.netzRaus(), ...(this.spitzel.netzRaus?.() ?? [])]; this._ereignisse = []; return e; }
   netzRein(name, daten, vonId) { netzRein(this, name, daten, vonId); }
   gebietRaus() { return gebietRaus(this); }
   gebietRein(id, wert) { gebietRein(this, id, wert); }
@@ -438,18 +464,18 @@ export class Imperium {
     const auftrag = (a) => { const { nachrichten, vorher, pauseBis, geschafft, ...rest } = a; return rest; };
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
-      version: 1, zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), kapitel: this.kapitel, markt: this.markt, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
+      version: 1, zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
       filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug }, lieferung: runden(this.lieferung),
-      klub: runden(this.klub), plantage: runden(this.plantage), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
+      klub: runden(this.klub), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
       exklusiv: this.exklusiv && this.exklusiv.bis > zeit ? { viertel: this.exklusiv.viertel, rest: bis(this.exklusiv.bis), faktor: this.exklusiv.faktor } : null,
       depot: this.depot, hand: this.hand && !this.hand.fertig ? this.hand : null, gesehen: [...this.gesehenBis], folgen: this.folgen,
       gebiete: Object.fromEntries([...this.gebiete].map(([id, g]) => [id, { b: g.besitzer, e: rund(g.einfluss, 1), a: rund(g.anteil, 1) }])), hitze: Object.fromEntries([...this.hitze].map(([id, h]) => [id, [rund(h, 1), stufe(this, id)]])),
       reviere: Object.fromEntries([...this.reviere].map(([id, r]) => [id, { mal: r.mal, bis: bis(r.bis), streng: bis(r.streng) }])), bauten: Object.fromEntries([...this.bauten].map(([id, b]) => [id, runden(b)])),
       ich: { karte: ich.karte, x: rund(ich.x), y: rund(ich.y), leben: Math.max(1, rund(ich.leben)), waffe: ich.waffe, aussehen: ich.aussehen, kampf: ich.werte.kampf, verkauf: ich.werte.verkauf },
-      leute: eigene.map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y), leben: Math.max(1, rund(f.leben)), maxLeben: f.maxLeben, waffe: f.waffe, ware: Math.floor(f.ware), geld: rund(f.geld, 2), stimmung: rund(f.stimmung), ...(f.forderung && { forderung: f.forderung }), ...(f.vorab > 0 && { vorab: f.vorab }), ...(f.vorarbeiter && { vorarbeiter: true }), ...(f.kiste && { kiste: f.kiste }), auftrag: auftrag(f.auftrag) })),
+      leute: eigene.map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y), leben: Math.max(1, rund(f.leben)), maxLeben: f.maxLeben, waffe: f.waffe, ware: Math.floor(f.ware), geld: rund(f.geld, 2), stimmung: rund(f.stimmung), ...(f.forderung && { forderung: f.forderung }), ...(f.vorab > 0 && { vorab: f.vorab }), ...(f.vorarbeiter && { vorarbeiter: true }), ...(f.kiste && { kiste: f.kiste }), ...(f.mitwisser && { mitwisser: true }), ...(f.frei && { frei: f.frei }), auftrag: auftrag(f.auftrag) })),
       quellen: [...this.figuren.values()].filter((f) => f.art === 'passant' && this.spitzel.informanten?.has(f.id)).map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y) })),
       haft: this.haft, auftraege: { fertig: [...this.erledigt], vorlagen: this.vorlagen, endlos: this.endlos, zaehler: this.auftragZaehler },
-      logistik: this.logistik.stand(), fahren: this.fahren.stand(), finanzen: this.finanzen.stand(), rivalen: this.rivalen.stand(), spitzel: this.spitzel.stand(),
+      logistik: this.logistik.stand(), markt: this.markt.stand(), fahren: this.fahren.stand(), finanzen: this.finanzen.stand(), rivalen: this.rivalen.stand(), spitzel: this.spitzel.stand(), kreise: this.kreise.stand(),
     };
     // Der Raum nimmt höchstens 100.000 Zeichen: Notfalls verlieren die längsten Listen ihre Schritte.
     for (const f of [...s.leute].sort((a, b) => (b.auftrag.schritte?.length ?? 0) - (a.auftrag.schritte?.length ?? 0))) { if (!f.auftrag.schritte || JSON.stringify(s).length < 85000) break; f.auftrag = { typ: 'warten' }; }

@@ -1,7 +1,7 @@
 // Aufträge, Zufallsereignisse und alle Entscheidungen, die auf eine Antwort warten.
 import { AUFTRAEGE, AUFTRAG_VORLAGEN, EREIGNISSE, KAPITEL, auftragAusVorlage, betrag, einsetzen } from './geschichten.js';
 import { EIGENE, dollar, ganz, istObjekt, klemme, lebt, nah, rund } from './regeln-werte.js';
-import { entfernen, stadtviertel, viertelDaten, viertelVon, waehle } from './regeln-figuren.js';
+import { entfernen, istEigen, stadtviertel, viertelDaten, viertelVon, waehle } from './regeln-figuren.js';
 import { einflussBewegen } from './regeln-gebiete.js';
 import { loesegeld, raeuberSchicken } from './regeln-gefahr.js';
 import { hitzePlus, razziaPlanen, stufe } from './regeln-polizei.js';
@@ -34,6 +34,7 @@ const BESTAND = {
   strassen: (s) => [...(s.logistik.strassen?.values() ?? [])].reduce((a, b) => a + b, 0),
   beteiligung: (s, z) => Object.values(s.finanzen.beteiligungen ?? {}).filter((b) => b.anteil >= (z.anteil ?? 10)).length,
   informanten: (s) => s.spitzel.informanten?.size ?? 0,
+  felder: (s) => s.markt.anzahlFelder, kunden: (s) => s.markt.anzahlKunden,
   ansehen: (s) => s.konto.ansehen, ruf: (s) => s.konto.ruf,
 };
 const rivalenViertel = (r) => stadtviertel.filter((v) => v.rivale === r).length;
@@ -106,12 +107,42 @@ export function zaehlen(s, typ, n = 1, zusatz = {}) {
 
 // --- Zufallsereignisse ---
 
-function passt(s, b) {
-  const { konto } = s;
-  return !((b.abTag ?? 0) > konto.tag || (b.mindLeute ?? 0) > s.listen.eigene.length || (b.abFahndung ?? 0) > konto.fahndung || (b.abAnsehen ?? 0) > konto.ansehen || (b.abRuf ?? 0) > konto.ruf
-    || (b.abVermoegen ?? 0) > s.vermoegen || (b.bisVermoegen ?? Infinity) < s.vermoegen || (b.viertel && (s.ich.karte !== 'stadt' || viertelVon(s.ich) !== b.viertel)) || (b.abWeg && !s.wege[b.abWeg])
-    || (b.mindArt && !s.listen.eigene.some((f) => f.art === b.mindArt && lebt(f))) || (b.gebaut && !bauten(s, b.gebaut === 'egal' ? null : b.gebaut)) || (b.mindLaster ?? 0) > BESTAND.laster(s) || (b.mindTote ?? 0) > s.tote
-    || (b.mindInformanten ?? 0) > BESTAND.informanten(s) || (b.abEinsatz ?? 0) > stufe(s, viertelVon(s.ich)) || (b.schulden && !s.finanzen.kredite?.some((k) => k.art === 'bank')) || (b.beteiligt && !BESTAND.beteiligung(s, {})) || (b.vorAuftrag && s.erledigt.has(b.vorAuftrag)));
+const mindestens = (lies) => (s, n) => lies(s) >= n;
+const BEDINGUNG = {
+  // Geschichten rechnen in Tagen zu vier Minuten.
+  abTag: mindestens((s) => s.konto.tag * 2 - 1), mindLeute: mindestens((s) => s.listen.eigene.length), abFahndung: mindestens((s) => s.konto.fahndung), abAnsehen: mindestens((s) => s.konto.ansehen), abRuf: mindestens((s) => s.konto.ruf),
+  abVermoegen: mindestens((s) => s.vermoegen), bisVermoegen: (s, n) => s.vermoegen <= n, mindLaster: mindestens(BESTAND.laster), mindTote: mindestens((s) => s.tote), mindInformanten: mindestens(BESTAND.informanten), mindFelder: mindestens((s) => BESTAND.felder(s)),
+  viertel: (s, v) => s.ich.karte === 'stadt' && viertelVon(s.ich) === v,
+  abWeg: (s, w) => s.wege[w] > 0,
+  gebaut: (s, art) => bauten(s, art === 'egal' ? null : art) > 0,
+  abEinsatz: (s, n) => stufe(s, s.ich.karte === 'stadt' ? viertelVon(s.ich) : '') >= n,
+  schulden: (s, ja_) => Boolean(s.finanzen.kredite?.some((k) => k.art === 'bank')) === ja_,
+  beteiligt: (s, ja_) => BESTAND.beteiligung(s, {}) > 0 === ja_,
+  vorAuftrag: (s, id) => !s.erledigt.has(id),
+};
+// Bedingungen, die festlegen, wer {person} ist, die wichtigste zuerst.
+const PERSON = ['erinnerung', 'verhaeltnis', 'innererKreis', 'gefangen', 'zurueckAusHaft', 'mindArt', 'mindLeute'];
+const FILTER = {
+  innererKreis: (s, f) => s.kreise.kreis(f.id) <= 2, zurueckAusHaft: (s, f) => f.frei > 0 && s.konto.tag - f.frei <= 3, mindArt: (s, f, art) => f.art === art, mindLeute: () => true,
+};
+const kopf = (f) => ({ id: f.id, name: f.name, aussehen: f.aussehen });
+
+/** Alle, die in diesem Ereignis {person} sein könnten; null, wenn niemand gebraucht wird. */
+function personen(s, b) {
+  const art = PERSON.find((n) => b[n] !== undefined);
+  if (!art) return null;
+  if (art === 'erinnerung') { const e = s.kreise.erinnerungFuer(b.erinnerung); return e ? [{ id: e.figur, name: e.person, damals: e.damals, erinnerung: e.id, aussehen: e.art === 'umgekommen' ? undefined : s.figuren.get(e.figur)?.aussehen }] : []; }
+  if (art === 'gefangen') return [...s.kreise.gefangen.keys()].map((id) => s.haft.find((h) => h.id === id) ?? s.bekannte.get(id)).filter(Boolean).map(kopf);
+  const da = s.listen.eigene.filter((f) => lebt(f) && Object.keys(FILTER).every((n) => b[n] === undefined || FILTER[n](s, f, b[n])));
+  if (art !== 'verhaeltnis') return da.map(kopf);
+  return da.flatMap((f) => s.listen.eigene.filter((g) => g !== f && lebt(g) && s.kreise.verhaeltnis(f.id, g.id) === b.verhaeltnis).map((g) => ({ ...kopf(f), zweite: g.name })));
+}
+
+export const bedingungBekannt = (n) => Object.hasOwn(BEDINGUNG, n) || PERSON.includes(n);
+/** Kennt der Code eine Bedingung nicht, kommt das Ereignis nie: Sonst stünden Platzhalter im Text. */
+export function passt(s, b) {
+  for (const [n, w] of Object.entries(b)) if (Object.hasOwn(BEDINGUNG, n) ? !BEDINGUNG[n](s, w) : !PERSON.includes(n)) return false;
+  return personen(s, b)?.length !== 0;
 }
 
 export function ereignisSekunde(s) {
@@ -133,12 +164,13 @@ export function ereignisSekunde(s) {
 
 const topfVon = (s, w) => (w.zahlart === 'bank' ? s.konto.bank : s.konto.geld + s.konto.lagerGeld);
 
-function zeigen(s, e) {
-  s.gesehenBis.set(e.id, e.einmal ? 1e9 : s.konto.tag + 4);
-  const b = e.bedingung, person = b.mindLeute || b.mindArt ? waehle(s, s.listen.eigene.filter((f) => !b.mindArt || f.art === b.mindArt)) : null, namen = person ? { person: person.name } : {};
+export function zeigen(s, e) {
+  s.gesehenBis.set(e.id, e.einmal ? 1e9 : s.konto.tag + 2);
+  const b = e.bedingung, l = personen(s, b), person = l?.length ? waehle(s, l) : null, namen = person ? { person: person.name, ...(person.zweite && { zweite: person.zweite }), ...(person.damals && { damals: person.damals }) } : {};
+  if (person?.erinnerung) s.kreise.erinnerungNutzen(person.erinnerung);
   const viertel = b.viertel ?? (s.ich.karte === 'stadt' ? viertelVon(s.ich) : '');
   s._wahl = {
-    quelle: 'ereignis', id: e.id, titel: einsetzen(e.titel, namen), text: einsetzen(e.text, namen), bild: e.bild, bis: s.zeit + 120, ereignis: e, person: person?.id, namen, viertel,
+    quelle: 'ereignis', id: e.id, titel: einsetzen(e.titel, namen), text: einsetzen(e.text, namen), bild: (e.bildVonPerson && person?.aussehen) || e.bild, bis: s.zeit + 120, ereignis: e, person, namen, viertel,
     wahl: e.wahl.map((w) => { const preis = w.kosten ? Math.max(0, betrag(w.kosten, topfVon(s, w))) : 0; return { text: einsetzen(w.text, namen), ...(preis && { preis, zahlart: w.zahlart ?? 'bar' }) }; }),
   };
 }
@@ -166,9 +198,12 @@ export function entscheiden(s, nr) {
   if (w.quelle !== 'ereignis') return ja(o.tun?.() ?? '');
   const e = w.ereignis.wahl[i], aus = e.chance === undefined || s.zufall() < e.chance ? e.gut : e.schlecht ?? e.gut;
   wirken(s, aus.wirkung ?? {}, w);
-  if (aus.folge && s.folgen.length < 10) s.folgen.push({ id: aus.folge.id, tag: s.konto.tag + aus.folge.nachTagen });
+  if (aus.folge && s.folgen.length < 10) s.folgen.push({ id: aus.folge.id, tag: s.konto.tag + Math.max(1, Math.round(aus.folge.nachTagen / 2)) });
   return ja(einsetzen(aus.text, w.namen));
 }
+
+// Punkte im Leumund gibt es nur über Taten: [Tat für mehr, ihr Gewicht, Tat für weniger, ihr Gewicht]
+const NAME = { furcht: ['drohen', 4, 'verziehen', 4], fairness: ['hilfe', 5, 'beschuldigt', 4], wort: ['gehalten', 7, 'gebrochen', 14] };
 
 function wirken(s, w, { person, viertel, ereignis }) {
   const { konto } = s;
@@ -189,6 +224,10 @@ function wirken(s, w, { person, viertel, ereignis }) {
     if (w.stimmung) f.stimmung = klemme(f.stimmung + w.stimmung, 0, 100);
   }
   if (viertel && w.einfluss) einflussBewegen(s, viertel, w.einfluss);
+  if (viertel && w.kunden) for (let i = 0; i < Math.abs(w.kunden) / 5; i++) if (w.kunden > 0) s.markt.handverkauf(viertel, 5);
+  if (w.dorf) for (const k of Object.keys(s.markt.dorf)) s.markt.dorf[k] = klemme(s.markt.dorf[k] + w.dorf, 0, 100);
+  if (w.rohware) { const alle = s.markt.rohware, da = Object.values(alle).reduce((a, b) => a + b, 0), n = betrag(w.rohware, da), k = alle.hochland > alle.plantage ? 'hochland' : 'plantage'; alle[k] = klemme(alle[k] + n, 0, 4000); }
+  if (w.feldSchaden) { const l = [...s.markt.felder.values()].filter((f) => f.besitzer === 'ich' && ['waechst', 'reif'].includes(f.zustand)); if (l.length) Object.assign(waehle(s, l), { zustand: 'verbrannt', reife: 0 }); }
   if (viertel && w.hitze) hitzePlus(s, viertel, w.hitze);
   if (w.verdacht && s.logistik.verdacht?.size) { const [id, n] = [...s.logistik.verdacht].sort((a, b) => b[1] - a[1])[0]; s.logistik.verdacht.set(id, klemme(n + w.verdacht, 0, 100)); }
   if (w.bonitaet > 0) s.finanzen.puenktlich += Math.ceil(w.bonitaet / 3); else if (w.bonitaet < 0) s.finanzen.verpasst += 1;
@@ -196,9 +235,14 @@ function wirken(s, w, { person, viertel, ereignis }) {
   if (w.schaden) { const art = ereignis.bedingung.gebaut, l = eigeneBauten(s).filter(([, b]) => fertig(b) && (!art || art === 'egal' || b.art === art)); if (l.length) waehle(s, l)[1].schaden = 0.6; }
   if (w.razzia) razziaPlanen(s, null, 45);
   if (w.ueberfall) raeuberSchicken(s, 'ich', 2);
-  if (w.figur && EIGENE.includes(w.figur) && s.listen.eigene.length < s.maxLeute) s.melden(`${geschenktePerson(s, w.figur).name} schließt sich dir an.`, 'gut');
+  if (w.figur && EIGENE.includes(w.figur) && s.listen.eigene.length < s.maxLeute) {
+    const f = geschenktePerson(s, w.figur);
+    if (w.figurIstPerson && person) { f.name = person.name; if (person.aussehen) f.aussehen = person.aussehen; }
+    s.melden(`${f.name} schließt sich dir an.`, 'gut');
+  }
+  for (const [n, [plus, wieviel, minus, wenig]] of Object.entries(NAME)) if (w[n]) s.kreise.leumundPlus(w[n] > 0 ? plus : minus, Math.abs(w[n]) / (w[n] > 0 ? wieviel : wenig));
   if (w.informantWeg && s.spitzel.informanten?.size) s.spitzel.befehl('informantEntlassen', { figur: waehle(s, [...s.spitzel.informanten.keys()]) });
-  if (w.verlierePerson) { const f = s.figuren.get(person) ?? waehle(s, s.listen.eigene); if (f) entfernen(s, f); }
+  if (w.verlierePerson) { const f = person ? s.figuren.get(person.id) : waehle(s, s.listen.eigene); if (istEigen(f)) entfernen(s, f); }
 }
 
 // --- Fragen, die aus dem Spiel selbst kommen ---

@@ -183,7 +183,9 @@ export function geschaeftSekunde(s) {
     return;
   }
   const neu = aktuellesGeschaeft(t, s.saat, phaseVon(s));
-  if (!neu || neu.id === s.letztesGeschaeft) return;
+  if (!neu || neu.id === s.letztesGeschaeft || neu.endet - t < 20000) return;
+  // Neulinge erfahren nichts davon, nach fünf Minuten nur von harmlosen Sachen.
+  if (!s.dabei && !(s.zeit >= 300 && ['grundstueck', 'koffer'].includes(neu.art))) return;
   s.letztesGeschaeft = neu.id;
   s.gebote.clear();
   s.geschaeft = { ...neu, hoechstgebot: 0, hoechstbietender: null };
@@ -244,7 +246,7 @@ function zuschlag(s, g) {
 function belohnen(s, g) {
   const w = g.werte;
   let text = g.titel;
-  if (g.art === 'lieferung') { s.konto.lagerWare += w.ware; text = `${w.ware} Pakete liegen im Versteck.`; } else if (g.art === 'exklusiv') { s.exklusiv = { viertel: w.viertel, bis: s.zeit + w.sekunden, faktor: w.faktor }; text = 'Das Viertel gehört für eine Weile deinen Leuten.'; } else if (g.art === 'waffen') { s.waffen[w.waffe] += w.anzahl; s.zaehlen('waffen', w.anzahl); text = `${w.anzahl}× ${WAFFEN[w.waffe].name}.`; } else if (g.art === 'schutz') {
+  if (g.art === 'lieferung') { s.konto.lagerWare += w.ware; text = `${w.ware} Pakete liegen bei dir zu Hause.`; } else if (g.art === 'exklusiv') { s.exklusiv = { viertel: w.viertel, bis: s.zeit + w.sekunden, faktor: w.faktor }; text = 'Das Viertel gehört für eine Weile deinen Leuten.'; } else if (g.art === 'waffen') { s.waffen[w.waffe] += w.anzahl; s.zaehlen('waffen', w.anzahl); text = `${w.anzahl}× ${WAFFEN[w.waffe].name}.`; } else if (g.art === 'schutz') {
     if (w.ziel === 'politik') s.gunst.polizei += w.sekunden; else s.gunst[w.ziel] += w.sekunden;
     s.konto.fahndung = Math.max(0, s.konto.fahndung - 15);
     text = 'Jemand schaut jetzt eine Weile weg.';

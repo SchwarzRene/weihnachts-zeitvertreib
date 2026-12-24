@@ -1,14 +1,18 @@
 // Figuren erzeugen und bewegen.
-import { KARTEN, blockiert, viertelBei, weg, zufallspunkt, freieSicht } from './welt.js';
+import { KARTEN, blockiert, viertelBei, weg, zufallspunkt, freieSicht, strassenpunkt, untergrund } from './welt.js';
 import { NAMEN, SPRUECHE } from './geschichten.js';
 import { EIGENE, TEMPO_ICH, WAFFEN, abstand, klemme, lebt, nah, rund } from './regeln-werte.js';
 
 const AUSSEHEN = {
   dealer: ['dealer_a', 'dealer_b', 'dealer_c'], kaempfer: ['kaempfer_a', 'kaempfer_b', 'kaempfer_c'], laeufer: ['laeufer_a'], arbeiter: ['arbeiter_a'],
-  passant: ['passant_a', 'passant_b', 'passant_c', 'passant_d', 'passant_e', 'passant_f', 'passant_g', 'passant_h'], polizist: ['polizist'], soldat: ['soldat'],
+  passant: ['passant_a', 'passant_b', 'passant_c', 'passant_d', 'passant_e', 'passant_f', 'passant_g', 'passant_h', 'passant_i', 'passant_j', 'passant_k', 'passant_l', 'passant_m', 'passant_n', 'passant_o', 'passant_p'], polizist: ['polizist'], soldat: ['soldat'],
   raeuber: ['raeuber'], haendler: ['haendler'], kontakt: ['kontakt'], politiker: ['politiker'],
 };
-export const ALLE_AUSSEHEN = ['spieler_a', 'spieler_b', 'spieler_c', 'spieler_d', ...new Set(Object.values(AUSSEHEN).flat()), 'vipern', 'krone'];
+// Der Platz in dieser Liste geht über das Netz: Neues kommt immer ans Ende.
+const NEUER = (a) => /^passant_[i-p]$/.test(a), feste = [...new Set(Object.values(AUSSEHEN).flat())];
+/** Festes Aussehen oder ein Code aus dem Baukasten (baukasten.js). */
+export const aussehenPruefen = (a) => (typeof a === 'string' && (ALLE_AUSSEHEN.includes(a) || /^b:[0-9A-Za-z]{12}$/.test(a)) ? a : 'passant_a');
+export const ALLE_AUSSEHEN = ['spieler_a', 'spieler_b', 'spieler_c', 'spieler_d', ...feste.filter((a) => !NEUER(a)), 'vipern', 'krone', ...feste.filter(NEUER)];
 export const MERKMALE = ['gierig', 'treu', 'feige', 'mutig', 'verraeter'];
 export const WERTE = ['verkauf', 'kampf', 'tempo', 'loyalitaet'];
 
@@ -25,8 +29,8 @@ export function neueFigur(s, art, karte, ort, mehr = {}) {
     werte: { verkauf: 1, kampf: 1.5, tempo: 2.5, loyalitaet: 3 }, erfahrung: 0, auftrag: { typ: 'warten' }, ware: 0, geld: 0, lohn: 0, stimmung: 60, spruch: '', merkmale: [],
     ...mehr,
   };
-  // Laut geschichten.js wechseln sich in NAMEN.vor Männer und Frauen ab, passant_a/c/e/g sind Frauen.
-  if (art === 'passant') f.name = NAMEN.vor[Math.floor(s.zufall() * Math.floor(NAMEN.vor.length / 2)) * 2 + ('aceg'.includes(f.aussehen.at(-1)) ? 1 : 0)];
+  // Laut geschichten.js wechseln sich in NAMEN.vor Männer und Frauen ab, passant_a/c/e/g/j/l/n/p sind Frauen.
+  if (art === 'passant') f.name = NAMEN.vor[Math.floor(s.zufall() * Math.floor(NAMEN.vor.length / 2)) * 2 + ('acegjlnp'.includes(f.aussehen.at(-1)) ? 1 : 0)];
   f.k = neuerKopf(s);
   s.figuren.set(f.id, f);
   return f;
@@ -124,6 +128,17 @@ export function gehen(s, f, dt, ziel, tempo, genau = 14) {
   return false;
 }
 
+/** Auf dem Luftweg in ein anderes Land: true, sobald die Person dort ist. */
+export function nachKarte(s, f, dt, karte) {
+  if (f.karte === karte) return true;
+  if (!hinkommen(s, f, dt, ort(f.karte, 'flugplatz'), tempoVon(f), 50)) return false;
+  const p = freierPunkt(karte, ort(karte, 'flugplatz').x + (s.zufall() - 0.5) * 60, ort(karte, 'flugplatz').y + 30);
+  Object.assign(f, { karte, x: p.x, y: p.y });
+  f.k.pfad.length = 0; f.k.ziel = null; f.k.platz = undefined; f.k.arbeit = null;
+  if (f.k.seit !== undefined) f.k.seit = s.zeit;
+  return true;
+}
+
 export const tempoVon = (f) => 95 + f.werte.tempo * 14;
 
 export function ichBewegen(s, dt, dx, dy) {
@@ -147,4 +162,44 @@ export const sieht = (a, b, weite) => nah(a, b, weite) && freieSicht(a.karte, a,
 export const kraft = (f) => (lebt(f) ? f.werte.kampf + WAFFEN[f.waffe].staerke * 2 : 0);
 export const hat = (f, merkmal) => f.merkmale?.includes(merkmal) ?? false;
 export const istEigen = (f) => Boolean(f) && f.besitzer === 'ich' && EIGENE.includes(f.art);
-export const imWagen = (f) => f.auftrag.typ === 'mitfahren';
+/** Sitzt in einem Laster, Wagen, Bus oder Zug: nicht zeichnen, nicht bewegen, nicht treffen. */
+export const imWagen = (f) => f.auftrag.typ === 'mitfahren' || Boolean(f.imFahrzeug);
+
+/** Wartet auf Bus oder Zug oder sitzt schon darin. Sonst geht die Person selbst. */
+function reist(s, f, ziel, mittel) {
+  const { k } = f;
+  if (f.imFahrzeug) { f.animation = 'stehen'; return true; }
+  if (k.reise) {
+    if (s.logistik.reisen.get(k.reise)?.zustand === 'wartet') { f.animation = 'stehen'; return true; }
+    k.reise = null; k.reiseAb = s.zeit + 8;
+    if (k.seit !== undefined) k.seit = s.zeit;
+    return false;
+  }
+  if (f.karte !== 'stadt' || mittel === 'fuss' || s.zeit < (k.reiseAb ?? 0) || k.flieht > s.zeit || abstand(f, ziel) < 1200) return false;
+  k.reiseAb = s.zeit + 15;
+  k.reise = s.logistik.reise(f, { x: ziel.x, y: ziel.y }, mittel ?? 'egal')?.id ?? null;
+  if (!k.reise) return false;
+  k.pfad.length = 0; k.amPlatz = false;
+  return true;
+}
+/** Wie gehen(), nimmt für weite Wege aber ein Verkehrsmittel. */
+export const hinkommen = (s, f, dt, ziel, tempo, genau, mittel) => !reist(s, f, ziel, mittel) && gehen(s, f, dt, ziel, tempo, genau);
+
+/** Der erste eigene Wagen steht am Straßenrand vor der Tür, je Spieler an einer anderen Stelle. */
+export function amBordstein(s) {
+  const auto = s.fahren.autos?.values().next().value, heim = ort('stadt', 'versteck'), m = strassenpunkt('stadt', heim.x, heim.y);
+  const a = m && KARTEN.stadt.strassen.knoten[m.a], b = m && KARTEN.stadt.strassen.knoten[m.b], l = m && abstand(a, b);
+  if (!auto || !l) return;
+  const ex = (b.x - a.x) / l, ey = (b.y - a.y) / l, seite = Math.sign((heim.y - m.y) * ex - (heim.x - m.x) * ey) || 1, start = [...s.name].reduce((n, c) => n + c.charCodeAt(0), 0);
+  const bei = (t, q) => ({ x: m.x + ex * t - ey * q * seite, y: m.y + ey * t + ex * q * seite });
+  const frei = [];
+  for (let t = -360; t <= 360; t += 60) {
+    for (let q = 20; q <= 120; q += 4) {
+      const p = bei(t, q), rand = bei(t, q + 24);
+      if (untergrund('stadt', rand.x, rand.y) !== 'gehweg' || untergrund('stadt', p.x, p.y) !== m.art || blockiert('stadt', p.x, p.y, 24)) continue;
+      frei.push(p);
+      break;
+    }
+  }
+  if (frei.length) Object.assign(auto, frei[start % frei.length], { winkel: Math.atan2(ey, ex) });
+}
