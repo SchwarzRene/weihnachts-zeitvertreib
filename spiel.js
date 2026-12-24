@@ -102,7 +102,7 @@ export class Spiel {
   szene() {
     const { imperium } = this, { ich, fahren, logistik } = imperium, auto = fahren.auto ?? null, { karte } = ich;
     const figuren = [];
-    for (const f of imperium.figuren.values()) if (f.karte === karte && !f.imFahrzeug && !(auto && f === ich)) figuren.push(f);
+    for (const f of imperium.figuren.values()) if (f.karte === karte && !f.imFahrzeug && !f.drinnen && !(auto && f === ich)) figuren.push(f);
     for (const { figuren: fremde = [] } of imperium.fremde.values()) for (const f of fremde) if (f.karte === karte) figuren.push(f);
     const stadt = karte === 'stadt';
     return {
@@ -110,12 +110,15 @@ export class Spiel {
       autos: stadt ? fahren.autos : null, buendel: fahren.buendel, fahrzeuge: stadt ? logistik.fahrzeuge : null,
       strassen: logistik.strassen, sperren: stadt ? logistik.sperren : [],
       zug: stadt ? logistik.zug : null, schranken: stadt ? logistik.schranken : null, unfaelle: stadt ? logistik.unfaelle : null, gebiete: imperium.gebiete, bauten: imperium.bauten,
-      felder: imperium.markt?.felder, tageszeit: imperium.konto.tageszeit, effekte: this.effekte,
+      fenster: stadt ? imperium.bewohner?.fenster : null, felder: imperium.markt?.felder, tageszeit: imperium.konto.tageszeit, effekte: this.effekte,
     };
   }
 
   anzeigen() {
-    const { imperium, netz } = this, { ich } = imperium;
+    const { imperium, netz, canvas } = this, { ich } = imperium, zoom = this.buehne.zoom || 1;
+    const breite = canvas.clientWidth, hoehe = canvas.clientHeight;
+    // Auf kleinen Schirmen weniger Leute, sonst ruckelt es
+    imperium.bewohner?.anzeige({ max: Math.min(breite, hoehe) < 600 ? 35 : 70, breite: breite / zoom, hoehe: hoehe / zoom });
     const spieler = [...imperium.fremde].map(([id, p]) => {
       const f = p.figuren?.find((x) => x.art === 'spieler');
       return { id, name: p.name, klan: p.klan, nah: !!f && f.karte === ich.karte && Math.hypot(f.x - ich.x, f.y - ich.y) < NAH };
