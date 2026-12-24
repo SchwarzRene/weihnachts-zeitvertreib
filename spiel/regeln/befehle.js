@@ -5,12 +5,13 @@ import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
 import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
-import { heimFrei } from '../handel/hallen.js';
+import { HALLEN, OHNE_HALLE, STEGE, halleDa, heimFrei, zielhafen } from '../handel/hallen.js';
 import { SORTEN, ALLE_SORTEN, davon, istSorte, mischung, nehmen, passen, umladen } from '../handel/waren.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert, zahl } from './werte.js';
 import { entfernen, freierPunkt, imGespraech, istEigen, ort, sieht, sprich, viertelName, viertelVon } from './figuren.js';
 import { abdruecken, aufstehen, schiessen } from './kampf.js';
 import { hitzePlus, stufe } from './polizei.js';
+import { eigenesOpfer, gewoehnlich } from './tat.js';
 import { filialPreis, lohnFuer, stadtName, traglast } from './handel.js';
 import { HANDLUNGEN, MITTEL, angebot, auftragSetzen, mitgeben, ausfuehren, rundeAlsListe, schrittPruefen, waffeAnlegen } from './handlungen.js';
 import { aktieKaufen, aktieVerkaufen, arbeiten, bieten, kryptoKaufen, kryptoVerkaufen, schichtLohn, trinkgeld, wetten } from './geld.js';
@@ -228,6 +229,17 @@ export const BEFEHLE = {
   /** Selbst angreifen: ein Schuss oder Stich auf jemanden, der vor einem steht. */
   angreifen(s, d, test) {
     const z = s.figur(d.figur), { ich } = s, waffe = zurHand(s), w = WAFFEN[waffe];
+    if (gewoehnlich(z) || eigenesOpfer(s, z)) {
+      if (!sieht(ich, z, w.reichweite)) return nein('Geh näher ran.');
+      if (test) return ja();
+      const zieht = ich.waffe === 'keine' && waffe !== 'keine', name = z.name;
+      if (zieht) waffeAnlegen(s, ich, waffe);
+      ich.k.opfer = z.id;
+      const r = abdruecken(s, z.x - ich.x, z.y - ich.y);
+      ich.k.opfer = null;
+      if (r === 'warte') return nein('Einen Moment noch.');
+      return ja(r === 'daneben' ? 'Daneben!' : zieht ? `Du ziehst: ${w.name}.` : waffe === 'keine' ? `${name} hat einen Schlag abbekommen.` : '');
+    }
     if (!z || !(z.art === 'rivale' || z.art === 'raeuber' || (z.netz && z.art === 'spieler')) || !lebt(z)) return nein('Auf diese Person greift niemand an.');
     if (z.netz && s.imKlan(z.netz)) return nein('Klanbrüder greift man nicht an.');
     if (waffe === 'keine') return nein('Du hast keine Waffe.');
@@ -338,6 +350,28 @@ export const BEFEHLE = {
     return ja(`${f.name} ist frei und dir etwas schuldig.`);
   },
 
+  /** Eine eigene Halle an einem der Stege. Erst danach legen Boote mit Ware für einen an. */
+  halleBauen(s, d, test) {
+    if (!STEGE.includes(d.ort)) return nein('Hier geht das nicht.');
+    const { preis, name } = HALLEN[d.ort], mehr = { preis, zahlart: 'bar' }, steg = KARTEN.stadt.orte[d.ort];
+    if (halleDa(s, d.ort)) return nein('Die Halle steht schon.');
+    if (!nah(s.ich, { ...steg, karte: 'stadt' }, ORT_NAH)) return nein(`Dafür musst du zum Ort: ${steg.name}.`, mehr);
+    if (s.konto.geld < preis) return nein(`Dafür brauchst du ${dollar(preis)} bar.`, mehr);
+    if (test) return ja('', mehr);
+    s.zahlen(preis, 'bar');
+    s.wege.hallen = [...s.wege.hallen, d.ort];
+    s.wege.hafen = d.ort;
+    return ja(`${name} steht, gleich neben dem Steg. ${s.wege.hallen.length > 1 ? 'Deine Boote legen ab jetzt hier an.' : 'Jetzt können Boote für dich anlegen.'}`);
+  },
+  /** Bei mehreren Hallen: an welchem Steg die eigenen Boote anlegen. */
+  hafenWaehlen(s, d, test) {
+    if (!STEGE.includes(d.ort) || !halleDa(s, d.ort)) return nein(OHNE_HALLE);
+    if (zielhafen(s) === d.ort) return nein('Deine Boote legen schon hier an.');
+    if (test) return ja('');
+    s.wege.hafen = d.ort;
+    return ja(`Deine Boote legen ab jetzt hier an: ${KARTEN.stadt.orte[d.ort].name}.`);
+  },
+
   // Ausbau
   wegAusbauen(s, d, test) {
     const w = wert(WEGE, d.art), n = w && s.wege[d.art];
@@ -345,6 +379,7 @@ export const BEFEHLE = {
     if (n >= 3) return nein('Mehr geht nicht.');
     const preis = w.stufen[n].preis, mehr = { preis, zahlart: 'bank' };
     if (!s.nahe(w.ort)) return nein(`Dafür musst du zum Ort: ${ort('stadt', w.ort).name}.`, mehr);
+    if (d.art === 'boot' && !zielhafen(s)) return nein(OHNE_HALLE, mehr);
     const zu = bank(s, preis);
     if (zu) return zu;
     if (test) return ja('', mehr);
@@ -522,14 +557,21 @@ export function moeglich(s, id) {
       dazu('verkaufenAn', { figur: id }, 'Schnee anbieten');
       for (const [als, name] of Object.entries(BERUF)) dazu('anheuern', { figur: id, als }, `Als ${name} anheuern`);
     }
+    if (gewoehnlich(f)) dazu('angreifen', { figur: id }, `${f.name} angreifen`);
   } else if (f?.art === 'rivale' || f?.art === 'raeuber') {
     if (f.art === 'rivale' && f.auftrag.typ !== 'angriff') dazu('drohen', { figur: id, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
     dazu('angreifen', { figur: id }, 'Angreifen');
   }
   else if (f?.art === 'polizist' && !f.k.zivil) dazu('polizeiSchutz', { figur: id, tage: 1 }, 'Begleitschutz für einen Tag');
   else if (platzDaten(id)) { moeglichBau(s, id, dazu); if (s.zustaendig.has(id)) dazu('zustaendig', { ziel: id, figur: null }, 'Selbst darum kümmern'); }
-  else if (ort(s.ich.karte, id)) moeglichOrt(s, id, dazu);
-  for (const n of [s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.fahren, s.kreise, s.bewohner]) for (const e of n.moeglich?.(id) ?? []) liste.push(e);
+  else if (ort(s.ich.karte, id)) {
+    if (STEGE.includes(tuer) && s.ich.karte === 'stadt') {
+      if (!halleDa(s, tuer)) dazu('halleBauen', { ort: tuer }, 'Halle bauen');
+      else if (zielhafen(s) !== tuer) dazu('hafenWaehlen', { ort: tuer }, 'Boote hier anlegen lassen');
+    }
+    moeglichOrt(s, id, dazu);
+  }
+  for (const n of [s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.fahren, s.kreise, s.bewohner]) for (const e of n.moeglich?.(n === s.logistik && STEGE.includes(tuer) ? tuer : id) ?? []) liste.push(e);
   liste.push(...s.wohnen.moeglich(tuer));
   eindeutig(liste);
   // Ob gerade jemand hingehen könnte, hängt nicht davon ab, wo der Spieler steht.
@@ -591,6 +633,7 @@ function moeglichEigen(s, f, dazu) {
   }
   for (const [platz, b] of s.bauten) if (b.besitzer === 'ich' && !s.zustaendig.has(platz) && !f.vorarbeiter && f.karte === 'stadt' && nah(platzDaten(platz), s.ich, 400)) dazu('zustaendig', { ziel: platz, figur }, `Kümmert sich: ${s.bauname(platz)}`);
   dazu('entlassen', { figur }, 'Entlassen');
+  if (eigenesOpfer(s, f)) dazu('angreifen', { figur }, `${f.name} angreifen`);
 }
 
 function moeglichFremd(s, f, dazu) {

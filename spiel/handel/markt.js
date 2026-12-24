@@ -13,6 +13,7 @@
 
 import { KARTEN, viertelBei } from '../stadt/welt.js';
 import { wuerfel } from '../geld/bank.js';
+import { OHNE_HALLE, zielhafen } from './hallen.js';
 import { ALLE_SORTEN, SORTEN, davon, geben, istSorte, menge as summeVon, mischung, nehmen, passen, sortenLaden, sortenRaus } from './waren.js';
 import { EIGENE, STRASSE, TAG, WEGE, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text as saubererText, wert, zahl } from '../regeln/werte.js';
 
@@ -934,7 +935,8 @@ export class Markt {
       const l = this.lieferantBei(id, karte);
       if (l && l !== 'hafen') {
         const q = LIEFERANTEN[l], platz = Math.max(q.mindest, passen(this.imperium.konto, zahl(this.imperium.maxWare, 1, 1e4, 40), q.sorte));
-        dazu('einkaufen', { lieferant: l, menge: platz }, `${platz} Pakete${this.drei ? ` ${SORTEN[q.sorte].name}` : ''} kaufen`);
+        const auf = q.karte === 'stadt' ? Math.min(platz, AUF_EINMAL) : platz;
+        dazu('einkaufen', { lieferant: l, menge: auf }, `${auf} Pakete${this.drei ? ` ${SORTEN[q.sorte].name}` : ''} kaufen`);
         if (q.karte !== 'stadt') dazu('einkaufen', { lieferant: l, menge: 100, lager: true }, '100 Pakete fürs Lager hier kaufen');
       }
       if (this.drei && id === LIEFERANTEN.zutat.ort && karte === 'stadt') for (const n of [1, 5]) dazu('zutatKaufen', { menge: n }, `${n}× Nachschub fürs Labor kaufen`);
@@ -1410,6 +1412,7 @@ const BEFEHLE = {
     if (!k || !st) return nein('Von wo, und wie?');
     const mittel = wert(MITTEL, d.mittel) ? d.mittel : ['flugzeug', 'boot', 'miete'].find((y) => x.platz(y) && x.frei(y)) ?? 'miete', w = MITTEL[mittel], platz = x.platz(mittel, k), sorte = istSorte(d.sorte) ? d.sorte : null;
     if (!platz) return nein(`${w.name}: hast du noch nicht.`);
+    if (mittel === 'boot' && !zielhafen(s)) return nein(OHNE_HALLE);
     if (!x.frei(mittel)) return nein(`${w.name} ist noch unterwegs.`);
     const halle = m.auslandsware, menge = Math.min(ganz(d.menge, 0, 1e6, 0), passen({ menge: 0 }, platz, sorte ?? mischung(halle, k), 'menge'), Math.floor(davon(halle, sorte, k)));
     if (menge < 1) return nein('Hier liegt keine fertige Ware.');

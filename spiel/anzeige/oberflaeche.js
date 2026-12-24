@@ -221,7 +221,7 @@ const BEFEHL_ZEICHEN = {
   entnehmen: 'einsammeln', bestechen: 'schmieren', ueberfallen: 'angreifen', schiessen: 'angreifen', reisen: 'flugzeug', sagen: 'reden', botschaft: 'bote', klan: 'klan',
   drohen: 'warnung', befoerdern: 'ruf', bauen: 'hammer', ausbauen: 'hoch', reparieren: 'hammer', verkaufen: 'geld', waschen: 'waschen',
   lasterKaufen: 'laster', lasterVerkaufen: 'geld', fahren: 'laster', umleiten: 'ueber', anhalten: 'halt', weiterfahren: 'weiter', abwerfen: 'abwerfen', fliehen: 'fliehen',
-  schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
+  schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', halleBauen: 'lager', hafenWaehlen: 'boot', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
   fragen: 'ohr', informant: 'ohr', informantEntlassen: 'entlassen', informantBezahlen: 'geld', autoVerkaufen: 'geld', vollgas: 'fliehen', arbeiten: 'laden', helfen: 'ansehen', versorgen: 'ansehen', ausspaehen: 'auge', praemie: 'geld', wareNehmen: 'einsammeln', verkaufenAn: 'verkaufen', grossverkauf: 'verkaufen', uebergeben: 'geld', klubKasse: 'geld', klubAusbauen: 'klub', versteckAusbauen: 'hoch', plantageHolen: 'einsammeln', freikaufen: 'geld', filiale: 'flugzeug', auftrag: 'auftrag',
   feldPachten: 'baum', feldKaufen: 'baum', feldBestellen: 'baum', feldErnten: 'einsammeln', feldAbgeben: 'entlassen', feldArbeiter: 'leute', feldUeberfall: 'angreifen', feldAusbauen: 'hammer', dorfHelfen: 'dorf', flugPlanen: 'flugzeug', einkaufen: 'ware', grosshandel: 'verkaufen', beliefern: 'ware', wirtKasse: 'geld', wirtKuendigen: 'entlassen', wirtDruck: 'warnung', hausKaufen: 'wohnhaus', hausVerkaufen: 'geld', hausNutzen: 'wohnhaus', umziehen: 'laster', mannschaftGruenden: 'runde', mannschaftWerben: 'leute', mannschaftVerlegen: 'folgen', mannschaftAufloesen: 'entlassen', kundenFragen: 'ohr', kredithai: 'geld', naeherHolen: 'hoch', beschuldigen: 'warnung', wegschieben: 'runter', falleStellen: 'lupe', anwalt: 'rathaus', befreien: 'fliehen', familieVersorgen: 'wohnhaus', verzeihen: 'reden', umdrehen: 'runde', unfallAnweisung: 'warnung', dienst: 'schmieren', revierSchmieren: 'schmieren', senderBieten: 'geld', senderMeldung: 'radio',
   einsteigen: 'auto', aussteigen: 'folgen', autoKaufen: 'auto', kofferraum: 'ware', bussgeldZahlen: 'bank', bussgeldSchmieren: 'schmieren', kontrolleHalten: 'halt', kontrolleSchmieren: 'schmieren', kontrolleFliehen: 'fliehen',
@@ -358,7 +358,7 @@ const HANDLUNGEN = {
   reden: { zeichen: 'reden', name: 'Reden', frage: 'Mit wem reden?', arten: ['figur', 'ort'], was: { fragen: 'Fragen', anheuern: 'Anheuern', botschaft: 'Nachricht', drohen: 'Drohen' } },
   beschuetzen: { zeichen: 'wache', name: 'Beschützen', frage: 'Wen oder was beschützen?', arten: ['figur', 'ort', 'platz'] },
   beobachten: { zeichen: 'auge', name: 'Beobachten', frage: 'Wen oder was beobachten?', arten: ['figur', 'ort'] },
-  angreifen: { zeichen: 'angreifen', name: 'Angreifen', frage: 'Wen oder was angreifen?', arten: ['figur', 'viertel', 'ort'] },
+  angreifen: { zeichen: 'angreifen', name: 'Angriff schicken', frage: 'Wen oder was angreifen?', arten: ['figur', 'viertel', 'ort'] },
 };
 // Warten kann nur, wer unterwegs ist. Deshalb steht es nicht bei den Handlungen.
 const SCHRITTE = { ...HANDLUNGEN, warten: { zeichen: 'uhr', name: 'Warten' } };
@@ -889,6 +889,7 @@ export class Oberflaeche {
     const art = e.ok === false ? 'schlecht' : 'gut';
     // Eine Absage sieht man der Person an, dazu braucht es keinen Text
     if (e.absage) { this.schliessen(); return e; }
+    if (typ === 'angreifen' && e.ok !== false && this.blatt?.art === 'figur') { const z = this.figur(daten.figur); if (!z || z.verletzt) this.schliessen(); }
     if (e.text && this.blatt) { this.antworten(e.text, art); this.notieren(text(e.text, 240), art); } else if (e.text) this.meldung({ text: e.text, art });
     this.malen();
     return e;
@@ -1397,7 +1398,7 @@ export class Oberflaeche {
       key: schluessel, type: 'button', klasse: `${haupt && !grund ? 'haupt' : ''} ${sicher ? 'sicher' : ''}`, 'aria-disabled': grund && !schicken ? 'true' : null,
       onclick: () => {
         if (grund && !schicken) { this.antworten(`${grund}.`); return this.malen(); }
-        if (NACHFRAGEN.has(a.befehl) && !sicher) { this.sicher = schluessel; return this.malen(); }
+        if ((NACHFRAGEN.has(a.befehl) || (a.befehl === 'angreifen' && this.eigene(this.figur(a.daten.figur)))) && !sicher) { this.sicher = schluessel; return this.malen(); }
         this.sicher = null;
         this.waehlen(a, id);
       },
@@ -1407,7 +1408,7 @@ export class Oberflaeche {
   }
 
   taten(liste, id) {
-    const erster = liste.find((a) => !a.gesperrt && !NACHFRAGEN.has(a.befehl)), gruppen = new Map();
+    const erster = liste.find((a) => !a.gesperrt && !NACHFRAGEN.has(a.befehl) && a.befehl !== 'angreifen'), gruppen = new Map();
     for (const a of liste) { const g = eigen(GRUPPEN, a.befehl) ?? ''; gruppen.set(g, [...(gruppen.get(g) ?? []), a]); }
     return [...gruppen].map(([g, l]) => h('div.taten', { key: `g${g}` }, g && l.length > 1 && h('h3', { key: 'h' }, g), l.map((a) => this.tat(a, id, a === erster))));
   }
@@ -1556,17 +1557,19 @@ export class Oberflaeche {
     const eilig = [geht('verzeihen'), geht('umdrehen'), geht('lohn'), geht('versorgen'), geht('einsammeln', f.geld >= 1), geht('wareGeben', f.art === 'dealer' && this.imp.konto.ware >= 1), alle.find((a) => a.befehl === 'waffeGeben' && a.daten.waffe !== 'keine' && !a.gesperrt && f.waffe === 'keine')].filter(Boolean).slice(0, 2);
     const koennen = f.vorarbeiter || this.fuehrt(f) ? null : { dealer: ['verkaufen', 'Verkaufen lassen'] }[f.art], kann = eilig.length < 2 && !arbeitet && koennen && handlungen.find((m) => m.handlung === koennen[0] && !m.gesperrt);
     const trupp = this.trupps().find((m) => m.fuehrer === f.id);
-    const rest = alle.filter((a) => !eilig.includes(a) && !(trupp && a.befehl.startsWith('mannschaft')) && (a.befehl !== 'auftrag' || a.daten.auftrag.typ === 'produzieren'));
+    const angriff = alle.filter((a) => a.befehl === 'angreifen'), rest = alle.filter((a) => a.befehl !== 'entlassen' && !eilig.includes(a) && !angriff.includes(a) && !(trupp && a.befehl.startsWith('mannschaft')) && (a.befehl !== 'auftrag' || a.daten.auftrag.typ === 'produzieren'));
     const kurz = (typ, zeichen, n) => this.knopf(zeichen, n, () => this.tun('auftrag', { figur: f.id, auftrag: { typ } }), { 'aria-pressed': String(f.auftrag?.typ === typ) });
     const kreis = this.imp.kreise?.kreis?.(f.id), eindruck = this.imp.kreise?.eindruck?.(f.id), bande = this.imp.kreise?.bandeSatz?.(f.id);
     return { titel: text(f.name, 24), zeichen: 'leute', inhalt: [
-      this.personKopf(f, [f.vermerk && h('small.vermerk', { key: 'v' }, text(f.vermerk, 30)), roh.some((a) => a.befehl === 'umbenennen') && this.knopf(null, 'Umbenennen', () => this.oeffnen({ art: 'name', figur: f.id }), { klasse: 'klein' }), this.bedarf([['Gesundheit', f.leben / (f.maxLeben || 1)], ['Stimmung', (f.stimmung ?? 100) / 100]]), p && p[0] >= 70 && h('span.plakette.schlecht', { key: 'p' }, p[1])]),
+      this.personKopf(f, [f.vermerk && h('small.vermerk', { key: 'v' }, text(f.vermerk, 30)), h('div.reihe', { key: 'kn' }, roh.some((a) => a.befehl === 'umbenennen') && this.knopf(null, 'Umbenennen', () => this.oeffnen({ art: 'name', figur: f.id }), { klasse: 'klein' }),
+        roh.some((a) => a.befehl === 'entlassen' && !a.gesperrt) && this.knopf(null, this.sicher === `weg${f.id}` ? 'Wirklich?' : 'Entlassen', () => { if (this.sicher !== `weg${f.id}`) { this.sicher = `weg${f.id}`; return this.malen(); } this.sicher = null; if (this.tun('entlassen', { figur: f.id }).ok !== false) this.zurueckMitAntwort(); }, { klasse: 'klein' })), this.bedarf([['Gesundheit', f.leben / (f.maxLeben || 1)], ['Stimmung', (f.stimmung ?? 100) / 100]]), p && p[0] >= 70 && h('span.plakette.schlecht', { key: 'p' }, p[1])]),
       this.kasten([['bar', 'Geld dabei', dollar(f.geld)], ['ware', 'Ware dabei', gewicht(f.ware)], f.waffe && f.waffe !== 'keine' && [f.waffe, 'Waffe', WAFFEN[f.waffe]]]),
       h('div.tutgerade', { key: 'satz' }, h('p', null, this.auftragSatz(f)), arbeitet && f.auftrag && h('button.klein.stopp', { type: 'button', onclick: () => this.tun('auftrag', { figur: f.id, auftrag: { typ: 'warten' } }) }, ic('halt'), 'Stopp')),
       this.ablaufTeil(f),
       h('div.taten', { key: 'jetzt' }, eilig.map((a) => this.tat(a, f.id)), kann && this.knopf(HANDLUNGEN[kann.handlung].zeichen, koennen[1], () => this.planen({ figur: f.id, handlung: kann.handlung }), { klasse: 'breit' }),
         !f.vorarbeiter && this.knopf('folgen', 'Losschicken', () => this.oeffnen({ art: 'schicken', figur: f.id }), { klasse: 'haupt breit', 'aria-label': `${name} losschicken` })),
       trupp && this.truppZeile(trupp),
+      angriff.length > 0 && h('div', { key: 'angriff' }, this.taten(angriff, f.id)),
       f.art === 'kaempfer' && !trupp && h('div.waechter', { key: 'wache' }, h('p', null, ic('wache'), h('b', null, schutz || 'Passt gerade auf niemanden auf')),
         h('div.reihe', null, this.knopf('wache', 'Aufpassen auf …', () => this.planen({ figur: f.id, handlung: 'beschuetzen' })), streife && this.knopf('runde', 'Streife', () => this.punktWaehlen(`Wo soll ${name} Streife gehen? Tippe auf ein Viertel.`, (z) => { if (z.viertel && this.tun('auftrag', { figur: f.id, auftrag: { typ: 'streife', viertel: z.viertel } }).ok !== false) this.zurueckMitAntwort(); }, ['viertel'])))),
       h('details', { key: 'mehr' }, h('summary', null, 'Mehr'),
@@ -1648,7 +1651,7 @@ export class Oberflaeche {
   }
 
   fremdeAnsicht(f) {
-    const liste = this.moeglich(f.id), zeuge = liste.filter((a) => a.befehl.startsWith('zeuge')), alle = liste.filter((a) => !zeuge.includes(a)), b = this.beziehung(f.id), leumund = f.leumund ?? this.imp.fremde?.get?.(f.id)?.leumund;
+    const liste = this.moeglich(f.id), zeuge = liste.filter((a) => a.befehl.startsWith('zeuge')), angriff = liste.filter((a) => a.befehl === 'angreifen').map((a) => (f.art === 'passant' ? { ...a, schickbar: false } : a)), alle = liste.filter((a) => !zeuge.includes(a) && a.befehl !== 'angreifen'), b = this.beziehung(f.id), leumund = f.leumund ?? this.imp.fremde?.get?.(f.id)?.leumund;
     const schicken = this.schickReihe({ figur: f.id }, alle, f.art === 'spieler' ? ['reden', 'bringen', 'beobachten', 'angreifen'] : ['raeuber', 'rivale'].includes(f.art) ? ['beobachten', 'angreifen'] : ['reden', 'bezahlen', 'beobachten']);
     return { titel: text(f.name, 24), zeichen: eigen({ polizist: 'polizei', soldat: 'kaserne', haendler: 'pistole', kontakt: 'ware' }, f.art) ?? 'reden', inhalt: [
       this.personKopf(f, b && h('small.beziehung', { key: 'b' }, `Die Person ${b}.`)),
@@ -1658,6 +1661,7 @@ export class Oberflaeche {
       f.art === 'passant' && this.bewohnerSatz(f.id),
       f.spruch && h('blockquote', { key: 's' }, `„${text(f.spruch, 160)}“`),
       alle.length || zeuge.length ? this.sache({ id: f.id, liste: alle, mehr: [f.art === 'passant' && this.werte(f), schicken] }) : h('p.leise', { key: 'nix' }, this.abstand(f) > 90 ? 'Geh näher ran, um zu reden.' : 'Hat dir gerade nichts zu sagen.'),
+      angriff.length > 0 && h('div', { key: 'angriff' }, this.taten(angriff, f.id)),
       f.art === 'spieler' && this.abstand(f) <= 260 && this.sprechfeld('Laut sagen', 'k'),
       !alle.length && !zeuge.length && schicken,
     ] };
@@ -2019,6 +2023,7 @@ export class Oberflaeche {
     const alle = this.moeglich(x.id), nah = alle.some((a) => !a.gesperrt), voll = x.ware >= 1;
     return [h('p', { key: 'was' }, voll ? `${gewicht(x.ware)} ${x.ware < 2 ? 'liegt' : 'liegen'} hier für dich.` : `Hier landet, was du ${{ hafen: 'mit dem Boot', flugplatz: 'mit dem Flugzeug', bahnhof: 'mit dem Zug' }[x.art] ?? ''} bestellst.`),
       x.platz > 0 && this.platzBalken('Platz', x.ware, x.platz, `${gewicht(x.ware)} von ${gewicht(x.platz)}`),
+      this.lieferantTeil(x.id),
       alle.length > 0 && this.taten(alle, x.id),
       h('div.reihe', { key: 'r' }, !nah && this.knopf('folgen', voll ? 'Abholen' : 'Hingehen', () => this.hingehen(x.id), { klasse: 'haupt' }),
         voll && this.leute().length > 0 && this.knopf('leute', 'Jemanden schicken', () => this.oeffnen({ art: 'wer', handlung: 'holen', ziel: { ort: x.id }, was: 'ware' })))];
@@ -2038,7 +2043,7 @@ export class Oberflaeche {
 
   /** Vorrat und Preis derer, die hier verkaufen. */
   lieferantTeil(id) {
-    const l = [...(this.markt?.lieferanten ?? [])].filter(([k, x]) => x.ort === id || k === id);
+    const l = [...(this.markt?.lieferanten ?? [])].filter(([k, x]) => x.ort === ortsart(id) || k === id);
     return l.map(([k, x]) => h('p.kassenzettel', { key: `l-${k}` }, h('span', null, `${text(x.name, 24)}: ${x.vorrat >= 1 ? `noch ${gewicht(x.vorrat)} da` : 'gerade ausverkauft'}${x.mindestmenge > 1 ? `, ab ${gewicht(x.mindestmenge)}` : ''}`), h('b', null, `${komma.format(x.preis)} $ je 100 g`)));
   }
 
@@ -2185,7 +2190,7 @@ export class Oberflaeche {
   }
 
   planBauen(b) {
-    const lager = this.lagerplaetze(), quellen = ['bootssteg', 'flugplatz', ...(this.imp.bauten?.get('b_flug')?.besitzer === 'ich' ? ['b_flug'] : [])];
+    const lager = this.lagerplaetze(), quellen = [...new Set(['flugplatz', ...this.hallen().map((x) => x.id)]), ...(this.imp.bauten?.get('b_flug')?.besitzer === 'ich' ? ['b_flug'] : [])];
     if (!lager.length) return h('p.leise', { key: 'pn' }, 'Für einen Fahrplan brauchst du ein eigenes Lager als Ziel.');
     const p = (b.neu ??= { von: quellen[0], nach: new Set(lager), abstand: 60, verteilt: true });
     return h('fieldset', { key: 'pb' }, h('legend', null, 'Neuer Fahrplan'),

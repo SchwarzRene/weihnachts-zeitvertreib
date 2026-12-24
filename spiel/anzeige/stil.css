@@ -445,7 +445,7 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 /* Die Karte füllt auf jedem Gerät den ganzen Schirm */
 .blatt.breit.blatt-karte { inset: 0; width: auto; height: 100%; max-height: none; border: 0; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 
-@media (max-width: 760px), (max-height: 480px) {
+@media (max-width: 760px), (max-height: 480px) and (min-aspect-ratio: 1/1) {
   .radio { width: 46px; padding: 0; justify-content: center; }
   .radio > span { display: none; }
 }
@@ -453,7 +453,7 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 #spielbereich:has(.faehrt) #leiste { display: none; }
 
 /* ---------- Hochformat am Handy ---------- */
-@media (max-width: 760px) and (min-height: 481px) {
+@media (max-width: 760px) and (min-height: 481px), (max-width: 760px) and (max-aspect-ratio: 999/1000) {
   :root { --rand: max(6px, env(safe-area-inset-left)); --unten: max(6px, env(safe-area-inset-bottom)); --oben: max(6px, env(safe-area-inset-top)); }
   .kopf { gap: 0; background: linear-gradient(#17616a, var(--blech2)); border: 2px solid #06262b; border-radius: 6px; box-shadow: 0 3px 9px rgba(20, 8, 0, .4); align-items: center; }
   .kopf > .blech { border: 0; background: none; box-shadow: none; }
@@ -513,7 +513,7 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 }
 
 /* ---------- Handy quer ---------- */
-@media (max-height: 480px) {
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
   :root { --oben: max(6px, env(safe-area-inset-top)); --unten: max(6px, env(safe-area-inset-bottom)); }
   .topf { padding: 3px 10px; }
   .topf b { font-size: 18px; }
@@ -554,7 +554,7 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* Einladen bleibt auf dem Handy klein und räumt nach einer Minute das Feld */
-@media (max-width: 760px), (max-height: 480px) {
+@media (max-width: 760px), (max-height: 480px) and (min-aspect-ratio: 1/1) {
   #einladen { font-size: 14px; padding: 4px 10px; border-width: 1.5px; white-space: nowrap; }
   .lage .rund { display: none; }
 }
@@ -573,11 +573,11 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .vorspann-text small { justify-self: end; padding: 9px 24px; background: var(--rot); color: #fff6e0; border: 2px solid var(--tinte); border-radius: 4px; font-size: 17px; font-weight: 700; line-height: 1.2; }
 .vorspann:focus-visible { outline: none; box-shadow: none; }
 .vorspann:focus-visible small { outline: 3px solid var(--tinte); outline-offset: 3px; }
-@media (max-height: 480px) { .vorspann { padding: 12px; } .vorspann-text { padding: 16px 20px 14px; gap: 8px; font-size: 16px; } }
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) { .vorspann { padding: 12px; } .vorspann-text { padding: 16px 20px 14px; gap: 8px; font-size: 16px; } }
 @keyframes blende { from { opacity: 0; } }
 
 /* Auf kleinen Schirmen nur die zwei neuesten Meldungen, gekürzt; der ganze Text steht unter „Ziele“ */
-@media (max-width: 760px), (max-height: 480px) {
+@media (max-width: 760px), (max-height: 480px) and (min-aspect-ratio: 1/1) {
   .meldung:not(:nth-last-child(-n+2)) { display: none; }
   .meldung { max-height: 104px; overflow: hidden; }
 }
@@ -593,16 +593,16 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
   .mit-dialog .minikarte { right: calc(var(--rand) + 424px); }
   .mit-dialog #leiste { right: calc(var(--rand) + 616px); }
 }
-@media (max-width: 760px) and (min-height: 481px) { .minikarte { width: 84px; bottom: auto; top: calc(var(--oben) + 116px); } }
-@media (max-height: 480px) { .minikarte { width: 84px; bottom: calc(var(--unten) + 58px); } #leiste { right: calc(var(--rand) + 94px); } }
+@media (max-width: 760px) and (min-height: 481px), (max-width: 760px) and (max-aspect-ratio: 999/1000) { .minikarte { width: 84px; bottom: auto; top: calc(var(--oben) + 116px); } }
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) { .minikarte { width: 84px; bottom: calc(var(--unten) + 58px); } #leiste { right: calc(var(--rand) + 94px); } }
 .oberflaeche:has(.blatt-karte) .minikarte { visibility: hidden; }
 #spielbereich:has(.blatt.breit) #leiste { visibility: hidden; }
 @media (max-width: 760px) and (orientation: portrait) { .kartenfilter .ic { display: none; } .kartenfilter button { padding: 4px 6px; } }
-@media (max-width: 760px) and (min-height: 481px) {
+@media (max-width: 760px) and (min-height: 481px), (max-width: 760px) and (max-aspect-ratio: 999/1000) {
   .oberflaeche:has(.schritte) .minikarte { top: calc(var(--oben) + 132px); }
   .oberflaeche:has(.schritte .wahlen) .minikarte { top: calc(var(--oben) + 224px); }
 }
-@media (max-height: 480px) { .faehrt .minikarte { bottom: calc(var(--unten) + 68px); } }
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) { .faehrt .minikarte { bottom: calc(var(--unten) + 68px); } }
 
 /* Rennen: äußerer Ring am Steuerkreis und die Puste */
 
@@ -646,7 +646,7 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .zettel.faellig > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; }
 .zettel.faellig small { font-weight: 700; color: var(--tinte); }
 .zettel.faellig.eilig { border-left-color: var(--rot); }
-@media (max-width: 760px) and (min-height: 481px) { .zettel.faellig { flex: 0 0 auto; } }
+@media (max-width: 760px) and (min-height: 481px), (max-width: 760px) and (max-aspect-ratio: 999/1000) { .zettel.faellig { flex: 0 0 auto; } }
 
 /* „So geht’s“ und der Hinweis auf eine neue Version */
 .einlass button.still { min-height: 46px; background: transparent; color: var(--tinte); box-shadow: none; }
@@ -666,7 +666,7 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .anleitung-punkte i.an { background: var(--rot); }
 .anleitung-weiter { min-height: 48px; padding: 6px 26px; border: 2px solid var(--tinte); border-radius: 5px; background: var(--rot); color: #fff6e0; font: 700 18px var(--schild); }
 .anleitung-zu { position: absolute; top: 8px; right: 8px; width: 46px; height: 46px; padding: 0; border: 2px solid var(--tinte); border-radius: 50%; background: var(--papier); color: var(--tinte); font: 700 28px/1 var(--text); }
-@media (max-height: 480px) { .anleitung { width: min(700px, calc(100% - 20px)); } .anleitung figure { display: grid; grid-template-columns: 1.25fr 1fr; } .anleitung img { height: 100%; max-height: 250px; border-bottom: 0; } .anleitung figcaption { padding-top: 56px; } }
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) { .anleitung { width: min(700px, calc(100% - 20px)); } .anleitung figure { display: grid; grid-template-columns: 1.25fr 1fr; } .anleitung img { height: 100%; max-height: 250px; border-bottom: 0; } .anleitung figcaption { padding-top: 56px; } }
 #neuversion { position: fixed; z-index: 90; left: 50%; bottom: max(90px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
 #neuversion button { min-height: 50px; padding: 8px 20px; border: 2px solid var(--tinte); border-radius: 6px; background: var(--senf); color: var(--tinte); font-weight: 700; box-shadow: 0 5px 16px rgba(20, 8, 0, .5); white-space: nowrap; }
 /* Schießen auf dem Handy: roter Knopf gegenüber vom Steuerkreis, nur mit Waffe */
@@ -674,11 +674,11 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .schiessknopf svg { width: 42px; height: 42px; fill: none; stroke: #fff2d2; stroke-width: 2.4; stroke-linecap: round; pointer-events: none; }
 .schiessknopf.gedrueckt { transform: translateY(3px); box-shadow: 0 1px 0 var(--tinte); }
 @media (pointer: coarse) { .schiessknopf:not([hidden]) { display: grid; } }
-@media (pointer: coarse) and (max-height: 480px) { .schiessknopf { right: 150px; bottom: 74px; } }
+@media (pointer: coarse) and (max-height: 480px) and (min-aspect-ratio: 1/1) { .schiessknopf { right: 150px; bottom: 74px; } }
 #oberflaeche:has(.blatt, .kontrolle:not(.tatleiste), .vorspann) + .schiessknopf:not(#x) { display: none; }
 /* Mit Waffe gehört der Platz überm Menü rechts dem Knopf: Meldungen rücken darunter, eingeladen wird über „Mehr“ */
 @media (pointer: coarse) { #spielbereich:has(.schiessknopf:not([hidden])) #einladen { display: none; } }
-@media (pointer: coarse) and (max-width: 760px) and (min-height: 481px) { #oberflaeche:has(+ .schiessknopf:not([hidden])) .meldungen { bottom: calc(var(--unten) + 70px); max-height: 136px; overflow: hidden; } }
+@media (pointer: coarse) and (max-width: 760px) and (min-height: 481px), (pointer: coarse) and (max-width: 760px) and (max-aspect-ratio: 999/1000) { #oberflaeche:has(+ .schiessknopf:not([hidden])) .meldungen { bottom: calc(var(--unten) + 70px); max-height: 136px; overflow: hidden; } }
 
 /* Tankanzeige */
 .tank { display: grid; justify-items: center; gap: 4px; width: 46px; }
@@ -686,20 +686,20 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .tank .balken { width: 100%; }
 .tank.leer { color: #ff9a78; }
 .tank.leer .balken i { background: #c8391f; }
-@media (max-width: 760px) and (min-height: 481px) { .tank { width: 30px; } }
+@media (max-width: 760px) and (min-height: 481px), (max-width: 760px) and (max-aspect-ratio: 999/1000) { .tank { width: 30px; } }
 
 /* Leiste für Zeugen und Bündel: Steuerkreis und Spielfigur bleiben frei */
 .tatleiste { width: min(430px, calc(100% - 20px)); padding: 8px 10px 10px; gap: 7px; border-width: 2px; }
 .tatleiste .countdown { width: 42px; height: 42px; font-size: 18px; }
 .tatleiste .text b { font-size: 17px; }
 .tatleiste .knopf[aria-disabled] { opacity: .55; }
-@media (max-width: 760px) and (min-height: 481px) {
+@media (max-width: 760px) and (min-height: 481px), (max-width: 760px) and (max-aspect-ratio: 999/1000) {
   .kontrolle.tatleiste, .faehrt .kontrolle.tatleiste { top: calc(var(--oben) + 112px); bottom: auto; left: var(--rand); right: calc(var(--rand) + 92px); width: auto; transform: none; padding: 6px 8px 8px; }
   .oberflaeche:has(.blatt) .tatleiste { display: none; }
   .tatleiste .reaktionen { gap: 5px; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
   .tatleiste .reaktionen .knopf { min-height: 50px; padding: 3px 1px; font-size: 12.5px; }
 }
-@media (max-height: 480px) { .oberflaeche:has(.blatt) .tatleiste { display: none; } .kontrolle.tatleiste { left: 148px; right: calc(var(--rand) + 252px); width: auto; transform: none; bottom: var(--unten); } .tatleiste .reaktionen .knopf { min-height: 46px; padding: 2px; flex-direction: column; gap: 0; font-size: 13px; } }
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) { .oberflaeche:has(.blatt) .tatleiste { display: none; } .kontrolle.tatleiste { left: 148px; right: calc(var(--rand) + 252px); width: auto; transform: none; bottom: var(--unten); } .tatleiste .reaktionen .knopf { min-height: 46px; padding: 2px; flex-direction: column; gap: 0; font-size: 13px; } }
 
 /* Auftrag als Kette: von oben nach unten, am Ende zurück oder von vorn */
 .kette { display: grid; margin: 0; padding: 0; list-style: none; }
@@ -757,3 +757,14 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .kosten.keine { position: static; padding: 5px 12px; border-width: 1.5px; }
 .knopf.klein { min-height: 38px; padding: 4px 12px; font-size: 15px; justify-self: start; width: auto; }
 .feldzeile input[type=text] { min-height: 46px; padding: 6px 10px; font: inherit; border: 2px solid var(--tinte); border-radius: 5px; background: #fffaf0; }
+
+/* Kleine Handys: alle Reiter der Karte passen nebeneinander, im Querformat passt das Fenster eines Ortes ganz hinein */
+@media (max-width: 374px) and (orientation: portrait) {
+  .kartenfilter button { padding: 4px 3px; font-size: 13px; letter-spacing: -.01em; }
+  .blatt-karte > header { min-height: 46px; }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .kartendetail { width: min(340px, 62%); max-height: calc(100% - 16px); }
+  .kartendetail .reihe { flex-wrap: nowrap; }
+  .kartendetail .reihe .knopf { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
+}

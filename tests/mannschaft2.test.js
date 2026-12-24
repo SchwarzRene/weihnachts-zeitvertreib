@@ -105,6 +105,7 @@ test('Sieht man zu, geht wirklich jemand los zur Quelle', () => {
 test('Halle am Hafen als Quelle: über logistik.entnehmen', () => {
   const s = neu(), { f, m } = gruenden(s, 3);
   const id = 'bootssteg', da = () => s.logistik.vorrat(id);
+  s.wege.hallen = ['bootssteg'];
   s.logistik.einlagern(id, 30);
   const vorher = da();
   assert.ok(vorher >= 20, `${vorher}`);

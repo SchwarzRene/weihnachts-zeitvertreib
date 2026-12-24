@@ -217,6 +217,8 @@ test('Bauen, waschen und Import', () => {
   zu(s, 'versteck');
   gut(s.befehl('waschen', { betrag: 1000 }));
   zu(s, 'bootssteg');
+  s.konto.geld = 1000;
+  gut(s.befehl('halleBauen', { ort: 'bootssteg' }));
   gut(s.befehl('wegAusbauen', { art: 'boot' }));
   s.weiter(70);
   const wartend = JSON.stringify(s.logistik.stand());

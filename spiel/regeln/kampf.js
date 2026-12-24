@@ -8,7 +8,7 @@ import { einflussBewegen } from './gebiete.js';
 import { schussZeugen } from './passanten.js';
 import { eingreifen, hitzePlus, laerm } from './polizei.js';
 import { trefferSenden } from './netz.js';
-import { gewoehnlich, personGetroffen } from './tat.js';
+import { eigenesOpfer, gewoehnlich, personGetroffen } from './tat.js';
 import { geben, nehmen, umladen } from '../handel/waren.js';
 
 const imKrieg = (s, f) => (s.krieg.get(f.besitzer) ?? 0) > s.zeit && !s.imKlan(f.besitzer);
@@ -345,9 +345,11 @@ const HALB = 13; // halbe Breite eines Körpers
 /** Die vorderste gewöhnliche Person, die vor `weite` wirklich auf der Linie steht. `schub` ist die Zielhilfe: Ohne sie muss man auch treffen. */
 function aufDerLinie(s, winkel, weite, reichweite, schub = 0) {
   const { ich } = s;
+  // Eigene Leute trifft nur, wer sie sich ausgesucht hat (`k.opfer`) oder wer ohne Gegner in der Nähe auf sie zielt. Wer mitkommt, ist sonst sicher
+  const ruhig = !naechsterFeind(s, ich, 500), eigen = (f) => eigenesOpfer(s, f) && (f.id === ich.k.opfer || (ruhig && f.auftrag?.typ !== 'folgen'));
   let wer = null, d = weite;
   for (const f of s.figuren.values()) {
-    if (!gewoehnlich(f) || f.karte !== ich.karte) continue;
+    if (!(gewoehnlich(f) || eigen(f)) || f.karte !== ich.karte) continue;
     const e = abstand(f, ich), a = Math.atan2(f.y - ich.y, f.x - ich.x) - winkel;
     if (e < d && Math.cos(a) > 0 && Math.abs(Math.sin(a)) * e < HALB && Math.abs(Math.sin(a + schub)) * e < HALB && sieht(ich, f, reichweite)) { d = e; wer = f; }
   }

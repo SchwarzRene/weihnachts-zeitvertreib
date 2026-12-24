@@ -6,7 +6,7 @@ import { atmen } from './rennen.js';
 import { zustaendigLaden, zustaendigRunde } from './zustaendig.js';
 import { KARTEN, blockiert, startpunkt } from '../stadt/welt.js';
 import { Logistik } from '../handel/logistik.js';
-import { heimPlatz } from '../handel/hallen.js';
+import { STEGE, heimPlatz } from '../handel/hallen.js';
 import { Fahren } from '../handel/fahren.js';
 import { Finanzen, wuerfel } from '../geld/bank.js';
 import { Rivalen } from '../leute/rivalen.js';
@@ -83,6 +83,11 @@ export class Imperium {
     this.naechstesEreignis = this.zeit + (this.neu ? 75 : 30);
     this.#laden(g);
     this.logistik = new Logistik(this, istObjekt(g.logistik) ? g.logistik : null);
+    // Ältere Stände: Wer schon ein Boot hat oder Ware am Steg, bekommt seine Halle dort geschenkt
+    const { wege } = this, l = this.logistik, alt = g.wege;
+    wege.hallen = Array.isArray(alt?.hallen) ? STEGE.filter((id) => alt.hallen.includes(id))
+      : STEGE.filter((id) => l.vorrat(id) > 0 || l.anbord.some((e) => e.halle === id) || (id === 'bootssteg' && (alt?.halle ?? wege.boot > 0)));
+    wege.hafen = wege.hallen.includes(alt?.hafen) ? alt.hafen : wege.hallen[0] ?? null;
     this.fahren = new Fahren(this, istObjekt(g.fahren) ? g.fahren : null);
     if (!istObjekt(g.fahren)) amBordstein(this);
     this.markt = new Markt(this, istObjekt(g.markt) ? g.markt : null);
@@ -123,7 +128,7 @@ export class Imperium {
     this.filialen = ganz(g.filialen, 0, 500, 0); this.versteck = ganz(g.versteck, 0, VERSTECK.length - 1, 0); this.baurabatt = zahl(g.baurabatt, 0, 0.5, 0); this.gewaschenHeute = zahl(g.gewaschenHeute, 0, 1e12, 0);
     this.waffen = Object.fromEntries(['messer', 'pistole', 'mp'].map((w) => [w, ganz(g.waffen?.[w], 0, 9999, 0)]));
     this.gunst = { polizei: zahl(g.gunst?.polizei, 0, 3600, 0), militaer: zahl(g.gunst?.militaer, 0, 3600, 0), politik: ganz(g.gunst?.politik, 0, 5, 0) };
-    this.wege = { boot: ganz(g.wege?.boot, 0, 3, 0), flugzeug: ganz(g.wege?.flugzeug, 0, 3, 0), naechste: 0, menge: 0 };
+    this.wege = { boot: ganz(g.wege?.boot, 0, 3, 0), flugzeug: ganz(g.wege?.flugzeug, 0, 3, 0), hallen: [], hafen: null, naechste: 0, menge: 0 };
     this.lieferung = { boot: zahl(g.lieferung?.boot, 0, 600, 60), flugzeug: zahl(g.lieferung?.flugzeug, 0, 600, 60) };
     this.klub = { stufe: ganz(g.klub?.stufe, 0, KLUB.length, 0), kasse: zahl(g.klub?.kasse, 0, 1e5, 0) };
     this.klan = text(g.klan, 16) || null;
@@ -550,7 +555,7 @@ export class Imperium {
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
       version: 2, miete: { ...this.miete }, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
-      filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug }, lieferung: runden(this.lieferung),
+      filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug, hallen: this.wege.hallen, hafen: this.wege.hafen }, lieferung: runden(this.lieferung),
       klub: runden(this.klub), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
       exklusiv: this.exklusiv && this.exklusiv.bis > zeit ? { viertel: this.exklusiv.viertel, rest: bis(this.exklusiv.bis), faktor: this.exklusiv.faktor } : null,
       zustaendig: [...this.zustaendig], depot: this.depot, krypto: this.krypto, hand: this.hand && !this.hand.fertig ? this.hand : null, gesehen: [...this.gesehenBis], folgen: this.folgen,

@@ -6,10 +6,18 @@ import { SORTEN, mischung, passen, raumVon, umladen } from './waren.js';
 
 /** platz in Raumeinheiten (Gras 2, Schnee 1, LSD 0,25). Jeder Spieler hat seinen eigenen. */
 export const HALLEN = {
-  bootssteg: { art: 'hafen', name: 'Hafenhalle', in: 'in der Hafenhalle', platz: 200 },
+  bootssteg: { art: 'hafen', name: 'Hafenhalle', in: 'in deiner Hafenhalle am Bootssteg', platz: 200, preis: 800 },
+  bootssteg_2: { art: 'hafen', name: 'Halle im Yachthafen', in: 'in deiner Halle im Yachthafen', platz: 200, preis: 800 },
+  bootssteg_3: { art: 'hafen', name: 'Halle am Pier Ost', in: 'in deiner Halle am Pier Ost', platz: 200, preis: 800 },
   flugplatz: { art: 'flugplatz', name: 'Halle am Flugplatz', in: 'in der Halle am Flugplatz', platz: 300 },
   gueterbahnhof: { art: 'bahnhof', name: 'Güterhalle', in: 'in der Güterhalle am Bahnhof', platz: 300 },
 };
+/** An den drei Stegen gibt es erst eine Halle, wenn man sie gebaut hat. Flugplatz und Bahnhof haben eigene Gebäude. */
+export const halleDa = (s, id) => !HALLEN[id]?.preis || (s?.wege?.hallen?.includes(id) ?? true);
+export const STEGE = Object.keys(HALLEN).filter((id) => HALLEN[id].preis);
+/** Der Steg, an dem die eigenen Boote anlegen; null, solange keine Halle steht. */
+export const zielhafen = (s) => { const da = STEGE.filter((id) => halleDa(s, id)); return da.includes(s?.wege?.hafen) ? s.wege.hafen : da[0] ?? null; };
+export const OHNE_HALLE = 'Dafür brauchst du erst eine Halle an einem Bootssteg.';
 /** So lange wartet eine Lieferung umsonst an Bord, danach kostet jeder weitere Spieltag Liegegeld. */
 export const liegegeld = (raum) => 100 + 2 * Math.ceil(raum);
 
@@ -40,9 +48,9 @@ const LINIEN = [
   { id: 'boot_bootssteg', art: 'boot', halle: 'bootssteg', umlauf: 60, versatz: 0, kommt: 18, laedt: 20, faehrt: 18, weg: boot(anlegeplatz('bootssteg')) },
   { id: 'flug_flugplatz', art: 'flugzeug', halle: 'flugplatz', umlauf: 80, versatz: 23, kommt: 16, laedt: 28, faehrt: 16,
     weg: { kommt: gerade({ x: PISTE.x + 1500, y: PISTE.y }, PISTE), faehrt: gerade(PISTE, { x: PISTE.x - 1500, y: PISTE.y }) } },
+  { id: 'boot_yacht', art: 'boot', halle: 'bootssteg_2', umlauf: 97, versatz: 41, kommt: 20, laedt: 35, faehrt: 20, weg: boot(anlegeplatz('bootssteg_2')) },
+  { id: 'boot_ost', art: 'boot', halle: 'bootssteg_3', umlauf: 131, versatz: 77, kommt: 22, laedt: 45, faehrt: 22, weg: boot(anlegeplatz('bootssteg_3')) },
   // Verkehr, der nichts für dich hat
-  { id: 'boot_yacht', art: 'boot', umlauf: 97, versatz: 41, kommt: 20, laedt: 35, faehrt: 20, weg: boot(anlegeplatz('bootssteg_2')) },
-  { id: 'boot_ost', art: 'boot', umlauf: 131, versatz: 77, kommt: 22, laedt: 45, faehrt: 22, weg: boot(anlegeplatz('bootssteg_3')) },
   { id: 'boot_draussen', art: 'boot', umlauf: 113, versatz: 15, kommt: 0, laedt: 0, faehrt: 60,
     weg: { faehrt: gerade({ x: ORTE.bootssteg.x + 1800, y: ORTE.bootssteg.y + 700 }, { x: ORTE.bootssteg.x - 1800, y: ORTE.bootssteg.y + 700 }) } },
 ];
@@ -98,6 +106,7 @@ export function heimDazu(s, mix) {
   const x = { ware: 0 };
   for (const a of Object.keys(SORTEN)) if (mix[a] > 0) { x.ware += mix[a]; if (a !== 'schnee') (x.sorten ??= {})[a] = mix[a]; }
   umladen(x, s.konto, Math.min(x.ware, heimFrei(s, mischung(x))), { nachFeld: 'lagerWare' });
+  if (!zielhafen(s)) umladen(x, s.konto, x.ware, { nachFeld: 'lagerWare' });   // ohne Halle am Steg stapelt es sich zu Hause
   const rest = x.ware;
   if (rest > 0) s.logistik.ankunft('bootssteg', Math.ceil(rest), mischung(x));
   return rest;
