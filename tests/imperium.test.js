@@ -993,3 +993,28 @@ test('Schießen ohne Zielen trifft Banden vorne, nie von selbst die Polizei', as
   ich.richtung = 'links';
   assert.equal(zielVoraus(s), null);
 });
+
+test('Zielen: genau trifft oft, daneben nie, Rennen macht ungenau', async () => {
+  const { streuung } = await import('../spiel/regeln/kampf.js');
+  const { neueFigur } = await import('../spiel/regeln/figuren.js');
+  const s = new Imperium({ name: 'Rosa', saat: 'zielen', jetzt: () => 1.8e12 }), { ich } = s;
+  const quote = (dx, dy, weit, vorher = () => {}) => {
+    let n = 0;
+    for (let i = 0; i < 300; i++) {
+      for (const f of [...s.figuren.values()]) if (f !== ich) s.figuren.delete(f.id);
+      Object.assign(ich, { waffe: 'pistole', animation: 'stehen', rennt: false }); Object.assign(ich.k, { feuer: 0, unruhe: 0, gehtBis: 0 });
+      ich.werte.kampf = 1; vorher();
+      neueFigur(s, 'rivale', 'stadt', { x: ich.x + weit, y: ich.y }, { besitzer: 'vipern', leben: 900, maxLeben: 900 });
+      const ziel = [...s.figuren.values()].at(-1), vor = ziel.leben;
+      s.befehl('schiessen', { dx, dy });
+      if (ziel.leben < vor) n++;
+    }
+    return n / 300;
+  };
+  const ruhig = quote(1, 0, 180), rennend = quote(1, 0, 180, () => { ich.rennt = true; });
+  assert.ok(quote(1, 0, 60) > 0.95);
+  assert.ok(ruhig > 0.7 && ruhig < 1, `ruhig ${ruhig}`);
+  assert.ok(rennend < 0.65 && rennend > 0.2, `rennend ${rennend}`);
+  assert.equal(quote(0, 1, 60), 0);
+  ich.rennt = false; assert.ok(streuung(s) > 0);
+});

@@ -1,4 +1,7 @@
 // Verbindet alles: Regeln (Imperium), Zeichnen (Bühne), Menüs (Oberfläche, Geldspiele) und Netz.
+import { visierMalen } from '../anzeige/visier.js';
+import { streuung } from '../regeln/kampf.js';
+import { WAFFEN } from '../regeln/werte.js';
 import { Buehne } from '../anzeige/buehne.js';
 import { Geldspiele } from '../geld/geldspiele.js';
 import { Imperium } from '../regeln/imperium.js';
@@ -95,6 +98,7 @@ export class Spiel {
     for (const { name, daten } of imperium.netzRaus()) this.netz.rufen(name, daten);
     this.netz.senden(imperium.sicht());
     this.buehne.zeichnen(this.szene(), dt);
+    this.visier();
     this.effekte = [];
     requestAnimationFrame((t) => this.bild(t));
   }
@@ -227,13 +231,26 @@ export class Spiel {
     if (nah && nah.d < 3 * FELD) this.melden(imperium.befehl('einsteigen', { auto: nah.a.id }));
   }
 
-  /** Schießen auf die ausgewählte Person, sonst auf den nächsten Gegner. */
-  feuern(halten) {
-    const { imperium } = this, { ich } = imperium, f = this.auswahl ? imperium.figur(this.auswahl) : null;
-    if (ich.waffe === 'keine' || imperium.fahren.auto) return;
-    const gewaehlt = f && f !== ich && f.karte === ich.karte && f.besitzer !== 'ich';
-    if (gewaehlt && Math.hypot(f.x - ich.x, f.y - ich.y) < 420) this.melden(imperium.befehl('schiessen', { x: f.x, y: f.y }));
-    else this.melden(imperium.befehl('schiessen', { voraus: true, nurZiel: halten }));
+  visier() {
+    const { imperium } = this, { ich } = imperium;
+    if (this.schiessKnopf?.hidden !== false) return;
+    const z = this.zielRichtung(), w = WAFFEN[ich.waffe];
+    if (z && w.streuung) visierMalen(this.buehne, ich, Math.atan2(z.y, z.x), streuung(imperium), w.reichweite);
+  }
+
+  /** Richtung, in die gerade gezielt wird: Maus am Computer, gezogener Knopf am Handy. Sonst null. */
+  zielRichtung() {
+    if (this.zug) return Math.hypot(this.zug.x, this.zug.y) > 14 ? this.zug : null;
+    if (!this.maus) return null;
+    const { ich } = this.imperium, p = this.buehne.zuWelt(this.maus.x, this.maus.y);
+    return { x: p.x - ich.x, y: p.y - (ich.y - 18) }; // auf den Körper zielen, nicht auf die Füße
+  }
+
+  /** Schießt in die gezielte Richtung, ohne Ziel aus der Hüfte (ungenau). */
+  feuern() {
+    const { imperium } = this, z = this.zielRichtung();
+    if (imperium.ich.waffe === 'keine' || imperium.fahren.auto) return;
+    this.melden(imperium.befehl('schiessen', z ? { dx: z.x, dy: z.y, hilfe: !!this.zug } : { huefte: true }));
   }
 
   melden(antwort) {
@@ -246,7 +263,7 @@ export class Spiel {
       if (e.key === 'Shift') this.vollgas = true;
       if (e.code === 'KeyE' && !e.repeat) this.auto();
       // Leertaste schießt; nur wer mit der Tastatur auf einem Knopf steht, drückt damit den Knopf
-      if (e.code === 'Space' && !e.target.matches?.('button:focus-visible')) { e.preventDefault(); this.feuern(e.repeat); return; }
+      if (e.code === 'Space' && !e.target.matches?.('button:focus-visible')) { e.preventDefault(); this.feuern(); return; }
       if (!TASTEN[e.code]) return;
       e.preventDefault();
       this.gedrueckt.add(e.code);
@@ -260,15 +277,30 @@ export class Spiel {
     this.canvas.addEventListener('click', (e) => this.tippen(e.clientX, e.clientY));
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // Knopf fürs Handy: halten schießt weiter, solange ein Gegner da ist
+    // Knopf fürs Handy: zum Gegner ziehen, dann loslassen. Die Maschinenpistole feuert schon beim Ziehen.
     const knopf = this.schiessKnopf = document.createElement('button');
-    let takt = 0;
-    const los = () => { clearInterval(takt); knopf.classList.remove('gedrueckt'); };
+    let takt = 0, start = null;
+    const los = () => { clearInterval(takt); start = null; this.zug = null; knopf.classList.remove('gedrueckt'); knopf.style.translate = ''; };
     knopf.type = 'button'; knopf.className = 'schiessknopf'; knopf.hidden = true;
-    knopf.setAttribute('aria-label', 'Schießen');
+    knopf.setAttribute('aria-label', 'Schießen: zum Ziel ziehen und loslassen');
     knopf.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/></svg>';
-    knopf.addEventListener('pointerdown', (e) => { e.preventDefault(); los(); knopf.classList.add('gedrueckt'); this.feuern(false); takt = setInterval(() => this.feuern(true), 100); });
-    for (const n of ['pointerup', 'pointercancel', 'pointerleave', 'contextmenu']) knopf.addEventListener(n, (e) => { e.preventDefault(); los(); });
+    knopf.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); los();
+      try { knopf.setPointerCapture(e.pointerId); } catch { /* Zeiger schon wieder weg */ }
+      start = { x: e.clientX, y: e.clientY }; this.zug = { x: 0, y: 0 };
+      knopf.classList.add('gedrueckt');
+      takt = setInterval(() => { if (this.imperium.ich.waffe === 'mp' && this.zielRichtung()) this.feuern(); }, 60);
+    });
+    knopf.addEventListener('pointermove', (e) => {
+      if (!start) return;
+      this.zug = { x: e.clientX - start.x, y: e.clientY - start.y };
+      const n = Math.max(1, Math.hypot(this.zug.x, this.zug.y) / 34);
+      knopf.style.translate = `${Math.round(this.zug.x / n)}px ${Math.round(this.zug.y / n)}px`;
+    });
+    knopf.addEventListener('pointerup', (e) => { e.preventDefault(); if (start) this.feuern(); los(); });
+    knopf.addEventListener('pointercancel', los);
+    knopf.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.maus = e.target === this.canvas ? { x: e.clientX, y: e.clientY } : null; });
     addEventListener('blur', los);
     document.getElementById('oberflaeche').after(knopf);
   }

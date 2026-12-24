@@ -48,7 +48,7 @@ Das ist ganz Puerto Blanco, vom Flughafen bis zum Hafen.
 | Shift | rennen, im Auto Vollgas |
 | Klick | hinlaufen, oder Person, Haus und Auto öffnen |
 | E | ein- und aussteigen |
-| Leertaste | schießen, wenn du eine Waffe hast (Handy: roter Knopf) |
+| Maus und Leertaste | zielen und schießen, wenn du eine Waffe hast (Handy: roten Knopf zum Ziel ziehen, loslassen) |
 | 1 bis 8, T | Menüs |
 | Esc | zurück |
 

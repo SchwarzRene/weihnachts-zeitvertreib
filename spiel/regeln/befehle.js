@@ -3,7 +3,7 @@ import { heim, ortsart } from './orte.js';
 import { zustaendig } from './zustaendig.js';
 import { KARTEN } from '../stadt/welt.js';
 import { LIEFERANTEN } from '../handel/markt.js';
-import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert } from './werte.js';
+import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert, zahl } from './werte.js';
 import { entfernen, freierPunkt, istEigen, ort, sprich, viertelName, viertelVon } from './figuren.js';
 import { abdruecken, aufstehen, schiessen } from './kampf.js';
 import { hitzePlus, stufe } from './polizei.js';
@@ -345,7 +345,7 @@ export const BEFEHLE = {
   // Unterwegs
   schiessen(s, d) {
     if (!s.angreifbar && s.zeit >= s.schutzBis) return nein('');
-    if (d.voraus === true) return { ok: abdruecken(s, d.nurZiel === true) !== 'warte', text: '' };
+    if (typeof d.dx === 'number' || d.huefte === true) return { ok: abdruecken(s, zahl(d.dx, -1e5, 1e5, 0), zahl(d.dy, -1e5, 1e5, 0), d.hilfe === true) !== 'warte', text: '' };
     if (typeof d.x !== 'number' || typeof d.y !== 'number' || !Number.isFinite(d.x + d.y)) return nein('');
     const r = schiessen(s, d.x, d.y);
     return { ok: r !== 'warte', text: '' };

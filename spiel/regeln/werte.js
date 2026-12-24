@@ -12,8 +12,8 @@ export const BERUF = { dealer: 'Dealer', kaempfer: 'Kämpfer', laeufer: 'Läufer
 export const WAFFEN = {
   keine: { name: 'Fäuste', reichweite: 34, schaden: 7, pause: 0.8, preis: 0, staerke: 0, laerm: 0 },
   messer: { name: 'Messer', reichweite: 38, schaden: 15, pause: 0.8, preis: 60, staerke: 1, laerm: 0 },
-  pistole: { name: 'Pistole', reichweite: 230, schaden: 17, pause: 0.95, preis: 350, staerke: 2, laerm: 1 },
-  mp: { name: 'Maschinenpistole', reichweite: 250, schaden: 9, pause: 0.28, preis: 1800, staerke: 3, laerm: 2 },
+  pistole: { name: 'Pistole', streuung: 0.11, reichweite: 230, schaden: 17, pause: 0.95, preis: 350, staerke: 2, laerm: 1 },
+  mp: { name: 'Maschinenpistole', streuung: 0.17, reichweite: 250, schaden: 9, pause: 0.28, preis: 1800, staerke: 3, laerm: 2 },
 };
 export const WEGE = {
   boot: { name: 'Boot', ort: 'bootssteg', dauer: 180, stueck: 13, stufen: [{ preis: 1500, menge: 40 }, { preis: 7000, menge: 90 }, { preis: 25000, menge: 180 }] },

@@ -71,10 +71,11 @@ export function kaempfen(s, f, dt, gegner) {
   angriff(s, f, gegner);
 }
 
-export function angriff(s, f, ziel) {
+/** `gezielt`: true oder false, wenn schon feststeht, ob die Kugel trifft (Spieler zielt selbst). */
+export function angriff(s, f, ziel, gezielt) {
   const w = WAFFEN[f.waffe], fern = w.reichweite > 60, d = abstand(f, ziel), vonMir = f === s.ich || istEigen(f);
   const chance = klemme(0.32 + f.werte.kampf * 0.1 - (fern ? (d / w.reichweite) * 0.25 : 0) - (ziel.animation === 'gehen' ? 0.1 : 0), 0.1, 0.92);
-  const treffer = s.zufall() < chance;
+  const treffer = gezielt ?? s.zufall() < chance;
   if (fern) {
     const streuung = () => (treffer ? 0 : (s.zufall() - 0.5) * 70);
     s.effekt({ typ: 'schuss', x: f.x, y: f.y, zuX: ziel.x + streuung(), zuY: ziel.y + streuung(), karte: f.karte });
@@ -378,13 +379,66 @@ export function zielVoraus(s) {
   return ziel;
 }
 
-/** Schuss ohne Mausziel (Leertaste, Knopf). Mit `nurZiel` fällt kein Schuss ins Leere. */
-export function abdruecken(s, nurZiel = false) {
-  const { ich } = s, ziel = zielVoraus(s), [bx, by] = BLICK[ich.richtung] ?? BLICK.unten;
-  if (ziel) return schiessen(s, ziel.x, ziel.y);
-  if (nurZiel) return 'warte';
-  const weite = Math.min(300, WAFFEN[ich.waffe].reichweite);
-  return schiessen(s, ich.x + bx * weite, ich.y + by * weite);
+/** Wie weit ein Schuss gerade danebengehen kann (Bogenmaß): Laufen, Rennen und schnelles Feuern machen ihn ungenau, Übung ruhiger. */
+export function streuung(s) {
+  const { ich } = s, w = WAFFEN[ich.waffe];
+  if (!w.streuung) return 0;
+  const unruhe = Math.max(0, (ich.k.unruhe ?? 0) - Math.max(0, s.zeit - (ich.k.unruheSeit ?? 0)) * 0.12);
+  return (w.streuung + unruhe + (ich.rennt ? 0.2 : ich.animation === 'gehen' || ich.k.gehtBis > s.zeit ? 0.09 : 0)) * (1.25 - 0.1 * klemme(ich.werte.kampf, 1, 5));
+}
+
+const HALB = 13; // halbe Breite eines Körpers
+
+/**
+ * Der Spieler zielt selbst: Die Kugel fliegt in Richtung (dx, dy), mit Streuung, und trifft, wer auf der Linie steht.
+ * Ohne Richtung schießt man aus der Hüfte ungefähr auf den nächsten Gegner. `hilfe` rückt knapp daneben Gezieltes zurecht (Finger statt Maus).
+ */
+export function abdruecken(s, dx = 0, dy = 0, hilfe = false) {
+  const { ich } = s, w = WAFFEN[ich.waffe], huefte = !(Math.hypot(dx, dy) > 0.001);
+  if (s.zeit < ich.k.feuer) return 'warte';
+  if (huefte) {
+    const z = zielVoraus(s), b = BLICK[ich.richtung] ?? BLICK.unten;
+    [dx, dy] = z ? [z.x - ich.x, z.y - ich.y] : b;
+  }
+  if (w.reichweite <= 60) { const n = Math.hypot(dx, dy) || 1, weit = Math.min(n, w.reichweite); return schiessen(s, ich.x + dx / n * weit, ich.y + dy / n * weit); }
+
+  const moeglich = [];
+  const pruefe = (f) => { if (f !== ich && f.karte === ich.karte && lebt(f) && f.besitzer !== 'ich' && abstand(f, ich) < w.reichweite) moeglich.push(f); };
+  for (const f of s.figuren.values()) if (['rivale', 'raeuber', 'polizist', 'soldat'].includes(f.art)) pruefe(f);
+  for (const [id, spieler] of s.fremde) if (Array.isArray(spieler?.figuren) && !s.imKlan(id)) spieler.figuren.forEach(pruefe);
+
+  let winkel = Math.atan2(dy, dx);
+  const abweichung = (f) => { const a = Math.atan2(f.y - ich.y, f.x - ich.x) - winkel; return Math.atan2(Math.sin(a), Math.cos(a)); };
+  if (hilfe) {
+    const nah = moeglich.filter((f) => f.feind || f.art === 'rivale').map(abweichung).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+    if (Math.abs(nah) < 0.14) winkel += nah;
+  }
+  const weit = streuung(s) + (huefte ? 0.14 : 0);
+  winkel += (s.zufall() + s.zufall() - 1) * weit;
+
+  let ziel = null, d = w.reichweite;
+  for (const f of moeglich) {
+    const e = abstand(f, ich), a = abweichung(f);
+    if (e < d && Math.abs(a) < Math.PI / 2 && Math.abs(Math.sin(a)) * e < HALB && sieht(ich, f, w.reichweite)) { d = e; ziel = f; }
+  }
+  ich.k.unruhe = Math.min(0.25, Math.max(0, (ich.k.unruhe ?? 0) - Math.max(0, s.zeit - (ich.k.unruheSeit ?? 0)) * 0.12) + 0.05);
+  ich.k.unruheSeit = s.zeit;
+  ich.k.feuer = s.zeit + w.pause;
+  ich.k.zieltBis = s.zeit + 0.5;
+  ich.animation = 'zielen';
+  schaue(ich, dx, dy);
+  // Wer knapp verfehlt wird, merkt es auch
+  for (const f of moeglich) if (f.art === 'rivale' && (f === ziel || (abstand(f, ich) < d && Math.abs(abweichung(f)) < 0.3))) alarm(s, f);
+  if (ziel) {
+    if (ziel.netz) s.krieg.set(ziel.netz, s.zeit + 60);
+    if (ziel.art === 'polizist' || ziel.art === 'soldat') { s.polizeiAlarm = s.zeit + 40; s.fahndungPlus(3); }
+    return angriff(s, ich, ziel, true) ? 'treffer' : 'daneben';
+  }
+  s.effekt({ typ: 'schuss', x: ich.x, y: ich.y, zuX: ich.x + Math.cos(winkel) * w.reichweite, zuY: ich.y + Math.sin(winkel) * w.reichweite, karte: ich.karte });
+  if (ich.karte === 'stadt') laerm(s, ich.x, ich.y, w.laerm, true);
+  schussFolgen(s, ich);
+  schussZeugen(s, ich, null, true);
+  return 'daneben';
 }
 
 /** Steht man still und wird angegriffen, wehrt man sich langsam von selbst (wichtig auf dem Handy). */
