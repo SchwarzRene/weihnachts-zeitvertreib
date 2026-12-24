@@ -2,7 +2,8 @@
 // Lebt als fahren.taten. Alle Leute im Spiel sind erwachsen. Keine Wunden, keine Belohnung.
 //   zeugen  [{ id, figur|null, name, x, y, rest, dauer, zustand: 'sieht'|'schweigt'|'fordert', ... }]  Zeichen über dem Kopf bei 'sieht'
 //   Befehle zeugeBezahlen { figur }, zeugeDrohen { figur }, buendelMelden { id }
-import { WAFFEN, abstand, dollar, klemme, lebt, text as sauber } from './werte.js';
+import { WAFFEN, abstand, dollar, klemme, lebt, rund, text as sauber } from './werte.js';
+import { mischung, passen, umladen } from '../handel/waren.js';
 
 const MAX_ZEUGEN = 8, MAX_VERMISST = 12, TAG_SICHT = 430, NACHT_SICHT = 170, LAMPE_SICHT = 330;
 const STAAT = ['polizist', 'soldat', 'streife', 'militaer'];
@@ -15,6 +16,8 @@ const ja = (t) => ({ ok: true, text: t }), nein = (t) => ({ ok: false, text: t }
 
 /** Bewohner, Passanten, Personal. Nie eigene Leute, nie jemand unter 18, auch wenn das nirgends vorkommt. */
 export const gewoehnlich = (f) => f?.art === 'passant' && f.besitzer !== 'ich' && !f.netz && !f.verletzt && !f.drinnen && !f.imFahrzeug && !(f.alter < 18) && f.leben !== 0;
+/** Eigene Leute, die der Spieler selbst angreifen kann. */
+export const eigenesOpfer = (s, f) => !!f && f !== s.ich && f.besitzer === 'ich' && !f.netz && !f.imFahrzeug && f.auftrag?.typ !== 'mitfahren' && !(f.alter < 18) && f.leben !== 0;
 /** Trägt der Spieler gerade ein Bündel? */
 export const traegt = (s) => !!s.fahren?.traegt;
 /** Haken für kampf.js: Ein Angriff des Spielers hat eine gewöhnliche Person wirklich getroffen. */
@@ -35,9 +38,16 @@ export class Taten {
   // ---------- Die Tat ----------
   getroffen(f) {
     const { s, fahren } = this;
-    if (!gewoehnlich(f)) return false;
+    const eigen = eigenesOpfer(s, f);
+    if (!eigen && !gewoehnlich(f)) return false;
     const w = WAFFEN[s.ich.waffe] ?? WAFFEN.keine, laut = w.reichweite > 60, zivil = f.k?.zivil;
     this.zeugen = this.zeugen.filter((z) => z.figur !== f.id);
+    if (s.ich.waffe === 'keine' && eigen) {
+      f.leben = Math.max(1, Math.round(f.leben - 12)); f.stimmung = Math.max(0, zahl(f.stimmung) - 25);
+      s.kreise?.leumundPlus?.('gewalt');
+      this.gesehen(f, 'schlaegerei', { opfer: f });
+      return true;
+    }
     if (s.ich.waffe === 'keine') {
       // Fäuste: Die Person liegt eine Weile und wird abgeholt
       f.verletzt = true; f.animation = 'liegen';
@@ -49,7 +59,7 @@ export class Taten {
     const wo = { x: f.x, y: f.y, karte: f.karte };
     const b = fahren.buendelNeu({ ...wo, opfer: f.name || 'Jemand', von: 'ich' });
     this.gesehen(wo, laut ? 'schuss' : 'messer', { opfer: f, buendel: b?.id });
-    this.stirbt(f);
+    if (eigen) this._eigener(f); else this.stirbt(f);
     s.hitzePlus?.(fahren._viertel(wo), laut ? 6 : 0);
     if (Number.isFinite(s.tote)) s.tote++;
     const dabei = [...s.figuren.values()].filter((g) => g !== s.ich && g.besitzer === 'ich' && lebt(g) && g.karte === f.karte && abstand(g, wo) < 500).map((g) => g.id);
@@ -57,6 +67,20 @@ export class Taten {
     if (zivil) fahren._fahndung(25, 'Beamter in Zivil');
     s.melden?.(`${f.name || 'Die Person'} ist tot.${zivil ? ' In der Jacke steckte eine Dienstmarke.' : ''}`, 'schlecht');
     return true;
+  }
+
+  /** Jemand von den eigenen Leuten: Was er dabeihatte, nimmt man an sich. Alle anderen erfahren es und arbeiten danach mit Angst. */
+  _eigener(f) {
+    const { s } = this, platz = Math.floor(passen(s.konto, s.maxWare, mischung(f)));
+    s.konto.geld = rund(s.konto.geld + zahl(f.geld), 2); f.geld = 0;
+    umladen(f, s.konto, Math.min(Math.floor(zahl(f.ware)), platz));
+    if (s.waffen?.[f.waffe] !== undefined) s.waffen[f.waffe]++;
+    s.kreise?.leumundPlus?.('tot');
+    s.kreise?.ereignis?.('tot', { figur: f.id });
+    s.figuren.delete(f.id);
+    for (const g of s.figuren.values()) if (g !== s.ich && g.besitzer === 'ich' && lebt(g)) g.stimmung = Math.max(0, zahl(g.stimmung) - 15);
+    if (this.vermisst.length >= MAX_VERMISST) this.vermisst.shift();
+    this.vermisst.push({ figur: f.id, name: text(f.name) || 'Jemand', viertel: this.fahren._viertel(f), haushalt: '', familie: false, ab: this.fahren._tag(), stufe: 0, bekannt: false });
   }
 
   /** Nimmt die Person für alle aus der Stadt und merkt sich, wem sie fehlt. */

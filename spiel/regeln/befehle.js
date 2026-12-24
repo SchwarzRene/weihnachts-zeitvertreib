@@ -10,6 +10,7 @@ import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERS
 import { entfernen, freierPunkt, imGespraech, istEigen, ort, sieht, sprich, viertelName, viertelVon } from './figuren.js';
 import { abdruecken, aufstehen, schiessen } from './kampf.js';
 import { hitzePlus, stufe } from './polizei.js';
+import { eigenesOpfer, gewoehnlich } from './tat.js';
 import { filialPreis, lohnFuer, stadtName, traglast } from './handel.js';
 import { HANDLUNGEN, MITTEL, angebot, auftragSetzen, mitgeben, ausfuehren, rundeAlsListe, schrittPruefen, waffeAnlegen } from './handlungen.js';
 import { aktieKaufen, aktieVerkaufen, arbeiten, bieten, kryptoKaufen, kryptoVerkaufen, schichtLohn, trinkgeld, wetten } from './geld.js';
@@ -227,6 +228,17 @@ export const BEFEHLE = {
   /** Selbst angreifen: ein Schuss oder Stich auf jemanden, der vor einem steht. */
   angreifen(s, d, test) {
     const z = s.figur(d.figur), { ich } = s, waffe = zurHand(s), w = WAFFEN[waffe];
+    if (gewoehnlich(z) || eigenesOpfer(s, z)) {
+      if (!sieht(ich, z, w.reichweite)) return nein('Geh näher ran.');
+      if (test) return ja();
+      const zieht = ich.waffe === 'keine' && waffe !== 'keine', name = z.name;
+      if (zieht) waffeAnlegen(s, ich, waffe);
+      ich.k.opfer = z.id;
+      const r = abdruecken(s, z.x - ich.x, z.y - ich.y);
+      ich.k.opfer = null;
+      if (r === 'warte') return nein('Einen Moment noch.');
+      return ja(r === 'daneben' ? 'Daneben!' : zieht ? `Du ziehst: ${w.name}.` : waffe === 'keine' ? `${name} hat einen Schlag abbekommen.` : '');
+    }
     if (!z || !(z.art === 'rivale' || z.art === 'raeuber' || (z.netz && z.art === 'spieler')) || !lebt(z)) return nein('Auf diese Person greift niemand an.');
     if (z.netz && s.imKlan(z.netz)) return nein('Klanbrüder greift man nicht an.');
     if (waffe === 'keine') return nein('Du hast keine Waffe.');
@@ -517,6 +529,7 @@ export function moeglich(s, id) {
       dazu('verkaufenAn', { figur: id }, 'Schnee anbieten');
       for (const [als, name] of Object.entries(BERUF)) dazu('anheuern', { figur: id, als }, `Als ${name} anheuern`);
     }
+    if (gewoehnlich(f)) dazu('angreifen', { figur: id }, `${f.name} angreifen`);
   } else if (f?.art === 'rivale' || f?.art === 'raeuber') {
     if (f.art === 'rivale' && f.auftrag.typ !== 'angriff') dazu('drohen', { figur: id, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
     dazu('angreifen', { figur: id }, 'Angreifen');
@@ -571,6 +584,7 @@ function moeglichEigen(s, f, dazu) {
   }
   for (const [platz, b] of s.bauten) if (b.besitzer === 'ich' && !s.zustaendig.has(platz) && !f.vorarbeiter && f.karte === 'stadt' && nah(platzDaten(platz), s.ich, 400)) dazu('zustaendig', { ziel: platz, figur }, `Kümmert sich: ${s.bauname(platz)}`);
   dazu('entlassen', { figur }, 'Entlassen');
+  if (eigenesOpfer(s, f)) dazu('angreifen', { figur }, `${f.name} angreifen`);
 }
 
 function moeglichFremd(s, f, dazu) {
