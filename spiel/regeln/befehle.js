@@ -5,7 +5,7 @@ import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
 import { SORTEN, ALLE_SORTEN, davon, istSorte, mischung, nehmen, passen, umladen } from '../handel/waren.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert, zahl } from './werte.js';
-import { entfernen, freierPunkt, istEigen, ort, sieht, sprich, viertelName, viertelVon } from './figuren.js';
+import { entfernen, freierPunkt, imGespraech, istEigen, ort, sieht, sprich, viertelName, viertelVon } from './figuren.js';
 import { abdruecken, aufstehen, schiessen } from './kampf.js';
 import { hitzePlus, stufe } from './polizei.js';
 import { filialPreis, lohnFuer, stadtName, traglast } from './handel.js';
@@ -145,6 +145,19 @@ const klanName = (x) => text(x, 16);
 
 export const BEFEHLE = {
   zustaendig,
+  /** Das offene Fenster hält die Person fest und erneuert alle 10 Sekunden. */
+  ansprechen(s, d, test) {
+    const f = s.figur(d.figur);
+    if (!f || f === s.ich || f.netz || !lebt(f) || !nah(f, s.ich, 220)) return nein('');
+    if (!test) { f.k.gespraechBis = s.zeit + 30; imGespraech(s, f); }
+    return ja();
+  },
+  gespraechEnde(s, d, test) {
+    const f = s.figur(d.figur);
+    if (!f?.k) return nein('');
+    if (!test) f.k.gespraechBis = 0;
+    return ja();
+  },
   hausKaufen: (s, d, test) => s.wohnen.kaufen(d, test), hausVerkaufen: (s, d, test) => s.wohnen.verkaufen(d, test), hausNutzen: (s, d, test) => s.wohnen.nutzen(d, test),
   hausLagern: (s, d, test) => s.wohnen.lagern(d, test), umziehen: (s, d, test) => s.wohnen.umziehen(d, test),
   // Grundhandlungen

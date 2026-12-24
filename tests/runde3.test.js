@@ -104,3 +104,44 @@ test('Absage beim Anheuern: absage steht in der Antwort, sonst nicht', () => {
   const arm = s.befehl('anheuern', e.daten);
   assert.ok(!arm.ok && !arm.absage);
 });
+
+test('Ansprechen: eigene Leute, Passanten, Bewohner und Mannschaften bleiben stehen und schauen her', () => {
+  const s = welt();
+  s.weiter(1);
+  const weit = beiMir(s, 900), lauf = (f) => ({ x: f.x, y: f.y });
+  const eigener = jemand(s, 'laeufer');
+  eigener.auftrag = { typ: 'liste', schritte: [{ handlung: 'holen', was: 'geld', ziel: { ort: 'polizei' } }], i: 0 };
+  const bummler = neueFigur(s, 'passant', 'stadt', beiMir(s, -60), { auftrag: { typ: 'bummeln' } }), heimP = beiMir(s, -900);
+  bummler.plan = { heim: heimP, arbeit: heimP, freizeit: heimP, abend: heimP };
+  // Bewohner kommen und gehen: erst nehmen, wenn er dran ist.
+  const bewohner = () => [...s.figuren.values()].find((f) => f.nr !== undefined);
+  for (const wer of [() => eigener, () => bummler, bewohner]) {
+    const f = wer();
+    assert.ok(f, 'jemand ist da');
+    Object.assign(f, { x: s.ich.x + (f === eigener ? 60 : f === bummler ? -60 : 30), y: s.ich.y + 20 });
+    f.k.pfad.length = 0; f.k.ruhe = 0; f.k.ziel = null;
+    assert.ok(s.befehl('ansprechen', { figur: f.id }).ok, f.art);
+    const vorher = lauf(f);
+    for (let i = 0; i < 4; i++) { s.weiter(9); s.befehl('ansprechen', { figur: f.id }); }
+    assert.deepEqual(lauf(f), vorher, `${f.art} ${f.nr ?? ''} läuft weg`);
+    assert.equal(f.animation, 'stehen');
+    assert.equal(f.richtung, f.x > s.ich.x ? 'links' : 'rechts');
+    assert.ok(f.k.gespraechBis - s.zeit <= 30);
+    assert.ok(s.befehl('gespraechEnde', { figur: f.id }).ok);
+    // Danach geht es weiter.
+    if (f === eigener) { s.weiter(8); assert.notDeepEqual(lauf(f), vorher); }
+  }
+  // Aus der Ferne hält man niemanden an.
+  const fern = jemand(s, 'laeufer'); Object.assign(fern, weit);
+  assert.ok(!s.befehl('ansprechen', { figur: fern.id }).ok); assert.ok(!(fern.k.gespraechBis > s.zeit));
+  // Höchstens 30 Sekunden ohne Erneuerung.
+  s.befehl('ansprechen', { figur: eigener.id }); s.weiter(31); assert.ok(!(eigener.k.gespraechBis > s.zeit));
+});
+
+test('Ansprechen: auch das Gesicht einer Mannschaft bleibt stehen', () => {
+  const s = welt(), f = neueFigur(s, 'passant', 'stadt', beiMir(s, 40), { mannschaft: 'm1' });
+  s.befehl('ansprechen', { figur: f.id });
+  const v = { x: f.x, y: f.y };
+  for (let i = 0; i < 40; i++) s.bewohner.laufen(f, 0.1, beiMir(s, 500), 60);
+  assert.deepEqual({ x: f.x, y: f.y }, v);
+});

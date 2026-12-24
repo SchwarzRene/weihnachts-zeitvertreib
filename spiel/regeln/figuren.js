@@ -100,9 +100,19 @@ export function schaue(f, dx, dy) {
 /** Wer flieht, kämpft, jagt oder dem Spieler folgt, schaut nicht nach Autos. */
 const eilig = (s, f, tempo) => f.k.flieht > s.zeit || Boolean(f.k.gegner || f.k.hilft) || ['folgen', 'angriff', 'angreifen', 'abzug', 'verfolgen'].includes(f.auftrag?.typ) || tempo > 175 || s.polizeiAlarm > s.zeit && ['polizist', 'soldat'].includes(f.art);
 
+/** Wird gerade angesprochen: bleibt stehen und schaut her. Wer kämpft, flieht oder Angst hat, hört nicht zu. */
+export function imGespraech(s, f) {
+  const { k } = f;
+  if (!(k.gespraechBis > s.zeit) || !nah(f, s.ich, 260) || k.flieht > s.zeit || k.panikBis > s.zeit || k.angstBis > s.zeit || k.gegner || k.hilft || k.jagd > s.zeit || ['angriff', 'angreifen', 'abzug'].includes(f.auftrag?.typ)) return false;
+  schaue(f, s.ich.x - f.x, s.ich.y - f.y);
+  f.animation = 'stehen';
+  return true;
+}
+
 /** Ein Schritt Richtung Ziel. true = angekommen. `verkehr`: auf Autos achten; Bewohner regeln das selbst. */
 export function gehen(s, f, dt, ziel, tempo, genau = 14, verkehr = f.art !== 'passant') {
   const { k } = f, ruhig = verkehr && f.karte === 'stadt' && !eilig(s, f, tempo);
+  if (imGespraech(s, f)) return false;
   if (abstand(f, ziel) <= genau) { k.pfad.length = 0; k.pfadZiel = null; f.animation = 'stehen'; return true; }
   if (s.zeit >= k.pfadZeit && (!k.pfad.length || !k.pfadZiel || abstand(k.pfadZiel, ziel) > 30)) {
     let neu = null;
