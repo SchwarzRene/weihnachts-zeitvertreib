@@ -7,6 +7,7 @@ import { einstellen } from '../spiel/regeln/handlungen.js';
 import { rivale } from '../spiel/regeln/gefahr.js';
 import { NAMEN } from '../spiel/leute/geschichten.js';
 import { TAG } from '../spiel/regeln/werte.js';
+import { Raumzeit, TAKT } from '../spiel/regeln/raumzeit.js';
 import { wuerfel } from '../spiel/geld/bank.js';
 
 function welt(saat = 'r3', mehr = {}) {
@@ -177,4 +178,94 @@ test('Miete nicht bezahlt: erst eine Mahnung, dann holt der Vermieter das Geld; 
   assert.equal(s.konto.geld, 350); assert.equal(s.faellig().find((x) => x.id === 'miete').betrag, 120);
   const stand = JSON.parse(JSON.stringify(s.stand())); delete stand.miete; stand.konto.tag = 40;
   assert.deepEqual(welt('r3', { stand }).miete, { tag: 43, betrag: 120, mahnung: 0 });
+});
+
+// --- Raumzeit ---
+
+const STUNDE = 3600000;
+/** Ein Raum mit gemeinsamem Speicher und Geräten, deren Uhren verschieden gehen. */
+function raum(welt = new Map()) {
+  let echt = 1.8e12;
+  const da = new Map();
+  const vor = (ms, schritt = 1000) => { for (let i = 0; i < ms; i += schritt) { echt += schritt; for (const g of da.values()) if (!g.verdeckt) { g.uhr.schlag(); g.uhr.pflegen(); g.pruefen(); } } };
+  const rein = (name, falsch = 0, stand = null) => {
+    const netz = { bereit: true, namen: new Map(), welt, speichern: (n, w) => welt.set(n, w) };
+    const g = { name, netz, verdeckt: false, falsch, gesehen: 0 };
+    g.uhr = new Raumzeit(netz, () => echt + g.falsch);
+    g.pruefen = () => { const t = g.uhr.jetzt(); assert.ok(t >= g.gesehen, `${name} läuft rückwärts um ${g.gesehen - t}`); g.gesehen = t; return t; };
+    g.uhr.beginnen(stand);
+    for (const [n, a] of da) { a.netz.namen.set(name, name); netz.namen.set(n, n); }
+    da.set(name, g);
+    g.uhr.schlag(); g.uhr.pflegen(); g.pruefen();
+    for (const a of da.values()) if (!a.verdeckt) a.uhr.pflegen();
+    g.uhr.pflegen(); g.pruefen();
+    return g;
+  };
+  const raus = (...namen) => {
+    const staende = namen.map((n) => { const g = da.get(n); g.uhr.schreiben(); return { raumzeit: Math.round(g.pruefen()) }; });
+    for (const n of namen) { da.delete(n); for (const a of da.values()) a.netz.namen.delete(n); }
+    return staende[0];
+  };
+  return { welt, vor, rein, raus, da };
+}
+
+test('Raumzeit: allein und im Raum steht sie, solange niemand da ist', () => {
+  const r = raum(), a = r.rein('Anna'), start = a.pruefen();
+  r.vor(60000);
+  assert.ok(Math.abs(a.pruefen() - start - 60000) <= 1000);
+  const stand = r.raus('Anna');
+  r.vor(5 * STUNDE, STUNDE);
+  const b = r.rein('Anna', 0, stand);
+  assert.ok(Math.abs(b.pruefen() - stand.raumzeit) <= 1000, `${b.pruefen() - stand.raumzeit}`);
+});
+
+test('Raumzeit: mehrere gehen zugleich, wer als Erster wiederkommt, macht dort weiter', () => {
+  const r = raum(), a = r.rein('Anna'), b = r.rein('Ben');
+  r.vor(100000);
+  assert.ok(Math.abs(a.pruefen() - b.pruefen()) <= 1000);
+  const ende = a.pruefen();
+  r.raus('Anna', 'Ben');
+  r.vor(STUNDE, 60000);
+  const c = r.rein('Cem'); // neu, ohne eigenen Stand
+  assert.ok(Math.abs(c.pruefen() - ende) <= 1000);
+});
+
+test('Raumzeit: Neuladen in Sekunden und falsche Geräteuhren ändern nichts', () => {
+  const r = raum(), a = r.rein('Anna', 26 * STUNDE); // Uhr geht einen Tag vor
+  r.vor(45000);
+  const b = r.rein('Ben', -3 * STUNDE); // drei Stunden nach
+  assert.ok(Math.abs(a.pruefen() - b.pruefen()) <= 2000, `${a.pruefen() - b.pruefen()}`);
+  r.vor(40000);
+  for (let i = 0; i < 5; i++) {
+    const vorher = b.pruefen(), stand = r.raus('Ben');
+    r.vor(3000);
+    const neu = r.rein('Ben', -3 * STUNDE, stand);
+    assert.ok(neu.pruefen() >= vorher && Math.abs(neu.pruefen() - a.pruefen()) <= 2000);
+    Object.assign(b, neu);
+  }
+  // Jemand stellt mitten im Spiel die Uhr zurück oder vor.
+  a.falsch -= 10 * STUNDE; r.vor(5000); a.pruefen();
+  a.falsch += 10 * STUNDE; r.vor(5000); a.pruefen();
+});
+
+test('Raumzeit: ein alter Raum ohne reich:takt läuft mit der echten Zeit weiter, ein verdeckter Reiter steht', () => {
+  const r = raum(new Map([['reich:partie', { start: 1.7e12 }]])), a = r.rein('Anna');
+  assert.ok(Math.abs(a.pruefen() - 1.8e12) <= 2000);
+  assert.ok(r.welt.has(TAKT), 'ab jetzt gibt es ihn');
+  a.verdeckt = true; r.vor(2 * STUNDE, 60000);
+  const still = a.pruefen();
+  assert.ok(still - 1.8e12 <= 8000);
+  a.verdeckt = false; a.uhr.schlag(); a.uhr.pflegen();
+  assert.ok(a.pruefen() - still <= 1000);
+  r.vor(10000);
+  assert.ok(Math.abs(a.pruefen() - still - 10000) <= 1500);
+});
+
+test('Raumzeit: ein Imperium rechnet nur mit ihr, Pausen bringen keinen neuen Tag', () => {
+  const r = raum(), a = r.rein('Anna');
+  const s = new Imperium({ name: 'Anna', saat: 'rz', jetzt: a.uhr.jetzt }), uhr = s.uhr;
+  const stand = r.raus('Anna');
+  r.vor(30 * STUNDE, STUNDE);
+  const b = r.rein('Anna', 0, stand), t = new Imperium({ name: 'Anna', saat: 'rz', jetzt: b.uhr.jetzt, stand: JSON.parse(JSON.stringify(s.stand())) });
+  assert.ok(Math.abs(t.uhr - uhr) < 0.02, `${t.uhr - uhr}`);
 });
