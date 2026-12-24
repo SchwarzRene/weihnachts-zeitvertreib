@@ -330,7 +330,7 @@ const VERBEN = {
   angreifen(s, f, st, z, test) {
     if (st.ziel.ort) return ueberfallen(s, f, st.ziel.ort, test);
     if (f === s.ich) return nein('Dafür zielst du selbst.');
-    if (f.waffe === 'keine' && f.art !== 'kaempfer') return nein(`${f.name} ist kein Kämpfer.`);
+    if (f.waffe === 'keine' && f.art !== 'kaempfer') return nein(`${f.name} hat keine Waffe. Gib zuerst eine.`);
     if (st.ziel.viertel) {
       const g = s.gebiete.get(st.ziel.viertel);
       if (g.besitzer === 'ich') return nein('Das gehört dir schon.');
@@ -452,9 +452,11 @@ function ueberfallen(s, f, wo, test) {
   if (s.ueberfall) return nein('Es läuft schon ein Überfall.');
   if ((s.ueberfallAb[wo] ?? 0) > s.zeit) return nein('Dort sind sie noch in Alarmbereitschaft.');
   const helfer = s.listen.eigene.filter((g) => g.auftrag.typ === 'folgen' && g.waffe !== 'keine' && nah(g, f, 300) && lebt(g));
-  if (f.waffe === 'keine') return nein('Ohne Waffe wäre das Selbstmord.');
+  const vorrat = f.waffe === 'keine' && ['mp', 'pistole', 'messer'].find((w) => s.waffen[w] > 0);
+  if (f.waffe === 'keine' && !vorrat) return nein('Ohne Waffe wäre das Selbstmord.');
   if (helfer.length < 2) return nein('Du brauchst mindestens zwei bewaffnete Begleiter.');
   if (test) return ja();
+  if (vorrat) waffeAnlegen(s, f, vorrat);
   const o = ort('stadt', wo), wer = [], n = u.anzahl + ganz(s.haerte / 2.5, 0, 3);
   for (let i = 0; i < n; i++) {
     const p = { x: o.x + (i - n / 2) * 34, y: o.y + 30 + (i % 2) * 26 };

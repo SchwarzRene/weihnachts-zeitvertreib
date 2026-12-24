@@ -226,14 +226,16 @@ export const BEFEHLE = {
   },
   /** Selbst angreifen: ein Schuss oder Stich auf jemanden, der vor einem steht. */
   angreifen(s, d, test) {
-    const z = s.figur(d.figur), { ich } = s, w = WAFFEN[ich.waffe];
+    const z = s.figur(d.figur), { ich } = s, waffe = zurHand(s), w = WAFFEN[waffe];
     if (!z || !(z.art === 'rivale' || z.art === 'raeuber' || (z.netz && z.art === 'spieler')) || !lebt(z)) return nein('Auf diese Person greift niemand an.');
     if (z.netz && s.imKlan(z.netz)) return nein('Klanbrüder greift man nicht an.');
-    if (ich.waffe === 'keine') return nein('Du hast keine Waffe in der Hand.');
+    if (waffe === 'keine') return nein('Du hast keine Waffe.');
     if (!sieht(ich, z, w.reichweite)) return nein('Geh näher ran.');
     if (test) return ja();
+    const gezogen = ich.waffe === 'keine';
+    if (gezogen) waffeAnlegen(s, ich, waffe);
     abdruecken(s, z.x - ich.x, z.y - ich.y, true);
-    return ja();
+    return ja(gezogen ? `Du ziehst: ${w.name}.` : '');
   },
   waffeGeben(s, d, test) {
     const f = d.figur === 'ich' ? s.ich : eigen(s, d.figur), w = wert(WAFFEN, d.waffe);
@@ -536,6 +538,9 @@ export function moeglich(s, id) {
 }
 
 const OHNE_GELD = 'Mehr Geld hast du nicht dabei.', OHNE_WARE = 'Mehr hast du nicht dabei.', ZU_VIEL = 'Mehr kannst du nicht tragen.', NICHT_DA = 'Mehr ist nicht da.';
+/** Womit ich angreife: was in der Hand ist, sonst die beste Waffe aus dem Vorrat. */
+const zurHand = (s) => (s.ich.waffe !== 'keine' ? s.ich.waffe : ['mp', 'pistole', 'messer'].find((w) => s.waffen[w] > 0) ?? 'keine');
+
 /** Schieberegler für einen Eintrag: die kleinste Grenze gilt, `grund` sagt, warum dort Schluss ist. Ware in Paketen, gezeigt in Gramm. */
 function regler(feld, einheit, vorgabe, ...grenzen) {
   const [max, grund] = grenzen.reduce((a, b) => (b[0] < a[0] ? b : a)), m = Math.max(0, Math.floor(max)), min = Math.min(m, einheit === '$' && m >= 10 ? 10 : 1);
@@ -572,7 +577,7 @@ function moeglichFremd(s, f, dazu) {
   const an = f.netz;
   if (f.art !== 'spieler') return;
   dazu('drohen', { an, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
-  if (s.ich.waffe !== 'keine' && !s.imKlan(an)) dazu('angreifen', { figur: f.id }, 'Angreifen');
+  if (zurHand(s) !== 'keine' && !s.imKlan(an)) dazu('angreifen', { figur: f.id }, 'Angreifen');
   if (s.konto.geld >= 1) dazu('uebergeben', { an, geld: Math.min(100, Math.floor(s.konto.geld)) }, 'Geld geben', regler('geld', '$', 100, [s.konto.geld, OHNE_GELD]));
   if (s.konto.ware >= 1) dazu('uebergeben', { an, ware: Math.floor(s.konto.ware) }, 'Ware geben', regler('ware', 'g', 1, [s.konto.ware, OHNE_WARE]));
 }

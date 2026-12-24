@@ -36,7 +36,8 @@ test('Angreifen mit Pistole in der Hand: man kann selbst, und niemand verlangt v
   assert.ok(a.ok, a.text);
   assert.ok(s.abholen().some((x) => x.typ === 'schuss'), 'es wird geschossen');
   s.ich.waffe = 'keine';
-  assert.match(s.moeglich(r.id).find((x) => x.befehl === 'angreifen').gesperrt, /Du hast keine Waffe/);
+  s.waffen.pistole = 0;
+assert.match(s.moeglich(r.id).find((x) => x.befehl === 'angreifen').gesperrt, /Du hast keine Waffe/);
   s.ich.waffe = 'pistole'; r.x = s.ich.x + 900;
   assert.match(s.befehl('angreifen', { figur: r.id }).text, /näher/);
 });
@@ -301,4 +302,15 @@ test('Bedroht dich ein Räuber neben der Polizei, geht sie dazwischen', () => {
   s.weiter(2);
   assert.ok(s.texte.some((t) => t.includes('dazwischen')), s.texte.join('|'));
   assert.ok(!s.texte.some((t) => t.includes('geraubt')));
+});
+
+test('Angreifen mit nur besessener Waffe: sie wird gezogen, keine Meldung über eine fehlende', () => {
+  const s = welt(), r = rivale(s, 'vipern', beiMir(s, 120), { typ: 'wache', viertel: 'markt' });
+  s.waffen.pistole = 1;
+  assert.ok(!s.moeglich(r.id).find((x) => x.befehl === 'angreifen').gesperrt);
+  const a = s.befehl('angreifen', { figur: r.id });
+  assert.ok(a.ok, a.text);
+  assert.equal(s.ich.waffe, 'pistole'); assert.equal(s.waffen.pistole, 0);
+  const d = jemand(s, 'dealer');
+  assert.match(s.befehl('auftrag', { figur: d.id, auftrag: { typ: 'angreifen', figur: r.id } }).text, /hat keine Waffe\. Gib zuerst/);
 });
