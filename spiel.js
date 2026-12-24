@@ -110,7 +110,7 @@ export class Spiel {
       autos: stadt ? fahren.autos : null, buendel: fahren.buendel, fahrzeuge: stadt ? logistik.fahrzeuge : null,
       strassen: logistik.strassen, sperren: stadt ? logistik.sperren : [],
       zug: stadt ? logistik.zug : null, schranken: stadt ? logistik.schranken : null, unfaelle: stadt ? logistik.unfaelle : null, gebiete: imperium.gebiete, bauten: imperium.bauten,
-      fenster: stadt ? imperium.bewohner?.fenster : null, felder: imperium.markt?.felder, tageszeit: imperium.konto.tageszeit, effekte: this.effekte,
+      haeuser: imperium.haeuser, fenster: stadt ? imperium.bewohner?.fenster : null, felder: imperium.markt?.felder, tageszeit: imperium.konto.tageszeit, effekte: this.effekte,
     };
   }
 
@@ -199,7 +199,7 @@ export class Spiel {
 
   hingehen(id) {
     const { imperium } = this, karte = KARTEN[imperium.ich.karte];
-    const punkt = karte.orte[id] ?? karte.bauplaetze?.find((b) => b.id === id) ?? imperium.figuren.get(id);
+    const punkt = karte.orte[id] ?? karte.bauplaetze?.find((b) => b.id === id) ?? karte.tueren?.find((t) => t.id === id) ?? imperium.figuren.get(id);
     if (!punkt) return;
     this.oberflaeche.schliessen();
     this.laufenZu(punkt);
