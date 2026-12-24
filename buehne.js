@@ -853,6 +853,8 @@ function platzhalter(name) {
 
 // ---------- Hilfen fürs Zeichnen ----------
 
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
 const EIGEN = '#ffd24a', FEIND = '#ff4d43';
 function gruppenfarbe(besitzer) {
   if (!besitzer) return null;
@@ -1041,9 +1043,9 @@ export class Buehne {
     this.zeit += dt; this.szene = szene; this.dt = dt;
     const { g, canvas, k } = this;
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1), B = canvas.clientWidth || canvas.width, H = canvas.clientHeight || canvas.height;
-    if (canvas.width !== Math.round(B * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(B * dpr); canvas.height = Math.round(H * dpr); }
     this.handy = Math.min(B, H) < 520;
     this.dpr = dpr; this.B = B; this.H = H;
+    this.spare();
     this.fuehreKamera(szene, dt);
     this.bildnr = (this.bildnr ?? 0) + 1; this.neueBoegen = 0;
 
@@ -1068,13 +1070,30 @@ export class Buehne {
     this.beschrifte(g, szene);
   }
 
+  // Stufe 1 (kleiner Schirm): weniger Lichter, grobe Lichtkarte. Stufe 2 (gemessen langsam): dazu weniger Bildpunkte.
+  // Es geht nur aufwärts, sonst springt das Bild hin und her.
+  spare() {
+    const jetzt = performance.now(), dauer = jetzt - (this.letztesBild ?? jetzt);
+    this.letztesBild = jetzt;
+    this.sparsam = Math.max(this.sparsam ?? 0, this.handy ? 1 : 0);
+    if (this.sparsam > 1 || dauer <= 0 || dauer > 250 || this.bodenFehlt) return;
+    this.zeiten = this.zeiten ?? { n: 0, summe: 0 };
+    this.zeiten.summe += dauer;
+    if (++this.zeiten.n < 90) return;
+    if (this.zeiten.summe / this.zeiten.n > 24) this.sparsam++;
+    this.zeiten = null;
+  }
+
   // Ganze Kunstpixel, ganzzahlig vergrößert. Kamera und Spielfigur runden gleich, deshalb zittert die Figur nicht
   fuehreKamera(szene, dt) {
-    const karte = KARTEN[szene.karte], k = this.kamera, v = this.versatz, fahrt = szene.auto ?? null, cb = this.canvas.width, ch = this.canvas.height;
+    const karte = KARTEN[szene.karte], k = this.kamera, v = this.versatz, fahrt = szene.auto ?? null, cb = Math.round(this.B * this.dpr), ch = Math.round(this.H * this.dpr);
     const zufuss = Math.max(1, Math.round(Math.floor(Math.min(cb / 230, ch / 276)) * this.zoomFaktor));
     this.mal = Math.max(1, fahrt ? Math.round(zufuss * 0.7) : zufuss, Math.ceil(cb / (karte.breite * 24)), Math.ceil(ch / (karte.hoehe * 24)));
     this.zoom = (this.mal * FEIN) / this.dpr;
-    this.kb = Math.ceil(cb / this.mal); this.kh = Math.ceil(ch / this.mal);
+    if (this.sparsam > 1) { const voll = this.mal; this.mal = Math.max(1, Math.round(voll * 0.6)); this.dpr *= this.mal / voll; }
+    const breit = Math.round(this.B * this.dpr), hoch = Math.round(this.H * this.dpr);
+    if (this.canvas.width !== breit || this.canvas.height !== hoch) { this.canvas.width = breit; this.canvas.height = hoch; }
+    this.kb = Math.ceil(breit / this.mal); this.kh = Math.ceil(hoch / this.mal);
     if (this.klein.width !== this.kb || this.klein.height !== this.kh) { this.klein.width = this.kb; this.klein.height = this.kh; }
     const zx = szene.kamera?.x ?? 0, zy = szene.kamera?.y ?? 0, voraus = fahrt ? klemme((fahrt.tempo ?? 0) * 0.42, -60, 190) : 0, traege = 1 - Math.exp(-dt * 2);
     this.blick.x += ((fahrt ? Math.cos(fahrt.winkel ?? 0) * voraus : 0) - this.blick.x) * traege;
@@ -1111,7 +1130,8 @@ export class Buehne {
       }
     }
     if (this.arbeit && !offen.some((o) => o.schluessel === this.arbeit.schluessel && o.stand === this.arbeit.stand)) this.arbeit = null;
-    const frist = performance.now() + (fehlt ? 12 : 2);
+    this.bodenFehlt = fehlt;
+    const frist = performance.now() + (fehlt ? 12 : this.sparsam ? 1 : 2);
     while (offen.length || this.arbeit) {
       if (!this.arbeit) {
         offen.sort((a, b) => a.wert - b.wert);
@@ -1137,9 +1157,12 @@ export class Buehne {
       const gebiet = szene.gebiete?.get?.(v.id), farbe = gruppenfarbe(gebiet?.besitzer), streit = gebiet?.besitzer === 'ich' ? gebiet.einfluss < 25 : (gebiet?.anteil ?? 0) >= 8;
       if (!farbe || !(streit || szene.grenzen) || v.id === 'umland' || v.x > this.rechts || v.x + v.b < this.links || v.y > this.unten || v.y + v.h < this.oben) continue;
       const x = kunst(v.x), y = kunst(v.y), b = kunst(v.b), h = kunst(v.h);
-      g.fillStyle = farbe; g.globalAlpha = 0.5;
-      for (let i = 0; i < b; i += 14) { g.fillRect(x + i, y, 7, 1); g.fillRect(x + i, y + h - 1, 7, 1); }
-      for (let i = 0; i < h; i += 14) { g.fillRect(x, y + i, 1, 7); g.fillRect(x + b - 1, y + i, 1, 7); }
+      // Zwei Nachbarn haben dieselbe Linie: jeder zeichnet knapp innen, dunkler Fuß macht sie auf hellem Pflaster lesbar
+      for (const [ton, a, n] of [[PALETTE.umriss[0], 0.35, 1], [farbe, 0.8, 0]]) {
+        g.fillStyle = ton; g.globalAlpha = a;
+        for (let i = 0; i < b; i += 14) { g.fillRect(x + i + n, y + 1 + n, 7, 2); g.fillRect(x + i + n, y + h - 3 + n, 7, 2); }
+        for (let i = 0; i < h; i += 14) { g.fillRect(x + 1 + n, y + i + n, 2, 7); g.fillRect(x + b - 3 + n, y + i + n, 2, 7); }
+      }
     }
     g.globalAlpha = 1;
   }
@@ -1201,7 +1224,7 @@ export class Buehne {
     for (const { f, x, y, ring } of this.leute) {
       const px = kunst(x), py = kunst(y);
       if (f.animation !== 'liegen') { g.globalAlpha = 0.35; mittig(g, ellipse(8, 3, PALETTE.umriss[0]), px + 1, py); }
-      if (ring) { g.globalAlpha = 0.25; mittig(g, ellipse(9, 4, ring), px, py); g.globalAlpha = 1; mittig(g, ellipse(10, 5, ring, 1), px, py); }
+      if (ring) { if (!this.sparsam) { g.globalAlpha = 0.25; mittig(g, ellipse(9, 4, ring), px, py); } g.globalAlpha = 1; mittig(g, ellipse(10, 5, ring, 1), px, py); }
       g.globalAlpha = 1;
       if (f.id === szene.auswahl) mittig(g, ellipse(13, 7, '#f3ead6', 1, Math.floor(this.zeit * 8) % 4), px, py);
     }
@@ -1288,8 +1311,8 @@ export class Buehne {
     beweglich.sort((p, q) => p.y - q.y);
     this.sichtdinge = liste; this.wagenliste = beweglich.filter((d) => d.wagen);
     this.haeuser = [];
-    for (const d of liste) if (d.haus) this.haeuser.push({ y: d.y, x0: d.x0, x1: d.x0 + d.b, y0: d.y0, y1: d.y0 + d.h });
-    for (const d of beweglich) if (d.bau?.art) this.haeuser.push({ y: d.y, x0: kunst(d.x) - d.s.ax, x1: kunst(d.x) - d.s.ax + d.s.w, y0: kunst(d.y) - d.s.ay, y1: kunst(d.y) });
+    for (const d of liste) if (d.haus) this.haeuser.push({ s: d.s, d, y: d.y, x0: d.x0, x1: d.x0 + d.b, y0: d.y0, y1: d.y0 + d.h });
+    for (const d of beweglich) if (d.bau?.art) this.haeuser.push({ s: d.s, d: { sicht: 1 }, y: d.y, x0: kunst(d.x) - d.s.ax, x1: kunst(d.x) - d.s.ax + d.s.w, y0: kunst(d.y) - d.s.ay, y1: kunst(d.y) });
 
     const ich = szene.auto ?? this.leute.find((l) => l.f.id === szene.ich), ix = ich && kunst(ich.x), iy = ich && kunst(ich.y);
     let k = 0;
@@ -1297,7 +1320,7 @@ export class Buehne {
       while (k < beweglich.length && beweglich[k].y < d.y) this.malBeweglich(g, beweglich[k++]);
       const { s } = d;
       if (d.h > 33) {
-        const halb = d.haus ? d.haus[0] * 12 : d.b * 0.36, verdeckt = ich && d.y > ich.y + 2 && Math.abs(ix - (d.haus ? kunst(d.x) : d.x0 + d.b * 0.46)) < halb && iy - 17 > d.y0 - (d.haus ? 0 : 5) && iy > d.y0 + 6;
+        const schmal = d.b < 42 && !d.baum, halb = d.haus ? d.haus[0] * 12 : schmal ? 17 : d.b * 0.36, verdeckt = ich && d.y > ich.y + 2 && Math.abs(ix - (d.haus || schmal ? kunst(d.x) : d.x0 + d.b * 0.46)) < halb && iy - 17 > d.y0 - (d.haus ? 0 : 5) && iy > d.y0 + 6;
         const ziel = verdeckt ? 0.36 : 1;
         if (d.sicht !== ziel) { d.sicht += (ziel - d.sicht) * (1 - Math.exp(-this.dt * 10)); if (Math.abs(d.sicht - ziel) < 0.02) d.sicht = ziel; }
         g.globalAlpha = d.sicht;
@@ -1516,7 +1539,15 @@ export class Buehne {
   lichtfleck(farbe, r, platt = 0.72) {
     return this.gemerkt(`licht${farbe}|${r}|${platt}`, () => {
       const ry = Math.max(1, Math.round(r * platt)), c = leinwand(2 * r + 1, 2 * ry + 1), g = c.getContext('2d');
-      for (const [m, a] of [[1, 0.3], [0.72, 0.4], [0.42, 0.6]]) { g.globalAlpha = a; mittig(g, ellipse(Math.max(1, Math.round(r * m)), Math.max(1, Math.round(ry * m)), farbe), r, ry); }
+      g.fillStyle = farbe; g.fillRect(0, 0, 1, 1);
+      const [fr, fg, fb] = g.getImageData(0, 0, 1, 1).data, bild = g.createImageData(c.width, c.height), p = new Uint32Array(bild.data.buffer), ton = fr | (fg << 8) | (fb << 16), n = 7;
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        const d = ((x - r) / (r + 0.5)) ** 2 + ((y - ry) / (ry + 0.5)) ** 2;
+        if (d >= 1) continue;
+        const stufe = Math.min(n, Math.floor((1 - d) ** 1.35 * n + (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16));
+        p[y * c.width + x] = (ton | (Math.round((stufe / n) * 205) << 24)) >>> 0;
+      }
+      g.putImageData(bild, 0, 0);
       return c;
     });
   }
@@ -1546,8 +1577,11 @@ export class Buehne {
       g.fillStyle = PALETTE.licht[0];
       for (let y = -110; y <= 110; y++) for (let x = -110; x <= 110; x++) {
         const u = x * Math.cos(a) + y * Math.sin(a), v = Math.abs(y * Math.cos(a) - x * Math.sin(a));
-        if (u < 20 || v > 6 + (u - 20) * 0.36 || u > 108 - v * 0.4) continue;
-        g.globalAlpha = u > 84 - v * 0.4 || v > 3 + (u - 20) * 0.26 ? 0.35 : 0.75; g.fillRect(x + 110, y + 110, 1, 1);
+        const breit = 6 + (u - 20) * 0.36;
+        if (u < 20 || v > breit || u > 108) continue;
+        // Nach vorn und zum Rand hin schwächer, gerastert wie die Laternen
+        const stufe = Math.floor(Math.min(1, 1.5 * (1 - (v / breit) ** 2)) * (1 - ((u - 20) / 88) ** 1.6) * 6 + (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16);
+        if (stufe) { g.globalAlpha = stufe * 0.15; g.fillRect(x + 110, y + 110, 1, 1); }
       }
       return c;
     });
@@ -1558,26 +1592,35 @@ export class Buehne {
     // 0 = Mitternacht, 0.5 = Mittag; auch der Tag hat goldenes, tiefes Licht
     const nacht = klemme((Math.cos(t * TAU) + 0.12) / 0.62, 0, 1), rot = Math.min(1, Math.exp(-(((t - 0.77) / 0.045) ** 2)) + 0.75 * Math.exp(-(((t - 0.235) / 0.04) ** 2)));
     this.nacht = nacht;
-    const c = (this.lichtkarte ??= leinwand(1, 1));
-    if (c.width !== this.kb || c.height !== this.kh) { c.width = this.kb; c.height = this.kh; }
-    const l = c.getContext('2d');
-    l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'source-over'; l.globalAlpha = 1;
-    const ton = [0, 1, 2].map((i) => Math.min(255, Math.round(255 * mische([1, 0.955, 0.86][i], [0.27, 0.32, 0.56][i], nacht) * mische(1, [1.06, 0.84, 0.76][i], rot * (1 - nacht * 0.5)))));
-    l.fillStyle = `rgb(${ton})`; l.fillRect(0, 0, this.kb, this.kh);
+    const ton = [0, 1, 2].map((i) => Math.min(255, Math.round(255 * mische([1, 0.955, 0.86][i], [0.27, 0.32, 0.56][i], nacht) * mische(1, [1.06, 0.84, 0.76][i], rot * (1 - nacht * 0.5))))), farbton = `rgb(${ton})`;
     this.lampen = [];
-    if (nacht > 0.05) {
-      l.setTransform(1, 0, 0, 1, -this.ox, -this.oy); l.globalCompositeOperation = 'lighten';
-      const schein = (farbe, x, y, r, a = 1, platt = 0.72) => { if (this.sichtbar(x, y, r * 2)) { l.globalAlpha = a * nacht; mittig(l, this.lichtfleck(farbe, Math.round(r * FEIN), platt), kunst(x), kunst(y)); } };
-      this.lichtquellen(szene, schein);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (nacht <= 0.05) { g.globalCompositeOperation = 'multiply'; g.fillStyle = farbton; g.fillRect(0, 0, this.kb, this.kh); g.globalCompositeOperation = 'source-over'; } else {
+      // Grobe Karte: ein Lichtpixel sind zwei Kunstpixel, fest an der Welt ausgerichtet
+      const q = this.sparsam ? 2 : 1, x0 = Math.floor(this.ox / q), y0 = Math.floor(this.oy / q), b = Math.ceil(this.kb / q) + 1, h = Math.ceil(this.kh / q) + 1;
+      const c = (this.lichtkarte ??= leinwand(1, 1));
+      if (c.width !== b || c.height !== h) { c.width = b; c.height = h; }
+      const l = c.getContext('2d'), welt = () => l.setTransform(1 / q, 0, 0, 1 / q, -x0, -y0);
+      l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'source-over'; l.globalAlpha = 1; l.imageSmoothingEnabled = false;
+      l.fillStyle = farbton; l.fillRect(0, 0, b, h);
+      l.globalCompositeOperation = 'lighten';
+      const schein = (farbe, x, y, r, a = 1, platt = 0.72) => {
+        if (!this.sichtbar(x, y, r * 2)) return;
+        l.setTransform(1, 0, 0, 1, -x0, -y0); l.globalAlpha = a * nacht;
+        mittig(l, this.lichtfleck(farbe, Math.round((r * FEIN) / q), platt), Math.round(kunst(x) / q), Math.round(kunst(y) / q));
+      };
+      this.strassenlicht(szene, schein);
       for (const d of this.wagenliste) {
         const f = d.wagen;
         if ((f.zug && f.id !== 'zug0') || (f.zustand === 'wartet' && !f.fahrer)) continue;
-        l.globalAlpha = nacht; mittig(l, this.scheinwerfer(d.w), kunst(d.x), kunst(f.y));
-        schein(PALETTE.licht[0], d.x, f.y, 64, 0.45);
+        welt(); l.globalAlpha = nacht; mittig(l, this.scheinwerfer(d.w), kunst(d.x), kunst(f.y));
+        if (!this.sparsam) schein(PALETTE.licht[0], d.x, f.y, 64, 0.45);
       }
+      this.daecher(l, welt, farbton);
+      this.hauslicht(szene, schein);
       l.globalAlpha = 1;
+      g.imageSmoothingEnabled = false; g.globalCompositeOperation = 'multiply'; g.drawImage(c, x0 * q - this.ox, y0 * q - this.oy, b * q, h * q); g.globalCompositeOperation = 'source-over';
     }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply'; g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-over';
     g.setTransform(1, 0, 0, 1, -this.ox, -this.oy);
     if (nacht > 0.3) {
       for (const [bild, x, y] of this.lampen) g.drawImage(bild, x, y);
@@ -1585,30 +1628,57 @@ export class Buehne {
     }
   }
 
-  lichtquellen(szene, schein) {
+  // Leuchtende Pixel liegen als zweites Bild `<name>_licht` bereit; `anteil` sagt, wie viele Fenster hell sind
+  leuchten(name, x, y, anteil = 1, saat = 0) {
+    const s = this.sprites.get(`${name}_licht`);
+    if (s && anteil > 0) this.lampen.push([this.fensterbild(name, s, anteil, saat), kunst(x) - s.ax, kunst(y) - s.ay]);
+  }
+
+  // Dächer und obere Stockwerke bleiben dunkel, auch wenn eine Laterne dahinter steht
+  daecher(l, welt, farbton) {
+    welt(); l.globalCompositeOperation = 'source-over'; this.dachbilder ??= new Map();
+    for (const { s, d, x0, y0 } of this.haeuser) {
+      const hoch = s.ay - 46;
+      if (hoch < 8 || s.ersatz) continue;
+      let c = this.dachbilder.get(s);
+      if (!c) { c = leinwand(s.w, hoch); c.getContext('2d').drawImage(s.bild, s.x, s.y, s.w, hoch, 0, 0, s.w, hoch); this.dachbilder.set(s, c); }
+      if (c.ton !== farbton) { const p = c.getContext('2d'); p.globalCompositeOperation = 'source-in'; p.fillStyle = farbton; p.fillRect(0, 0, s.w, hoch); c.ton = farbton; }
+      l.globalAlpha = d.sicht; l.drawImage(c, x0, y0);
+    }
+    l.globalAlpha = 1; l.globalCompositeOperation = 'lighten';
+  }
+
+  strassenlicht(szene, schein) {
+    const L = PALETTE.licht;
+    for (const d of this.sichtdinge) {
+      if (d.haus) continue;
+      if (d.bild === 'laterne') {
+        if (this.hinterHaus(kunst(d.x), d.y0 + 7, d.y)) continue;
+        if (!this.hinterHaus(kunst(d.x), kunst(d.y) - 2, d.y)) schein(L[1], d.x + 34, d.y - 4, 104);
+        this.leuchten(d.bild, d.x, d.y);
+      } else if (d.bild === 'mautstelle') schein(L[0], d.x, d.y, 170, 0.9);
+      else if (/^stand|telefonzelle/.test(d.bild)) { if (!this.sparsam) schein(L[1], d.x, d.y - 14, 60, 0.7); this.leuchten(d.bild, d.x, d.y); }
+      else if (d.bild === 'brunnen') { if (!this.sparsam) schein(L[0], d.x, d.y - 40, 90, 0.5); }
+      else this.leuchten(d.bild, d.x, d.y);
+    }
+    const ich = this.leute.find((l) => l.f.id === szene.ich);
+    if (ich) schein(L[0], ich.x, ich.y - 10, 76, 0.4);
+  }
+
+  hauslicht(szene, schein) {
     const L = PALETTE.licht, an = Math.floor(this.zeit * 1.5) & 1;
-    // Leuchtende Pixel liegen als zweites Bild `<name>_licht` bereit; `anteil` sagt, wie viele Fenster hell sind
-    const leuchten = (name, x, y, anteil, saat) => { const s = this.sprites.get(`${name}_licht`); if (s && anteil > 0) this.lampen.push([this.fensterbild(name, s, anteil, saat), kunst(x) - s.ax, kunst(y) - s.ay]); };
     const haus = (name, x, y, breit, saat, id) => {
       const betrieb = !WOHNHAUS.test(name), an_ = szene.fenster?.get?.(id), anteil = klemme(an_ === undefined ? (betrieb ? 1 : this.nacht > 0.95 ? 0.35 : 0.7) : Number(an_), 0, 1);
       if (!anteil) return;
       const n = NEON[name];
-      if (n) { schein(n[an], x - breit * 0.28, y - 6, 200, 0.9); schein(n[1 - an], x + breit * 0.28, y - 6, 200, 0.9); schein(n[0], x, y - 90, 150, 0.6); schein(L[1], x, y + 20, 100, 0.8); } else { schein(L[1], x, y + 10, 84, 0.9); if (anteil > 0.3 && streuwert(3, saat * 1e4) > 0.4) schein(L[1], x + (saat - 0.5) * breit * 0.6, y - 44, 60, 0.7, 0.9); }
-      leuchten(name, x, y, anteil, saat);
+      if (n) { schein(n[an], x - breit * 0.3, y + 10, 130, 0.8); schein(n[1 - an], x + breit * 0.3, y + 10, 130, 0.8); if (!this.sparsam) schein(L[1], x, y + 20, 80, 0.7); } else { schein(L[1], x, y + 10, 84, 0.9); if (!this.sparsam && anteil > 0.3 && streuwert(3, saat * 1e4) > 0.4) schein(L[1], x + (saat - 0.5) * breit * 0.6, y - 44, 60, 0.7, 0.9); }
+      this.leuchten(name, x, y, anteil, saat);
     };
-    for (const d of this.sichtdinge) {
-      if (d.bild === 'laterne') { if (this.hinterHaus(kunst(d.x), d.y0 + 7, d.y)) continue; if (this.hinterHaus(kunst(d.x), kunst(d.y) - 2, d.y)) schein(L[1], d.x + 34, d.y0 * 2 + 14, 40, 0.8, 1); else schein(L[1], d.x + 34, d.y - 4, 124); if (this.sprites.has('laterne_licht')) leuchten(d.bild, d.x, d.y, 1, 0); else this.lampen.push([this.gemerkt('birne', () => ellipse(2, 2, L[0])), kunst(d.x) - 2, d.y0 + 5]); } else if (d.haus) haus(d.bild, d.x, d.y, d.haus[0] * FELD, d.saat, d.tuer);
-      else if (d.bild === 'brunnen') schein(L[0], d.x, d.y - 40, 90, 0.5);
-      else if (/^stand|telefonzelle/.test(d.bild)) schein(L[1], d.x, d.y - 14, 60, 0.7);
-      else if (d.bild === 'mautstelle') schein(L[0], d.x, d.y, 190, 0.9);
-      else leuchten(d.bild, d.x, d.y, 1, 0);
-    }
+    for (const d of this.sichtdinge) if (d.haus && d.bild !== 'mautstelle') haus(d.bild, d.x, d.y, d.haus[0] * FELD, d.saat, d.tuer);
     for (const p of KARTEN[szene.karte].bauplaetze) {
       const b = szene.bauten?.get?.(p.id);
       if (b?.art && !(b.fertigIn > 0) && !(b.schaden > 0.6) && this.sichtbar(p.x, p.y, 300)) { const wahl = BAUBILDER[b.art] ?? [b.art]; haus(wahl[(Number(p.id.slice(1)) || 0) % wahl.length], p.x, p.y, 210, streuwert(p.x, p.y), p.id); }
     }
-    const ich = this.leute.find((l) => l.f.id === szene.ich);
-    if (ich) schein(L[0], ich.x, ich.y - 10, 84, 0.4);
   }
 
   // Steht ein Haus davor? (Punkt in Kunstpixeln, y der Standfläche in Weltpixeln)

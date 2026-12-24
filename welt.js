@@ -323,15 +323,23 @@ class Bauplatz {
     }
   }
 
+  // Verdeckt etwas dieser Höhe hier eine Tür? Bei Bahnhöfen und Zuhause zählt die ganze Front
+  vorEingang(x, y, hoch, halb = 8) {
+    return this.gebaeude.some((g) => {
+      const front = /bahnhof|^versteck/.test(g.bild) ? g.b / 2 + 40 : /laden|sender/.test(g.bild) ? g.b / 2 + 30 : 46;
+      return g.bild !== 'bauplatz' && Math.abs(g.x - x) < front + halb && y > g.y - 2 && y < g.y + hoch + 24;
+    });
+  }
+
   // Strommasten an einer Straßenseite; zwischen Nachbarn hängen Leitungen
-  masten(strassen, schritt = 6.4) {
+  masten(strassen, schritt = 13) {
     for (const s of strassen) {
       let reihe = [];
       const fertig = () => { if (reihe.length > 1) this.karte.leitungen.push(reihe); reihe = []; };
       this.entlang(s, 1, (s.breite / 2 + 1) * FELD - 9, 1.6, (x, y) => {
-        if (!'pgdb'.includes(this.art(x, y)) || !this.platzFrei('strommast', x, y, 4)) return 0.5;
+        if (!'pgdb'.includes(this.art(x, y)) || !this.platzFrei('strommast', x, y, 4) || this.vorEingang(x, y, 166)) return 0.5;
         this.setze('strommast', x, y);
-        if (reihe.length && abstand(reihe.at(-1), { x, y }) > 12 * FELD) fertig();
+        if (reihe.length && abstand(reihe.at(-1), { x, y }) > 18 * FELD) fertig();
         reihe.push({ x: Math.round(x), y: Math.round(y) });
         return schritt;
       });
@@ -343,7 +351,7 @@ class Bauplatz {
     const { versteck } = this.karte.orte;
     // Der Stamm ist gut fünf Felder hoch und darf keine Fassade und keinen Eingang verdecken
     for (const s of strassen) for (const w of [1, -1]) this.entlang(s, w, (s.breite / 2 + 1) * FELD - 10, 1.8, (x, y) => {
-      if (this.art(x, y) !== 'p' || !this.platzFrei('palme_hoch', x, y, 4) || abstand(versteck, { x, y }) < 420 || this.gebaeude.some((g) => Math.abs(g.x - x) < g.b / 2 + 14 && y > g.y - 120 && y < g.y + 270)) return 0.6;
+      if (this.art(x, y) !== 'p' || !this.platzFrei('palme_hoch', x, y, 4) || abstand(versteck, { x, y }) < 420 || this.gebaeude.some((g) => Math.abs(g.x - x) < g.b / 2 + 50 && y > g.y - 120 && y < g.y + 270)) return 0.6;
       this.setze('palme_hoch', x, y);
       return schritt;
     });
@@ -359,19 +367,20 @@ class Bauplatz {
     });
   }
 
-  strassenmoebel({ autos = 0.5, laternen = 3.6, baeume = [null] }) {
+  strassenmoebel({ autos = 0.5, laternen = 9.5, baeume = [null] }) {
     for (const s of this.karte.linien.filter((l) => l.art === 'a')) {
       const rand = (s.breite / 2) * FELD;
-      let weit = 0, seite = 1, naechsteLaterne = 3, naechsterBaum = Infinity, naechstesAuto = 4;
+      let weit = 0, naechsteLaterne = 3, naechsterBaum = Infinity, naechstesAuto = 4;
       for (let i = 1; i < s.punkte.length; i++) {
         const a = s.punkte[i - 1], b = s.punkte[i], l = abstand(a, b) || 1;
         const nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l;
         weit += l / FELD;
         const nah = Math.min(99, ...this.karte.kreuzungen.map((k) => abstand(k, b) / FELD));
         if (weit > naechsteLaterne) {
-          seite = -seite;
-          const x = b.x + nx * seite * (rand + 38), y = b.y + ny * seite * (rand + 38);
-          if ('pgd'.includes(this.art(x, y)) && this.platzFrei('laterne', x, y, 2)) this.setze('laterne', x, y);
+          // Immer gegenüber den Strommasten; ist kein Platz, gleich dahinter noch einmal
+          const x = b.x - nx * (rand + 38), y = b.y - ny * (rand + 38);
+          if (!'pgd'.includes(this.art(x, y)) || !this.platzFrei('laterne', x, y, 2) || this.vorEingang(x, y, 138)) { naechsteLaterne = weit + 0.8; continue; }
+          this.setze('laterne', x, y);
           naechsteLaterne = weit + laternen * (s.gehweg ? 1 : 2);
           naechsterBaum = weit + laternen / 2;
         }
@@ -491,6 +500,8 @@ class Bauplatz {
   }
 
   fertig() {
+    const hoehe = { palme_hoch: 255, baum_gross: 230, palme_a: 152, baum_b: 120, baum_a: 140, palme_b: 108, banane: 94, yucca: 62, kaktus: 78, busch_a: 40, busch_b: 42, laterne: 138 };
+    this.karte.objekte = this.karte.objekte.filter((o) => !hoehe[o.bild] || !this.gebaeude.some((g) => g.bild !== 'bauplatz' && Math.abs(g.x - o.x) < (/^busch|banane|palme_a|baum/.test(o.bild) ? 48 : 34) && o.y > g.y - 6 && o.y < g.y + hoehe[o.bild]));
     this.karte.boden = this.feld.map((z) => z.join(''));
     this.karte.unterlage = this.feld.map((z, y) => z.map((c, x) => this.unter[y][x] ?? c).join(''));
     this.karte.fahrbahn = this.bahn;
@@ -644,7 +655,7 @@ function baueStadt() {
     baum_a 33.4,34.4 36.2,34.4 39.6,34.8 41.4,34.6 45,34.2 52,34.4 55,34.2 9.8,29.6 21.4,34.6 25.4,35; palme_a 38,31.4 50.6,31 55.4,30 33.4,30.4 10.2,34.6 20.8,30.2 48.6,34.6;
     palme_b 19.6,66.6 22,68.6 28.6,66 3,65.6 6.4,66.6 14.6,67.4 1,64 29,63.6 27.9,63;
     fels 89,67 90.6,67.3 93.6,66.8 95,67.6 97,67 99,67.4 88.4,64 94.6,64.4`, true);
-  p.liste('laterne 33,64.9 38.8,64.9 43.6,64.9 48,64.9 51.6,64.9 60,64.9 11.2,69 12.9,72.8 36.2,68 37.9,70.8 52.2,68 53.9,71.8 11.6,34.5 19.2,34.5 13,30.2 17.8,30.2 41.2,32.4 48,32.4 36,32.4 52.4,32.4 65,31.4 71,31.4 77,31.6 8.4,63.4 13,65 18.8,64.6 21,56.9 26.6,56.9 7.8,56.2 13,56.2 61,67.4 71.4,66.4 77.6,66.4 44.8,17.9 55.4,18.2 -7,28.4 -12,32', true);
+  p.liste('laterne 33,64.9 43.6,64.9 51.6,64.9 11.2,69 36.2,68 52.2,68 11.6,34.5 13,30.2 41.2,32.4 36,32.4 65,31.4 77,31.6 13,65 21,56.9 7.8,56.2 61,67.4 77.6,66.4 55.4,18.2 -12,32', true);
 
   // Zäune um die Villengärten
   for (const [x0, x1, y] of [[21.6, 23.6, 17.6]]) {
@@ -739,7 +750,7 @@ function bauePlantage() {
     huette_a 30.4,21.6 39.8,24.2 18.4,23.6; huette_b 40,20.6 30.8,28.6 39.6,29.4 8.6,11.2 38.4,32.4 20.6,7.6;
     flugzeug 16.4,30.3; stand_a 31.4,27; stand_b 33.6,27.2; brunnen 34.4,29; boot 25.4,20 6.6,5.4 25.6,29;
     kisten 13.6,25.6 36.4,9 16.6,11.6 38.8,18.2; kiste 15.2,25.9 29.8,10.4 10.6,12.4 37.6,23.4; fass 4,25.6 4.6,25.9 17,25.6 29.6,9.2 29.4,9.8 10.2,11.2 40.8,16.6 41.2,17.2;
-    laterne 13.8,26.2 19.6,26.3 4,29.8 9,30 18,30 15.4,14.4 30.4,11.6 31.6,22.8 37.2,24.6 32.6,18.4 22.2,16.3 28.2,25.4 27.4,13.6;
+    laterne 13.8,26.2 19.6,26.3 4,29.8 9,30 18,30 15.4,14.4 30.4,11.6 31.6,22.8 37.2,24.6 32.6,18.4 28.2,25.4 27.4,13.6;
     auto_v 42,18; bank 32,28; schild 19.6,31 28.8,22.6; fels 23.6,17.2 27.8,20 22.6,29`);
   for (let x = 38; x < 41; x++) p.setze('zaun_h', (x + 0.5) * FELD, 19 * FELD);
   p.vorgaerten((g) => (/huette/.test(g.bild) ? ['blumen', 'busch_a', 'fass', null] : ['fass', 'kiste', 'busch_b', null]));
