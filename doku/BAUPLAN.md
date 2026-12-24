@@ -445,6 +445,21 @@ Die bisherige Stadt (116x95 Felder, 9 Viertel) ist so groß wie **ein** Reich. D
 
 **Stufe 4: die Welt.** Ein Globus, jede Stadt ein Raum mit bis zu 20 Spielern. Erst Kampf um die Stadt, dann Städte gegeneinander um das Land, dann Länder. Was wo wächst, hängt vom Land ab, darum braucht man Flugzeuge, Schiffe und Handelspartner. Mafias haben verschiedene Herkunft und Spielweise, ohne Klischees über Völker. Technisch: ein zusätzlicher Weltraum im Relay für Stadtstände, Handel und Kriege zwischen Räumen; Spieler in verschiedenen Städten sehen einander nicht direkt.
 
+## Drei Waren: Daten
+
+Die Hilfen stehen in `spiel/handel/waren.js`. Punkt 1 bis 4 sind gebaut, der Rest ist die Vorgabe und wird danach gebaut.
+
+1. **Sorten:** `gras`, `schnee`, `lsd` (`SORTEN`, mit `name` und `platz` je Paket: 2 / 1 / 0,25). Ein unbekannter oder fehlender Wert heißt „egal welche“, nie Fehler.
+2. **Behälter:** `ware`, `lagerWare` und `ladung` bleiben die **Gesamtzahl** und überall lesbar. Daneben steht nur, was nicht Schnee ist: `sorten`, `lagerSorten`, `ladungSorten` = `{ gras?, lsd? }`. Schnee ist der Rest. Gilt für `konto`, Figuren, Kofferraum, Häuser und Laster.
+3. **Lesen:** `mischung(x, feld)` liefert `{ gras, schnee, lsd }`. `passen(x, platz, sorte, feld)` sagt, wie viele Pakete noch hineingehen.
+4. **Bewegen:** nur mit `umladen(von, nach, n, { sorte, feld, nachFeld })`, oder `nehmen` und `geben`. Nie `a.ware -= n; b.ware += n`, das macht aus Gras Schnee. Verlieren darf man weiterhin mit `ware -= n`.
+5. **Lager auf Bauplätzen:** `logistik.bestand` bleibt Map Platz -> Gesamtzahl, neu `logistik.sorten`: Map Platz -> `{ gras?, lsd? }`. `anliefern`, `entnehmen` und `ankunft` bekommen als letzten Wert eine Mischung oder Sorte und liefern weiter die Zahl; Aufträge haben wahlweise `sorte`.
+6. **Befehle:** `sorte` ist überall wahlweise: `wareKaufen`, `einkaufen`, `wareGeben`, `lagern`, `entnehmen`, `hausLagern`, `preisSetzen`, `verkaufenAn`, Schritte `kaufen`, `bringen`, `holen`, `verkaufen`. Ohne `sorte`: beim Bewegen anteilig alles, beim Kaufen, was der Händler führt, beim Preis Schnee.
+7. **Markt:** `markt.preise` und `markt.kunden` bleiben Schnee. Alle Sorten stehen in `markt.sorten`: `{ [sorte]: { preise: Map Viertel -> $, kunden: Map Viertel -> { ich } } }`, Schnee zeigt auf dieselben Maps. Ein Dealer verkauft, was er dabeihat; jede Sorte hat eigene Kundschaft.
+8. **Herkunft:** Jeder Lieferant und jede Parzelle hat ein festes `sorte`. San Verde: Gras, Hochland, Boot und Flugzeug: Schnee. LSD kommt aus dem Gebäude `labor` in der Stadt (`BAUTEN.labor`) und braucht `konto.zutat` von einem seltenen Händler. Alles bleibt abstrakt, ohne Herstellung.
+9. **Welt und Netz:** Schnee behält `markt:<Viertel>` und `vorrat:<Lieferant>`, andere Sorten bekommen `markt:<Viertel>:<sorte>`. Übergaben zwischen Spielern tragen wahlweise `sorten`; `sicht()` verrät sie nicht.
+10. **Alte Spielstände:** ohne Nebenfeld ist alles Schnee. Eigene Felder in San Verde behalten `sorte: 'schnee'`, bis sie abgegeben werden.
+
 ## Rivalen, die mitspielen
 
 Vipern und Krone (und bei nur 1 oder 2 Spielern noch die Gruppe `docks`) wirtschaften nach **festen, durchschaubaren Regeln**, ohne KI-Dienst: eigene Kasse, Einnahmen je Gebiet, Ziele nach Charakter. Vipern: aggressiv, sparen auf Waffen. Krone: reich, bauen, kaufen Anteile, bestechen. Docks: Transport, Überfälle auf Laster. Jeder hält eine Reserve, bietet mit, baut, kauft, greift schwache Nachbarn an und verschont starke.

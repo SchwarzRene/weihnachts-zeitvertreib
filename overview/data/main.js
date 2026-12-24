@@ -1,5 +1,5 @@
 OV.main({title:"Schneekönig",
-classes:["Spiel", "Netz", "Raum", "Imperium", "Regeln", "Geschichten", "Buehne", "Welt", "Oberflaeche", "Geldspiele", "Finanzen", "Rivalen", "Logistik", "Fahren", "Spitzel", "Kreise", "Markt", "Bewohner", "Wirte", "Mannschaften", "Baukasten"],
+classes:["Spiel", "Netz", "Raum", "Imperium", "Regeln", "Geschichten", "Buehne", "Welt", "Haeuser", "Oberflaeche", "Geldspiele", "Finanzen", "Rivalen", "Logistik", "Fahren", "Spitzel", "Kreise", "Markt", "Bewohner", "Wirte", "Mannschaften", "Baukasten"],
 relations:`Spiel --> Netz : sendet und speichert
 Netz --> Raum : WebSocket
 Spiel --> Imperium : tick und Befehle
@@ -20,6 +20,8 @@ Imperium *-- Rivalen
 Imperium *-- Spitzel
 Imperium *-- Kreise
 Imperium *-- Bewohner
+Imperium *-- Haeuser
+Haeuser --> Welt : Haustüren
 Bewohner *-- Wirte
 Bewohner *-- Mannschaften`,
 flow:`flowchart TD
