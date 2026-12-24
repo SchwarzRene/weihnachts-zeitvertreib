@@ -159,6 +159,7 @@ export const BEFEHLE = {
   zustaendig,
   polizeiSchutz: (s, d, test) => s.schutz.befehl(d, test),
   umbenennen(s, d, test) {
+    if (s.bewohner.mannschaften.gesichter.has(d.figur)) return s.bewohner.mannschaften.umbenennen(d.figur, d.name, test);
     const f = eigen(s, d.figur) ?? s.haft.find((h) => h.id === d.figur);
     if (!f) return nein('Das ist keiner von deinen Leuten.');
     const name = d.name === undefined ? f.name : text(d.name, 24), vermerk = d.vermerk === undefined ? f.vermerk ?? '' : text(d.vermerk, 30);
