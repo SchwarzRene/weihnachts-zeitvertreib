@@ -2,7 +2,7 @@
 
 Wer: SchwarzRene
 Baut: Aufträge bekommen Warten, „alle X Stunden“, „alles holen“ und die Kosten vorab; Läufer zu Lokalen repariert
-Stand: läuft
+Stand: fertig
 
 Dateien:
 - spiel/regeln/handlungen.js

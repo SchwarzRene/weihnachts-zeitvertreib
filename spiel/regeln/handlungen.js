@@ -561,7 +561,7 @@ export function listeTick(s, f, dt) {
   if (a.ausKasse && !k.kasseWar && !reicht(s, f, st)) { k.kasse = true; return; }
   const weiter = (text2) => {
     if (text2) (a.nachrichten ??= []).length < 6 && a.nachrichten.push(text2);
-    a.i = (a.i ?? 0) + 1; k.seit = undefined; k.ruhe = s.zeit + (text2 ? 0.8 : 1.2);
+    a.i = (a.i ?? 0) + 1; k.seit = undefined; k.warteplatz = null; k.ruhe = s.zeit + (text2 ? 0.8 : 1.2);
   };
   if (st.handlung === 'warten') {
     if (wartenTick(s, f, dt, st)) { a.geschafft = (a.geschafft ?? 0) + 1; weiter(''); }
