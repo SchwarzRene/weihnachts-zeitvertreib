@@ -67,3 +67,7 @@ export const text = (x, laenge) => (typeof x === 'string'
   ? [...x.slice(0, laenge * 4).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/\p{Surrogate}/gu, '')].slice(0, laenge).join('').trim() : '');
 export const lebt = (f) => Boolean(f) && f.leben > 0 && f.animation !== 'liegen';
 export const istObjekt = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+const EINER = { liegen: 'liegt', warten: 'wartet', sind: 'ist', waren: 'war', fehlen: 'fehlt' };
+/** „1 Pakete liegen“ -> „1 Paket liegt“, auch mitten im Satz. Aufzählungen mit „und“ davor bleiben in der Mehrzahl. */
+export const einzahl = (t) => (typeof t === 'string' && t.includes('1 Pakete') ? t.replace(/(und )?(?<![\d.,])1 Paketen?\b( darin)?(?: (liegen|warten|sind|waren|fehlen)\b)?/g, (_, und = '', darin = '', verb) => `${und}1 Paket${darin}${verb ? ` ${und ? verb : EINER[verb]}` : ''}`) : t);

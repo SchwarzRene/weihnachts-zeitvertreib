@@ -180,6 +180,7 @@ const ic = (name, klasse) => h('svg.ic', { klasse, viewBox: '0 0 24 24', 'aria-h
 const ganzzahl = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 const komma = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const n0 = (x) => ganzzahl.format(Math.floor(x || 0));
+const pakete = (x) => `${n0(x)} ${Math.floor(x || 0) === 1 ? 'Paket' : 'Pakete'}`;
 const dollar = (x) => (Math.abs(x) >= 1e6 ? `${komma.format(x / 1e6)} Mio $` : `${n0(x)} $`);
 const dauer = (s) => { s = Math.max(0, Math.ceil(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const klemmen = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -1111,7 +1112,7 @@ export class Oberflaeche {
     if (this.alarmFuer?.id !== id) this.alarmFuer = { id, dauer: Math.max(rest || 0, 4), taten: eigene ? this.eigeneKontrolle(eigene) : this.schnelleTaten(f) };
     const { taten, dauer: ganz } = this.alarmFuer;
     const titel = !eigene ? 'Jemand will den Laster stoppen' : { warnung: 'Du sollst rechts ranfahren', anhalten: 'Du hältst an', pruefung: 'Sie sehen sich dein Auto an' }[eigene.phase] ?? 'Kontrolle';
-    const unten = eigene ? text(eigene.grund, 60) : `${FAHRZEUGE[f.art] ?? 'Laster'}, ${n0(f.ladung)} Pakete, Ziel ${text(this.lasterZiel(f), 30)}`;
+    const unten = eigene ? text(eigene.grund, 60) : `${FAHRZEUGE[f.art] ?? 'Laster'}, ${pakete(f.ladung)}, Ziel ${text(this.lasterZiel(f), 30)}`;
     angleichen(this.alarm, [h('section.kontrolle', { key: id, role: 'alert' },
       h('div.oben', null,
         h('span.countdown', { style: `--rest:${klemmen((rest || 0) / ganz, 0, 1).toFixed(2)}` }, rest > 0 ? h('b', null, Math.ceil(rest)) : ic('polizei')),
@@ -1440,7 +1441,7 @@ export class Oberflaeche {
     const zug = alle.filter((a) => a.befehl === 'umziehen'), nutzen = alle.filter((a) => a.befehl === 'hausNutzen'), rest = alle.filter((a) => !zug.includes(a) && !nutzen.includes(a));
     const wahl = Object.fromEntries([...(x.nutzung ? [[x.nutzung, eigen(NUTZUNGEN, x.nutzung) ?? text(x.nutzung, 24)]] : []), ...nutzen.map((a) => [a.daten.nutzung, eigen(NUTZUNGEN, a.daten.nutzung) ?? text(a.text, 30)])]);
     return { titel: this.hausName(t), zeichen: 'wohnhaus', inhalt: [h('p.satz', { key: 's' }, x.zuhause ? 'Hier wohnst du mit deiner Familie.' : bietet), wo,
-      (x.ware > 0 || x.geld > 0) && h('p.bestand', { key: 'v' }, h('span', null, ic('bar'), dollar(x.geld)), h('span', null, ic('ware'), `${n0(x.ware)} Pakete`)),
+      (x.ware > 0 || x.geld > 0) && h('p.bestand', { key: 'v' }, h('span', null, ic('bar'), dollar(x.geld)), h('span', null, ic('ware'), `${pakete(x.ware)}`)),
       !x.zuhause && Object.keys(wahl).length > 0 && [h('h3', { key: 'nh' }, 'Was soll hier sein?'), h('div.ortswahl', { key: 'nutzung', role: 'group', 'aria-label': 'Was soll hier sein?' }, Object.entries(wahl).map(([w, name]) => h('button.knopf', { key: w, type: 'button', 'aria-pressed': String(w === x.nutzung), onclick: () => {
         const a = nutzen.find((y) => y.daten.nutzung === w);
         if (a?.gesperrt) { this.antworten(text(a.gesperrt, 200)); this.malen(); } else if (a && w !== x.nutzung) this.tun('hausNutzen', a.daten);
@@ -1458,7 +1459,7 @@ export class Oberflaeche {
     const wege = leer ? [{ ...alle[0], daten: { ...alle[0].daten, mitnahme: 'bleibt' } }] : mit.length ? mit : Object.keys(texte).filter((m) => m !== 'leute' || this.leute().length).map((mitnahme) => ({ ...alle[0], daten: { ...alle[0].daten, mitnahme } }));
     return { titel: 'Umziehen', zeichen: 'laster', inhalt: [
       h('p.satz', { key: 's' }, `Dein neues Zuhause: ${this.hausName(t)}.`),
-      leer ? h('p', { key: 'l' }, 'Zu Hause liegt nichts, was mit muss.') : [h('p.bestand', { key: 'v' }, h('span', null, ic('bar'), dollar(k.lagerGeld)), h('span', null, ic('ware'), `${n0(k.lagerWare)} Pakete`)), h('h3', { key: 'h' }, 'Was passiert damit?')],
+      leer ? h('p', { key: 'l' }, 'Zu Hause liegt nichts, was mit muss.') : [h('p.bestand', { key: 'v' }, h('span', null, ic('bar'), dollar(k.lagerGeld)), h('span', null, ic('ware'), `${pakete(k.lagerWare)}`)), h('h3', { key: 'h' }, 'Was passiert damit?')],
       h('div.wahlen.umzug', { key: 'w' }, wege.map((a) => {
         const [z, name, folge] = leer ? ['ok', 'Umziehen', 'Die Familie packt gleich mit an.'] : eigen(texte, a.daten.mitnahme) ?? ['laster', text(a.text, 60), ''], zu = typeof a.gesperrt === 'string' ? text(a.gesperrt, 160) : null;
         return h('button.wahl', { key: a.daten.mitnahme, type: 'button', 'aria-disabled': zu ? 'true' : null, onclick: () => { if (zu) { this.antworten(zu); return this.malen(); } if (this.tun('umziehen', a.daten).ok !== false) this.zurueckMitAntwort(); } }, ic(z), h('span', null, h('b', null, name), h('small', null, zu ?? folge)));
@@ -1477,7 +1478,7 @@ export class Oberflaeche {
     return l.length > 0 && [h('h3', { key: 'wh' }, 'Lokale, die du belieferst'), h('div.liste', { key: 'wl' }, l.map(({ id, art, gebot, gefehlt }) => {
       const z = this.imp.bewohner.zustand(id), voll = text(z.satz, 200).split('. ')[0];
       return h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'ort', id }) }, h('span.ortzeichen', null, ic(eigen(ORTE, art)?.[0] ?? 'besteck')),
-        h('span.text', null, h('b', null, this.ortName(id)), h('small', null, `${voll}, ${z.bestand < 1 ? 'keine Ware mehr da' : z.bestand === 1 ? 'noch ein Paket' : `noch ${n0(z.bestand)} Pakete`}`), (gebot > 0 || gefehlt > 0) && h('small.warn', { key: 'w' }, gebot > 0 ? 'Jemand anderes bietet mit' : 'Verärgert, Ware hat gefehlt')),
+        h('span.text', null, h('b', null, this.ortName(id)), h('small', null, `${voll}, ${z.bestand < 1 ? 'keine Ware mehr da' : z.bestand === 1 ? 'noch ein Paket' : `noch ${pakete(z.bestand)}`}`), (gebot > 0 || gefehlt > 0) && h('small.warn', { key: 'w' }, gebot > 0 ? 'Jemand anderes bietet mit' : 'Verärgert, Ware hat gefehlt')),
         z.offen > 0 && h('span.plakette.gut', { key: 'p', title: 'Liegt für dich bereit' }, ic('bar'), dollar(z.offen)));
     }))];
   }
@@ -1494,7 +1495,7 @@ export class Oberflaeche {
       h('div.person', { key: 'person' }, this.portrait({ ...l.wirt, art: 'passant' }), h('div', null, h('strong', null, l.wirt.name), h('small', null, meins ? 'Führt deinen Laden' : 'Führt das Lokal'), !meins && l.will && h('small.beziehung', null, `${l.wirt.name} ${haltung}.`))),
       h('p.satz', { key: 's' }, text(z.satz, 200)), l.will && z.publikum && h('p.leise', { key: 'pu' }, `Hierher kommen: ${z.publikum}.`), v && l.gebot > 0 && h('p.warnzeile', { key: 'g' }, ic('warnung'), 'Jemand anderes bietet mit. Bis morgen kannst du etwas dagegen tun.'),
       this.bedarf([['Gäste', klemmen(w.gaeste(id) / ((GAESTEPLAETZE[l.art] ?? 60) * (mehrere ? 0.65 : 1)), 0, 1)], ...(l.will ? [['Vorrat', klemmen(z.bestand / l.ort.platz, 0, 1)]] : [])]),
-      l.will && h('p.kassenzettel', { key: 'v' }, h('span', null, v ? (v.holt ? 'Wird jeden Abend abgeholt' : 'Jeden Tag bis 18 Uhr bringen') : 'Keine feste Absprache'), v && h('b', null, `${n0(v.menge)} Pakete zu ${dollar(v.preis)}`)),
+      l.will && h('p.kassenzettel', { key: 'v' }, h('span', null, v ? (v.holt ? 'Wird jeden Abend abgeholt' : 'Jeden Tag bis 18 Uhr bringen') : 'Keine feste Absprache'), v && h('b', null, `${pakete(v.menge)} zu ${dollar(v.preis)}`)),
       l.will && this.knopf('reden', v ? 'Absprache ändern' : 'Ware anbieten', () => this.oeffnen({ art: 'absprache', ort: id }), { klasse: 'haupt breit' }));
   }
 
@@ -1511,7 +1512,7 @@ export class Oberflaeche {
       meins ? h('p.kassenzettel', { key: 'p' }, h('span', null, 'Dein Laden, dein Preis je Paket'), h('b', null, dollar(hoch))) : [this.zaehler('Preis je Paket', b.preis, { min: 1, max: 500, einheit: '$' }, (x) => { b.preis = x; }),
         h('p.leise', { key: 'pl' }, `Mehr als etwa ${dollar(hoch)} zahlt ${l.wirt.name} gerade nicht. Billiger macht dich schwerer zu ersetzen.`)],
       this.haken('Jeden Tag liefern', b.taeglich, (x) => { b.taeglich = x; }),
-      h('p.leise', { key: 'e' }, b.taeglich ? 'Bringen musst du oder jemand von dir, jeden Tag bis 18 Uhr. Nur der erste Wirt holt kleine Mengen selbst bei dir zu Hause ab.' : `Einmal, aus deiner Tasche. Du hast ${n0(this.imp.konto.ware)} Pakete dabei${r.ok && r.menge < daten.menge ? `, hier bleiben ${n0(r.menge)}` : ''}. Bezahlt wird, wenn die Gäste gekauft haben.`),
+      h('p.leise', { key: 'e' }, b.taeglich ? 'Bringen musst du oder jemand von dir, jeden Tag bis 18 Uhr. Nur der erste Wirt holt kleine Mengen selbst bei dir zu Hause ab.' : `Einmal, aus deiner Tasche. Du hast ${pakete(this.imp.konto.ware)} dabei${r.ok && r.menge < daten.menge ? `, hier bleiben ${n0(r.menge)}` : ''}. Bezahlt wird, wenn die Gäste gekauft haben.`),
     ], fuss: this.absenden(b.taeglich ? 'Abmachen' : 'Dalassen', r, () => { if (this.tun('beliefern', daten).ok !== false) this.zurueckMitAntwort(); }) };
   }
 
@@ -1616,7 +1617,7 @@ export class Oberflaeche {
     if (buendel) return { titel: 'Etwas unter einer Plane', zeichen: 'plane', inhalt: [h('p', { key: 'p' }, 'Hier sollte es niemand finden. Draußen im Umland fragt keiner.'), this.taten(alle, id)] };
     const o = this.karte().orte[id] ?? Object.values(KARTEN).map((k) => k.orte[id]).find(Boolean), [zeichen, spruch] = id === 'versteck' && this.imp.ich.karte !== 'stadt' ? ['versteck', 'Ein Dach und eine Tür, die schließt. Mehr brauchst du hier nicht.'] : ORTE[id] ?? ORTE[ortsart(id)] ?? ['ziel', ''];
     const schicken = this.schickReihe({ ort: id }, alle, id === 'versteck' ? ['bringen', 'holen', 'beschuetzen'] : id === 'kontakt' || id === 'waffen' ? ['kaufen'] : Object.hasOwn(SENDER, id) ? ['bezahlen'] : []);
-    const extra = id === 'polizei' ? this.wacheHinweis() : id === 'versteck' ? h('p.bestand', { key: 'v' }, h('span', null, ic('bar'), dollar(this.imp.konto.lagerGeld)), h('span', null, ic('ware'), `${n0(this.imp.konto.lagerWare)} Pakete`)) : null;
+    const extra = id === 'polizei' ? this.wacheHinweis() : id === 'versteck' ? h('p.bestand', { key: 'v' }, h('span', null, ic('bar'), dollar(this.imp.konto.lagerGeld)), h('span', null, ic('ware'), `${pakete(this.imp.konto.lagerWare)}`)) : null;
     return { titel: o?.name ?? 'Ort', zeichen, inhalt: [
       h('p.spruch', { key: 's' }, spruch), extra,
       Object.hasOwn(SENDER, id) && this.senderTeil(id),
@@ -1628,14 +1629,14 @@ export class Oberflaeche {
   }
 
   autoSatz(a) {
-    const { ware = 0, geld = 0, buendel = [] } = a.kofferraum ?? {}, drin = [ware > 0 && `${n0(ware)} Pakete`, geld > 0 && dollar(geld), buendel.length > 0 && 'etwas unter einer Plane'].filter(Boolean);
+    const { ware = 0, geld = 0, buendel = [] } = a.kofferraum ?? {}, drin = [ware > 0 && `${pakete(ware)}`, geld > 0 && dollar(geld), buendel.length > 0 && 'etwas unter einer Plane'].filter(Boolean);
     return drin.length ? `Im Kofferraum: ${drin.join(', ')}.` : 'Der Kofferraum ist leer.';
   }
 
   /** Vorrat und Preis derer, die hier verkaufen. */
   lieferantTeil(id) {
     const l = [...(this.markt?.lieferanten ?? [])].filter(([k, x]) => x.ort === id || k === id);
-    return l.map(([k, x]) => h('p.kassenzettel', { key: `l-${k}` }, h('span', null, `${text(x.name, 24)}: ${x.vorrat >= 1 ? `noch ${n0(x.vorrat)} Pakete da` : 'gerade ausverkauft'}${x.mindestmenge > 1 ? `, ab ${n0(x.mindestmenge)}` : ''}`), h('b', null, `${komma.format(x.preis)} $ das Stück`)));
+    return l.map(([k, x]) => h('p.kassenzettel', { key: `l-${k}` }, h('span', null, `${text(x.name, 24)}: ${x.vorrat >= 1 ? `noch ${pakete(x.vorrat)} da` : 'gerade ausverkauft'}${x.mindestmenge > 1 ? `, ab ${n0(x.mindestmenge)}` : ''}`), h('b', null, `${komma.format(x.preis)} $ das Stück`)));
   }
 
   feldAnsicht(id, alle) {
@@ -1679,7 +1680,7 @@ export class Oberflaeche {
     }
     const i = this.bauinfo(b.id, g.art, g.stufe), bestand = this.imp.logistik?.bestand?.get(b.id), verdacht = this.imp.logistik?.verdacht?.get(b.id) ?? 0;
     const platz = this.imp.logistik?.frei?.(b.id), lager = mein && MIT_LAGER.has(g.art), schicken = mein && this.schickReihe({ platz: b.id }, alle, lager ? ['bringen', 'holen', 'beschuetzen'] : ['beschuetzen']);
-    const satz = !mein ? `Gehört: ${this.besitzerName(g.besitzer)}.` : g.fertigIn > 0 ? `Im Bau, fertig in ${dauer(g.fertigIn)}.` : g.schaden > 0.05 ? 'Beschädigt. Bis zur Reparatur kommt nichts rein.' : verdacht >= 70 ? 'Läuft, aber die Nachbarn reden schon.' : verdacht >= 35 ? 'Läuft. Fällt langsam auf.' : lager ? `${n0(bestand)} Pakete liegen hier.` : 'Läuft ohne Probleme.';
+    const satz = !mein ? `Gehört: ${this.besitzerName(g.besitzer)}.` : g.fertigIn > 0 ? `Im Bau, fertig in ${dauer(g.fertigIn)}.` : g.schaden > 0.05 ? 'Beschädigt. Bis zur Reparatur kommt nichts rein.' : verdacht >= 70 ? 'Läuft, aber die Nachbarn reden schon.' : verdacht >= 35 ? 'Läuft. Fällt langsam auf.' : lager ? `${pakete(bestand)} ${Math.floor(bestand) === 1 ? 'liegt' : 'liegen'} hier.` : 'Läuft ohne Probleme.';
     return { titel: this.ortName(b.id), zeichen: 'besitz', inhalt: [
       h('div.gebaeude', { key: 'g' }, this.bauBild(g.art), h('div', null, h('strong', null, `Stufe ${g.stufe}`), mein && this.bauzahlen(i))),
       this.sache({ id: b.id, satz, liste: alle, mehr: schicken, zustaendig: mein && b.id, bedarf: mein ? [['Zustand', 1 - (g.schaden || 0)], lager && platz >= 0 && ['Lager gefüllt', (bestand || 0) / Math.max(1, (bestand || 0) + platz)]].filter(Boolean) : [] }),
@@ -1770,12 +1771,12 @@ export class Oberflaeche {
         this.kundschaftListe(),
         this.karte().tueren?.some((t) => t.kaeuflich) && this.knopf('wohnhaus', 'Häuser zu verkaufen', () => this.oeffnen({ art: 'karte', filter: { kaufen: true } }), { klasse: 'breit' }),
         g.length > 0 && h('p.summe', { key: 's' }, h('span', null, `Bringt ${dollar(summe.e)} am Tag`), h('b', null, `wäscht ${dollar(summe.w)}`)),
-        h('div.liste', { key: 'l' }, g.map(([id, x]) => h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'platz', id }) }, this.bauBild(x.art), h('span.text', null, h('b', null, this.ortName(id)), h('small', null, x.fertigIn > 0 ? `Im Bau, noch ${dauer(x.fertigIn)}` : MIT_LAGER.has(x.art) && log ? `Stufe ${x.stufe}, ${n0(log.bestand?.get(id))} Pakete` : `Stufe ${x.stufe}`)), x.schaden > 0.05 && h('span.plakette.schlecht', { key: 'p' }, 'Beschädigt')))),
+        h('div.liste', { key: 'l' }, g.map(([id, x]) => h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'platz', id }) }, this.bauBild(x.art), h('span.text', null, h('b', null, this.ortName(id)), h('small', null, x.fertigIn > 0 ? `Im Bau, noch ${dauer(x.fertigIn)}` : MIT_LAGER.has(x.art) && log ? `Stufe ${x.stufe}, ${pakete(log.bestand?.get(id))}` : `Stufe ${x.stufe}`)), x.schaden > 0.05 && h('span.plakette.schlecht', { key: 'p' }, 'Beschädigt')))),
         !g.length && h('p.leise', { key: 'n' }, 'Noch nichts gebaut. Leere Bauplätze stehen auf der Karte. Du brauchst dafür Geld auf der Bank.'), !g.length && this.knopf('karte', 'Bauplätze zeigen', () => this.oeffnen({ art: 'karte', filter: { kaufen: true } }), { klasse: 'breit' })],
-      seite === 'laster' && [h('div.liste', { key: 'la' }, laster.map((f) => h('button.zeile', { key: f.id, type: 'button', onclick: () => this.fahrzeugOeffnen(f.id) }, h('span.ortzeichen', null, ic('laster')), h('span.text', null, h('b', null, FAHRZEUGE[f.art] ?? 'Laster'), h('small', null, `${eigen(ZUSTAND, f.zustand) ?? 'wartet'}, ${n0(f.ladung)} Pakete, Ziel: ${this.lasterZiel(f)}`)), f.warnung > 0 && h('span.plakette.schlecht', { key: 'w' }, 'Kontrolle')))), !laster.length && h('p.leise', { key: 'n' }, 'Laster kaufst du in deinem Lager.')],
+      seite === 'laster' && [h('div.liste', { key: 'la' }, laster.map((f) => h('button.zeile', { key: f.id, type: 'button', onclick: () => this.fahrzeugOeffnen(f.id) }, h('span.ortzeichen', null, ic('laster')), h('span.text', null, h('b', null, FAHRZEUGE[f.art] ?? 'Laster'), h('small', null, `${eigen(ZUSTAND, f.zustand) ?? 'wartet'}, ${pakete(f.ladung)}, Ziel: ${this.lasterZiel(f)}`)), f.warnung > 0 && h('span.plakette.schlecht', { key: 'w' }, 'Kontrolle')))), !laster.length && h('p.leise', { key: 'n' }, 'Laster kaufst du in deinem Lager.')],
       seite === 'feld' && [Object.entries(this.markt.rohware ?? {}).filter(([, n]) => n >= 1).map(([k, n]) => h('p.summe', { key: `fr-${k}` }, h('span', null, `Rohware fürs Labor, ${text(KARTEN[k]?.name ?? k, 24)}`), h('b', null, n0(n)))),
         h('div.liste', { key: 'fl' }, felder.map(([id, f]) => h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'ort', id }) }, h('span.ortzeichen', null, ic('baum')), h('span.text', null, h('b', null, this.feldName(id)), this.balken(f.reife || 0, 'Reife')), f.zustand === 'reif' ? h('span.plakette.gut', { key: 'p' }, 'Reif') : (f.bedarf?.wasser ?? 1) < 0.3 && h('span.plakette.schlecht', { key: 'p' }, 'Trocken')))),
-        (this.markt.fluege ?? []).map((x, n) => h('p.wissen', { key: `f${n}` }, ic('flugzeug'), h('span', null, `${n0(x.menge)} Pakete ab ${text(KARTEN[x.von]?.name ?? 'Ausland', 24)}, ${x.ab > 0 ? `Abflug in ${dauer(x.ab)}` : `da in ${dauer(x.rest)}`}`)))],
+        (this.markt.fluege ?? []).map((x, n) => h('p.wissen', { key: `f${n}` }, ic('flugzeug'), h('span', null, `${pakete(x.menge)} ab ${text(KARTEN[x.von]?.name ?? 'Ausland', 24)}, ${x.ab > 0 ? `Abflug in ${dauer(x.ab)}` : `da in ${dauer(x.rest)}`}`)))],
       seite === 'plan' && [
         plaene.map((p) => h('div.zeile', { key: p.id }, h('span.ortzeichen', null, ic('uhr')), h('span.text', null, h('b', null, `Ab ${this.ortName(p.von)}`), h('small', null, `nach ${p.nach.map((n) => this.ortName(n)).join(', ')}. Alle ${Math.round(p.abstand)} s${p.verteilt ? ', wechselnde Wege' : ''}`)), h('button.rund', { type: 'button', 'aria-label': 'Fahrplan löschen', onclick: () => this.tun('fahrplanLoeschen', { id: p.id }) }, ic('zu')))),
         this.planBauen(b)],
@@ -1797,7 +1798,7 @@ export class Oberflaeche {
     const w = this.imp.wege ?? {}, g = this.imp.gunst ?? {}, ort = { boot: 'bootssteg', flugzeug: 'flugplatz' };
     const weg = (art, zeichen, name, spruch) => { const a = this.moeglich(ort[art]).filter((x) => x.befehl === 'wegAusbauen'); return h('article.weg', { key: art }, ic(zeichen), h('div', null, h('h3', null, name), h('p', null, w[art] > 0 ? `Stufe ${w[art]} von 3` : spruch), this.striche(w[art] || 0, 3)), a.length ? this.taten(a, ort[art]) : w[art] < 3 && this.knopf('folgen', `Zum ${this.ortName(ort[art])}`, () => { this.schliessen(); this.r.ortWaehlen?.(ort[art]); })); };
     return { titel: 'Wege', zeichen: 'boot', inhalt: [
-      w.naechste > 0 && (w.boot > 0 || w.flugzeug > 0) && h('p.summe', { key: 's' }, h('span', null, `Nächste Lieferung: ${n0(w.menge)} Pakete`), h('b', null, `in ${dauer(w.naechste)}`)),
+      w.naechste > 0 && (w.boot > 0 || w.flugzeug > 0) && h('p.summe', { key: 's' }, h('span', null, `Nächste Lieferung: ${pakete(w.menge)}`), h('b', null, `in ${dauer(w.naechste)}`)),
       weg('boot', 'boot', 'Mit dem Boot', 'Nachts übers Meer. Günstig, die Küstenwache schläft nicht immer.'), weg('flugzeug', 'flugzeug', 'Mit dem Flugzeug', 'Mehr auf einmal, schneller und teurer.'),
       h('h3', { key: 'h' }, 'Wer gerade wegschaut'), h('div.liste', { key: 'g' }, [['polizei', 'polizei', 'Polizei'], ['militaer', 'kaserne', 'Militär'], ['politik', 'rathaus', 'Politik']].map(([id, z, n]) => h('div.zeile', { key: id }, h('span.ortzeichen', null, ic(z)), h('span.text', null, h('b', null, n), h('small', null, g[id] > 0 ? (g[id] > 10 ? `noch ${dauer(g[id])}` : 'steht auf deiner Seite') : 'nicht bezahlt'))))),
     ] };
@@ -2177,7 +2178,7 @@ export class Oberflaeche {
     if (!f) return h('p.leise', { key: 'weg' }, 'Der Laster ist nicht mehr da.');
     const alle = this.moeglich(f.id), kurz = ['umleiten', 'anhalten', 'weiterfahren', 'fliehen', 'schmieren'], unterwegs = f.auftrag && ['faehrt', 'wartet', 'flucht'].includes(f.zustand);
     const tippen = (frage, arten, daten) => () => this.punktWaehlen(frage, (z) => { if (this.tun('umleiten', { fahrzeug: f.id, ...daten(z) }).ok !== false) this.zurueckMitAntwort(); }, arten);
-    return h('div', { key: f.id }, h('h3', null, ic('laster'), FAHRZEUGE[f.art] ?? 'Laster'), h('p.leise', null, `${eigen(ZUSTAND, f.zustand) ?? ''}, ${n0(f.ladung)} Pakete, Ziel: ${this.lasterZiel(f)}${f.wache ? ', mit Begleitschutz' : ''}`),
+    return h('div', { key: f.id }, h('h3', null, ic('laster'), FAHRZEUGE[f.art] ?? 'Laster'), h('p.leise', null, `${eigen(ZUSTAND, f.zustand) ?? ''}, ${pakete(f.ladung)}, Ziel: ${this.lasterZiel(f)}${f.wache ? ', mit Begleitschutz' : ''}`),
       unterwegs && h('div.reihe', { key: 'r' }, this.knopf('ziel', 'Neues Ziel', tippen('Wohin soll der Laster?', ['platz'], (z) => ({ nach: z.platz }))), this.knopf('ueber', 'Über …', tippen('Über welche Stelle soll er fahren?', ['punkt'], (z) => ({ ueber: [z] })))),
       this.sache({ id: f.id, liste: [...alle.filter((a) => kurz.includes(a.befehl) && !a.daten.nach), ...alle.filter((a) => !kurz.includes(a.befehl) || a.daten.nach).map((a) => ({ ...a, mehr: true }))] }));
   }

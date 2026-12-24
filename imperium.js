@@ -14,7 +14,7 @@ import { Kreise } from './kreise.js';
 import { Markt } from './markt.js';
 import { Bewohner } from './bewohner.js';
 import { AKTIEN, KRYPTO } from './boerse.js';
-import { BAUTEN, EIGENE, HEBEL, KLUB, ORT_NAH, PLATZ_FLUG, SCHUTZ, START, TAG, VERSTECK, WAFFEN, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './regeln-werte.js';
+import { BAUTEN, EIGENE, HEBEL, KLUB, ORT_NAH, PLATZ_FLUG, SCHUTZ, START, TAG, VERSTECK, WAFFEN, dollar, einzahl, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './regeln-werte.js';
 import { ALLE_AUSSEHEN, amBordstein, aussehenPruefen, MERKMALE, WERTE, entfernen, freierPunkt, ichBewegen, imWagen, istEigen, neuerKopf, ort, punktIn, stadtviertel, viertelName, viertelVon } from './regeln-figuren.js';
 import { passantTick, passantenPflegen } from './regeln-passanten.js';
 import { kaempferTick, liegenTick, listenBauen, notwehr, selbstverteidigung } from './regeln-kampf.js';
@@ -27,7 +27,7 @@ import { bandeBietet, depotAufloesen, depotSekunde, depotTag, depotwert, geschae
 import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from './regeln-bauten.js';
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './regeln-geschichte.js';
 import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit } from './regeln-befehle.js';
-import { druckSenden, fremdeBewegen, gebietRaus, gebietRein, netzRein, sicht, sichtRein, spielername } from './regeln-netz.js';
+import { druckSenden, fremdeBewegen, gebietRaus, gebietRein, netzRein, partieRein, sicht, sichtRein, spielername } from './regeln-netz.js';
 
 const BANDENNAMEN = { vipern: 'Vipern', krone: 'Krone', docks: 'Docks', hai: 'des Kredithais' };
 const UNTERWEGS = ['folgen', 'warten', 'bewachen', 'angreifen'];
@@ -43,7 +43,7 @@ export class Imperium {
     this.jetzt = jetzt;
     this.neu = !g.version;
     // Eine Uhr für alle im Raum: aus echter Zeit und Saat.
-    this._versatz = wuerfel(`${this.saat}|uhr`);
+    this._partie = this.neu ? { start: this.jetzt(), offen: true } : partieRein(this, g.partie);
     this._spieltag = Math.floor(this.uhr);
     // Seitenwechsel: Nach dem Laden gilt kurz der gemeinsame Stand mehr als der eigene.
     this.zeit = zahl(g.zeit, 0, 1e9, 0);
@@ -316,7 +316,16 @@ export class Imperium {
   /** 0..1, wie viel Puste zum Rennen da ist. */
   get puste() { return this.ich.k.puste ?? 1; }
   /** Spieltage seit Beginn aller Zeiten, für den ganzen Raum gleich; die Nachkommastellen sind die Tageszeit. */
-  get uhr() { return zahl(this.jetzt(), 0, 1e15, 0) / 1000 / TAG + this._versatz; }
+  get uhr() { return zahl(this.jetzt(), 0, 1e15, 0) / 1000 / TAG + this.versatz; }
+  /** Jede Partie beginnt an Tag 1, einem Montag, um 7:30 Uhr. Ältere Räume und Spielstände behalten ihre Uhr aus der Saat. */
+  get versatz() { return this._partie ? 7 + 7.5 / 24 - this._partie.start / 1000 / TAG : wuerfel(`${this.saat}|uhr`); }
+  /** Stellt die Uhr, ohne einen Tag abzurechnen. */
+  partieSetzen(partie) {
+    this._partie = partie;
+    this._spieltag = Math.floor(this.uhr);
+    this.konto.tageszeit = this.uhr % 1;
+    this.bewohner?.uhrGestellt();
+  }
   get kannAusland() { return this.markt.anzahlFelder > 0 || this.kapitel >= 4; }
   get nacht() { return this.konto.tageszeit < 0.22 || this.konto.tageszeit > 0.86; }
   get angreifbar() { return lebt(this.ich) && !this.schicht && !this.fahren?.auto && !this.ich.imFahrzeug && this.zeit >= this.schutzBis; }
@@ -348,8 +357,8 @@ export class Imperium {
 
   // --- Oberfläche ---
 
-  befehl(typ, daten) { return befehl(this, typ, daten); }
-  moeglich(id) { return moeglich(this, id); }
+  befehl(typ, daten) { const r = befehl(this, typ, daten); return r?.text ? { ...r, text: einzahl(r.text) } : r; }
+  moeglich(id) { const l = moeglich(this, id); for (const e of l) { e.text = einzahl(e.text); if (e.gesperrt) e.gesperrt = einzahl(e.gesperrt); } return l; }
   handlungenFuer(id) { return handlungenFuer(this, id); }
   taetigkeit(id) { return taetigkeit(this, id); }
   ausfuehren(figur, schritt) {
@@ -363,6 +372,7 @@ export class Imperium {
   // --- Für die Regelmodule und die Nachbarn (logistik, fahren, bank, rivalen, spitzel) ---
 
   melden(t, art = 'info') {
+    t = einzahl(t);
     if (!t || this._leise || this._ausgabe.some((a) => a.typ === 'meldung' && a.text === t)) return;
     if (this._ausgabe.length < 200) this._ausgabe.push({ typ: 'meldung', text: String(t), art });
   }
@@ -502,7 +512,7 @@ export class Imperium {
     const auftrag = (a) => { const { nachrichten, vorher, pauseBis, geschafft, ...rest } = a; return rest; };
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
-      version: 2, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
+      version: 2, partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
       filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug }, lieferung: runden(this.lieferung),
       klub: runden(this.klub), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
       exklusiv: this.exklusiv && this.exklusiv.bis > zeit ? { viertel: this.exklusiv.viertel, rest: bis(this.exklusiv.bis), faktor: this.exklusiv.faktor } : null,

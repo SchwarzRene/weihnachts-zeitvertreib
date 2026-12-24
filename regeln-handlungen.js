@@ -274,6 +274,9 @@ const VERBEN = {
     if (viertel && stufe(s, viertel) === 4) return nein('Hier steht das Militär. Niemand kauft.');
     if (test) return ja();
     k.kauftAb = s.zeit + 150 + s.zufall() * 100;
+    // Die ersten Käufer kennen einen aus der Nachbarschaft. Ein Fahnder ist noch nicht dabei.
+    const erste = f === s.ich && s.umsatz < 200;
+    if (erste && k.zivil) return nein(`${z.name} winkt ab.`);
     if (k.zivil) {
       s.fahndungPlus(15); hitzePlus(s, viertel, 5); b.ware = 0;
       return nein('Das war ein Zivilfahnder! Die Ware ist weg.');
@@ -281,7 +284,7 @@ const VERBEN = {
     // Wer mehr verlangt als hier üblich, hört öfter Nein.
     const teuer = klemme(s.markt.preisVon(viertel) / vorgabe(viertel) - 1, -0.3, 1);
     const chance = 0.72 - teuer * 0.8 - hitzeBei(s, f) / 250 + (f.werte.verkauf - 1.5) * 0.06;
-    if (s.zufall() > chance) return nein(`${z.name} schüttelt den Kopf und geht weiter.`);
+    if (!erste && s.zufall() > chance) return nein(`${z.name} schüttelt den Kopf und geht weiter.`);
     const n = Math.min(Math.floor(b.ware), 1 + Math.floor(s.zufall() * 3)), summe = Math.round(n * s.markt.preisVon(viertel) * (0.95 + s.zufall() * 0.2));
     b.ware -= n; b.geld += summe;
     f.werte.verkauf = rund(Math.min(5, f.werte.verkauf + 0.01), 3);

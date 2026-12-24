@@ -143,7 +143,32 @@ export function druckSenden(s) {
 
 // --- Gemeinsamer Stand der Stadt ---
 
+/** { start } aus dem Weltspeicher oder Spielstand; später kommen Größe und Tempo dazu. */
+export function partieRein(s, p) {
+  return istObjekt(p) && Number.isFinite(p.start) && p.start >= 0 && p.start <= s.jetzt() + 5000 ? { start: Math.round(p.start), ...(p.offen === true && { offen: true }) } : null;
+}
+
+/** Wer zuerst da war, bestimmt den Beginn. Bei fast gleichzeitigem Anfang gilt der frühere, danach steht er fest. */
+function partieAngekommen(s, wert) {
+  const neu = partieRein(s, wert), hier = s._partie;
+  if (!neu) return;
+  delete neu.offen;
+  if (hier && neu.start === hier.start) { delete hier.offen; return; }
+  const frueher = hier && neu.start < hier.start && s.jetzt() - hier.start < 60000;
+  if (hier?.offen || frueher || (!s.neu && s.zeit < s.geladenBis)) return s.partieSetzen(neu);
+  if (hier && hier.start < neu.start) s.teilen('partie', { start: hier.start });
+}
+
+/** Erst wenn die Verbindung steht und der Raum bekannt ist, wird entschieden: neue Partie oder ein älterer Raum ohne Eintrag. */
+function partieEntscheiden(s) {
+  if (!s._partie?.offen) return;
+  if (s._raumBewohnt) return s.partieSetzen(null);
+  s._partie = { start: Math.round(s._partie.start) };
+  s.teilen('partie', s._partie);
+}
+
 export function gebietRaus(s) {
+  partieEntscheiden(s);
   const raus = [], aussen = (b) => (b === 'ich' ? s.name : b);
   for (const id of s.geaendert) {
     if (id.startsWith('bau:')) { const b = s.bauten.get(id.slice(4)); raus.push({ id, wert: b ? { art: b.art, stufe: b.stufe, besitzer: aussen(b.besitzer), schaden: rund(b.schaden, 2), fertigIn: Math.ceil(b.fertigIn) } : null }); } else { const g = s.gebiete.get(id); if (g) raus.push({ id, wert: { besitzer: aussen(g.besitzer), einfluss: Math.round(g.einfluss) } }); }
@@ -153,7 +178,8 @@ export function gebietRaus(s) {
     s.hitzeSenden = s.zeit + 20;
     for (const [id, d] of s.hitzeDelta) if (Math.abs(d) >= 1) { raus.push({ id: `hitze:${id}`, wert: Math.round(s.hitze.get(id)) }); s.hitzeDelta.set(id, 0); }
   }
-  for (const [id, wert] of s.geteilt) raus.push({ id, wert });
+  if (s.geteilt.has('partie')) raus.unshift({ id: 'partie', wert: s.geteilt.get('partie') });
+  for (const [id, wert] of s.geteilt) if (id !== 'partie') raus.push({ id, wert });
   s.geteilt.clear();
   raus.push(...s.markt.gebietRaus(), ...(s.spitzel.gebietRaus?.() ?? []), ...s.bewohner.gebietRaus());
   return raus;
@@ -163,6 +189,8 @@ const besitzerRein = (s, b) => (b === null || b === undefined ? null : typeof b 
 
 export function gebietRein(s, id, wert) {
   if (typeof id !== 'string' || id.length > 100) return;
+  if (id === 'partie') return partieAngekommen(s, wert);
+  if (wert !== null && wert !== undefined) s._raumBewohnt = true;
   if (s.markt.gebietRein(id, wert) || s.finanzen.gebietRein?.(id, wert) || s.rivalen.gebietRein?.(id, wert) || s.spitzel.gebietRein?.(id, wert) || s.bewohner.gebietRein(id, wert)) return;
   if (s.wohnen.gebietRein(id, wert, typeof wert?.besitzer === 'string' && !s.istBande(wert.besitzer) ? spielername(wert.besitzer) : '')) return;
   const frisch = s.zeit < s.geladenBis;

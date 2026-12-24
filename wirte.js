@@ -101,6 +101,7 @@ export class Wirte {
     return los < (this.#hitze(l) - 65) * (l.klasse === 'nobel' ? 2 : 1);
   }
   /** Wie viel hier noch hineinpasst oder heute gebraucht wird; damit ein Läufer weiß, was er mitnimmt. */
+  uhrGestellt() { this.#tag = this.#abend = null; }
   bedarf(ort) { const l = this.lokale.get(ort); return !l?.will || this.gesperrt(ort) ? 0 : Math.max(0, Math.min(l.vertrag ? Math.ceil(l.vertrag.menge * 1.5) : l.ort.tag, l.ort.platz) - Math.floor(l.bestand)); }
 
   // --- Preise und Wille ---

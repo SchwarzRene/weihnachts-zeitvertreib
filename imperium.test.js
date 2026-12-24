@@ -1,3 +1,4 @@
+import { einzahl } from './regeln-werte.js';
 import { sichtungenSekunde } from './regeln-sichtungen.js';
 import { ortFuer } from './regeln-orte.js';
 import { rennenSekunde } from './regeln-rennen.js';
@@ -920,4 +921,61 @@ test('Raub: nie in den ersten acht Minuten, danach zu verschiedenen Zeiten', () 
     assert.ok(![...s.figuren.values()].some((f) => f.art === 'raeuber'));
   }
   assert.ok(Math.max(...zeiten) - Math.min(...zeiten) > 60, zeiten.join());
+});
+
+test('Partie: Beginn an Tag 1 um 7:30, einmal je Raum, ohne doppelten Tageswechsel', () => {
+  const ab = 1.9e12 + 777000; let jetzt = ab;
+  const machen = (name, mehr = {}) => new Imperium({ name, saat: 'partie', zufall: zufall(5), jetzt: () => jetzt, ...mehr });
+  const laufen = (s, sek) => { for (let i = 0; i < sek * 20; i++) { jetzt += 50; s.tick(0.05, {}); } };
+  const uhrzeit = (s) => (s.uhr % 1) * 24, kopie = (x) => JSON.parse(JSON.stringify(x)), holen = (von, an) => { for (const e of von.gebietRaus()) an.gebietRein(e.id, kopie(e.wert)); };
+  const a = machen('Ada');
+  assert.ok(Math.abs(uhrzeit(a) - 7.5) < 0.01 && !a.nacht && a.konto.tag === 1);
+  assert.equal(a.bewohner.uhr.t, a.uhr);
+  const erste = a.gebietRaus();
+  assert.deepEqual([erste[0].id, erste[0].wert], ['partie', { start: ab }]);
+  // Wer 200 s später kommt, übernimmt die Uhr, ohne dass ein Tag abgerechnet wird.
+  laufen(a, 200);
+  const b = machen('Ben');
+  for (let i = 0; i < 20; i++) { jetzt += 50; b.tick(0.05, {}); }
+  for (const e of erste) b.gebietRein(e.id, kopie(e.wert));
+  b.tick(0.05, {});
+  assert.equal(b.uhr, a.uhr);
+  assert.equal(b.konto.tag, 1);
+  assert.equal(b.gebietRaus().some((e) => e.id === 'partie'), false);
+  // Ein ganzer Tag ist trotz Umstellung genau ein Tag.
+  laufen(b, b.tagDauer);
+  assert.equal(b.konto.tag, 2);
+  // Gleichzeitig: der frühere gilt bei beiden.
+  const c = machen('Cem'); jetzt += 300; const d = machen('Dora'), vc = c.gebietRaus(), vd = d.gebietRaus();
+  for (const e of vc) d.gebietRein(e.id, kopie(e.wert)); for (const e of vd) c.gebietRein(e.id, kopie(e.wert)); holen(c, d); holen(d, c);
+  assert.equal(c.uhr, d.uhr);
+  assert.equal(c.stand().partie.start, jetzt - 300);
+  // Laden behält den Beginn, ein fremder Eintrag stellt später nichts mehr um.
+  const e = machen('Cem', { stand: kopie(c.stand()) });
+  assert.equal(e.uhr, c.uhr);
+  laufen(e, 90);
+  const vorher = e.versatz;
+  for (const w of [{ start: 5 }, { start: jetzt }, { start: 'x' }, null, 7, { start: NaN }, { start: 1e300 }]) e.gebietRein('partie', w);
+  assert.equal(e.versatz, vorher);
+});
+
+test('Ein Paket ist kein Pakete', () => {
+  const faelle = { '1 Pakete liegen zu Hause.': '1 Paket liegt zu Hause.', '21 Pakete liegen': '21 Pakete liegen', '1.1 Pakete': '1.1 Pakete', '20 $ und 1 Pakete fehlen.': '20 $ und 1 Paket fehlen.', 'mit 1 Paketen startet': 'mit 1 Paket startet', '1 Pakete sind verloren': '1 Paket ist verloren' };
+  for (const [a, b] of Object.entries(faelle)) assert.equal(einzahl(a), b);
+  const s = neu(3); s.melden('1 Pakete weg.');
+  assert.ok(s.abholen().some((m) => m.text === '1 Paket weg.'));
+});
+
+test('Partie: ältere Räume und Spielstände behalten ihre Uhr', () => {
+  const jetzt = 1.9e12, alt = JSON.parse(JSON.stringify(neu(70).stand())); delete alt.partie;
+  const a = new Imperium({ name: 'Ada', saat: 'x', stand: alt, jetzt: () => jetzt }), soll = jetzt / 1000 / a.tagDauer + a.versatz;
+  assert.equal(a.uhr, soll);
+  assert.equal(a.gebietRaus().some((e) => e.id === 'partie'), false);
+  const b = new Imperium({ name: 'Ben', saat: 'x', jetzt: () => jetzt });
+  b.gebietRein('markt', { besitzer: null, einfluss: 0 });
+  assert.equal(b.gebietRaus().some((e) => e.id === 'partie'), false);
+  assert.equal(b.uhr, a.uhr);
+  // Vor der Entscheidung gespeichert: bleibt eine neue Partie
+  const c = new Imperium({ name: 'Cem', saat: 'y', jetzt: () => jetzt }), d = new Imperium({ name: 'Cem', saat: 'y', stand: JSON.parse(JSON.stringify(c.stand())), jetzt: () => jetzt });
+  assert.ok(d.gebietRaus().some((e) => e.id === 'partie'));
 });

@@ -213,7 +213,7 @@ export class Markt {
   get saat() { return String(this.imperium.saat ?? ''); }
   get tag() { return zahl(this.imperium.tagDauer, 30, 7200, TAG); }
   get tagMs() { return this.tag * 1000; }
-  get tagnummer() { return Math.floor(this.ms / this.tagMs); }
+  get tagnummer() { return Math.floor(this.imperium.uhr ?? this.ms / this.tagMs); }
   get anzahlFelder() { let n = 0; for (const f of this.felder.values()) if (f.besitzer === 'ich') n++; return n; }
   get anzahlKunden() { let n = 0; for (const k of this.kunden.values()) n += k.ich; return n; }
   zufall() { return zahl(this.imperium.zufall?.() ?? Math.random(), 0, 0.999999, 0.5); }
@@ -462,6 +462,7 @@ export class Markt {
     const eigener = this.abweichung.get(dealer.id), preis = eigener ?? this.preise.get(v), je = VERBRAUCH[this.qualitaet], ware = zahl(dealer.ware, 0, 1e6, 0);
     this.#hinstellen(v, dealer, preis, ware >= je);
     if (ware < je) return leer;
+    if (this.imperium.umsatz < 150 && m.wunsch < 1) m.wunsch += 0.1 * dt;   // die ersten Käufer sind Bekannte
     const n = Math.max(1, this.#dealer(v)), koennen = 0.135 * (0.45 + 0.28 * zahl(dealer.werte?.verkauf, 1, 5, 2)) * (0.6 + zahl(dealer.stimmung, 0, 100, 60) / 160);
     // Teurer als die Kollegen nebenan verkauft weniger
     const eigen = eigener ? Math.exp(-3 * Math.max(-0.4, eigener / this.preise.get(v) - 1)) : 1;
