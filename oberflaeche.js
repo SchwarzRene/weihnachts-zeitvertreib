@@ -2094,7 +2094,8 @@ export class Oberflaeche {
     c.clearRect(0, 0, m.punkte.width, m.punkte.height);
     for (const id of this.haeuser()) { const t = this.haus(id); if (k.tueren?.includes(t)) kasten(t.x, t.y, 1.5, '#fff2d2'); }
     if (kid === 'stadt') for (const [id] of this.bauten()) { const p = this.platz(id); if (p) kasten(p.x, p.y, 1.5, '#fff2d2'); }
-    if (k.orte.versteck) kasten(k.orte.versteck.x, k.orte.versteck.y, 2, '#ffc443');
+    const heim = (kid === 'stadt' && this.imp.heim) || k.orte.versteck;
+    if (heim) kasten(heim.x, heim.y, 2, '#ffc443');
     for (const z of this.zielpunkte(k)) { punkt(z.x, z.y, 3.4, 'rgba(255,196,67,.25)', '#2b1a10'); punkt(z.x, z.y, 1.6, '#ffc443', '#2b1a10'); }
     for (const x of this.sichtungen(kid)) { c.globalAlpha = x.blass; punkt(x.x, x.y, 1.9, '#26324c', '#fff'); }
     c.globalAlpha = 1;
