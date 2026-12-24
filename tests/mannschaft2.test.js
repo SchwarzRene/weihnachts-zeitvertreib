@@ -132,10 +132,10 @@ test('Rufen: Der Führer kommt mit seinen Leuten und geht wieder', () => {
 });
 
 test('Speichern: Quelle, Leute und Rolle bleiben; alte Mannschaften behalten alle und holen zu Hause', () => {
-  const s = neu(), { f, m } = gruenden(s, 7);
+  const s = neu(), { f, m } = gruenden(s, 5);
   gut(s.befehl('mannschaftMinus', { figur: f.id }));
   const stand = JSON.parse(JSON.stringify(s.stand())), b = neu(stand);
-  assert.deepEqual([trupp(b).n, trupp(b).plaetze, trupp(b).quelle], [6, m.plaetze, '']);
+  assert.deepEqual([trupp(b).n, trupp(b).plaetze, trupp(b).quelle], [4, m.plaetze, '']);
   assert.equal(b.figuren.get(f.id).rolle, 'fuehrer');
   // Stand von früher: neun Felder, 25 Leute, der Führer war noch Dealer
   stand.bewohner.mannschaften = [['verkauf', 'hafen', f.id, 25, 60, 10, 1.3, 0, 1]];
@@ -210,14 +210,14 @@ test('Begleitschutz: kostet je Tag, vertreibt Räuber, sieht bei wenig weg, kann
 });
 
 // Offen: unter Last gemessen 0,3 bis 0,8 ms mehr, noch nicht auf ruhigem Rechner geprüft.
-test('Rechenzeit: drei Mannschaften mit je zwölf Sichtbaren kosten höchstens 0,3 ms je Takt', { todo: 'noch über der Grenze' }, () => {
+test('Rechenzeit: drei Mannschaften mit je fünf Sichtbaren kosten höchstens 0,3 ms je Takt', { todo: 'noch über der Grenze' }, () => {
   const messen = (mit) => {
     const s = neu(null, 4);
-    if (mit) for (let i = 0; i < 3; i++) { const { f } = gruenden(s, 12); gut(s.befehl('mannschaftQuelle', { figur: f.id, ort: 'versteck' })); }
+    if (mit) for (let i = 0; i < 3; i++) { const { f } = gruenden(s, 5); gut(s.befehl('mannschaftQuelle', { figur: f.id, ort: 'versteck' })); }
     s.konto.lagerWare = 1000;
     zurMannschaft(s, { id: 'm1', ort: 'hafen' });
     s.weiter(20);
-    if (mit) assert.ok(mitglieder(s).length >= 30, `${mitglieder(s).length}`);
+    if (mit) assert.ok(mitglieder(s).length >= 12, `${mitglieder(s).length}`);
     const c = process.cpuUsage(); s.weiter(40); const d = process.cpuUsage(c);
     return (d.user + d.system) / 1000 / 800;
   };

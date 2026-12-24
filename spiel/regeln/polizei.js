@@ -26,6 +26,7 @@ export const geschmiert = (s, id) => (s.reviere.get(id)?.bis ?? 0) > s.zeit;
 
 /** Jeder Schuss, egal von wem, macht das Viertel heiß und kann einen Notruf auslösen. */
 export function laerm(s, x, y, staerke, vonMir = false) {
+  if (staerke > 0) s.bewohner?.mannschaften.schuss(x, y);
   if (!(staerke > 0) || !Number.isFinite(x + y)) return;
   const id = viertelVon({ karte: 'stadt', x, y }), l = s.laermpegel.get(id) ?? { pegel: 0, ruhe: 0 }, stark = Math.min(3, staerke);
   l.pegel = Math.min(60, l.pegel + stark);

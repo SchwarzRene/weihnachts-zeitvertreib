@@ -12,6 +12,8 @@ import { imWagen, viertelVon } from './figuren.js';
 const HORIZONT = 360, VORLAUF = 200, VIEL_GELD = 150, JE_GANG = 3;
 const byId = (a, b) => (a.id < b.id ? -1 : 1);
 
+/** Mehr Leute behält ein Manager nicht im Blick. */
+export const TEAM = 5;
 /** Ab so vielen Leuten lohnt sich ein Manager. */
 export const teamGross = (s) => s.listen.eigene.filter((f) => f.art === 'dealer').length >= 3 || s.listen.eigene.filter((f) => f.art === 'laeufer').length >= 2;
 
@@ -39,6 +41,7 @@ export function regelnSetzen(s, f, d, test) {
   if (d.leute !== undefined && d.leute !== null) {
     if (!Array.isArray(d.leute) || d.leute.length > 40) return nein('Wen meinst du?');
     neu.leute = d.leute.filter((id) => { const g = s.figuren.get(id); return g?.besitzer === 'ich' && g !== f && ['dealer', 'laeufer'].includes(g.art) && !g.vorarbeiter; });
+    if (neu.leute.length > TEAM) return nein(`Ein Manager kann höchstens ${TEAM} Leute führen.`);
     if (!neu.leute.length) return nein('Von denen kann er niemanden führen.');
   } else if (d.leute === null) neu.leute = null;
   if (d.quelle !== undefined) { if (!quelleGibtEs(s, d.quelle)) return nein('Von dort kann er nichts holen.'); neu.quelle = d.quelle; }
@@ -56,9 +59,12 @@ export function team(s, m) {
   const manager = s.listen.eigene.filter((g) => g.vorarbeiter).sort(byId);
   const alle = s.listen.eigene.filter((g) => ((g.art === 'dealer' && g.rolle !== 'fuehrer') || (g.art === 'laeufer' && !g.vorarbeiter))).sort(byId);
   const genannt = m.manager?.leute;
-  if (genannt) return alle.filter((g) => genannt.includes(g.id) && !manager.some((o) => o.id < m.id && o.manager?.leute?.includes(g.id)));
+  if (genannt) return alle.filter((g) => genannt.includes(g.id) && !manager.some((o) => o.id < m.id && o.manager?.leute?.includes(g.id))).slice(0, TEAM);
   const vergeben = new Set(manager.flatMap((o) => o.manager?.leute ?? [])), ohne = manager.filter((o) => !o.manager?.leute), nr = ohne.indexOf(m);
-  return ['dealer', 'laeufer'].flatMap((art) => alle.filter((g) => g.art === art && !vergeben.has(g.id)).filter((_, i) => i % ohne.length === nr));
+  const [dealer, laeufer] = ['dealer', 'laeufer'].map((art) => alle.filter((g) => g.art === art && !vergeben.has(g.id)).filter((_, i) => i % ohne.length === nr));
+  // Mindestens ein Läufer muss dabei sein, sonst trägt niemand etwas
+  const l = laeufer.slice(0, Math.max(1, TEAM - dealer.length));
+  return [...dealer.slice(0, TEAM - l.length), ...l];
 }
 
 /** Wessen Auftrag erledigt `f` gerade für einen Manager? */

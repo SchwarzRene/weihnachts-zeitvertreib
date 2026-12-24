@@ -365,7 +365,7 @@ const SCHRITTE = { ...HANDLUNGEN, warten: { zeichen: 'uhr', name: 'Warten' } };
 // Zwischenschritte auf dem Weg zum fertigen Auftrag
 const UNTERWEGS = new Set(['los', 'ziel', 'wer', 'handlung', 'schicken', 'dort', 'personen']);
 // Diese Befehle haben eigene Knöpfe und stehen nicht noch einmal in der Liste
-const MIT_KNOPF = new Set(['mannschaftPlus', 'mannschaftMinus', 'mannschaftRufen', 'mannschaftHeim', 'mannschaftQuelle', 'umbenennen']);
+const MIT_KNOPF = new Set(['mannschaftPlus', 'mannschaftMinus', 'mannschaftRufen', 'mannschaftHeim', 'mannschaftQuelle', 'mannschaftWaffe', 'umbenennen']);
 const WARTEZEITEN = [0.5, 1, 2, 3, 4, 6, 8, 12, 24];
 const ABSTAENDE = [1, 2, 3, 4, 6, 8, 12, 24, 48];
 const ZWECKE = { lohn: 'Lohn', schmiergeld: 'Schmiergeld', informant: 'Informant', sender: 'Radio' };
@@ -869,7 +869,7 @@ export class Oberflaeche {
 
   auftragSatz(f) {
     const a = f.auftrag, name = text(f.name, 20);
-    if (f.vorarbeiter || a?.art === 'vorarbeiter') return `${name} ist Vorarbeiter und teilt sich die Arbeit selbst ein.`;
+    if (f.vorarbeiter || a?.art === 'vorarbeiter') return `${name} ist Manager und teilt sich die Arbeit selbst ein.`;
     if (this.istBote(f)) return `${name} trägt Geld aus. Mehr weißt du erst, wenn die Runde vorbei ist.`;
     const satz = this.imp.taetigkeit?.(f.id);
     if (satz) return satz;
@@ -1542,9 +1542,12 @@ export class Oberflaeche {
     return this.eigene(f) ? this.eigeneAnsicht(f) : this.fremdeAnsicht(f);
   }
 
+  /** Dieselbe Farbe wie der Ring auf der Straße. */
+  gruppenpunkt(f) { return f?.ring && !f.feind && h('i.gruppenpunkt', { key: 'gp', style: `background:${f.ring}` }); }
+
   personKopf(f, unten) {
-    const rolle = f.vorarbeiter ? 'Vorarbeiter' : this.eigene(f) && this.fuehrt(f) ? 'Führt Mannschaft' : f.art === 'rivale' ? `Gehört zu: ${this.besitzerName(f.besitzer)}` : f.art === 'spieler' ? (f.klan ? `Klan ${text(f.klan, 16)}` : 'Mitspieler') : eigen(ROLLEN, f.art) ?? '';
-    return h('div.person', { key: 'person' }, this.portrait(f), h('div', null, h('strong', null, text(f.name, 28)), h('small', null, rolle), unten));
+    const rolle = f.vorarbeiter ? 'Manager' : this.eigene(f) && this.fuehrt(f) ? 'Führt Mannschaft' : f.art === 'rivale' ? `Gehört zu: ${this.besitzerName(f.besitzer)}` : f.art === 'spieler' ? (f.klan ? `Klan ${text(f.klan, 16)}` : 'Mitspieler') : eigen(ROLLEN, f.art) ?? '';
+    return h('div.person', { key: 'person' }, this.portrait(f), h('div', null, h('strong', null, this.gruppenpunkt(f), text(f.name, 28)), h('small', null, rolle, f.chef && this.figur(f.chef) ? `, gehört zu ${text(this.figur(f.chef).name, 20)}` : ''), unten));
   }
 
   eigeneAnsicht(f) {
@@ -1676,7 +1679,7 @@ export class Oberflaeche {
   truppZeile(m) {
     const f = this.figur(m.fuehrer), da = this.eigene(f), quelle = this.quelleVon(m), steuern = da && this.truppStufen(m, f);
     return h('div.truppzeile', { key: m.id }, h('button.zeile', { type: 'button', onclick: () => this.oeffnen({ art: 'mannschaft', id: m.id }) }, da ? this.portrait(f, 'klein') : h('span.ortzeichen', { key: 'o' }, ic('runde')),
-      h('span.text', null, h('b', null, da ? text(f.name, 24) : TRUPPS[m.art].name), da && f.vermerk && h('small.vermerk', { key: 'v' }, text(f.vermerk, 30)), h('small', null, `${steuern ? '' : `${n0(m.n)} Leute, `}${this.truppOrt(m.ort)}`), quelle !== undefined && h('small', { key: 'q', klasse: quelle ? '' : 'warn' }, quelle ? `Ware von: ${this.ortName(quelle)}` : 'Holt noch nirgends Ware')),
+      h('span.text', null, h('b', null, da && this.gruppenpunkt(f), da ? text(f.name, 24) : TRUPPS[m.art].name), da && f.vermerk && h('small.vermerk', { key: 'v' }, text(f.vermerk, 30)), h('small', null, `${steuern ? '' : `${n0(m.n)} Leute, `}${this.truppOrt(m.ort)}`), quelle !== undefined && h('small', { key: 'q', klasse: quelle ? '' : 'warn' }, quelle ? `Ware von: ${this.ortName(quelle)}` : 'Holt noch nirgends Ware')),
       (!da || m.stimmung <= 40) && h('span.plakette.schlecht', { key: 'x' }, da ? 'Unzufrieden' : 'Ohne Führung')), steuern);
   }
   /** Woher eine Verkaufsmannschaft ihre Ware holt. undefined: die Regeln kennen das noch nicht. */
@@ -1695,12 +1698,15 @@ export class Oberflaeche {
     if (!m) return { titel: 'Aufgelöst', zeichen: 'runde', inhalt: h('p', null, 'Diese Mannschaft gibt es nicht mehr.') };
     const f = this.figur(m.fuehrer), da = this.eigene(f), z = this.imp.bewohner.zustand(m.id), verkauf = m.art === 'verkauf', quelle = this.quelleVon(m);
     const posten = (key, name, wert) => h('p.kassenzettel', { key }, h('span', null, name), h('b', null, wert));
-    const stufen = da && this.truppStufen(m, f), eigene = da ? ['mannschaftRufen', 'mannschaftHeim'].map((x) => this.truppBefehl(f, x)).filter(Boolean) : [], quellen = da ? this.moeglich(f.id).filter((a) => a.befehl === 'mannschaftQuelle') : [];
+    const stufen = da && this.truppStufen(m, f), eigene = da ? ['mannschaftRufen', 'mannschaftHeim'].map((x) => this.truppBefehl(f, x)).filter(Boolean) : [], quellen = da ? this.moeglich(f.id).filter((a) => a.befehl === 'mannschaftQuelle') : [], waffen = da ? this.moeglich(f.id).filter((a) => a.befehl === 'mannschaftWaffe') : [];
     return { titel: `${TRUPPS[m.art].name}, ${this.truppOrt(m.ort)}`, zeichen: 'runde', inhalt: [
-      da ? h('button.zeile', { key: 'chef', type: 'button', onclick: () => this.oeffnen({ art: 'figur', id: f.id }) }, this.portrait(f, 'klein'), h('span.text', null, h('b', null, text(f.name, 24)), f.vermerk && h('small.vermerk', { key: 'v' }, text(f.vermerk, 30)), h('small', null, 'Führt die Mannschaft')), this.bestand(f))
+      da ? h('button.zeile', { key: 'chef', type: 'button', onclick: () => this.oeffnen({ art: 'figur', id: f.id }) }, this.portrait(f, 'klein'), h('span.text', null, h('b', null, this.gruppenpunkt(f), text(f.name, 24)), f.vermerk && h('small.vermerk', { key: 'v' }, text(f.vermerk, 30)), h('small', null, 'Führt die Mannschaft. Alle haben diese Ringfarbe.')), this.bestand(f))
         : h('p.warnzeile', { key: 'chef' }, ic('warnung'), 'Niemand führt sie. Lange bleiben sie so nicht.'),
       stufen,
       eigene.length > 0 && h('div.reihe', { key: 'ruf' }, eigene.map((a) => this.knopf(a.befehl === 'mannschaftRufen' ? 'folgen' : 'versteck', a.befehl === 'mannschaftRufen' ? 'Rufen' : 'Zurückschicken', () => (a.gesperrt ? this.meldung({ text: text(a.gesperrt, 80), art: 'schlecht' }) : this.tun(a.befehl, a.daten)), { 'aria-disabled': a.gesperrt ? 'true' : null }))),
+      m.art === 'wache' && da && f.art === 'kaempfer' && this.knopf('wache', 'Etwas bestimmtes beschützen', () => this.planen({ figur: f.id, handlung: 'beschuetzen' }), { klasse: 'breit' }),
+      waffen.length > 0 && h('label.feldzeile', { key: 'waffen' }, h('span', null, `Waffen: ${m.waffen ? `${m.waffen} von ${m.n}` : 'keine'}`), h('select', { value: m.waffen ? m.waffe : 'keine', onchange: (e) => { const a = waffen.find((x) => x.daten.waffe === e.target.value); if (!a) return; if (a.gesperrt) this.meldung({ text: text(a.gesperrt, 80), art: 'schlecht' }); else this.tun(a.befehl, a.daten); this.malen(); } }, waffen.map((a) => h('option', { key: a.daten.waffe, value: a.daten.waffe }, a.daten.waffe === 'keine' ? 'Keine Waffen von dir' : text(a.text, 50))))),
+      waffen.some((a) => a.daten.waffe === m.waffe && !a.gesperrt && m.waffen > 0) && this.knopf(m.waffe, 'Den Rest auch ausrüsten', () => this.tun('mannschaftWaffe', { figur: f.id, waffe: m.waffe }), { klasse: 'breit' }),
       quellen.length > 0 && h('label.feldzeile', { key: 'quelle' }, h('span', null, 'Holt Ware von'), h('select', { value: quelle ?? '', onchange: (e) => { const a = quellen.find((q) => q.daten.ort === e.target.value); if (a) this.tun(a.befehl, a.daten); } }, !quelle && h('option', { key: 'leer', value: '' }, 'Bitte wählen'), quellen.map((a) => h('option', { key: a.daten.ort, value: a.daten.ort, disabled: !!a.gesperrt }, this.ortName(a.daten.ort))))),
       verkauf && quelle === null && h('p.warnzeile', { key: 'ohne' }, ic('warnung'), 'Ohne Lager haben sie nichts zu verkaufen.'),
       this.sache({ id: m.id, satz: text(z?.satz, 200), bedarf: [!stufen && ['Leute', m.n / GROESSE], ['Stimmung', m.stimmung / 100], ...(verkauf ? [['Ware', z?.bedarf?.ware ?? 0]] : [])].filter(Boolean), liste: this.moeglich(m.id).filter((a) => !MIT_KNOPF.has(a.befehl)),
@@ -1725,7 +1731,7 @@ export class Oberflaeche {
     if (!orte.includes(b.ort)) b.ort = orte[0];
     const daten = { figur: f.id, art: b.trupp, ort: b.ort }, r = this.imp.bewohner?.befehl?.('mannschaftGruenden', daten, true) ?? { ok: false, text: 'Das geht gerade nicht.' };
     return { titel: 'Mannschaft gründen', zeichen: 'runde', inhalt: [
-      this.personKopf(f, h('small', { key: 'u' }, `Führt bis zu ${GROESSE} Leute, fünf zum Anfang.`)),
+      this.personKopf(f, h('small', { key: 'u' }, `Führt bis zu ${GROESSE} Leute. Eine Person ist gleich dabei.`)),
       h('h3', { key: 'h1' }, 'Was sollen sie tun?'), this.wahl('Aufgabe', { verkauf: 'Verkaufen', wache: 'Aufpassen', feld: 'Feldarbeit' }, b.trupp, (w) => { b.trupp = w; }),
       h('h3', { key: 'h2' }, 'Wo?'), h('div.ortswahl', { key: 'orte', role: 'group', 'aria-label': 'Wo?' }, orte.map((id) => h('button.knopf', { key: id, type: 'button', 'aria-pressed': String(id === b.ort), onclick: () => { b.ort = id; this.malen(); } }, this.truppOrt(id)))),
       h('p.kassenzettel', { key: 'k' }, h('span', null, `Lohn je Person ${dollar(TRUPPS[b.trupp].lohn)} am Tag`), h('b', null, r.preis > 0 && `${dollar(r.preis)} in bar`)),
@@ -1854,7 +1860,7 @@ export class Oberflaeche {
     const p = this.problem(f)?.[0] ?? 0, a = f.auftrag;
     if (p >= 70) return { 100: 'Angegriffen', 95: 'Verletzt', 80: 'Unzufrieden', 70: 'Angeschlagen' }[p];
     if (this.istBote(f)) return 'Unterwegs';
-    if (f.vorarbeiter) return 'Vorarbeiter';
+    if (f.vorarbeiter) return 'Manager';
     if (p === 45) return 'Ausverkauft';
     if (this.frei(f)) return a?.typ === 'folgen' ? 'Begleitet' : 'Frei';
     return eigen(TUT, a.typ === 'liste' ? a.schritte?.[a.i ?? 0]?.handlung : a.typ) ?? 'Unterwegs';
@@ -1875,7 +1881,7 @@ export class Oberflaeche {
     const p = this.problem(f)?.[0] ?? 0, still = this.istBote(f), eigen = this.eigene(f), trupp = eigen && this.trupps().find((m) => m.fuehrer === f.id);
     const tut = !eigen ? ROLLEN[f.art] : p >= 70 || p === 45 ? this.wort(f) : trupp ? `${n0(trupp.n)} ${trupp.n === 1 ? 'Person' : 'Leute'}, ${this.truppOrt(trupp.ort)}` : (f.art === 'kaempfer' && this.schutz(f)) || this.wort(f);
     return h('button.zeile', { key: f.id, type: 'button', onclick }, this.portrait(f, 'klein'),
-      h('span.text', null, h('b', null, text(f.name, 24)), f.vermerk && h('small.vermerk', { key: 'v' }, text(f.vermerk, 30)), h('small', { klasse: p >= 70 || p === 45 ? 'warn' : '' }, tut)),
+      h('span.text', null, h('b', null, this.gruppenpunkt(f), text(f.name, 24)), f.vermerk && h('small.vermerk', { key: 'v' }, text(f.vermerk, 30)), h('small', { klasse: p >= 70 || p === 45 ? 'warn' : '' }, tut)),
       zusatz ? h('span.plakette.gut', { key: 'x' }, zusatz) : eigen && !still && this.bestand(f));
   }
 

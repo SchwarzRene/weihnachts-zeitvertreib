@@ -54,6 +54,7 @@ export function naechsterVonMir(s, f, weite) {
   };
   if (s.angreifbar) pruefe(s.ich, 20);
   for (const g of s.listen.eigene) if (g.art === 'kaempfer' || g.waffe !== 'keine') pruefe(g, 0);
+  for (const g of s.bewohner?.mannschaften.gesichter.values() ?? []) if (g.f.waffe !== 'keine' && !g.f.verletzt) pruefe(g.f, 0);
   return bester && (d < 80 || freieSicht(f.karte, f, bester)) ? bester : null;
 }
 
@@ -75,7 +76,7 @@ export function kaempfen(s, f, dt, gegner) {
 
 /** `gezielt`: true oder false, wenn schon feststeht, ob die Kugel trifft (Spieler zielt selbst). */
 export function angriff(s, f, ziel, gezielt) {
-  const w = WAFFEN[f.waffe], fern = w.reichweite > 60, d = abstand(f, ziel), vonMir = f === s.ich || istEigen(f);
+  const w = WAFFEN[f.waffe], fern = w.reichweite > 60, d = abstand(f, ziel), vonMir = f === s.ich || istEigen(f) || Boolean(f.mannschaft);
   const chance = klemme(0.32 + f.werte.kampf * 0.1 - (fern ? (d / w.reichweite) * 0.25 : 0) - (ziel.animation === 'gehen' ? 0.1 : 0), 0.1, 0.92);
   const treffer = gezielt ?? s.zufall() < chance;
   if (fern) {
@@ -106,7 +107,7 @@ function schussFolgen(s, f) {
 
 /** `von` ist die angreifende Figur oder { netz: ID } bei Treffern anderer Spieler. */
 export function schadenAn(s, f, schaden, von) {
-  if (!lebt(f) || imWagen(f)) return;
+  if (!lebt(f) || imWagen(f) || (f.mannschaft && f.verletzt)) return;
   if (f === s.ich) {
     if (!s.angreifbar) return;
     // Höchstens 28 Schaden pro Sekunde, damit immer Zeit zum Weglaufen bleibt.
@@ -120,7 +121,8 @@ export function schadenAn(s, f, schaden, von) {
   f.k.treffer = s.zeit;
   if (von?.id) f.k.gegner = von.id;
   if (s.zufall() < 0.2) sprich(s, f, 'getroffen', 2);
-  const vonMir = von === s.ich || istEigen(von);
+  const vonMir = von === s.ich || istEigen(von) || Boolean(von?.mannschaft);
+  s.bewohner?.mannschaften.angegriffen(f, von);
   if (vonMir && f.art === 'rivale') alarm(s, f);
   if (vonMir && (f.art === 'polizist' || f.art === 'soldat')) s.polizeiAlarm = s.zeit + 40;
   if (f.leben <= 0) umfallen(s, f, von, vonMir);
@@ -191,6 +193,11 @@ function umfallen(s, f, von, vonMir) {
     f.stimmung = Math.max(0, f.stimmung - 10);
     if (f.koffer && !nah(f, s.ich, 700)) s.vermisst.push({ name: f.name, ab: s.zeit + 150 });
     else s.melden(`${f.name} wurde niedergestreckt! Du hast 45 Sekunden, um zu helfen.`, 'schlecht');
+    return;
+  }
+  if (f.mannschaft) {   // liegt da und kann noch gerettet werden, siehe mannschaften.js
+    f.leben = 1; f.verletzt = true; f.k.abholung = s.zeit + 40;
+    s.melden(`${f.name} aus deiner Mannschaft wurde niedergestreckt. Hilf schnell!`, 'schlecht');
     return;
   }
   if (!vonMir) return;
@@ -282,6 +289,14 @@ export function kaempferTick(s, f, dt) {
   }
   if (k.flieht > s.zeit) { gehen(s, f, dt, heim(s, f.karte), rennen(f, tempoVon(f), dt), 60); return; }
   if (g && abstand(g, anker) < 380) return kaempfen(s, f, dt, g);
+  // Wer etwas beschützt, geht seine Runde darum, statt dazustehen. Wer nur späht, bleibt.
+  if (a.typ === 'bewachen' && !a.spaeht && (anker === a || anker.animation !== 'gehen') && abstand(f, anker) < 260) {
+    if (k.ruhe > s.zeit) { f.animation = 'stehen'; return; }
+    const weit = a.figur ? 80 : 140;
+    if (!k.runde || k.runde.bis < s.zeit || abstand(k.runde, anker) > weit + 90) { k.ecke = (k.ecke ?? (Number(f.id.slice(1)) || 0)) + 1; const u = k.ecke * 1.257; k.runde = { ...freierPunkt(f.karte, anker.x + Math.cos(u) * weit, anker.y + Math.sin(u) * weit * 0.75), bis: s.zeit + 9 }; }
+    if (gehen(s, f, dt, k.runde, tempoVon(f) * 0.6, 16)) { k.runde = null; k.ruhe = s.zeit + 1 + s.zufall() * 2.5; }
+    return;
+  }
   // Begleiter verteilen sich im Kreis, statt aufeinander zu stehen.
   const w = (Number(f.id.slice(1)) * 2.4) % 6.283, r = anker === a ? 14 : 52, d = abstand(f, anker);
   if (d > r + 34 || (k.pfad.length && d > r)) {

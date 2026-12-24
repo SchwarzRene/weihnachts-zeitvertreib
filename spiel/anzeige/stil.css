@@ -67,6 +67,7 @@ ul, ol { list-style: none; }
 button.topf { appearance: none; border: 0; margin: 0; background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
 button.topf:hover { background: rgba(255, 236, 190, .12); }
 .bestand button.link { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.gruppenpunkt { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 2px solid var(--tinte); border-radius: 50%; vertical-align: -1px; }
 .buch { margin-top: 14px; }
 .buch h3 { margin: 0 0 4px; }
 .posten, .posten > summary { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: baseline; }

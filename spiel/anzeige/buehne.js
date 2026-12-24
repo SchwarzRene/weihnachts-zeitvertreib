@@ -1350,13 +1350,13 @@ export class Buehne {
       const s = this.schritt(f);
       if (!this.sichtbar(s.x, s.y, 90)) continue;
       const fremd = f.besitzer && !['ich', 'vipern', 'krone', 'polizei'].includes(f.besitzer);
-      this.leute.push({ f, s, x: s.x, y: s.y, fremd, ring: f.feind ? FEIND : f.besitzer === 'ich' ? EIGEN : fremd ? '#6f92b8' : null });
+      this.leute.push({ f, s, x: s.x, y: s.y, fremd, ring: f.feind ? FEIND : f.ring && !fremd ? f.ring : f.besitzer === 'ich' ? EIGEN : fremd ? '#6f92b8' : null });
     }
     if (this.bildnr % 200 === 0) for (const [id, s] of this.gang) if (s.bild < this.bildnr - 200) this.gang.delete(id);
     for (const { f, x, y, ring } of this.leute) {
       const px = kunst(x), py = kunst(y);
       if (f.animation !== 'liegen') { g.globalAlpha = 0.35; mittig(g, ellipse(8, 3, PALETTE.umriss[0]), px + 1, py); }
-      if (ring) { if (!this.sparsam) { g.globalAlpha = 0.25; mittig(g, ellipse(9, 4, ring), px, py); } g.globalAlpha = 1; mittig(g, ellipse(10, 5, ring, 1), px, py); }
+      if (ring) { if (!this.sparsam) { g.globalAlpha = 0.25; mittig(g, ellipse(9, 4, ring), px, py); } g.globalAlpha = 1; mittig(g, ellipse(10, 5, ring, 1), px, py); if (f.fuehrt) mittig(g, ellipse(13, 7, ring, 1), px, py); }
       g.globalAlpha = 1;
       if (f.id === szene.auswahl) mittig(g, ellipse(13, 7, '#f3ead6', 1, Math.floor(this.zeit * 8) % 4), px, py);
     }
