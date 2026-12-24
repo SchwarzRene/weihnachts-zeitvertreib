@@ -297,3 +297,34 @@ test('Ein leerer Dealer holt Ware aus der eigenen Halle', () => {
   s.weiter(60);
   assert.ok(s.logistik.vorrat('bootssteg') < 30, `${s.logistik.vorrat('bootssteg')}`);
 });
+
+test('Am eigenen Steg bestellen: bezahlt, Boot kommt, dann erst liegt es in der Halle', () => {
+  const s = neu();
+  s.wege.hallen = ['bootssteg_2'];
+  s.konto.geld = 5000;
+  assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 100 }).ok, false, 'zu weit weg');
+  zu(s, 'bootssteg_2');
+  const a = s.moeglich('bootssteg_2');
+  assert.ok(a.some((x) => x.befehl === 'bootBestellen' && x.regler.max === 200 && x.regler.min === 20));
+  assert.ok(!a.some((x) => x.befehl === 'einkaufen'));
+  assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 10 }).ok, false);
+  assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg', menge: 20 }).ok, false, 'keine Halle');
+  gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 150 }));
+  assert.equal(s.konto.geld, 5000 - 150 * 14);
+  assert.equal(s.logistik.vorrat('bootssteg_2'), 0);
+  assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 60 }).ok, false, 'was unterwegs ist, belegt Platz');
+  assert.ok(s.logistik.hallen.get('bootssteg_2').bootIn <= 97);
+  bisZu(s, () => s.logistik.vorrat('bootssteg_2') === 150, 200);
+  assert.equal(alles(s), 150);
+  assert.equal(s.logistik.unterwegsNach('bootssteg_2'), 0);
+});
+
+test('Verkäufer holen nur aus Hallen, die man gebaut hat oder wirklich nutzt', () => {
+  const s = neu(), da = () => s.bewohner.mannschaften.quellen().map((q) => q.id);
+  s.wege.hallen = [];
+  assert.deepEqual(da(), ['versteck']);
+  s.wege.hallen = ['bootssteg_3'];
+  assert.deepEqual(da(), ['versteck', 'bootssteg_3']);
+  s.logistik.ankunft('gueterbahnhof', 10);
+  assert.deepEqual(da(), ['versteck', 'bootssteg_3', 'gueterbahnhof']);
+});

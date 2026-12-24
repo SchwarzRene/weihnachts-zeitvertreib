@@ -7,7 +7,7 @@
 // Wer führt, hat `rolle: 'fuehrer'`; gerufen ist die Mannschaft, solange der Führer den Auftrag `folgen` hat.
 // Für andere Module: schutz(viertel) 0..1 für Wachen, haende(karte) für Feldarbeit in Arbeitern, personen für die Gesamtzahl.
 
-import { heimDazu } from '../handel/hallen.js';
+import { halleGenutzt, heimDazu } from '../handel/hallen.js';
 import { KARTEN } from '../stadt/welt.js';
 import { vomAsphalt } from '../stadt/fussweg.js';
 import { freierPunkt, gehen, hinkommen, nachKarte, tempoVon, vorPlatz } from '../regeln/figuren.js';
@@ -179,7 +179,7 @@ export class Mannschaften {
   quellenName(q) { return q === 'versteck' ? 'Zuhause' : this.#halle(q)?.name ?? this.imperium.logistik?.name?.(q) ?? q; }
   /** Für die Menüs: woher eine Mannschaft holen kann. */
   quellen() {
-    const s = this.imperium, ids = ['versteck', ...[...(s.bauten?.keys?.() ?? [])].filter((id) => s.logistik?.eigener?.(id)), ...(s.logistik?.hallen?.keys?.() ?? [])];
+    const s = this.imperium, ids = ['versteck', ...[...(s.bauten?.keys?.() ?? [])].filter((id) => s.logistik?.eigener?.(id)), ...[...(s.logistik?.hallen?.keys?.() ?? [])].filter((id) => halleGenutzt(s, id))];
     return ids.map((id) => ({ id, name: this.quellenName(id), ware: this.#vorrat(id) }));
   }
 

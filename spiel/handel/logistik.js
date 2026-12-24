@@ -25,7 +25,7 @@
 // Drei Sorten (waren.js): `was` ist eine Sorte, eine Mischung oder nur { gras?, lsd? }, dann ist der Rest Schnee.
 // Fehlt es, wird anteilig von allem genommen. Platz zählt nach Raum: Gras 2, Schnee 1, LSD 0,25.
 import { KARTEN, ampelPhase, strassenpunkt, strassenweg, viertelBei } from '../stadt/welt.js';
-import { HALLEN, ankuenfteBei, halleDa, liegegeld, linieZur, linienLage, zielhafen } from './hallen.js';
+import { HALLEN, ankuenfteBei, bisAnlegen, halleDa, liegegeld, linieZur, linienLage, zielhafen } from './hallen.js';
 import { TAG } from '../regeln/werte.js';
 import { ALLE_SORTEN, SORTEN, geben, istSorte, leer, menge as summe, mischung, mixText, nehmen, raumVon, sortenLaden } from './waren.js';
 
@@ -454,7 +454,7 @@ export class Logistik {
   get hallen() {
     return new Map(Object.entries(HALLEN).filter(([id]) => halleDa(this.imp, id)).map(([id, h]) => {
       const o = this.netz.orte[id], mix = this.mischungVon(id);
-      return [id, { id, art: h.art, name: h.name, x: o.x, y: o.y, ware: this.vorrat(id), sorten: { gras: mix.gras, lsd: mix.lsd }, platz: h.platz }];
+      return [id, { id, art: h.art, name: h.name, x: o.x, y: o.y, ware: this.vorrat(id), sorten: { gras: mix.gras, lsd: mix.lsd }, platz: h.platz, unterwegs: this.unterwegsNach(id), bootIn: linieZur(id) ? Math.ceil(bisAnlegen(linieZur(id), this.#uhr())) : 0 }];
     }));
   }
 
@@ -479,12 +479,21 @@ export class Logistik {
     return { id: 'zug', art: 'zug', phase, x: this.zug.x, y: this.zug.y, winkel: this.zug.winkel ?? 0, menge: Math.ceil(menge), rest: lage.rest };
   }
 
-  #anBord(halle, mix, da) {
+  unterwegsNach(halle) { return Math.ceil(this.anbord.reduce((n, e) => n + (e.halle === halle && !e.da ? e.menge : 0), 0)); }
+  /** Für den Spieler am Steg gekauft: kommt mit dem nächsten Boot, das neu anlegt. */
+  bestellen(halle, menge) {
+    this.bilanz.rein += menge;
+    this.#anBord(halle, { schnee: menge }, false, true);
+  }
+
+  #anBord(halle, mix, da, bestellt = false) {
     const e = { halle, menge: 0, da, faellig: this.zeit + TAG, gemeldet: false };
+    // Liegt gerade ein Boot da, ist es noch nicht das mit der Bestellung
+    if (bestellt) e.warten = linienLage(linieZur(halle), this.#uhr())?.phase === 'laedt';
     geben(e, mix, 'menge');
     this.anbord.push(e);
     if (da) this.#inDieHalle(e);
-    else this.imp.melden(`${wareText(mix)} kommt: ${HALLEN[halle].name}.`, 'info');
+    else if (!bestellt) this.imp.melden(`${wareText(mix)} kommt: ${HALLEN[halle].name}.`, 'info');
   }
 
   // Von Bord in die Halle, so weit Platz ist. Nichts verschwindet: Der Rest wartet.
@@ -509,7 +518,9 @@ export class Logistik {
   #anBordTakt() {
     for (const e of [...this.anbord]) {
       if (!e.da) {
-        if (linienLage(linieZur(e.halle), this.#uhr())?.phase !== 'laedt') continue;
+        const liegt = linienLage(linieZur(e.halle), this.#uhr())?.phase === 'laedt';
+        if (!liegt) e.warten = false;
+        if (!liegt || e.warten) continue;
         Object.assign(e, { da: true, faellig: this.zeit + TAG });
       }
       this.#inDieHalle(e);
