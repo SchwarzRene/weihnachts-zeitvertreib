@@ -390,6 +390,8 @@ Die bisherige Stadt (116x95 Felder, 9 Viertel) ist so groß wie **ein** Reich. D
 
 ## Ausbaustufen
 
+**Reihenfolge (Entscheidung):** Erst Stufe 1 und 2 vollständig bauen und online stellen. Stufe 3 und 4 beginnen erst nach Absprache.
+
 **Stufe 1 (jetzt): eine Stadt, spielbar.** Alles bisher Beschriebene verbunden, getestet und online. Bis dahin kommen keine neuen Systeme dazu.
 
 **Stufe 2: Reviere, drei Waren, Streit und Abmachungen** (noch dieselbe Stadt)
