@@ -1,56 +1,167 @@
-// Mannschaften: Ein Vorarbeiter führt bis zu 25 einfache Leute als eine Gruppe. Gehört zu bewohner.js und wird nur von dort benutzt.
+// Mannschaften: Jemand von meinen Leuten führt bis zu 25 einfache Leute. Gehört zu bewohner.js und wird nur von dort benutzt.
 //
-// Gerechnet wird je Gruppe einmal pro Sekunde, nie je Person: hunderte Leute kosten so viel wie ein Dutzend. Die Leute kommen aus dem
-// Umland und zählen nicht zu den tausend Einwohnern. Nichts davon geht über das Netz. Steht der Spieler daneben, sieht man bis zu
-// sechs wechselnde Gesichter (Figuren mit `mannschaft`, Kennung g<Nummer>_<Platz>).
+// Gerechnet wird je Gruppe einmal pro Sekunde. Jedes Mitglied hat einen festen Platz mit eigenem Namen und Aussehen; `plaetze` merkt sich,
+// wer noch da ist (a..z besetzt, A..Z frei; der Buchstabe sagt, die wievielte Person auf dem Platz steht). In der Nähe des Spielers sieht man
+// höchstens zwölf je Führer als Figuren (mit `mannschaft`, `k.fuehrer`), weit weg wird nur gerechnet. Nichts davon geht über das Netz.
+// Verkäufer holen ihre Ware aus der `quelle`: 'versteck' (Zuhause), ein eigenes Lager oder eine Halle aus logistik.hallen. Ohne Quelle keine Ware.
+// Wer führt, hat `rolle: 'fuehrer'`; gerufen ist die Mannschaft, solange der Führer den Auftrag `folgen` hat.
 // Für andere Module: schutz(viertel) 0..1 für Wachen, haende(karte) für Feldarbeit in Arbeitern, personen für die Gesamtzahl.
 
 import { KARTEN } from '../stadt/welt.js';
+import { vomAsphalt } from '../stadt/fussweg.js';
+import { freierPunkt, gehen, hinkommen, nachKarte, tempoVon, vorPlatz } from '../regeln/figuren.js';
+import { auftragSetzen } from '../regeln/handlungen.js';
 import { STRASSE, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, zahl } from '../regeln/werte.js';
 import { davon, geben, nehmen } from '../handel/waren.js';
 
-export const GROESSE = 25, HOECHSTENS = 16;
-const HANDGELD = 60, VORARBEITER = 1500, START = 5, WECHSEL = 45;
+export const GROESSE = 25, HOECHSTENS = 16, SICHTBAR = 12;
+const HANDGELD = 100, VORARBEITER = 500, NAH = 1150, WEIT = 1500, TEMPO = 90;
 export const ARTEN = {
   verkauf: { name: 'Verkäufer', lohn: 14, satz: 'verkaufen', wo: 'Viertel' },
   wache: { name: 'Wachen', lohn: 30, satz: 'passen auf', wo: 'Viertel' },
   feld: { name: 'Feldarbeiter', lohn: 22, satz: 'arbeiten auf den Feldern', wo: 'Karte' },
 };
 const VIERTEL = KARTEN.stadt.viertel.filter((v) => v.id !== 'umland'), FELDKARTEN = ['plantage', 'hochland'];
+const BEFEHLSNAMEN = ['mannschaftPlus', 'mannschaftMinus', 'mannschaftWerben', 'mannschaftRufen', 'mannschaftHeim', 'mannschaftQuelle', 'mannschaftVerlegen', 'mannschaftAufloesen'];
+// Ein Platz wird frei; wer nachrückt, ist jemand anderes
+const weiter = (c) => String.fromCharCode(65 + ((c.charCodeAt(0) - 97 + 1) % 26));
 const ja = (text = '', mehr) => ({ ok: true, text, ...mehr });
 const nein = (text, mehr) => ({ ok: false, text, ...mehr });
 const ortOk = (art, ort) => (art === 'feld' ? FELDKARTEN.includes(ort) : VIERTEL.some((v) => v.id === ort));
 const ortsname = (ort) => VIERTEL.find((v) => v.id === ort)?.name ?? KARTEN[ort]?.name ?? ort;
 
 export class Mannschaften {
-  gesichter = new Map();                      // Figur-Kennung -> { f, m, platz, bis, geht }
-  #sekunde = 0; #tag = null; #nummer = 0; #punkte = new Map();
+  gesichter = new Map();                      // Figur-Kennung -> { f, m, platz, geht }
+  #sekunde = 0; #tag = null; #nummer = 0; #punkte = new Map(); #stellen = new Map();
 
   constructor(bewohner, stand = []) {
     this.bewohner = bewohner;
     this.liste = new Map();
     for (const r of stand.filter((x) => Array.isArray(x)).slice(0, HOECHSTENS)) {
-      const [art, ort, fuehrer, n, stimmung, ware, koennen, ohne, nr] = r;
+      const [art, ort, fuehrer, n, stimmung, ware, koennen, ohne, nr, plaetze, quelle] = r;
       if (!Object.hasOwn(ARTEN, String(art)) || !ortOk(art, ort) || typeof fuehrer !== 'string' || !/^n\d{1,9}$/.test(fuehrer) || [...this.liste.values()].some((m) => m.fuehrer === fuehrer)) continue;
-      this.#anlegen({ nr: ganz(nr, 1, 9999, 0), art, ort, fuehrer, n: ganz(n, 0, GROESSE, 0), stimmung: zahl(stimmung, 0, 100, 60), ware: zahl(ware, 0, 500, 0), koennen: zahl(koennen, 1, 4, 1.3), ohne: ganz(ohne, 0, 9, 0) });
+      this.#anlegen({ nr: ganz(nr, 1, 9999, 0), art, ort, fuehrer, n: ganz(n, 0, GROESSE, 0), stimmung: zahl(stimmung, 0, 100, 60), ware: zahl(ware, 0, 500, 0), koennen: zahl(koennen, 1, 4, 1.3), ohne: ganz(ohne, 0, 9, 0),
+        plaetze: typeof plaetze === 'string' && /^[a-zA-Z]{0,25}$/.test(plaetze) ? plaetze : '',
+        // Alte Stände kennen keine Quelle: Sie holen wie bisher zu Hause, damit nichts stehen bleibt.
+        quelle: quelle === undefined ? 'versteck' : typeof quelle === 'string' && /^[\w:-]{0,40}$/.test(quelle) ? quelle : '' });
     }
+    this.#rollen();
   }
   #anlegen(m) {
     const nr = m.nr && !this.liste.has(`m${m.nr}`) ? m.nr : ++this.#nummer;
     this.#nummer = Math.max(this.#nummer, nr);
-    const neu = { id: `m${nr}`, ...m, nr, geld: 0, offen: 0, heute: { verkauft: 0, geld: 0 }, gestern: { verkauft: 0, geld: 0, lohn: 0, weg: 0 } };
+    const neu = { id: `m${nr}`, ...m, nr, geld: 0, offen: 0, holt: null, gesagt: false, heute: { verkauft: 0, geld: 0 }, gestern: { verkauft: 0, geld: 0, lohn: 0, weg: 0 } };
+    this.#besetzen(neu);
     this.liste.set(neu.id, neu);
     return neu;
   }
 
+  // Plätze an die Kopfzahl angleichen: Neue kommen auf den ersten freien Platz, zu viele gehen von hinten.
+  #besetzen(m) {
+    const p = m.plaetze.split('');
+    let da = p.filter((c) => c >= 'a').length;
+    for (; da < m.n; da++) { const i = p.findIndex((c) => c < 'a'); if (i < 0) p.push('a'); else p[i] = p[i].toLowerCase(); }
+    for (let i = p.length - 1; i >= 0 && da > m.n; i--) if (p[i] >= 'a') { p[i] = weiter(p[i]); da--; }
+    m.plaetze = p.join('');
+  }
+  #dabei(m) { return [...m.plaetze].flatMap((c, i) => (c >= 'a' ? [i] : [])); }
+  /** Genau diese Person ist weg: festgenommen, verletzt, tot oder gegangen. */
+  #verlieren(m, platz) {
+    if (!(m.plaetze[platz] >= 'a') || m.n < 1) return;
+    m.plaetze = m.plaetze.slice(0, platz) + weiter(m.plaetze[platz]) + m.plaetze.slice(platz + 1);
+    m.n--;
+  }
+  #irgendwen(m) { const l = this.#dabei(m); this.#verlieren(m, l[Math.floor(this.bewohner.zufall() * l.length)]); }
+
   get imperium() { return this.bewohner.imperium; }
   get personen() { let n = 0; for (const m of this.liste.values()) n += m.n; return n; }
   #fuehrer(m) { const f = this.imperium.figuren?.get?.(m.fuehrer); return f?.besitzer === 'ich' ? f : null; }
+  #gerufen(m) { return this.#fuehrer(m)?.auftrag?.typ === 'folgen'; }
   /** Leistung der Gruppe 0..1: Laune, Können und jemand, der sagt, wo es langgeht. */
   #kraft(m) { const f = this.#fuehrer(m); return (0.5 + m.stimmung / 200) * (0.65 + 0.12 * m.koennen) * (f && lebt(f) ? 0.8 + 0.05 * zahl(f.werte?.loyalitaet, 1, 5, 3) : 0.4); }
+  /** Wie viele Leute jemand führen kann: je treuer, geschickter und erfahrener, desto mehr. */
+  hoechstens(f, art = 'verkauf') { const w = f?.werte ?? {}; return klemme(Math.round(3 + zahl(w.loyalitaet, 1, 5, 3) * 1.5 + zahl(art === 'wache' ? w.kampf : w.verkauf, 1, 5, 2) * 2 + zahl(f?.erfahrung, 0, 1e7, 0) / 50), 4, GROESSE); }
+  /** Wie viele Mitglieder gerade neben `z` stehen: Räuber zählen die mit. */
+  begleiter(z) { let n = 0; for (const g of this.gesichter.values()) if (g.f.karte === z.karte && lebt(g.f) && abstand(g.f, z) < 260) n++; return n; }
 
   schutz(viertel) { let n = 0; for (const m of this.liste.values()) if (m.art === 'wache' && m.ort === viertel) n += m.n * this.#kraft(m); return rund(klemme(n / 18, 0, 1), 2); }
   haende(karte) { let n = 0; for (const m of this.liste.values()) if (m.art === 'feld' && m.ort === karte) n += m.n * this.#kraft(m); return rund(n / 3, 1); }
+
+  /** Wer führt, ist kein Dealer mehr. */
+  #rollen() {
+    const fuehrer = new Set([...this.liste.values()].map((m) => m.fuehrer));
+    for (const f of this.imperium.figuren?.values?.() ?? []) {
+      if (f.besitzer !== 'ich') continue;
+      if (!fuehrer.has(f.id)) { if (f.rolle === 'fuehrer') { delete f.rolle; if (f.auftrag?.typ === 'fuehren') f.auftrag = { typ: 'warten' }; } continue; }
+      if (f.rolle === 'fuehrer') continue;
+      f.rolle = 'fuehrer';
+      const a = f.auftrag?.typ;
+      if (a === 'verkaufen' || (a === 'warten' && !f.vorarbeiter)) f.auftrag = { typ: 'fuehren' };
+      if (f.k) f.k.amPlatz = false;
+    }
+  }
+
+  /** Auftrag `fuehren`: zum Treffpunkt der Mannschaft gehen und dort bleiben. */
+  fuehrerTick(f, dt) {
+    const m = [...this.liste.values()].find((x) => x.fuehrer === f.id), s = this.imperium;
+    if (!m) { f.auftrag = { typ: 'warten' }; return; }
+    const p = this.#punkt(m);
+    if (f.karte !== p.karte) { nachKarte(s, f, dt, p.karte); return; }
+    if (hinkommen(s, f, dt, p, tempoVon(f) * 0.8, 40)) f.animation = 'stehen';
+  }
+
+  // --- Quelle ---
+
+  #halle(id) { return this.imperium.logistik?.hallen?.get?.(id) ?? null; }
+  #quellePunkt(q) {
+    const s = this.imperium;
+    if (q === 'versteck') return s.heim ?? KARTEN.stadt.orte.versteck;
+    return this.#halle(q) ?? (s.logistik?.eigener?.(q) ? vorPlatz(q) : null);
+  }
+  #vorrat(q) {
+    const s = this.imperium;
+    if (q === 'versteck') return Math.floor(davon(s.konto, 'schnee', 'lagerWare'));
+    const h = this.#halle(q);
+    if (h) return Math.floor(zahl(h.ware, 0, 1e7, 0));
+    return s.logistik?.eigener?.(q) ? Math.floor(s.logistik.vorrat(q, 'schnee')) : 0;
+  }
+  #nimm(q, n) {
+    if (q === 'versteck') { n = Math.max(0, Math.min(n, this.#vorrat(q))); if (n) nehmen(this.imperium.konto, n, 'schnee', 'lagerWare'); return n; }
+    const korb = { ware: 0 };
+    this.imperium.logistik?.entnehmen?.(q, n, 'schnee', korb);
+    return korb.ware;
+  }
+  quellenName(q) { return q === 'versteck' ? 'Zuhause' : this.#halle(q)?.name ?? this.imperium.logistik?.name?.(q) ?? q; }
+  /** Für die Menüs: woher eine Mannschaft holen kann. */
+  quellen() {
+    const s = this.imperium, ids = ['versteck', ...[...(s.bauten?.keys?.() ?? [])].filter((id) => s.logistik?.eigener?.(id)), ...(s.logistik?.hallen?.keys?.() ?? [])];
+    return ids.map((id) => ({ id, name: this.quellenName(id), ware: this.#vorrat(id) }));
+  }
+
+  /** Jemand geht zur Quelle, holt Ware und trägt sie zurück. Sieht man ihn, zählt sein wirklicher Weg. */
+  #holen(m) {
+    const { zeit } = this.bewohner, ziel = this.#quellePunkt(m.quelle), p = this.#punkt(m), h = m.holt;
+    if (!h) {
+      if (!ziel || m.ware >= m.n * 3 || this.#vorrat(m.quelle) < 1) return;
+      m.holt = { phase: 'hin', ab: zeit, bis: zeit + (abstand(p, ziel) * 1.3) / TEMPO + 2, menge: 0, platz: this.#dabei(m)[0] };
+      return;
+    }
+    const dort = h.phase === 'hin' ? ziel : p;
+    if (!(m.plaetze[h.platz] >= 'a') || !dort) { m.holt = null; return; }   // der Träger ist weg, samt Ware
+    const g = [...this.gesichter.values()].find((x) => x.m === m && x.platz === h.platz && !x.geht), sichtbar = g && this.bewohner.sichtbar(g.f.x, g.f.y);
+    if (!(sichtbar ? abstand(g.f, dort) < 70 || zeit > h.bis + 30 : zeit >= h.bis)) return;
+    if (h.phase === 'zurueck') { m.ware += h.menge; m.holt = null; return; }
+    const menge = this.#nimm(m.quelle, Math.ceil(Math.max(10, m.n * 6) - m.ware));
+    if (menge < 1) { m.holt = null; return; }
+    Object.assign(h, { phase: 'zurueck', menge, ab: zeit, bis: zeit + (h.bis - h.ab) });
+    m.gesagt = false;
+  }
+
+  #sagen(m, text) {
+    if (m.gesagt) return;
+    m.gesagt = true;
+    this.imperium.melden?.(`${this.#fuehrer(m)?.name ?? 'Deine Mannschaft'}: ${text}`, 'schlecht');
+  }
 
   // --- Takt ---
 
@@ -60,6 +171,7 @@ export class Mannschaften {
       this.#sekunde = zeit + 1;
       const { tag } = this.bewohner.uhr;
       if (this.#tag !== tag) { if (this.#tag !== null) this.#zahltag(); this.#tag = tag; }
+      this.#rollen();
       for (const m of this.liste.values()) this.#arbeiten(m);
       this.#zeigen();
     }
@@ -75,9 +187,12 @@ export class Mannschaften {
     m.stimmung = klemme(m.stimmung + (62 - m.stimmung) * 0.0008, 0, 100);
     if (m.art === 'wache') { const g = s.gebiete?.get?.(m.ort); if (g?.besitzer === 'ich') g.einfluss = Math.min(100, g.einfluss + m.n * kraft * 0.0015); return; }
     if (m.art === 'feld') return;
-    // Nachschub holen sie selbst von zu Hause, höchstens drei Pakete je Kopf
-    if (m.ware < m.n) { const n = Math.min(Math.floor(m.n * 3 - m.ware), Math.floor(davon(k, 'schnee', 'lagerWare'))); if (n > 0) { nehmen(k, n, 'schnee', 'lagerWare'); m.ware += n; } }
-    if (m.ware < 1 || zahl(s.einsatzstufe?.(m.ort), 0, 4, 0) === 4) return;
+    // Wer beim Chef mitläuft, verkauft nicht
+    if (this.#gerufen(m)) return;
+    if (!m.quelle) return this.#sagen(m, 'Woher sollen wir die Ware holen? Ohne Quelle verkaufen wir nichts.');
+    this.#holen(m);
+    if (m.ware < 1) { if (!m.holt && this.#vorrat(m.quelle) < 1) this.#sagen(m, `Keine Ware mehr: ${this.quellenName(m.quelle)} ist leer.`); return; }
+    if (zahl(s.einsatzstufe?.(m.ort), 0, 4, 0) === 4) return;
     // Fünf Leute teilen sich eine Ecke
     const ecken = Math.ceil(m.n / 5), markt = this.#markt(), besetzt = m.n / (ecken * 5);
     let menge = 0, geld = 0, verbrauch = 0;
@@ -109,7 +224,8 @@ export class Mannschaften {
       if (h > 60) m.stimmung = Math.max(0, m.stimmung - (h - 60) / 4);
       m.ohne = f ? 0 : m.ohne + 1;
       const fest = m.art === 'feld' ? 0 : Math.min(m.n, Math.floor(m.n * (Math.max(0, h - 35) / 65) * 0.16 + z())) * (h > 35 ? 1 : 0), laeuft = Math.min(m.n - fest, Math.floor((m.n * Math.max(0, 38 - m.stimmung)) / 38 * 0.35 + z() * 0.6));
-      m.n -= fest + laeuft; verhaftet += fest; gegangen += laeuft;
+      for (let i = 0; i < fest + laeuft; i++) this.#irgendwen(m);
+      verhaftet += fest; gegangen += laeuft;
       m.gestern = { ...m.heute, lohn, weg: fest + laeuft }; m.heute = { verkauft: 0, geld: 0 };
       if (m.ohne >= 2 || m.n <= 0) { this.#aufloesen(m); s.melden?.(`Die Mannschaft ${ortsname(m.ort)} gibt es nicht mehr${m.ohne >= 2 ? ': Niemand hat ihr gesagt, was zu tun ist' : ''}.`, 'schlecht'); }
     }
@@ -120,39 +236,86 @@ export class Mannschaften {
 
   #aufloesen(m) {
     this.liste.delete(m.id);
-    geben(this.imperium.konto, { schnee: Math.floor(m.ware) }, 'lagerWare');
+    geben(this.imperium.konto, { schnee: Math.floor(m.ware + (m.holt?.menge ?? 0)) }, 'lagerWare');
     for (const [id, g] of this.gesichter) if (g.m === m) this.#weg(id);
+    this.#rollen();
   }
 
-  // --- Gesichter vor Ort ---
+  // --- Sichtbare Mitglieder ---
 
-  #punkt(m) { const key = `${m.id}${m.ort}`; if (!this.#punkte.has(key)) this.#punkte.set(key, this.bewohner.treffIn(m.ort, `${this.bewohner.saat}|${this.imperium.name}|${m.id}`)); return this.#punkte.get(key); }
+  #punkt(m) {
+    const key = `${m.id}${m.ort}`;
+    if (!this.#punkte.has(key)) {
+      const karte = m.art === 'feld' ? m.ort : 'stadt', feld = karte !== 'stadt' && [...(this.imperium.markt?.felder?.values?.() ?? [])].find((l) => l.besitzer === 'ich' && l.karte === karte);
+      const p = karte === 'stadt' ? this.bewohner.treffIn(m.ort, `${this.bewohner.saat}|${this.imperium.name}|${m.id}`) : feld || KARTEN[karte].orte.versteck;
+      this.#punkte.set(key, { ...freierPunkt(karte, p.x, p.y), karte });
+    }
+    return this.#punkte.get(key);
+  }
+  /** Fester Stehplatz je Person rund um den Treffpunkt. */
+  #stelle(m, platz) {
+    const key = `${m.id}${m.ort}|${platz}`;
+    if (!this.#stellen.has(key)) {
+      const p = this.#punkt(m), w = platz * 2.399 + m.nr, r = 30 + 34 * Math.sqrt(platz) * (m.art === 'wache' ? 1.8 : 1), q = freierPunkt(p.karte, p.x + Math.cos(w) * r, p.y + Math.sin(w) * r * 0.7);
+      this.#stellen.set(key, { ...(p.karte === 'stadt' ? vomAsphalt(q) : q), karte: p.karte });
+    }
+    return this.#stellen.get(key);
+  }
+  /** Wo diese Person gerade ist oder hinwill. */
+  #wo(m, platz) {
+    const f = this.#fuehrer(m);
+    if (f && f.auftrag?.typ === 'folgen') { const w = platz * 2.399, r = 34 + 9 * platz; return { x: f.x + Math.cos(w) * r, y: f.y + Math.sin(w) * r, karte: f.karte }; }
+    const h = m.holt, p = this.#stelle(m, platz), q = h?.platz === platz && this.#quellePunkt(m.quelle);
+    if (!q) return p;
+    const t = klemme((this.bewohner.zeit - h.ab) / Math.max(1, h.bis - h.ab), 0, 1), [a, b] = h.phase === 'hin' ? [p, q] : [q, p];
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, karte: p.karte, ziel: b };
+  }
   #weg(id) { const g = this.gesichter.get(id); this.gesichter.delete(id); if (this.imperium.figuren.get(id) === g?.f) this.imperium.figuren.delete(id); }
 
   #zeigen() {
-    const { ich } = this.imperium, b = this.bewohner, { zeit } = b;
+    const { ich } = this.imperium, b = this.bewohner, da = new Set();
     for (const m of this.liste.values()) {
-      if (m.art === 'feld') continue;
-      const p = this.#punkt(m), nah = ich.karte === 'stadt' && abstand(ich, p) < 1150, soll = nah ? Math.min(6, m.n, 2 + Math.floor(m.n / 5)) : 0;
-      for (let platz = 0; platz < 6; platz++) {
-        const id = `g${m.nr}_${platz}`, g = this.gesichter.get(id);
-        if (g) { if (!b.sichtbar(g.f.x, g.f.y) && (platz >= soll || g.geht || this.imperium.figuren.get(id) !== g.f)) this.#weg(id); else if (platz >= soll || zeit > g.bis) g.geht = true; continue; }
-        if (platz >= soll) continue;
-        const w = platz * 1.05 + m.nr, ziel = { x: p.x + Math.cos(w) * (34 + platz * 13), y: p.y + Math.sin(w) * (24 + platz * 8) }, start = b.sichtbar(ziel.x, ziel.y) ? b.randpunkt(ziel, w) : ziel;
-        if (!start) continue;
-        const f = b.gesicht(id, `${m.id}|${m.ort}|${platz}|${Math.floor(zeit / WECHSEL)}`, start, { mannschaft: m.id, waffe: m.art === 'wache' && platz % 2 === 0 ? 'messer' : 'keine' });
-        this.gesichter.set(id, { f, m, ziel, geht: false, bis: zeit + WECHSEL * (1 + b.zufall() * 1.5) });
+      let n = 0;
+      // Der Träger zuerst, sonst fehlte er bei großen Mannschaften
+      const plaetze = this.#dabei(m).sort((x, y) => (y === m.holt?.platz) - (x === m.holt?.platz));
+      for (const platz of plaetze) {
+        if (n >= SICHTBAR) break;
+        const id = `g${m.nr}_${platz}_${m.plaetze[platz]}`, g = this.gesichter.get(id), wo = this.#wo(m, platz);
+        if (!(wo.karte === ich.karte && abstand(ich, g?.f ?? wo) < (g ? WEIT : NAH))) continue;
+        n++; da.add(id);
+        if (g) { g.geht = false; continue; }
+        const start = wo.karte === 'stadt' && b.sichtbar(wo.x, wo.y) ? b.randpunkt(wo, platz * 1.05 + m.nr) ?? wo : wo;
+        const f = b.gesicht(id, `${b.saat}|${this.imperium.name}|${m.id}|${platz}|${m.plaetze[platz]}`, start, { mannschaft: m.id, waffe: m.art === 'wache' && platz % 2 === 0 ? 'messer' : 'keine' });
+        f.k.fuehrer = m.fuehrer;
+        if (wo.karte !== 'stadt') Object.assign(f, { karte: wo.karte }, freierPunkt(wo.karte, start.x, start.y));
+        this.gesichter.set(id, { f, m, platz, geht: false });
       }
+    }
+    // Wer nicht mehr dazugehört, geht; wen keiner sieht, der ist nur noch gerechnet
+    for (const [id, g] of this.gesichter) {
+      if (da.has(id) || g.f.verletzt) continue;
+      if (g.f.karte !== ich.karte || !b.sichtbar(g.f.x, g.f.y)) this.#weg(id); else g.geht = true;
     }
   }
 
   #gesichtTick(id, g, dt) {
-    const { f } = g, { k } = f, b = this.bewohner;
-    if (this.imperium.figuren.get(id) !== f) { this.gesichter.delete(id); return; }
-    if (f.verletzt) { f.animation = 'liegen'; if (b.zeit > (k.abholung ?? 0)) { this.#weg(id); g.m.n = Math.max(0, g.m.n - 1); g.m.stimmung = Math.max(0, g.m.stimmung - 4); } return; }
-    if (g.geht) { g.raus ??= b.randpunkt(f, id.length + b.zufall() * 6) ?? { x: f.x + 900, y: f.y }; b.laufen(f, dt, g.raus, 66, 30); return; }
+    const { f, m, platz } = g, { k } = f, b = this.bewohner, s = this.imperium;
+    if (s.figuren.get(id) !== f) { this.gesichter.delete(id); return; }
+    if (f.verletzt) { f.animation = 'liegen'; if (b.zeit > (k.abholung ?? 0)) { this.#weg(id); this.#verlieren(m, platz); m.stimmung = Math.max(0, m.stimmung - 4); } return; }
+    const gehe = (ziel, tempo, genau) => (f.karte === 'stadt' ? b.laufen(f, dt, ziel, tempo, genau) : gehen(s, f, dt, ziel, tempo, genau));
+    if (g.geht) { g.raus ??= b.randpunkt(f, id.length + b.zufall() * 6) ?? { x: f.x + 900, y: f.y }; gehe(g.raus, 66, 30); return; }
+    const chef = this.#fuehrer(m), folgt = chef?.auftrag?.typ === 'folgen';
+    if (folgt || m.holt?.platz === platz) {
+      const wo = this.#wo(m, platz), ziel = folgt ? wo : wo.ziel ?? wo;
+      k.ziel = null;
+      if (wo.karte !== f.karte) { f.animation = 'stehen'; return; }
+      const weit = abstand(f, ziel);
+      if (folgt && !(weit > 60 || (k.pfad.length && weit > 20))) f.animation = 'stehen'; else gehe(ziel, folgt && weit > 90 ? Math.max(146, tempoVon(chef)) : 85, folgt ? 20 : 40);
+      return;
+    }
     if (k.ruhe > b.zeit) { f.animation = 'stehen'; return; }
-    if (b.laufen(f, dt, k.ziel ??= { x: g.ziel.x + (b.zufall() - 0.5) * 60, y: g.ziel.y + (b.zufall() - 0.5) * 40 }, 58, 12)) { k.ziel = null; k.ruhe = b.zeit + 6 + b.zufall() * 14; }
+    const p = this.#stelle(m, platz), r = m.art === 'wache' ? 180 : 60;
+    if (gehe(k.ziel ??= { x: p.x + (b.zufall() - 0.5) * r, y: p.y + (b.zufall() - 0.5) * r * 0.6 }, 58, 12)) { k.ziel = null; k.ruhe = b.zeit + (m.art === 'wache' ? 2 : 6) + b.zufall() * 14; }
   }
 
   // --- Befehle ---
@@ -161,35 +324,61 @@ export class Mannschaften {
     const s = this.imperium, k = s.konto;
     const zahlen = (n) => (s.zahlen ? s.zahlen(n, 'bar') : k.geld >= n ? ((k.geld -= n), true) : false);
     if (typ === 'mannschaftGruenden') {
-      const f = typeof d.figur === 'string' ? s.figuren.get(d.figur) : null, preis = f?.vorarbeiter ? START * HANDGELD : VORARBEITER + START * HANDGELD, mehr = { preis, zahlart: 'bar' };
+      const f = typeof d.figur === 'string' ? s.figuren.get(d.figur) : null, preis = (f?.vorarbeiter ? 0 : VORARBEITER) + HANDGELD, mehr = { preis, zahlart: 'bar' };
       if (!f || f.besitzer !== 'ich' || f === s.ich) return nein('Dafür braucht es jemanden von deinen Leuten.');
       if (typeof d.art !== 'string' || !Object.hasOwn(ARTEN, d.art) || !ortOk(d.art, d.ort)) return nein('Was sollen sie wo tun?', mehr);
       if ([...this.liste.values()].some((m) => m.fuehrer === f.id)) return nein(`${f.name} führt schon eine Mannschaft.`, mehr);
       if (this.liste.size >= HOECHSTENS) return nein(`Mehr als ${HOECHSTENS} Mannschaften hält keiner zusammen.`, mehr);
-      if (k.geld < preis) return nein(`${dollar(preis)} bar, für den Vorarbeiter und das Handgeld.`, mehr);
+      if (k.geld < preis) return nein(`${dollar(preis)} bar, für den Anfang und das Handgeld.`, mehr);
       if (test) return ja('', mehr);
       if (!zahlen(preis)) return nein('Dafür fehlt Bargeld.', mehr);
-      const m = this.#anlegen({ art: d.art, ort: d.ort, fuehrer: f.id, n: START, stimmung: 65, ware: 0, koennen: 1.3, ohne: 0 });
-      return ja(`${f.name} führt jetzt ${START} Leute: ${ARTEN[m.art].name}, ${ortsname(m.ort)}.`, { ...mehr, mannschaft: m.id });
+      const m = this.#anlegen({ art: d.art, ort: d.ort, fuehrer: f.id, n: 1, stimmung: 65, ware: 0, koennen: 1.3, ohne: 0, plaetze: '', quelle: '' });
+      this.#rollen();
+      return ja(`${f.name} führt jetzt eine Mannschaft: ${ARTEN[m.art].name}, ${ortsname(m.ort)}.${m.art === 'verkauf' ? ' Sag noch, woher die Ware kommt.' : ''}`, { ...mehr, mannschaft: m.id });
     }
-    if (!['mannschaftWerben', 'mannschaftVerlegen', 'mannschaftAufloesen'].includes(typ)) return null;
-    const m = typeof d.mannschaft === 'string' ? this.liste.get(d.mannschaft) : null;
+    if (!BEFEHLSNAMEN.includes(typ)) return null;
+    const m = typeof d.mannschaft === 'string' ? this.liste.get(d.mannschaft) : [...this.liste.values()].find((x) => x.fuehrer === d.figur);
     if (!m) return nein('Diese Mannschaft gibt es nicht.');
-    if (typ === 'mannschaftWerben') {
-      const n = Math.min(ganz(d.menge, 1, GROESSE, 5), GROESSE - m.n), preis = n * HANDGELD, mehr = { preis, zahlart: 'bar' };
-      if (n < 1) return nein('Mehr als 25 hört keiner mehr zu.');
-      if (!this.#fuehrer(m)) return nein('Ohne Vorarbeiter kommt niemand dazu.', mehr);
+    const f = this.#fuehrer(m);
+    if (typ === 'mannschaftPlus' || typ === 'mannschaftWerben') {
+      const max = this.hoechstens(f, m.art), n = Math.min(typ === 'mannschaftPlus' ? 1 : ganz(d.menge, 1, GROESSE, 1), max - m.n), preis = n * HANDGELD, mehr = { preis, zahlart: 'bar' };
+      if (!f) return nein('Ohne Führung kommt niemand dazu.');
+      if (n < 1) return nein(`Mehr als ${max} hören nicht auf ${f.name}.`);
       if (k.geld < preis) return nein(`Handgeld: ${dollar(preis)} bar.`, mehr);
       if (test) return ja('', mehr);
       if (!zahlen(preis)) return nein('Dafür fehlt Bargeld.', mehr);
-      m.koennen = rund((m.koennen * m.n + 1.2 * n) / (m.n + n), 3); m.n += n;
-      return ja(`${n} Leute mehr, zusammen ${m.n}.`, mehr);
+      m.koennen = rund((m.koennen * m.n + 1.2 * n) / (m.n + n), 3); m.n += n; this.#besetzen(m);
+      return ja(`Jetzt sind es ${m.n}.`, mehr);
+    }
+    if (typ === 'mannschaftMinus') {
+      if (m.n <= 1) return nein('Das ist die letzte Person. Löse die Mannschaft auf.');
+      if (test) return ja();
+      m.n--; this.#besetzen(m);
+      return ja(`Eine Person geht. Es bleiben ${m.n}.`);
+    }
+    if (typ === 'mannschaftRufen' || typ === 'mannschaftHeim') {
+      const ruf = typ === 'mannschaftRufen';
+      if (!f || !lebt(f)) return nein('Gerade führt sie niemand.');
+      if (ruf === this.#gerufen(m)) return nein(ruf ? 'Sie sind schon unterwegs zu dir.' : 'Sie sind schon auf ihrem Posten.');
+      if (test) return ja();
+      if (auftragSetzen(s, f, { typ: ruf ? 'folgen' : 'fuehren' }) === false) return nein('Gerade geht das nicht.');
+      return ja(ruf ? `${f.name} kommt mit den Leuten.` : `${f.name} geht mit den Leuten zurück.`);
+    }
+    if (typ === 'mannschaftQuelle') {
+      const ort = typeof d.ort !== 'string' ? null : d.ort && d.ort === s.heim?.tuer ? 'versteck' : d.ort;
+      if (m.art !== 'verkauf') return nein('Die brauchen keine Ware.');
+      if (ort === null || (ort && !this.#quellePunkt(ort))) return nein('Dort kann man nichts holen.');
+      if (ort === m.quelle) return nein('Dort holen sie schon.');
+      if (test) return ja();
+      // Was schon unterwegs ist, kommt trotzdem an
+      if (m.holt?.phase === 'zurueck') m.ware += m.holt.menge;
+      Object.assign(m, { quelle: ort, holt: null, gesagt: false });
+      return ja(ort ? `Die Ware kommt jetzt von hier: ${this.quellenName(ort)}.` : 'Sie holen keine Ware mehr.');
     }
     if (typ === 'mannschaftVerlegen') {
       if (!ortOk(m.art, d.ort) || d.ort === m.ort) return nein('Wohin denn?');
       if (test) return ja();
-      m.ort = d.ort; m.stimmung = Math.max(0, m.stimmung - 3);
-      for (const [id, g] of this.gesichter) if (g.m === m) { if (this.bewohner.sichtbar(g.f.x, g.f.y)) g.geht = true; else this.#weg(id); }
+      m.ort = d.ort; m.holt = null; m.stimmung = Math.max(0, m.stimmung - 3);
       return ja(`Die Mannschaft geht nach: ${ortsname(m.ort)}.`);
     }
     if (test) return ja();
@@ -203,7 +392,11 @@ export class Mannschaften {
     const liste = [], m = this.#mannschaftZu(id), s = this.imperium;
     const dazu = (befehl, daten, text) => { const r = this.befehl(befehl, daten, true); liste.push({ befehl, daten, text, ...(r.preis !== undefined && { preis: r.preis, zahlart: r.zahlart }), ...(!r.ok && { gesperrt: r.text }) }); };
     if (m) {
-      if (m.n < GROESSE) dazu('mannschaftWerben', { mannschaft: m.id, menge: Math.min(5, GROESSE - m.n) }, `${Math.min(5, GROESSE - m.n)} Leute dazuholen`);
+      const figur = m.fuehrer;
+      dazu('mannschaftPlus', { figur }, 'Eine Person dazuholen');
+      if (m.n > 1) dazu('mannschaftMinus', { figur }, 'Eine Person gehen lassen');
+      if (this.#gerufen(m)) dazu('mannschaftHeim', { figur }, 'Zurück auf den Posten'); else dazu('mannschaftRufen', { figur }, 'Zu mir rufen');
+      if (m.art === 'verkauf') for (const q of this.quellen()) dazu('mannschaftQuelle', { figur, ort: q.id }, `Ware holen: ${q.name}`);
       // Vorschläge: das kühlste andere Viertel zuerst
       const wohin = (m.art === 'feld' ? FELDKARTEN : VIERTEL.map((v) => v.id)).filter((o) => o !== m.ort).sort((a, b) => zahl(s.hitze?.get?.(a), 0, 100, 0) - zahl(s.hitze?.get?.(b), 0, 100, 0)).slice(0, 2);
       for (const ort of wohin) dazu('mannschaftVerlegen', { mannschaft: m.id, ort }, `Verlegen: ${ortsname(ort)}`);
@@ -221,10 +414,11 @@ export class Mannschaften {
     const m = this.#mannschaftZu(id);
     if (!m) return null;
     const f = this.#fuehrer(m), laune = m.stimmung > 65 ? 'gut gelaunt' : m.stimmung > 40 ? 'zufrieden' : m.stimmung > 22 ? 'mürrisch' : 'kurz vor dem Gehen';
-    return { id: m.id, satz: `${f?.name ?? 'Niemand'} führt ${m.n} Leute, sie ${ARTEN[m.art].satz} (${ortsname(m.ort)}) und sind ${laune}.${m.art === 'verkauf' && m.gestern.geld ? ` Gestern ${dollar(m.gestern.geld)}.` : ''}`, bedarf: { leute: rund(m.n / GROESSE, 2), stimmung: rund(m.stimmung / 100, 2), ...(m.art === 'verkauf' && { ware: rund(klemme(m.ware / Math.max(1, m.n * 3), 0, 1), 2) }) } };
+    const ware = m.art !== 'verkauf' ? '' : m.quelle ? ` Ware: ${this.quellenName(m.quelle)}.` : ' Niemand hat gesagt, woher die Ware kommt.';
+    return { id: m.id, satz: `${f?.name ?? 'Niemand'} führt ${m.n} ${m.n === 1 ? 'Person' : 'Leute'}, ${this.#gerufen(m) ? 'gerade bei dir' : ortsname(m.ort)}, ${laune}.${ware}${m.art === 'verkauf' && m.gestern.geld ? ` Gestern ${dollar(m.gestern.geld)}.` : ''}`, bedarf: { leute: rund(m.n / GROESSE, 2), stimmung: rund(m.stimmung / 100, 2), ...(m.art === 'verkauf' && { ware: rund(klemme(m.ware / Math.max(1, m.n * 3), 0, 1), 2) }) }, quelle: m.quelle || null, gerufen: this.#gerufen(m), max: this.hoechstens(f, m.art) };
   }
 
-  stand() { return [...this.liste.values()].map((m) => [m.art, m.ort, m.fuehrer, m.n, rund(m.stimmung), Math.floor(m.ware), rund(m.koennen, 2), m.ohne, m.nr]); }
+  stand() { return [...this.liste.values()].map((m) => [m.art, m.ort, m.fuehrer, m.n, rund(m.stimmung), Math.floor(m.ware + (m.holt?.menge ?? 0)), rund(m.koennen, 2), m.ohne, m.nr, m.plaetze, m.quelle]); }
 }
 
 // Eine halb besetzte Ecke verkauft entsprechend weniger

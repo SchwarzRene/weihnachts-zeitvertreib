@@ -69,7 +69,7 @@ export function gebieteSekunde(s) {
     if (f.karte !== 'stadt' || !lebt(f) || typ === 'mitfahren' || (f.besitzer !== 'ich' && !(typ === 'angriff' && f.auftrag.viertel))) continue;
     const l = lage.get(viertelVon(f));
     if (!l) continue;
-    if (typ === 'angriff') { l.angreifer++; l.bande = f.besitzer; } else if (f.art === 'kaempfer') { l.schuetzer++; if (typ === 'angreifen') l.stuermer++; } else if (f.art === 'dealer') l.dealer++;
+    if (typ === 'angriff') { l.angreifer++; l.bande = f.besitzer; } else if (f.art === 'kaempfer') { l.schuetzer++; if (typ === 'angreifen') l.stuermer++; } else if (f.art === 'dealer' && f.rolle !== 'fuehrer') l.dealer++;
   }
   for (const [id, l] of lage) {
     const g = s.gebiete.get(id), bande = s.istBande(g.besitzer);
