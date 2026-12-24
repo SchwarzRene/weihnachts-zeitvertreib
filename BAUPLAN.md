@@ -388,6 +388,14 @@ Die bisherige Stadt (116x95 Felder, 9 Viertel) ist so groß wie **ein** Reich. D
 - **Minikarte** in einer Ecke, immer an (auf dem Handy klein, antippen öffnet die große Karte): ganze Stadt oder Umgebung, eigene Figur, eigene Leute, Häuser, Ziele und Reviere. **Polizei, Rivalen und Mitspieler stehen nicht darauf**, außer eigene Leute sehen sie gerade oder ein Informant hat es gemeldet (dann als verblassender Punkt mit Uhrzeit, der auch falsch sein kann). Dasselbe gilt für die große Karte.
 - **Späher** (`auftrag bewachen` an einer Ecke) erweitern so das Wissen: Wer Leute an den richtigen Stellen hat, sieht die Polizei früher kommen.
 
+## Rennen
+
+- **Umschalttaste halten** (Handy: Joystick ganz nach außen drücken) = rennen, etwa 1,8-mal so schnell. `tick(dt, { dx, dy, rennen })`, `ich.rennt`, `imperium.puste` (0..1).
+- **Puste:** reicht für etwa 6 Sekunden, dann nur noch Gehen, kurz sogar etwas langsamer. Erholt sich in etwa 12 Sekunden Gehen oder 8 Sekunden Stehen; erst ab einem Viertel kann man wieder rennen. Schwere Taschen (viel Ware) kosten schneller Puste. Verletzte können nicht rennen. Dasselbe gilt für alle anderen Figuren: Fliehende, Räuber und Polizisten zu Fuß haben eigene Puste und Ausdauer, man kann sie also abhängen oder einholen.
+- **Es fällt auf.** Passanten schauen hin und merken sich einen Rennenden besser. Ohne Anlass ist das harmlos (morgens am Strand oder im Park joggen Leute, da fällt es gar nicht auf), nachts, mit Koffer oder bei Streifen in Sichtweite führt es eher zu einer Kontrolle.
+- **Nach einer Tat** entscheidet das Verhalten: Wer aus Hörweite eines Schusses oder vom Fundort **rennt**, wird von Zeugen deutlich eher beschrieben und von der Streife angehalten. Wer **ruhig weggeht**, fällt kaum auf, ist aber länger am Ort. Hat einen niemand gesehen, ist Rennen in eine leere Gasse die beste Wahl.
+- Keine Anzeige von Verdacht, nur sichtbare Zeichen (Leute drehen sich um, zeigen, jemand geht zum Telefon).
+
 ## Ausbaustufen
 
 **Reihenfolge (Entscheidung):** Erst Stufe 1 und 2 vollständig bauen und online stellen. Stufe 3 und 4 beginnen erst nach Absprache.
