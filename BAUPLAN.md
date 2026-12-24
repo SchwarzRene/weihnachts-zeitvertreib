@@ -136,6 +136,23 @@ Stufen 1 bis 3. `konto.ansehen` (0..100) senkt den Anstieg der Fahndung, macht P
 - Hilfe (`helfen {figur}`) kostet Zeit am Tatort und bringt Ansehen.
 - Ist es im Viertel oft gefährlich, bleiben sie abends zu Hause und ziehen weg: weniger Kundschaft, weniger Miete.
 
+## Eine volle Stadt: Bewohner, Tag und Nacht (`bewohner.js`)
+
+Die Stadt hat **1.000 Einwohner** mit Namen, Aussehen, Wohnung, Arbeit, Vorlieben und Tagesablauf, dazu wird der Vorrat nie leer: Wer wegzieht, eingestellt wird oder verschwindet, wird nach einigen Tagen durch Zugezogene ersetzt. (Alles Erwachsene; Schule und Spielplatz bleiben Gebäude.)
+
+- **Für alle im Raum gleich:** Person Nr. n entsteht nur aus Saat und Nummer, ihr Aufenthalt aus der gemeinsamen Uhr. Nichts davon wird übertragen, nur Abweichungen (eingestellt von wem, verletzt, weggezogen) stehen knapp unter `reich:leute` mit Sammelzustand. Stellt ein Spieler jemanden ein, ist die Person für andere vergeben.
+- **Nur in der Nähe echt:** Alle 1.000 laufen als billige Rechnung mit (Ort laut Plan, kein Bild pro Person und Tick). Im Umkreis des Bildschirms werden sie zu Figuren: tags 40 bis 70, auf Handys weniger, nie plötzlich im Bild auftauchend (sie kommen aus Türen, Bussen, Seitenstraßen).
+- **Aussehen aus Baukasten:** Hautton, Frisur, Haarfarbe, Kopfbedeckung, Oberteil, Hose oder Rock, Farben, Zubehör. Tausende Kombinationen aus wenigen Lagen, übertragen als kurzer Text. Die 28 festen Aussehen bleiben für Hauptfiguren und Uniformen.
+- **Uhr:** gemeinsam im Raum (echte Zeit und Saat), damit für alle gleichzeitig Nacht ist. Ein Spieltag dauert **8 Minuten** (`TAG = 480`): Morgen, Tag, Abend, Nacht mit sichtbarem Licht, Laternen, Neon und erleuchteten Fenstern.
+- **Tageslauf:** morgens Bus und Arbeit, mittags Imbiss, nachmittags Markt, Strand und Park, abends Restaurant, Kino und Klub, nachts schlafen (Fenster dunkel, Straßen leer, nur Nachtschwärmer, Taxis und Streifen). Wochenende voller. Läden haben Öffnungszeiten.
+- **Orte mit Betrieb:** Klub, Restaurant, Imbiss (`diner`), Bar, Kirche, Kino, Strand. Man sieht die Schlange vor dem Klub und die Gäste, drinnen zählt eine Zahl.
+- **Wirte als Großabnehmer:** Besitzer von Klub, Bar und Restaurant sind Personen mit Namen und eigenem Willen. Man vereinbart Lieferungen (`beliefern {ort, menge, preis}`, einmalig oder täglich). Verkauft wird, wenn wirklich Gäste da sind: nachts und am Wochenende viel, mittags kaum. Der Wirt will Anteil, Schutz und Verlässlichkeit, wechselt zu besseren Lieferanten und kann reden. Eigener Klub: kein Anteil, dafür eigenes Risiko. Zu viel in einem Klub bringt Razzien und vertreibt Gäste.
+- **Schüsse hört man.** Wer in Hörweite ist, bemerkt sie: draußen etwa 500 px, durch Wände 250, nachts weiter (Stille), neben lautem Klub weniger. Nachbarn wachen auf, Licht geht an, je nach Furcht, Beziehung und Ansehen ruft jemand die Polizei, schweigt oder erzählt es weiter (`spitzel.js`, `kreise.js`). In leeren Gegenden hört es niemand. Ein seltener teurer Schalldämpfer senkt die Reichweite.
+- **Kundschaft kommt aus der Menge:** `markt.js` nimmt die Zahl der Bewohner im Viertel zur jeweiligen Stunde als Grundlage; ein Dealer steht nachts besser vor dem Klub als im Wohngebiet.
+- **Größe des Reichs:** Eigene Leute bis 40 als echte Figuren im eigenen Haus und eigenen Gebäuden; darüber hinaus **Mannschaften**: Ein Vorarbeiter führt bis zu 25 einfache Leute als Gruppe (eine Zeile im Menü, sichtbar als wechselnde Gesichter vor Ort). So sind mehrere Hundert Leute je Spieler möglich, ohne dass Menü, Netz oder Rechner leiden.
+
+Schnittstelle: `export class Bewohner { constructor(imperium, stand); tick(dt); neuerTag(); stand(); nahe(x, y, r) -> Personen; anzahl(viertel|ort, zeit); gaeste(ort); hoeren(x, y, laut) -> { gehoert, zeugen }; person(nr); befehl(typ, daten); moeglich(ziel) }`
+
 ## Kreise des Vertrauens und Verrat
 
 Alle eigenen Leute stehen in einem von vier Kreisen um den Spieler:
