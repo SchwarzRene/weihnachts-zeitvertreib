@@ -131,10 +131,12 @@ const AUFTRAG = {
     if (!schritte.length) return 'Die Liste ist leer.';
     for (const x of schritte) {
       if (x.ziel.figur && x.ziel.figur !== 'ich' && !s.figur(x.ziel.figur)) return 'Eine Person auf der Liste ist nicht mehr da.';
+      if (x.bis && !eigen(s, x.ziel.figur)) return 'Auf den Verkauf warten geht nur bei eigenen Leuten.';
       if (x.handlung === 'verkaufen' && x.ziel.viertel && f.art !== 'dealer') return `${f.name} ist kein Dealer.`;
       if (x.handlung === 'angreifen' && x.ziel.ort) return 'Einen Überfall musst du selbst anführen.';
     }
-    return { typ: 'liste', schritte, wiederholen: a.wiederholen === true, danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true, ...wegArt(a) };
+    const alle = zahl(a.alle, 0, 72, 0);
+    return { typ: 'liste', schritte, wiederholen: a.wiederholen === true || alle > 0, ...(alle && { alle }), danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true, ...wegArt(a) };
   },
 };
 
@@ -577,10 +579,13 @@ export function handlungenFuer(s, figurId) {
   const gegner = sortiert([...s.figuren.values()].filter((g) => (g.art === 'rivale' || g.art === 'raeuber') && nahe(g) && nah(g, f, 900)));
   const viertel = [...s.gebiete].map(([id, g]) => ({ id, art: 'viertel', text: viertelName(id), besitzer: g.besitzer }));
   const o = (id, extra) => ({ id, art: 'ort', text: ort(f.karte, id)?.name ?? id, ...extra });
+  // Lokale, die Ware nehmen: die mit Absprache zuerst, dann die nächsten
+  const lokale = stadt ? [...s.bewohner.wirte.lokale.values()].filter((l) => l.will).sort((a, b) => !!b.vertrag - !!a.vertrag || abstand(a.ort, f) - abstand(b.ort, f)) : [];
+  const lokal = (l, schritt) => ({ id: l.id, art: 'ort', text: l.ort.name, schritt: { ...schritt, ziel: { ort: l.id } } });
   const ziele = {
     kaufen: stadt ? [...Object.entries(LIEFERANTEN).filter(([id, l]) => l.sorte && s.markt.gibtEs(id) && (l.karte === 'stadt' || (l.karte && s.kannAusland))).map(([, l]) => ({ id: l.ort, art: 'ort', text: s.dreiWaren ? `${l.name}: ${SORTEN[l.sorte].name}` : l.name, schritt: { handlung: 'kaufen', ziel: { ort: l.ort, karte: l.karte }, was: 'ware', sorte: l.sorte } })), ...['messer', 'pistole', 'mp'].map((w) => o('waffen', { text: WAFFEN[w].name, schritt: { handlung: 'kaufen', ziel: { ort: 'waffen' }, was: w, menge: 1 } }))] : [],
-    bringen: [...sortiert(dealer.filter((g) => g.ware < 8)).map((g) => figur(g, { schritt: { handlung: 'bringen', ziel: { figur: g.id }, was: 'ware' } })), o('versteck', { schritt: { handlung: 'bringen', ziel: { ort: 'versteck' }, was: f.geld >= 1 ? 'geld' : 'ware' } })],
-    holen: [...dealer.filter((g) => g.geld >= 1).sort((a, b) => b.geld - a.geld).slice(0, 6).map((g) => figur(g, { text: `${g.name} (${dollar(Math.floor(g.geld))})`, schritt: { handlung: 'holen', ziel: { figur: g.id }, was: 'geld' } })), ...(s.klub.stufe && stadt ? [o('klub', { schritt: { handlung: 'holen', ziel: { ort: 'klub' }, was: 'geld' } })] : []), o('versteck', { schritt: { handlung: 'holen', ziel: { ort: 'versteck' }, was: 'ware' } })],
+    bringen: [...sortiert(dealer.filter((g) => g.ware < 8)).map((g) => figur(g, { schritt: { handlung: 'bringen', ziel: { figur: g.id }, was: 'ware' } })), o('versteck', { schritt: { handlung: 'bringen', ziel: { ort: 'versteck' }, was: f.geld >= 1 ? 'geld' : 'ware' } }), ...lokale.map((l) => lokal(l, { handlung: 'bringen', was: 'ware', menge: Math.max(1, s.bewohner.wirte.bedarf(l.id)) }))],
+    holen: [...dealer.filter((g) => g.geld >= 1).sort((a, b) => b.geld - a.geld).slice(0, 6).map((g) => figur(g, { text: `${g.name} (${dollar(Math.floor(g.geld))})`, schritt: { handlung: 'holen', ziel: { figur: g.id }, was: 'geld' } })), ...(s.klub.stufe && stadt ? [o('klub', { schritt: { handlung: 'holen', ziel: { ort: 'klub' }, was: 'geld' } })] : []), o('versteck', { schritt: { handlung: 'holen', ziel: { ort: 'versteck' }, was: 'ware' } }), ...lokale.filter((l) => (l.wer === 'ich' || l.offen >= 1) && !(l.id === 'klub' && s.klub.stufe)).map((l) => lokal(l, { handlung: 'holen', was: 'geld' }))],
     bezahlen: stadt ? [...(s.spitzel.informanten ? [...s.spitzel.informanten].slice(0, 4).filter(([id]) => s.figuren.has(id)).map(([id, i]) => ({ id, text: i.name, schritt: { handlung: 'bezahlen', ziel: { figur: id }, zweck: 'informant', betrag: i.lohnProTag } })) : []), ...['polizei', 'kaserne', 'rathaus'].map((id) => o(id, { schritt: { handlung: 'bezahlen', ziel: { ort: id } } }))] : [],
     reden: [...fremde.map((g) => figur(g, { schritt: { handlung: 'reden', was: 'botschaft', ziel: { figur: g.id }, text: '' } })), ...passanten.map((g) => figur(g, { schritt: { handlung: 'reden', was: 'anheuern', als: 'dealer', ziel: { figur: g.id } } }))],
     verkaufen: f.art === 'dealer' && stadt ? viertel.map((v) => ({ ...v, wert: s.markt.preisVon(v.id) * (s.listen.eigene.some((g) => g !== f && g.auftrag.viertel === v.id) ? 0.7 : 1) * (v.besitzer === 'ich' ? 1.3 : v.besitzer ? 0.6 : 1) })).sort((a, b) => b.wert - a.wert).map(({ wert: _, ...v }) => ({ ...v, schritt: { handlung: 'verkaufen', ziel: { viertel: v.id } } })) : [],
@@ -604,8 +609,10 @@ export function taetigkeit(s, figurId) {
   if (f.k.flieht > s.zeit) return `${n} ${f.karte === 'stadt' ? 'flieht zu dir nach Hause' : 'flieht in den Unterschlupf'}.`;
   if (a.typ === 'liste') {
     const st = a.schritte[a.i ?? 0];
+    if (a.pauseBis > s.zeit) return `${n} wartet auf die nächste Runde.`;
+    if (st?.handlung === 'warten') return `${n} wartet${st.bis ? `, bis ${zielname(st.ziel)} alles verkauft hat` : ''}.`;
     if (a.art === 'vorarbeiter' && !st) return `${n} plant die nächste Runde.`;
-    if (!st) return a.pauseBis > s.zeit ? `${n} wartet auf die nächste Runde.` : `${n} ist auf dem Rückweg.`;
+    if (!st) return `${n} ist auf dem Rückweg.`;
     const z = zielname(st.ziel), t = { kaufen: `kauft ein: ${z}`, bringen: `bringt ${st.was === 'geld' ? 'Geld' : Object.hasOwn(WAFFEN, st.was ?? '') ? 'eine Waffe' : 'Ware'} zu ${z}`, holen: `holt ${st.was === 'geld' ? 'Geld' : 'Ware'} ab: ${z}`, bezahlen: `bezahlt ${z}`, reden: `spricht mit ${z}`, verkaufen: `verkauft an ${z}`, beschuetzen: `geht zu ${z}`, angreifen: `greift an: ${z}`, beobachten: `beobachtet ${z}` }[st.handlung];
     const rest = a.schritte.length - (a.i ?? 0) - 1;
     return `${n} ${t}${rest > 0 ? `, dann noch ${rest} ${rest === 1 ? 'Schritt' : 'Schritte'}` : a.wiederholen ? ', dann von vorn' : a.danach === 'zurueck' ? ', dann zurück' : ''}.`;
