@@ -3564,12 +3564,12 @@ def schranke():
 # ================================================================ Geschäfte und Nachtleben
 
 
-def bau(fb, wandh, dach=26, oben=30):
+def bau(fb, wandh, dach=26, oben=30, rand=0):
     """Grundgerüst eines Hauses über fb Felder: (Leinwand, Hausebene, linke Wand, rechte Wand, Boden, Wandoberkante)."""
     w = fb * 24
     u = oben + dach + wandh
-    b = B(w + 40, u + 14, 14 + w // 2, u)
-    x0, x1 = 16, 12 + w
+    b = B(w + 40 + 2 * rand, u + 14, 14 + rand + w // 2, u)
+    x0, x1 = 16 + rand, 12 + rand + w
     bodenschatten(b, x0, x1, u, wandh)
     return b, B(b.w, b.h), x0, x1, u, u - wandh
 
@@ -5622,6 +5622,611 @@ def pflanze_verbrannt():
     b.drauf(q)
     b.r(8, 33, 2, 1, "z3")
     b.r(16, 34, 2, 1, "z2")
+    return b
+
+
+# ================================================================ Weitere Lokale
+
+
+GOLDM = ("h4", "t13", "h3", "h2")
+
+
+def tisch(b, x, y, tuch=("t0", "t1"), stuhlf="h2"):
+    """Gedeckter Tisch mit Kerze und zwei Stühlen."""
+    ding(b, x, y, """
+.........y.........
+.........k.........
+...wwwwwwwwwwwww...
+...wwwwwwwwwwwww...
+.s.wwwwwwwwwwwww.s.
+.s.twwtwwwtwwwtw.s.
+.s.ttwttwttttwtt.s.
+.sss.....h.....sss.
+.s.s.....h.....s.s.
+.s.s...hhhhh...s.s.
+""", {"w": tuch[0], "t": tuch[1], "s": stuhlf, "h": "h1", "y": "x1", "k": "t0"}, "u1")
+
+
+def hocker(b, x, y, f="t7"):
+    ding(b, x, y, "aaaaaaa\nabbbbbc\n.ccccc.\n...t...\n...t...\n...t...\n..ttt..\n.ttttt.", {"a": "t0", "b": f, "c": "t6" if f == "t7" else "a2", "t": "t1"}, "u1")
+
+
+@sprite(5, 4)
+def klub_b():
+    """Nobelklub: weißer Stufenturm im Art déco, goldene Rippen, Sternfächer, hohe Palmen."""
+    b, h, x0, x1, u, y = bau(5, 62, 22, 74, 14)
+    m = b.ax
+    weiss = ("t0", "w0", "w1", "b2")
+    putz(h, x0, y, x1 - x0, 62, weiss, 0)
+    flachdach(h, x0 - 2, y - 22, x1 - x0 + 4, 20, weiss)
+    dachgeraet(h, x0 + 6, y - 16)
+    dachgeraet(h, x1 - 22, y - 16)
+    blende(h, x0, x1, y - 2, 5, GOLDM)
+    for x in (x0 + 5, x0 + 19, x1 - 28, x1 - 14):                 # hohe schmale Fenster
+        h.r(x - 1, y + 9, 11, 43, "t13")
+        h.r(x, y + 10, 9, 41, "x1")
+        h.r(x, y + 10, 9, 5, "x0")
+        h.r(x, y + 36, 9, 15, "x2")
+        for yy in (y + 20, y + 30, y + 40):
+            h.r(x, yy, 9, 1, "h3")
+        h.r(x + 4, y + 10, 1, 41, "h3")
+    sockel(h, x0, x1, u, 5, GOLDM)
+    for hw, oben in ((27, 26), (21, 44), (14, 58)):                # Stufenturm
+        h.r(m - hw, y - oben, 2 * hw + 1, u - 4 - y + oben, "w0")
+        h.r(m - hw, y - oben, 2, u - 4 - y + oben, "t0")
+        h.r(m + hw - 2, y - oben, 3, u - 4 - y + oben, "w1")
+        h.r(m - hw - 1, y - oben - 2, 2 * hw + 3, 3, "t13")
+        h.r(m - hw - 1, y - oben - 2, 2 * hw + 3, 1, "h4")
+        h.r(m - hw - 1, y - oben, 2 * hw + 3, 1, "h3")
+    for dx in (-10, -5, 0, 5, 10):                                 # goldene Leuchtrippen
+        o = 52 - abs(dx)
+        h.r(m + dx, y - o, 1, o + 18, "x1")
+        h.r(m + dx + 1, y - o, 1, o + 18, "h3")
+    for i in range(7):                                             # Fächerkrone
+        w = math.radians(200 + i * 140 / 6)
+        r = (12, 9, 13, 16, 13, 9, 12)[i]
+        h.l(m, y - 58, m + math.cos(w) * r, y - 59 + math.sin(w) * r, "t13", 2)
+        h.r(round(m + math.cos(w) * r), round(y - 60 + math.sin(w) * r), 2, 2, "x0")
+    h.e(m, y - 30, 10, 10, "t13")                                  # Cocktailglas im Medaillon
+    h.e(m, y - 30, 8.5, 8.5, "u1")
+    h.karte(m - 5, y - 35, "xxxxxxxxxxx\n.xoooooooxx\n..xoooooxx.\n...xooox...\n....xox....\n.....x.....\n.....x.....\n.....x.....\n...xxxxx...", {"x": "x1", "o": "x0"})
+    h.maske(h.ellipse(m, y + 32, 14, 14) & h.rm(0, 0, h.w, y + 32), "t13")
+    h.maske(h.ellipse(m, y + 32, 12, 12) & h.rm(0, 0, h.w, y + 32), "x0")
+    for dx in (-7, 0, 7):
+        h.l(m, y + 31, m + dx, y + 21, "h3")
+    glastuer(h, m - 11, y + 32, 23, 27, GOLDM)
+    k = h.ellipse(m, y + 19, 27, 6) | h.rm(m - 27, y + 15, 55, 4)  # geschwungenes Vordach
+    h.maske(k, "t0")
+    h.maske(k & h.rm(0, y + 21, h.w, 9), "t13")
+    lichterkette(h, m - 22, m + 23, y + 18, 5, ("x1", "x0"))
+    h.umriss()
+    treppe(h, m - 15, u + 4, 31, 3, ("t0", "w0", "b2", "b1"))
+    b.drauf(h)
+    kordel(b, x0 + 1, u + 7, 4, 10)
+    for x, bg in ((x0 - 2, -3), (x1 + 3, 3)):
+        palme(b, x, u + 4, 66, bg, .75, dick=3)
+    blumenkuebel(b, m + 26, u + 6, ("t0", "t8"))
+    return b
+
+
+@sprite(5, 4)
+def klub_c():
+    """Kellerklub am Hafen: altes Backsteinlagerhaus mit Giebel, Kellertreppe, ein einziges Neonzeichen."""
+    b, h, x0, x1, u, y = bau(5, 56, 22, 52)
+    m = b.ax
+    zi = ("z2", "z1", "z0", "u1")
+    hw = (x1 - x0) // 2
+    stirn = dreieck(h, m, hw, y, 34) | h.rm(x0, y, x1 - x0, 56)
+    giebeldach(h, m, hw + 5, y + 4, 38, 20, ("s3", "s1", "s0", "u1"), ("s4", "a1", "a0"), 3)
+    ziegelwand(h, x0, y - 34, x1 - x0, 90, zi)
+    aus = h.rm(x0, y - 34, x1 - x0, 35) & ~stirn                     # über dem Giebel wieder Dach
+    h.da &= ~aus
+    giebeldach(h, m, hw + 5, y + 4, 38, 20, ("s3", "s1", "s0", "u1"), ("s4", "a1", "a0"), 3)
+    h.r(m - 9, y - 22, 19, 20, "h1")                                 # Ladeluke mit Kranbalken
+    h.rahmen(m - 9, y - 22, 19, 20, "h2")
+    h.l(m - 8, y - 4, m + 8, y - 21, "h2", 2)
+    h.r(m, y - 21, 1, 18, "u1")
+    h.r(m - 2, y - 30, 5, 5, "h2")
+    h.r(m - 1, y - 27, 1, 5, "a1")
+    for x in (x0 + 6, x1 - 23):                                      # zugemauerte Fenster
+        bogenoeffnung(h, x, y + 8, 17, 21, "z0")
+        ziegelwand(h, x + 2, y + 14, 13, 14, ("z3", "z2", "z1", "z0"))
+        h.r(x - 1, y + 29, 19, 2, "b1")
+    for x in (x0 + 5, x1 - 25):                                      # Kellerfenster, Licht von unten
+        h.r(x, u - 13, 20, 9, "u1")
+        h.r(x + 1, u - 12, 18, 7, "x4")
+        h.r(x + 1, u - 8, 18, 3, "t12")
+        for xx in range(x + 4, x + 19, 4):
+            h.r(xx, u - 12, 1, 7, "u1")
+    for x, yy, n in ((x0 + 28, y + 4, 9), (x1 - 34, y + 36, 7), (x0 + 3, y + 34, 6)):
+        h.r(x, yy, n, 1, "u1")
+        h.r(x + 2, yy + 3, n - 3, 1, "u1")
+    h.r(x1 - 4, y, 3, 56, "a2")
+    h.r(x1 - 4, y, 1, 56, "a3")
+    h.r(m - 14, y + 27, 29, 29, "u1")                                # Kellerabgang
+    for i in range(5):
+        h.r(m - 12 + i, y + 53 - i * 3, 25 - 2 * i, 3, ("b1", "b0", "a2", "a1", "a0")[i])
+        h.r(m - 12 + i, y + 53 - i * 3, 25 - 2 * i, 1, ("b2", "b1", "a3", "a2", "a1")[i])
+    h.r(m - 7, y + 29, 15, 12, "t6")
+    h.r(m - 7, y + 29, 15, 1, "t7")
+    h.r(m - 3, y + 32, 7, 2, "x2")
+    h.r(m - 16, y + 24, 33, 4, "b1")
+    h.r(m - 16, y + 24, 33, 1, "b3")
+    leuchtkasten(h, m - 11, y - 1, 23, 24, None)                     # das eine Neonzeichen: Anker
+    h.karte(m - 7, y + 2, """
+......xxx......
+.....x...x.....
+......xxx......
+.......x.......
+....xxxxxxx....
+.......x.......
+.......x.......
+.......x.......
+.x.....x.....x.
+xxx....x....xxx
+.x.....x.....x.
+.xx....x....xx.
+..xx...x...xx..
+...xxxxxxxxx...
+.....xxxxx.....
+.......x.......
+""", {"x": "x5"})
+    h.umriss()
+    b.drauf(h)
+    q = B(b.w, b.h)                                                  # Geländer am Abgang
+    for x in (m - 17, m + 16):
+        q.r(x, u - 10, 2, 16, "a2")
+        q.r(x, u - 11, 2, 2, "t13")
+    q.umriss("u1")
+    b.drauf(q)
+    kordel(b, x0 + 3, u + 7, 3, 11)
+    q = B(b.w, b.h)
+    fass_(q, x1 - 40, u + 5, ("t5", "t4", "t3", "u0"), 13, 17)
+    q.umriss("u1")
+    b.drauf(q)
+    return b
+
+
+@sprite(4, 3)
+def bar_b():
+    """Eckkneipe: zweistöckig, rotbraun, runder Eckturm mit Spitzhelm, Hängeschild, Wohnung darüber."""
+    b, h, x0, x1, u, y = bau(4, 86, 18, 42)
+    ziegelwand(h, x0, y, x1 - x0, 42, ("z3", "z2", "z1", "z0"))
+    for i, x in enumerate((x0 + 7, x0 + 27, x0 + 47)):               # Wohnung oben
+        fenster(h, x, y + 11, 12, 18, WEISS, (("t0", "t1", "t2"), ("t13", "h3", "h2"), ("m4", "m3", "m2"))[i])
+        h.r(x - 2, y + 7, 16, 3, "w1")
+        h.r(x - 1, y + 32, 14, 3, "h2")
+        for xx in range(x - 1, x + 13, 3):
+            h.r(xx, y + 30, 2, 2, ("t7", "g3")[xx % 2])
+    h.r(x0, y + 42, x1 - x0, 44, "t6")                               # dunkelrote Kneipenfront
+    for x in (x0, x0 + 24, x0 + 44, x0 + 62):
+        h.r(x, y + 42, 4, 44, "t7")
+        h.r(x, y + 42, 1, 44, "t8")
+    for x in (x0 + 6, x0 + 47):
+        w = 17 if x < x0 + 10 else 14
+        schaufenster(h, x, y + 53, w, 17, GOLDM, True)
+        h.r(x, y + 61, w, 9, "x2")
+        h.r(x + w // 2, y + 53, 1, 17, "h2")
+        h.r(x, y + 60, w, 1, "h2")
+        for xx in range(x + 2, x + w - 2, 5):                         # Flaschen
+            h.r(xx, y + 65, 2, 5, "t9")
+            h.p(xx, y + 64, "t9")
+        h.r(x - 1, y + 74, w + 2, 7, "u2")
+    tuer(h, x0 + 29, y + 56, 13, 27, ("t10", "t9", "l1"), HOLZ, flieg=False)
+    h.r(x0 + 29, y + 50, 13, 4, "x1")
+    blende(h, x0, x1, y + 40, 8, ("t13", "h1", "h0", "u1"))
+    for x in range(x0 + 8, x0 + 62, 17):
+        h.r(x, y + 42, 3, 2, "x1")
+    sockel(h, x0, x1, u, 4)
+    schindeln(h, x0 - 4, y - 18, x1 - x0 + 4, 20, ("s4", "s2", "s1", "s0"), flick=2)
+    dachkante(h, x0 - 4, y + 2, x1 - x0 + 4, WEISS, 3, 5)
+    schornstein(h, x0 + 12, y - 28, 16)
+    tx = x1 - 22                                                     # Eckturm
+    ziegelwand(h, tx, y - 14, 24, u - y + 10, ("z4", "z3", "z2", "z1"))
+    h.r(tx + 19, y - 14, 5, u - y + 10, "z1")
+    h.r(tx, y - 14, 2, u - y + 10, "z4")
+    for yy in (y - 9, y + 13):
+        for x, w in ((tx + 3, 4), (tx + 9, 7), (tx + 18, 3)):
+            h.r(x, yy, w, 15, "m0")
+            h.r(x, yy, w, 1, "t0")
+            h.r(x - 1, yy + 15, w + 2, 2, "w1")
+            h.p(x + 1, yy + 3, "m2")
+            h.leucht(x, yy, w, 15)
+    h.r(tx - 1, y + 34, 26, 3, "w1")
+    h.r(tx, y + 48, 24, 34, "t6")
+    h.r(tx + 4, y + 52, 15, 24, "t13")
+    for i in range(3):
+        for j in range(4):
+            h.r(tx + 5 + i * 5, y + 53 + j * 6, 4, 5, ("x1", "x2", "x3", "x5")[(i + j * 2) % 4])
+    h.r(tx, u - 4, 24, 4, "b1")
+    h.r(tx - 2, y - 17, 28, 4, "w1")
+    h.r(tx - 2, y - 17, 28, 1, "t0")
+    h.poly([(tx - 4, y - 17), (tx + 11, y - 50), (tx + 13, y - 50), (tx + 28, y - 17)], "m2")
+    h.poly([(tx - 4, y - 17), (tx + 11, y - 50), (tx + 9, y - 17)], "m3")
+    h.poly([(tx + 18, y - 17), (tx + 13, y - 50), (tx + 28, y - 17)], "m1")
+    for i in range(1, 5):
+        h.r(tx + 11 - round(i * 2.9), y - 50 + i * 6, round(i * 5.8) + 2, 1, "m1")
+    h.r(tx + 11, y - 57, 2, 8, "t13")
+    h.r(x0 - 8, y + 44, 10, 2, "a1")                                  # Hängeschild
+    h.umriss()
+    b.drauf(h)
+    q = B(b.w, b.h)
+    q.r(x0 - 12, y + 46, 15, 16, "t9")
+    q.rahmen(x0 - 12, y + 46, 15, 16, "x1")
+    q.karte(x0 - 9, y + 49, "wwwwww...\nwwwwwwyy.\nyyyyyy.y.\nyoyoyy.y.\nyoyoyy.y.\nyoyoyyyy.\nyoyoyy...\nyyyyyy...\nyyyyyy...", {"w": "x0", "y": "x1", "o": "x2"})
+    q.umriss("u1")
+    b.drauf(q)
+    for i in range(2):
+        q = B(b.w, b.h)
+        fass_(q, x0 + 46 + i * 12, u + 4 + i, HOLZ, 13, 16)
+        q.umriss("u1")
+        b.drauf(q)
+    return b
+
+
+def maske_tiki(b, x, y):
+    """Geschnitzter Pfahl, y = Fuß."""
+    ding(b, x, y, """
+.hhhhhhhhh.
+hhghghghghd
+hhghghghghd
+.hhhhhhhdd.
+hwwhhhhwwdd
+hwuhhhdwudd
+hwwhhhdwwdd
+hhhhnnddddd
+hhhhnnddddd
+.rrrrrrrrr.
+.rwrwrwrwr.
+.rrrrrrrrr.
+hhhhhhhhddd
+.mmmmmmmmm.
+.hhhhhhhdd.
+.hhyyhyyhd.
+.hhhhhhhdd.
+.mmmmmmmmm.
+hhhhhhhhddd
+""", {"h": "h3", "d": "h1", "g": "t10", "w": "t0", "u": "u1", "n": "h4", "r": "t7", "m": "m3", "y": "t13"}, "h0", (7, 2.2))
+
+
+def fackel(b, x, y):
+    ding(b, x, y, "...x...\n..xx...\n..xyx..\n.xyyx..\n.xyyyx.\n..xyx..\n.hhhhh.\n..hhh..\n...h...\n...h...\n...h...\n...d...\n...h...\n...h...\n...h...\n...d...\n...h...\n...h...\n...h...\n...d...\n...h...\n...h...\n...h...", {"x": "x2", "y": "x1", "h": "h3", "d": "h1"}, "u1", (3.5, 1.4))
+
+
+@sprite(4, 3)
+def bar_c():
+    """Tikibar: steiles Palmblattdach bis fast zum Boden, Bambus, Masken, Fackeln, offener Tresen."""
+    b = B(140, 134, 62, 118)
+    m, u = 62, 118
+    bodenschatten(b, 20, 104, u, 50)
+    h = B(b.w, b.h)
+    h.r(20, 66, 84, 52, "h1")
+    for x in range(20, 104, 4):                                        # Bambuswand
+        h.r(x, 70, 3, 48, "e3" if x % 8 else "h4")
+        h.r(x, 70, 1, 48, "e4")
+        for yy in range(74 + x % 9, 116, 13):
+            h.r(x, yy, 3, 1, "e1")
+    h.r(28, 74, 44, 24, "h0")                                          # offener Tresen
+    h.r(28, 74, 44, 3, "x2")
+    h.r(30, 86, 40, 1, "h3")
+    for i in range(8):
+        h.r(31 + i * 5, 80, 3, 6, ("x5", "x3", "x1", "t10", "x4", "x2", "m3", "t7")[i])
+        h.r(32 + i * 5, 78, 1, 2, "t0")
+    h.r(47, 87, 5, 3, "k3")                                             # Barkeeper
+    h.r(46, 81, 7, 7, "k3")
+    h.r(45, 79, 9, 3, "h4")
+    h.r(43, 89, 13, 9, "t7")
+    for xx, yy in ((45, 91), (50, 90), (53, 94), (47, 95)):
+        h.r(xx, yy, 2, 2, "t0")
+    h.r(25, 97, 50, 4, "h4")
+    h.r(25, 100, 50, 1, "h2")
+    for x in range(27, 74, 6):
+        h.l(x, 101, x + 5, 113, "h2")
+        h.l(x + 5, 101, x, 113, "h2")
+    h.r(80, 78, 17, 40, "h0")                                           # Eingang mit Perlenvorhang
+    h.r(80, 78, 17, 3, "x2")
+    for i in range(6):
+        for yy in range(81, 108 - (i % 2) * 5, 3):
+            h.r(81 + i * 3, yy, 1, 2, ("x4", "x5", "x1")[(i + yy // 6) % 3])
+    h.r(20, 114, 84, 4, "b1")
+    h.r(20, 114, 84, 1, "b3")
+    form = h.vieleck([(8, 76), (30, 44), (48, 12), (57, 4), (68, 4), (77, 12), (95, 44), (117, 76)])     # Strohdach
+    zack = [h.rm(x, 76, 3, 2 + (x * 7) % 4) for x in range(9, 116, 4)]
+    for z in zack:
+        form |= z
+    h.maske(form, "e3")
+    for k, yy in enumerate(range(8, 80, 9)):
+        lage = form & h.rm(0, yy, h.w, 9)
+        h.maske(lage & h.rm(0, yy, h.w, 3), "e4")
+        for x in range(0, h.w, 3):
+            h.maske(lage & h.rm(x + k % 3, yy + 2, 1, 5 + (x + k) % 3), "e2")
+        for x in range(0, h.w, 4):
+            h.maske(lage & h.rm(x + k % 2, yy + 7, 3, 2), "e1")
+    h.maske(form & h.vieleck([(77, 12), (95, 44), (117, 76), (117, 82), (100, 82), (72, 10)]), "e1")
+    h.maske(form & h.vieleck([(77, 12), (95, 44), (117, 76), (117, 82), (108, 82), (74, 10)]), "e0")
+    h.r(52, 2, 21, 4, "h3")
+    h.r(52, 2, 21, 1, "h4")
+    for d in (-1, 1):                                                    # gekreuzte Firstbalken
+        h.l(m - d * 9, 10, m + d * 12, 0, "h3", 2)
+    leuchtkasten(h, m - 14, 30, 29, 28, "x2")
+    h.karte(m - 9, 34, """
+.............xx....
+........rr..xx.....
+....y..rrrrx.......
+....y...rrx........
+xxxxyxxxxxxxxxxxx..
+xooooooooooooooox..
+.xooooooooooooox...
+.xpppppppppppppx...
+..xpppppppppppx....
+..xpppppppppppx....
+...xpppppppppx.....
+....xpppppppx......
+.....xxxxxxx.......
+.......xx..........
+.......xx..........
+.....xxxxxx........
+""".strip("\n"), {"x": "x5", "r": "x3", "y": "x1", "o": "x2", "p": "x4"})
+    h.umriss()
+    b.drauf(h)
+    for i in range(12):                                                   # Lichterkette unter der Traufe
+        x = 16 + i * 8
+        b.r(x, 81 + (0, 2, 3, 2)[i % 4], 2, 2, ("x1", "x3", "x5", "x4")[i % 4])
+    maske_tiki(b, 20, u + 5)
+    maske_tiki(b, 105, u + 5)
+    for x in (36, 50, 64):
+        hocker(b, x, u + 4, "t13")
+    fackel(b, 76, u + 5)
+    return b
+
+
+@sprite(5, 3)
+def restaurant_b():
+    """Fischlokal: blau-weiße Bretter, Bullaugen, riesiger Schwertfisch auf dem Dach, Rettungsring, Pfähle."""
+    b, h, x0, x1, u, y = bau(5, 50, 24, 40)
+    m = b.ax
+    for x in range(x0, x1):
+        h.r(x, y, 1, 50, "t0" if (x - x0) % 12 < 6 else "t5")
+        if (x - x0) % 6 == 5:
+            h.r(x, y, 1, 50, "t1" if (x - x0) % 12 < 6 else "t4")
+    h.r(x0, u - 16, x1 - x0, 12, "t4")
+    h.r(x0, u - 16, x1 - x0, 1, "t0")
+    for x in (x0 + 14, x0 + 36, x1 - 37, x1 - 15):                        # Bullaugen
+        h.e(x, y + 23, 9, 9, "t13")
+        h.e(x, y + 23, 7.4, 7.4, "x1")
+        h.maske(h.ellipse(x, y + 23, 7.4, 7.4) & h.rm(0, y + 25, h.w, 9), "x2")
+        h.r(x, y + 16, 1, 15, "h3")
+        for dx, dy in ((-8, 0), (8, 0), (0, -8), (0, 8)):
+            h.p(x + dx, y + 23 + dy, "h2")
+    glastuer(h, m - 9, y + 17, 19, 30, MARINE)
+    h.maske(h.ellipse(m, y + 15, 10, 7) & h.rm(0, 0, h.w, y + 15), "x0")
+    h.l(m, y + 15, m - 5, y + 9, "t4")
+    h.l(m, y + 15, m + 5, y + 9, "t4")
+    sockel(h, x0, x1, u, 4, HOLZ)
+    markise(h, x0 - 3, y - 1, x1 - x0 + 6, 9, ("t4", "t0"), 6)
+    flachdach(h, x0 - 2, y - 24, x1 - x0 + 4, 21, ("t0", "t5", "t4", "t3"), "h2", ("h3", "h1"))
+    for yy in range(y - 19, y - 3, 4):
+        h.r(x0 + 4, yy, x1 - x0 - 8, 1, "h1")
+    dachgeraet(h, x1 - 22, y - 18)
+    for x in (m - 24, m + 22):
+        h.r(x, y - 24, 3, 14, "a2")
+    f = B(h.w, h.h)                                                        # Schwertfisch
+    f.poly([(m - 38, y - 34), (m - 20, y - 42), (m + 4, y - 43), (m + 24, y - 36), (m + 28, y - 32), (m + 16, y - 26), (m - 8, y - 23), (m - 26, y - 28)], "t4")
+    f.poly([(m - 32, y - 31), (m + 26, y - 31), (m + 16, y - 26), (m - 8, y - 23), (m - 24, y - 27)], "t0")
+    f.poly([(m - 36, y - 34), (m - 48, y - 46), (m - 43, y - 34), (m - 48, y - 22)], "t4")
+    f.poly([(m - 14, y - 41), (m - 6, y - 56), (m + 6, y - 54), (m + 8, y - 42)], "m3")
+    for i in range(4):
+        f.l(m - 9 + i * 4, y - 42, m - 5 + i * 3, y - 54, "m2")
+    f.poly([(m + 2, y - 29), (m + 2, y - 18), (m - 8, y - 27)], "m3")
+    f.l(m + 26, y - 33, m + 50, y - 37, "a3", 2)
+    f.l(m - 30, y - 36, m + 14, y - 38, "t5")
+    f.r(m + 17, y - 37, 3, 3, "t0")
+    f.r(m + 18, y - 36, 2, 2, "u1")
+    f.l(m + 10, y - 40, m + 9, y - 30, "t3")
+    f.l(m - 36, y - 30, m + 22, y - 30, "x5")
+    f.umriss("u1")
+    h.drauf(f)
+    h.umriss()
+    b.drauf(h)
+    q = B(b.w, b.h)                                                         # Rettungsring
+    ring = q.ellipse(x0 + 25, y + 34, 6.5, 6.5) & ~q.ellipse(x0 + 25, y + 34, 2.8, 2.8)
+    q.maske(ring, "t0")
+    q.maske(ring & (q.rm(x0 + 24, 0, 3, q.h) | q.rm(0, y + 33, q.w, 3)), "t7")
+    q.umriss("u1")
+    b.drauf(q)
+    for x in (x0 + 1, m - 17, m + 18, x1 - 2):                              # Hafenpfähle mit Tau
+        q = B(b.w, b.h)
+        q.r(x - 3, u - 9, 7, 14, "h2")
+        q.r(x - 3, u - 9, 2, 14, "h3")
+        q.r(x - 3, u - 10, 7, 3, "h4")
+        q.r(x - 3, u - 3, 7, 2, "e4")
+        q.umriss("u1")
+        b.sch |= b.ellipse(x + 2, u + 5, 5.5, 1.8)
+        b.drauf(q)
+    for a, e_ in ((x0 + 5, m - 21), (m + 22, x1 - 6)):
+        for x in range(a, e_ + 1):
+            t = (x - a) / (e_ - a)
+            b.r(x, u - 2 + round(16 * t * (1 - t)), 1, 2, "e4" if x % 3 else "e2")
+    return b
+
+
+@sprite(5, 3)
+def restaurant_c():
+    """Feiner Italiener: schmale Villa mit Ziegelwalmdach links, daneben Terrasse unter berankter Pergola."""
+    b, h, x0, x1, u, y = bau(5, 74, 26, 14)
+    xm = x0 + 56
+    b.sch[:] = False
+    bodenschatten(b, x0, xm, u, 74)
+    q = B(b.w, b.h)                                                          # Terrasse
+    q.r(xm - 2, u - 32, x1 - xm + 4, 36, "z3")
+    for yy in range(u - 32, u + 4, 6):
+        q.r(xm - 2, yy, x1 - xm + 4, 1, "z2")
+        for x in range(xm - 2 + (yy // 6 % 2) * 5, x1 + 2, 10):
+            q.r(x, yy, 1, 6, "z2")
+    q.r(xm - 2, u + 3, x1 - xm + 4, 2, "z1")
+    q.umriss("z0")
+    b.drauf(q)
+    putz(h, x0, y, xm - x0, 74, ("h4", "e4", "e3", "e2"), 0)
+    for yy in range(y + 2, u - 4, 6):
+        h.r(x0, yy, 4, 5, "w0")
+        h.r(xm - 4, yy, 4, 5, "w0")
+    h.r(x0, y + 33, xm - x0, 3, "w0")
+    h.r(x0, y + 35, xm - x0, 1, "e2")
+    for x in (x0 + 9, x0 + 34):                                              # oben Bögen mit grünen Läden
+        bogenoeffnung(h, x - 1, y + 7, 14, 20, "w0")
+        bogenoeffnung(h, x, y + 8, 12, 18, "x1")
+        h.r(x + 6, y + 8, 1, 18, "h3")
+        h.r(x, y + 16, 12, 1, "h3")
+        for xx in (x - 5, x + 13):
+            h.r(xx, y + 12, 4, 15, "t10")
+            for yy in range(y + 13, y + 27, 2):
+                h.r(xx, yy, 4, 1, "t9")
+        h.r(x - 3, y + 27, 18, 2, "w0")
+        h.r(x - 2, y + 25, 16, 2, "t9")
+        for xx in range(x - 1, x + 14, 4):
+            h.r(xx, y + 24, 2, 2, "t7")
+    bogenoeffnung(h, x0 + 8, y + 42, 18, 26, "w0")                            # Eingang
+    bogenoeffnung(h, x0 + 9, y + 43, 16, 27, "x2")
+    h.maske(h.ellipse(x0 + 16.5, y + 51, 8, 8) & h.rm(0, 0, h.w, y + 51), "x1")
+    h.r(x0 + 9, y + 51, 16, 19, "h1")
+    for x in (x0 + 10, x0 + 18):
+        h.r(x, y + 52, 6, 18, "h2")
+        h.r(x + 1, y + 53, 4, 7, "x1")
+    h.r(x0 + 16, y + 60, 1, 3, "t13")
+    bogenoeffnung(h, x0 + 33, y + 44, 16, 22, "w0")
+    bogenoeffnung(h, x0 + 34, y + 45, 14, 20, "x1")
+    h.r(x0 + 40, y + 45, 1, 20, "h3")
+    h.r(x0 + 36, y + 58, 10, 7, "t0")
+    h.r(x0 + 41, y + 54, 1, 4, "x0")
+    sockel(h, x0, xm, u, 4)
+    walm = h.vieleck([(x0 - 6, y + 2), (x0 + 6, y - 24), (xm - 6, y - 24), (xm + 6, y + 2)])
+    spanisch(h, x0 - 6, y - 24, xm - x0 + 12, 26, walm)
+    spanischkante(h, x0 - 6, y + 2, xm - x0 + 12)
+    h.r(x0 + 6, y - 26, xm - x0 - 12, 3, "z4")
+    h.r(x0 + 6, y - 24, xm - x0 - 12, 1, "z1")
+    h.umriss()
+    b.drauf(h)
+    q = B(b.w, b.h)                                                          # Leuchtzeichen: Weinglas und Traube
+    q.r(x0 - 3, y + 32, 6, 2, "a1")
+    leuchtkasten(q, x0 - 14, y + 34, 15, 17, "x3")
+    q.karte(x0 - 11, y + 38, "x...x....\nxooox..g.\nxooox.p..\nxooox.ppp\n.xxx..ppp\n..x...pp.\n..x...pp.\n..x...p..\n.xxx.....", {"x": "x0", "o": "x3", "g": "x5", "p": "x4"})
+    q.umriss("u1")
+    b.drauf(q)
+    py = u - 44                                                              # Pergola
+    for i, x in enumerate((xm + 13, xm + 32)):
+        tisch(b, x + 2, u - 14 + i * 2)
+    q = B(b.w, b.h)
+    for x in (xm + 6, x1 - 5):
+        rundsaeule(q, x - 1, py + 4, u + 3, 5, WEISS)
+    q.r(xm + 1, py, x1 - xm + 4, 4, "h3")
+    q.r(xm + 1, py, x1 - xm + 4, 1, "h4")
+    for x in range(xm + 3, x1 + 3, 7):
+        q.r(x, py - 10, 3, 14, "h2")
+        q.r(x, py - 10, 1, 14, "h3")
+    q.umriss("h0")
+    b.drauf(q)
+    ranken(b, xm + 2, py - 7, x1 - xm, 10, LAUB, ("t12", "w6"))
+    for i, x in enumerate(range(xm + 11, x1 - 5, 6)):                         # Lämpchen
+        b.r(x, py + 6 + (i % 2) * 2, 2, 2, "x1")
+        b.p(x, py + 5 + (i % 2) * 2, "u1")
+    tisch(b, xm + 24, u + 6)
+    for x in (x0 + 4, x0 + 30):                                               # Zypressen im Topf
+        q = B(b.w, b.h)
+        q.r(x - 4, u - 1, 9, 6, "z2")
+        q.r(x - 5, u - 2, 11, 2, "z3")
+        q.umriss("u1")
+        k = B(b.w, b.h)
+        k.poly([(x - 3, u - 2), (x - 4, u - 12), (x, u - 25), (x + 1, u - 25), (x + 5, u - 12), (x + 4, u - 2)], "l2")
+        k.poly([(x - 3, u - 2), (x - 4, u - 12), (x, u - 25), (x, u - 2)], "l3")
+        for i in range(5):
+            k.r(x - 2 + (i * 2) % 5, u - 6 - i * 3, 2, 1, "l1")
+        k.umriss("l0")
+        q.drauf(k)
+        b.sch |= b.ellipse(x + 2, u + 5, 7, 2)
+        b.drauf(q)
+    return b
+
+
+@sprite(5, 3)
+def diner_b():
+    """Kleine Imbissbude mit Klappe, Riesenwurst auf dem Dach, Hockerreihe, Sonnenschirm mit Tisch."""
+    b = B(156, 106, 74, 92)
+    u = 92
+    x0, x1, y = 16, 92, 44
+    bodenschatten(b, x0, x1, u, 40)
+    h = B(b.w, b.h)
+    h.r(x0, y, x1 - x0, u - y, "t13")
+    h.r(x0, y, 2, u - y, "h4")
+    h.r(x1 - 3, y, 3, u - y, "h3")
+    h.r(x0, u - 20, x1 - x0, 16, "t0")
+    for i, x in enumerate(range(x0, x1, 6)):                                   # Schachbrett
+        for j in range(2):
+            if (i + j) % 2 == 0:
+                h.r(x, u - 18 + j * 6, min(6, x1 - x), 6, "u1")
+    h.r(x0, u - 4, x1 - x0, 4, "b1")
+    h.r(x0 + 7, y + 8, 50, 18, "x1")                                           # Klappe
+    h.r(x0 + 7, y + 8, 50, 2, "x0")
+    h.r(x0 + 7, y + 19, 50, 7, "x2")
+    h.r(x0 + 12, y + 11, 11, 10, "a2")                                         # Grillhaube, Gläser
+    h.r(x0 + 12, y + 11, 11, 2, "t1")
+    h.r(x0 + 47, y + 17, 3, 7, "t7")
+    h.r(x0 + 52, y + 17, 3, 7, "t13")
+    h.r(x0 + 52, y + 16, 3, 1, "h2")
+    h.r(x0 + 31, y + 12, 8, 7, "k3")                                           # Koch mit Mütze
+    h.r(x0 + 30, y + 9, 10, 4, "t0")
+    h.r(x0 + 29, y + 19, 12, 7, "t0")
+    h.r(x0 + 34, y + 20, 2, 6, "t7")
+    h.r(x0 + 4, y + 26, 56, 4, "t1")
+    h.r(x0 + 4, y + 26, 56, 1, "t0")
+    h.r(x0 + 4, y + 29, 56, 1, "a3")
+    markise(h, x0 + 3, y + 1, 58, 8, ("t7", "t0"), 5)
+    h.r(x0 + 64, y + 14, 9, 30, "t6")                                          # schmale Tür
+    h.r(x0 + 65, y + 15, 7, 29, "t7")
+    h.r(x0 + 66, y + 17, 5, 7, "x1")
+    h.p(x0 + 66, y + 30, "t0")
+    flachdach(h, x0 - 3, y - 16, x1 - x0 + 6, 14, ("t8", "t7", "t6", "u1"), "t0", ("t1", "t1"))
+    for x in (x0 + 18, x0 + 54):
+        h.r(x, y - 18, 3, 10, "a2")
+    k = B(h.w, h.h)                                                             # Wurst im Brötchen
+    cx = x0 + 37
+    k.maske(k.ellipse(cx - 24, y - 24, 9, 8) | k.ellipse(cx + 24, y - 24, 9, 8) | k.rm(cx - 24, y - 32, 49, 17), "h3")
+    k.maske(k.da & k.rm(0, y - 32, k.w, 7), "h4")
+    k.maske(k.da & k.rm(0, y - 19, k.w, 5), "h2")
+    k.maske(k.ellipse(cx - 29, y - 27, 7, 5.5) | k.ellipse(cx + 29, y - 27, 7, 5.5) | k.rm(cx - 29, y - 32, 59, 11), "t7")
+    k.maske(k.ellipse(cx - 29, y - 29, 6, 3) | k.rm(cx - 29, y - 31, 58, 3), "t8")
+    k.maske((k.ellipse(cx - 24, y - 20, 9, 6) | k.ellipse(cx + 24, y - 20, 9, 6) | k.rm(cx - 24, y - 23, 49, 9)), "h3")
+    k.r(cx - 26, y - 23, 53, 2, "h4")
+    k.maske(k.da & k.rm(0, y - 17, k.w, 5), "h2")
+    for i in range(-26, 27):
+        yy = y - 27 + round(1.6 * math.sin(i * .75))
+        k.r(cx + i, yy, 1, 2, "x1")
+    k.umriss("u1")
+    h.drauf(k)
+    lichterkette(h, x0, x1 - 1, y - 1, 5, ("x3", "x0"))
+    h.umriss()
+    b.drauf(h)
+    for i in range(4):
+        hocker(b, x0 + 13 + i * 13, u + 5)
+    q = B(b.w, b.h)                                                              # Tisch mit Schirm
+    tx = 118
+    q.r(tx, 48, 2, 46, "t1")
+    q.r(tx - 13, 78, 28, 4, "t0")
+    q.r(tx - 13, 81, 28, 1, "t2")
+    q.r(tx - 5, 93, 12, 3, "a2")
+    q.r(tx - 8, 73, 5, 5, "t7")
+    q.r(tx - 6, 70, 1, 3, "t0")
+    q.r(tx + 5, 75, 7, 3, "h3")
+    schirm = q.ellipse(tx + .5, 58, 22, 17) & q.rm(0, 0, q.w, 58)
+    for i in range(6):
+        q.maske(schirm & q.vieleck([(tx + .5, 40), (tx - 22 + i * 7.5, 60), (tx - 14.5 + i * 7.5, 60)]), ("t7", "t13")[i % 2])
+    q.maske(schirm & q.rm(0, 56, q.w, 2), "t6")
+    q.maske(schirm & ~q.da, "t7")
+    q.r(tx, 38, 2, 4, "t13")
+    q.umriss("u1")
+    b.sch |= b.ellipse(tx + 5, 95, 19, 4)
+    b.drauf(q)
+    hocker(b, tx - 13, u + 5, "t13")
+    hocker(b, tx + 15, u + 5, "t13")
     return b
 
 
