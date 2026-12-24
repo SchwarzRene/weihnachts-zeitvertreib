@@ -32,6 +32,7 @@ import { bandeBietet, depotAufloesen, depotSekunde, depotTag, depotwert, geschae
 import { faellig, mieteLaden, mieteTag } from './faellig.js';
 import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from './bauten.js';
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './geschichte.js';
+import { auftragKosten, listenZeiten } from './auftraege.js';
 import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit } from './befehle.js';
 import { druckSenden, fremdeBewegen, gebietRaus, gebietRein, netzRein, partieRein, sicht, sichtRein, spielername } from './netz.js';
 
@@ -207,7 +208,7 @@ export class Imperium {
       if (a.typ === 'mitfahren' && this.logistik.fahrzeuge?.has(a.fahrzeug)) f.auftrag = { typ: 'mitfahren', fahrzeug: a.fahrzeug };
       else if (a.typ === 'liste') {
         const schritte = (Array.isArray(a.schritte) ? a.schritte : []).slice(0, 40).map(schrittPruefen).filter(Boolean), art = ['runde', 'vorarbeiter'].includes(a.art) && f.art === 'laeufer' ? a.art : undefined;
-        if (schritte.length || art === 'vorarbeiter') f.auftrag = { typ: 'liste', ...(art && { art }), schritte, i: ganz(a.i, 0, schritte.length, 0), wiederholen: a.wiederholen === true, danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true, ...(MITTEL.includes(a.mittel) && { mittel: a.mittel }), ...(a.verteilt === true && { verteilt: true }), pause: zahl(a.pause, 0, 30 * TAG, 0) };
+        if (schritte.length || art === 'vorarbeiter') f.auftrag = { typ: 'liste', ...(art && { art }), schritte, i: ganz(a.i, 0, schritte.length, 0), wiederholen: a.wiederholen === true, danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true, ...(MITTEL.includes(a.mittel) && { mittel: a.mittel }), ...(a.verteilt === true && { verteilt: true }), pause: zahl(a.pause, 0, 30 * TAG, 0), ...listenZeiten(a, this.zeit) };
       } else { const b = auftragPruefen(this, f, a); if (typeof b !== 'string') f.auftrag = b; }
     }
   }
@@ -389,6 +390,7 @@ export class Imperium {
   befehl(typ, daten) { const r = befehl(this, typ, daten); return r?.text ? { ...r, text: einzahl(r.text) } : r; }
   moeglich(id) { const l = moeglich(this, id); for (const e of l) { e.text = einzahl(e.text); if (e.gesperrt) e.gesperrt = einzahl(e.gesperrt); } return l; }
   handlungenFuer(id) { return handlungenFuer(this, id); }
+  auftragKosten(figurId, auftrag) { return auftragKosten(this, figurId, auftrag); }
   taetigkeit(id) { return taetigkeit(this, id); }
   ausfuehren(figur, schritt) {
     const f = typeof figur === 'string' ? this.figuren.get(figur) : figur, st = schrittPruefen(schritt);
@@ -541,7 +543,7 @@ export class Imperium {
   stand() {
     const { zeit, konto, ich } = this, runden = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? rund(v, 4) : v])), bis = (t) => Math.max(0, Math.round(t - zeit));
     const person = (f) => ({ id: f.id, art: f.art, aussehen: f.aussehen, name: f.name, werte: runden(f.werte), merkmale: f.merkmale, erfahrung: rund(f.erfahrung), lohn: f.lohn, ...(f.vermerk && { vermerk: f.vermerk }) });
-    const auftrag = (a) => { const { nachrichten, vorher, pauseBis, geschafft, ...rest } = a; return rest; };
+    const auftrag = (a) => { const { nachrichten, vorher, geschafft, ...rest } = a; return rest; };
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
       version: 2, miete: { ...this.miete }, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,

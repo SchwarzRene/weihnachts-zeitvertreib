@@ -282,10 +282,11 @@ export class Markt {
   lieferantBei(ort, karte = this.imperium.ich?.karte, sorte = null) { for (const [id, l] of Object.entries(LIEFERANTEN)) if (l.sorte && this.gibtEs(id) && l.ort === ort && l.karte === karte && (!istSorte(sorte) || l.sorte === sorte)) return id; return null; }
 
   /** Angebot, ohne zu kaufen. `preis` je Paket, `summe` für alles, `moeglich` = so viele gibt er dir. */
-  einkauf(id, menge = 1, { aufpreis = false } = {}) {
+  einkauf(id, menge = 1, { aufpreis = false, schon = 0 } = {}) {
     const l = wert(LIEFERANTEN, id);
     if (!l || !this.gibtEs(id)) return { preis: 0, summe: 0, moeglich: 0, text: 'Den kennt hier keiner.' };
-    const da = this.daHeute(id) ? this.#stand(id) : 0, reserve = aufpreis === true || this.beziehung[id] >= 40 ? 0 : l.max * RESERVE, frei = Math.floor(Math.max(0, da - reserve));
+    // `schon`: so viel ist gedanklich schon gekauft (Kostenvorschau für mehrere Einkäufe)
+    const da = this.daHeute(id) ? Math.max(0, this.#stand(id) - schon) : 0, reserve = aufpreis === true || this.beziehung[id] >= 40 ? 0 : l.max * RESERVE, frei = Math.floor(Math.max(0, da - reserve));
     const n = Math.min(frei, ganz(menge, 0, 1e6, 0)), mitte = (da - n / 2) / l.max, preis = rund(this.#stueckpreis(id, mitte) * (aufpreis === true ? AUFPREIS : 1), 1);
     const moeglich = n >= l.mindest ? n : 0;
     return { preis, summe: rund(preis * moeglich, 2), moeglich, text: moeglich ? '' : frei < l.mindest ? `${l.name}: gerade ausverkauft.` : `Unter ${l.mindest} Paketen lohnt sich das nicht.` };
