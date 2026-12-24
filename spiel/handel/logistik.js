@@ -2,7 +2,7 @@
 //
 // Das braucht die Logistik vom Imperium, sonst nichts:
 //   lesen:  konto { fahndung, ansehen, ware, bank, tag }, gunst { polizei, militaer } (> 0 wirkt), bauten, gebiete,
-//           figuren, ich, zufall() -> 0..1; bewohner.wirte { lokale, gesperrt(ort), anliefern(ort, menge) } (darf fehlen)
+//           figuren, ich, zufall() -> 0..1; bewohner.wirte { lokale, gesperrt(ort), anliefern(ort, menge, mix) -> { menge, geld, mix? }, wunsch?(ort) -> Sorte } (darf fehlen)
 //   lesen, darf fehlen: hitze (Map), einsatzstufe(viertel) -> 0..4, maxWare, jetzt() in ms (für die Ampeln), nacht (bool),
 //           fahren.auto { x, y }, fahren.autos (Map), spitzel.dienste [{ art, rest, ziel }], spitzel.weiss(thema, viertel)
 //   zahlen(betrag, 'bar'|'bank'|'beides') -> bool    bucht ab oder tut nichts
@@ -11,13 +11,19 @@
 //   fahndungPlus(n, grund), ansehenPlus(n)           n darf negativ sein
 //   zaehlen(typ, n)                                  Zielfortschritt: laster, geliefert, umgeleitet, lager, strassen
 //   darf fehlen: hitzePlus(viertel, n, grund), einsatzDa(x, y, streifeId), spitzel.dienstVerbraucht(dienst) -> bool,
-//           effekt({ typ: 'unfall', x, y }), festnehmen(figurId, grund), fahren.unfallAufnahme(autoId, streife)
-//   schreiben: konto.ware (lagerHolen, lagerBringen), bau.produktion, figur.auftrag, figur.imFahrzeug (Fahrzeug-id oder 'zug', auch bei `ich`), x/y der Mitfahrer,
+//           effekt({ typ: 'unfall' | 'hupe', x, y }), fremde (Map -> { figuren }), figur.k.quert (will gerade über die Straße), festnehmen(figurId, grund), fahren.unfallAufnahme(autoId, streife)
+//   schreiben: konto.ware und konto.sorten (lagerHolen, lagerBringen), bau.produktion, figur.auftrag, figur.imFahrzeug (Fahrzeug-id oder 'zug', auch bei `ich`), x/y der Mitfahrer,
 //           figur.ware (nur Verluste unterwegs), auto.verliehen, x, y, zustand (geliehene Autos aus fahren.autos)
 //
 // Das ruft das Imperium auf: tick, befehl, moeglich, stand, ankunft, entnehmen, einlagern, kundschaft, einsatz,
 // reise, reiseAbbrechen (ankunft kennt auch 'zug' und 'gueterbahnhof'). Von fahren.js: unfallMelden, unfallVorbei.
+//
+// Für Fußgänger: faehrtHier(x, y, sekunden) -> bool, zebras [{ x, y, w: Winkel der Straße, halb: halbe Fahrbahn }].
+//
+// Drei Sorten (waren.js): `was` ist eine Sorte, eine Mischung oder nur { gras?, lsd? }, dann ist der Rest Schnee.
+// Fehlt es, wird anteilig von allem genommen. Platz zählt nach Raum: Gras 2, Schnee 1, LSD 0,25.
 import { KARTEN, ampelPhase, strassenpunkt, strassenweg, viertelBei } from '../stadt/welt.js';
+import { ALLE_SORTEN, SORTEN, geben, istSorte, leer, menge as summe, mischung, mixText, nehmen, raumVon, sortenLaden } from './waren.js';
 
 export const FAHRZEUGE = {
   lieferwagen: { name: 'Lieferwagen', stufe: 1, preis: 2500, platz: 40, tempo: 140, auffaellig: 0.4, spuren: 1, fund: 0.7 },
@@ -35,8 +41,8 @@ const TEMPO = { bus: 100, auto: 150, streife: 120, militaer: 105 };
 const VERFOLGUNG = 176;
 const STRASSENTEMPO = { schnell: 1.6, haupt: 1, neben: 0.85, feld: 0.6 };
 
-export const LAGERPLATZ = { lager: [150, 350, 700], hotel: [40, 70, 100], laden: [20, 35, 50], landebahn: [600, 600, 600] };
-const LAGERTARNUNG = { lager: [1, 0.85, 0.7], hotel: [0.55, 0.5, 0.45], laden: [0.6, 0.55, 0.5], landebahn: [0.4, 0.4, 0.4] };
+export const LAGERPLATZ = { lager: [150, 350, 700], hotel: [40, 70, 100], laden: [20, 35, 50], landebahn: [600, 600, 600], labor: [60, 120, 200] };
+const LAGERTARNUNG = { lager: [1, 0.85, 0.7], hotel: [0.55, 0.5, 0.45], laden: [0.6, 0.55, 0.5], landebahn: [0.4, 0.4, 0.4], labor: [0.8, 0.7, 0.6] };
 const BESCHLAGNAHMT = [0.7, 0.55, 0.4];
 export const STRASSENPREIS = [3000, 8000, 20000];
 
@@ -49,6 +55,9 @@ const MAX_FAHRZEUGE = 22;
 const UMKREIS = 2600;               // so weit reicht das Revier einer Wache und der Verkehr um den Spieler herum
 const MAX_FAHRPLAENE = 12;
 const LADEZEIT = 3;
+const BREMSE = 260;                  // so sanft wird vor Leuten und Hindernissen gebremst (px/s²)
+const KRIECHEN = 28;
+const GEDULD = 25;                   // so lange steht ein Wagen höchstens ohne Fortschritt, außer an der Schranke
 const DURCHSUCHUNG_AB = 80;
 const BESUCHSPAUSE = 110;
 const KARTE = 'stadt';
@@ -57,6 +66,7 @@ let ORDNUNG = null;
 const WEGE = new Map();              // Routen zwischen Zielknoten: Verkehr und Streifen fahren immer wieder dieselben
 const MAX_WEGE = 5000;
 const ANKUNFTSORTE = ['bootssteg', 'flugplatz', 'gueterbahnhof', 'bootssteg_2', 'bootssteg_3'];
+const GERUCH = { gras: 1.35, schnee: 1, lsd: 0.12 };   // wie leicht eine Sorte bei einer Kontrolle auffällt
 const FAHRKARTE = 5;
 const FRACHT_MAX = 300;
 // Wie sehr ein Laster im Viertel auffällt
@@ -80,6 +90,49 @@ const liste = (l) => (Array.isArray(l) ? l : []);
 const ja = (text, mehr) => ({ ok: true, text, ...mehr });
 const nein = (text) => ({ ok: false, text });
 const dollar = (n) => `${Math.round(n).toLocaleString('de-DE')} $`;
+const sorteOder = (x) => (istSorte(x) ? x : null);
+const anzahl = (mix) => Math.round(summe(mix) * 1e4) / 1e4;
+const behaelter = (mix) => ({ ware: anzahl(mix), sorten: { gras: mix.gras, lsd: mix.lsd } });
+const wareText = (mix) => (mix.gras >= 1 || mix.lsd >= 1 ? mixText(mix) : `${anzahl(mix)} Ware`);
+const einzeln = (mix) => { const da = ALLE_SORTEN.filter((a) => mix[a] >= 1); return da.length > 1 ? da : []; };
+// Der auffälligste Geruch entscheidet, LSD neben Gras hilft also nicht.
+const geruch = (mix) => Math.max(0, ...ALLE_SORTEN.filter((a) => mix[a] > 0).map((a) => GERUCH[a]));
+
+// So viel davon, wie in `raum` passt: anteilig, die letzten Lücken mit dem, was noch hineingeht
+function passend(mix, raum) {
+  raum = Math.max(0, raum) + 1e-6;
+  if (raumVon(mix) <= raum) return mix;
+  let n = Math.floor(anzahl(mix) * raum / raumVon(mix));
+  let teil;
+  do teil = nehmen(behaelter(mix), n--); while (raumVon(teil) > raum);
+  for (const a of ALLE_SORTEN) teil[a] += klemme(Math.floor((raum - raumVon(teil)) / SORTEN[a].platz), 0, Math.floor(mix[a] - teil[a]));
+  return teil;
+}
+
+// Welche Pakete mit `n` und `was` gemeint sind
+function gemeint(n, was) {
+  if (istSorte(was)) return { ...leer(), [was]: n };
+  const mix = Object.fromEntries(ALLE_SORTEN.map((a) => [a, zahl(objekt(was)[a], 0, 1e6, 0)]));
+  if (anzahl(mix) > n) return nehmen(behaelter(mix), n);
+  mix.schnee = n - mix.gras - mix.lsd;
+  return mix;
+}
+
+// Nimmt höchstens `n` ganze Pakete heraus, die auch in `raum` passen. Liefert die Mischung.
+function heraus(x, n, was = null, raum = Infinity, feld = 'ware') {
+  const da = mischung(x, feld);
+  n = Math.floor(Math.min(n, istSorte(was) ? da[was] : anzahl(da)));
+  if (!(n > 0)) return leer();
+  let mix;
+  if (was && typeof was === 'object') {
+    mix = gemeint(n, was);
+    for (const a of ALLE_SORTEN) mix[a] = Math.min(mix[a], da[a]);
+  } else mix = nehmen(behaelter(da), n, was);
+  mix = passend(mix, raum);
+  for (const a of ALLE_SORTEN) if (mix[a]) nehmen(x, mix[a], a, feld);
+  return mix;
+}
+
 const inStadt = (p) => (p?.karte ?? KARTE) === KARTE;
 const wagenart = (f) => FAHRZEUGE[f.art] ?? (f.reise || f.unfall ? (f.art === 'bus' ? REISEBUS : REISEWAGEN) : null);
 // Ziele für Verkehr und Streifen: höchstens eines je 600 px, dann lohnt es sich, die Routen zu merken
@@ -241,6 +294,7 @@ export class Logistik {
     this.verdacht = new Map();
     this.bestand = new Map();
     this.wartend = new Map();        // Ware, die am Ankunftsort liegt
+    this.sorten = new Map();         // Platz oder Ankunftsort -> { gras?, lsd? }, der Rest von bestand und wartend ist Schnee
     this.fahrplaene = [];
     this.durchsuchung = null;        // { platz, rest, streife, phase: 'unterwegs'|'laeuft', alter, bekannt }
     this.einsaetze = [];             // [{ x, y, rest, anzahl, gemeldet }]
@@ -248,11 +302,11 @@ export class Logistik {
     this.bekannteSperren = [];       // was der Spieler davon weiß, kann veraltet sein
     this.reisen = new Map();         // id -> { figur, mittel, zustand: 'wartet'|'faehrt'|'unfall'|'da', fahrzeug, ziel }
     this.unfaelle = new Map();       // id -> { x, y, rest, phase: 'offen'|'aufnahme'|'fertig', fahrzeug|auto, gruende, bekannt, verhalten }
-    this.verstecke = new Map();      // vom Fahrer versteckte oder weggetragene Ware: id -> { x, y, ware, bis, nach, ab }
+    this.verstecke = new Map();      // vom Fahrer versteckte oder weggetragene Ware: id -> { x, y, ware, sorten?, bis, nach, ab }
     this.strecke = STRECKE;
     this.zug = { x: 0, y: 0, winkel: 0, haelt: null, richtung: 1, wagen: WAGEN.map((art) => ({ art, x: 0, y: 0, winkel: 0 })) };
     this.schranken = this.strecke.schranken.map((b) => ({ x: b.x, y: b.y, zu: false }));
-    this.fracht = [];                // [{ id, von, nach, menge, zustand: 'wartet'|'faehrt'|'pruefung', warnung }]
+    this.fracht = [];                // [{ id, von, nach, menge, mengeSorten?, zustand: 'wartet'|'faehrt'|'pruefung', warnung }]
     this.lademeisterBis = 0;
     this.bahnraub = null;            // { bande, rest }
     this.bahnraubAb = 60;
@@ -260,6 +314,7 @@ export class Logistik {
     this.heimkehrer = [];            // nach dem Laden: wer beim Speichern noch im Wagen saß
     this.bilanz = { rein: 0, erzeugt: 0, raus: 0, verloren: 0, geliefert: 0, kontrollen: 0, erwischt: 0, durchsuchungen: 0, ueberfaelle: 0, kosten: 0 };
     this.zeit = 0;
+    this.zebras = ZEBRAS;
     this.tag = null;
     this.haeufung = new Map();
     this.besuchtBis = new Map();     // wann wieder eine Streife vor diesem Gebäude steht, sonst lösen sich mehrere Wachen dort ab
@@ -357,11 +412,12 @@ export class Logistik {
     return Math.round((250 + f.ladung * 9) * faktor * (1 - 0.003 * zahl(this.imp.konto.ansehen, 0, 100, 0)) / 10) * 10;
   }
 
-  ankunft(ort, menge) {
+  ankunft(ort, menge, was = null) {
     menge = Math.floor(zahl(menge, 0, 5000, 0));
+    const mix = gemeint(menge, was);
     if (ort === 'zug') {                       // aus dem Umland oder Hochland, kommt mit dem nächsten Zug an den Güterbahnhof
       if (!this.#lagerIds().length) return false;
-      if (menge > 0) this.fracht.push({ id: `z${this.naechsteId++}`, von: 'umland', nach: 'gueterbahnhof', menge, zustand: 'wartet', warnung: null });
+      if (menge > 0) this.#frachtNeu('umland', 'gueterbahnhof', mix);
       this.bilanz.rein += menge;
       return true;
     }
@@ -371,58 +427,76 @@ export class Logistik {
     if (!landebahn && !this.#lagerIds().length) return false;
     if (menge <= 0) return true;
     this.bilanz.rein += menge;
+    const da = behaelter(mix);
     if (landebahn && !(this.imp.gunst?.militaer > 0)) {
-      const weg = Math.ceil(menge / 2);
-      menge -= weg;
-      this.bilanz.verloren += weg;
-      this.imp.melden(`Ohne Gunst beim Militär: ${weg} Ware auf dem Weg zu deiner Landebahn abgefangen.`, 'schlecht');
+      const weg = nehmen(da, Math.ceil(menge / 2));
+      this.bilanz.verloren += anzahl(weg);
+      this.imp.melden(`Ohne Gunst beim Militär: ${wareText(weg)} auf dem Weg zu deiner Landebahn abgefangen.`, 'schlecht');
     }
-    this.#lege(nachPlatz, menge);
-    this.imp.melden(`${menge} Ware liegt bereit: ${this.name(nachPlatz)}. Schick einen Laster.`, 'info');
+    const rest = mischung(da);
+    this.#lege(nachPlatz, rest);
+    this.imp.melden(`${wareText(rest)} liegt bereit: ${this.name(nachPlatz)}. Schick einen Laster.`, 'info');
     return true;
   }
 
-  entnehmen(platz, menge) {
-    if (!this.eigener(platz)) return this.#ausladen(platz, menge);
-    const n = Math.min(this.vorrat(platz), Math.floor(zahl(menge, 0, 1e6, 0)));
-    if (n > 0) {
-      this.#lege(platz, -n);
-      this.bilanz.raus += n;
-    }
-    return n;
+  /** Liefert die Zahl der Pakete. Mit `nach` (Figur, konto) landet dort gleich die richtige Mischung. */
+  entnehmen(platz, menge, was = null, nach = null) {
+    menge = zahl(menge, 0, 1e6, 0);
+    const mix = this.eigener(platz) ? this.#nimm(platz, menge, was) : this.#ausladen(platz, menge, was);
+    if (this.eigener(platz)) this.bilanz.raus += anzahl(mix);
+    if (nach) geben(nach, mix);
+    return anzahl(mix);
   }
 
   // Aus einem verunglückten Wagen oder einem Versteck am Straßenrand: für den Spieler, eigene Leute und Räuber.
-  #ausladen(id, menge) {
+  #ausladen(id, menge, was = null, raum = Infinity) {
     const f = typeof id === 'string' ? this.fahrzeuge.get(id) : null;
     const v = typeof id === 'string' ? this.verstecke.get(id) : null;
-    if (!v && !(f?.unfall && this.unfaelle.get(id)?.phase !== 'aufnahme')) return 0;
-    const n = Math.min(v ? v.ware : f.ladung, Math.floor(zahl(menge, 0, 1e6, 0)));
-    if (n <= 0) return 0;
-    if (!v) this.#entlade(f, n);
-    else if (!(v.ware -= n)) this.verstecke.delete(id);
-    if (v || !f.reise) this.bilanz.raus += n;
-    return n;
+    if (!v && !(f?.unfall && this.unfaelle.get(id)?.phase !== 'aufnahme')) return leer();
+    const mix = v ? heraus(v, menge, was, raum) : this.#entlade(f, menge, was, raum);
+    if (v && !v.ware) this.verstecke.delete(id);
+    if (v || !f.reise) this.bilanz.raus += anzahl(mix);
+    return mix;
   }
 
-  #entlade(f, n) {
-    f.ladung -= n;
+  // Was aus dem Wagen verschwindet, hat auch der Mitfahrer nicht mehr in der Tasche.
+  #entlade(f, n, was = null, raum = Infinity) {
+    const mix = heraus(f, n, was, raum, 'ladung');
     const p = this.#reisender(f);
-    if (p) p.ware = Math.max(0, zahl(p.ware, 0, 1e6, 0) - n);
+    if (p) {
+      const uebrig = Math.max(0, zahl(p.ware, 0, 1e6, 0) - anzahl(mix));
+      for (const a of ALLE_SORTEN) if (mix[a]) nehmen(p, mix[a], a);
+      p.ware = Math.min(p.ware, uebrig);
+    }
+    return mix;
   }
 
   #reisender(f) { return (f.reise && this.imp.figuren.get(this.reisen.get(f.reise)?.figur)) || null; }
 
-  einlagern(platz, menge) {
-    const n = Math.min(this.eigener(platz) ? this.frei(platz) : 0, Math.floor(zahl(menge, 0, 1e6, 0)));
+  /** Liefert die Zahl der Pakete, die hineinpassen. Mit `von` (Figur, konto) wird dort die passende Mischung abgebucht. */
+  einlagern(platz, menge, was = null, von = null) {
+    if (!this.eigener(platz)) return 0;
+    menge = Math.floor(zahl(menge, 0, 1e6, 0));
+    const mix = von ? heraus(von, menge, was, this.#raum(platz)) : passend(gemeint(menge, was), this.#raum(platz));
+    const n = anzahl(mix);
     if (n > 0) {
-      this.#lege(platz, n);
+      this.#lege(platz, mix);
       this.bilanz.rein += n;
     }
     return n;
   }
 
-  vorrat(ort) { return (ANKUNFTSORTE.includes(ort) ? this.wartend : this.bestand).get(ort) ?? 0; }
+  anliefern(platz, menge, was, von) { return this.einlagern(platz, menge, was, von); }
+
+  vorrat(ort, sorte = null) {
+    const n = this.#topf(ort).get(ort) ?? 0;
+    return istSorte(sorte) ? Math.floor(this.mischungVon(ort)[sorte] + 1e-6) : n;
+  }
+
+  /** { gras, schnee, lsd } auf einem Bauplatz oder an einem Ankunftsort */
+  mischungVon(ort) { return mischung({ ware: this.#topf(ort).get(ort), sorten: this.sorten.get(ort) }); }
+
+  #topf(ort) { return ANKUNFTSORTE.includes(ort) ? this.wartend : this.bestand; }
 
   // Ein Lokal, dessen Wirt gerade Ware von uns nimmt (wirte.js)
   #wirt(ort) {
@@ -434,13 +508,18 @@ export class Logistik {
   #beliefert() { return [...LOKALE.keys()].filter((id) => this.#wirt(id)); }
   #istZiel(ort) { return this.#istQuelle(ort) || !!this.#wirt(ort); }
 
-  frei(ort) {
+  // Was der Wirt haben will; ohne Wunsch nimmt er alles.
+  #wunsch(ort) { return LOKALE.has(ort) ? sorteOder(this.imp.bewohner?.wirte?.wunsch?.(ort)) : null; }
+
+  #raum(ort) { return ANKUNFTSORTE.includes(ort) ? Infinity : Math.max(0, this.kapazitaet(ort) - raumVon(this.mischungVon(ort))); }
+
+  /** So viele Pakete passen noch hinein, ohne Sorte in Schnee gerechnet. */
+  frei(ort, sorte = null) {
     if (LOKALE.has(ort)) {
       const l = this.#wirt(ort);
       return l ? Math.max(0, Math.floor(zahl(l.ort?.platz, 0, 1e4, 0) - zahl(l.bestand, 0, 1e4, 0))) : 0;
     }
-    if (ANKUNFTSORTE.includes(ort)) return Infinity;
-    return Math.max(0, this.kapazitaet(ort) - this.vorrat(ort));
+    return Math.floor(this.#raum(ort) / SORTEN[sorteOder(sorte) ?? 'schnee'].platz + 1e-6);
   }
 
   name(ort) {
@@ -477,6 +556,7 @@ export class Logistik {
       this.langsam = 0;
     }
     this.#zugTakt(dt);
+    this.#umschau(dt);
     for (const f of [...this.fahrzeuge.values()]) {
       if (!this.fahrzeuge.has(f.id)) continue;
       if (staatlich(f)) this.#streifeTakt(f, dt);
@@ -499,6 +579,7 @@ export class Logistik {
     for (const [platz, menge] of this.bestand) {
       if (this.eigener(platz)) continue;
       this.bestand.delete(platz);
+      this.sorten.delete(platz);
       if (menge > 0) {
         this.bilanz.verloren += menge;
         this.imp.melden(`Das Gebäude gehört dir nicht mehr: ${menge} Ware ist weg.`, 'schlecht');
@@ -546,7 +627,7 @@ export class Logistik {
       const fertig = Math.min(this.frei(platz), Math.floor(bau.produktionRest));
       bau.produktionRest -= fertig;
       if (fertig) {
-        this.#lege(platz, fertig);
+        this.#lege(platz, { schnee: fertig });
         this.bilanz.erzeugt += fertig;
       }
       this.#verdaechtig(platz, dt * (0.1 + 0.05 * leute));
@@ -700,8 +781,13 @@ export class Logistik {
     if (halt) {
       soll = 0;
       f.stau = 0;
-    } else if (!frei) soll = this.#ruecksicht(f, soll, dt);
-    f.tempo = soll < f.tempo ? Math.max(soll, f.tempo - (halt ? 700 : 320) * dt) : Math.min(soll, f.tempo + 130 * dt);
+    } else if (!frei) {
+      f.steht = f.tempo < 1 ? (f.steht ?? 0) + dt : 0;
+      if (f.steht > GEDULD) f.los = this.zeit + 4;
+      if (!(f.los > this.zeit)) soll = this.#ruecksicht(f, soll, dt);
+    }
+    if (soll > 0) soll = this.#achtung(f, soll, dt, frei);
+    f.tempo = soll < f.tempo ? Math.max(soll, f.tempo - (halt ? 700 : soll < f.tempo - 60 ? 520 : 320) * dt) : Math.min(soll, f.tempo + 130 * dt);
     let weit = f.tempo * dt;
     while (weit > 0 && f.route.length) {
       const p = f.route[0];
@@ -760,7 +846,7 @@ export class Logistik {
     // An Unfällen wird gegafft: Stau
     for (const u of this.unfaelle.values()) if (abstand(u, f) < 240) ergebnis = soll * 0.3;
     for (const o of this.fahrzeuge.values()) {
-      if (o === f || o.spur > 14) continue;
+      if (o === f || o.spur > 14 || o.unfall) continue;       // Unfallwagen: siehe achtung
       const dx = o.x - f.x;
       const dy = o.y - f.y;
       if (dx > 130 || dx < -130 || dy > 130 || dy < -130) continue;
@@ -779,19 +865,188 @@ export class Logistik {
         if (seite < 24 || (entgegen > 0 && o.nr < f.nr)) ergebnis = 0;
       }
     }
-    for (const o of [this.imp.fahren?.auto, this.imp.ich]) {
-      if (!Number.isFinite(o?.x) || !inStadt(o)) continue;
-      const dx = o.x - f.x;
-      const dy = o.y - f.y;
-      const voraus = dx * f.zx + dy * f.zy;
-      if (voraus > 0 && voraus < 85 && Math.abs(dx * f.zy - dy * f.zx) < 26) ergebnis = 0;
-    }
     f.stau = ergebnis < 5 ? f.stau + dt : 0;
     if (f.stau > (schlange ? 15 : 4)) {           // Verklemmung an der Kreuzung lösen
       f.stau = 0;
       f.frei = 1.5;
     }
     return ergebnis;
+  }
+
+  // Einmal je Takt: wer zu Fuß auf der Straße sein kann, was im Weg steht, und wie schnell sich beides bewegt.
+  #umschau(dt) {
+    const vermerken = (o, auto) => {
+      if (!Number.isFinite(o?.x) || !Number.isFinite(o.y) || !inStadt(o)) return;
+      let m = this.#gemerkt.get(o);
+      if (!m) this.#gemerkt.set(o, m = { x: o.x, y: o.y, vx: 0, vy: 0, auto });
+      const weit = Math.abs(o.x - m.x) + Math.abs(o.y - m.y);
+      m.vx = weit < 60 ? (o.x - m.x) / dt : 0;
+      m.vy = weit < 60 ? (o.y - m.y) / dt : 0;
+      m.x = o.x;
+      m.y = o.y;
+      m.ich = o === this.imp.ich;
+      m.quert = o.k?.quert === true || o.quert === true;
+      this.#imWeg.push(m);
+    };
+    this.#imWeg.length = 0;
+    const am = this.imp.fahren?.auto;
+    if (am) vermerken(am, true);
+    else if (!this.imp.ich?.imFahrzeug) vermerken(this.imp.ich, false);
+    for (const p of this.imp.figuren?.values() ?? []) if (!p.imFahrzeug && !p.drinnen) vermerken(p, false);
+    for (const g of this.imp.fremde?.values?.() ?? []) for (const p of liste(g?.figuren)) if (!p.imAuto) vermerken(p, false);
+    for (const a of this.imp.fahren?.autos?.values?.() ?? []) if (a !== am && !a.verliehen) vermerken(a, true);
+    for (const f of this.fahrzeuge.values()) if (f.unfall) vermerken(f, true);
+  }
+
+  #imWeg = [];
+  #gemerkt = new WeakMap();
+  #fahrweise = new WeakMap();        // je Wagen: wart, runden, kriechBis, zebras
+
+  // Wo der Punkt am Weg des Wagens liegt: wie weit voraus und wie weit rechts davon. Folgt auch Kurven.
+  #amWeg(f, x, y, weit, breit) {
+    let ax = f.mx;
+    let ay = f.my;
+    let vor = 0;
+    for (let i = 0; i <= f.route.length && vor < weit; i++) {
+      const p = f.route[i];
+      if (!p && i) return null;
+      const dx = p ? p.x - ax : f.zx;
+      const dy = p ? p.y - ay : f.zy;
+      const l = Math.sqrt(dx * dx + dy * dy);
+      if (l < 0.5) continue;
+      const ux = dx / l;
+      const uy = dy / l;
+      const t = (x - ax) * ux + (y - ay) * uy;
+      const rechts = (y - ay) * ux - (x - ax) * uy;
+      if (t > 0 && t <= (p ? l + 12 : weit) && Math.abs(rechts) < breit) return vor + t < weit ? { voraus: vor + t, rechts } : null;
+      if (!p) return null;
+      vor += l;
+      ax = p.x;
+      ay = p.y;
+    }
+    return null;
+  }
+
+  // Leute, Spieler, stehende und fremde Wagen: sanft anhalten. Geht es nicht weiter, hupen und langsam drum herum.
+  #achtung(f, soll, dt, eilig) {
+    let w = this.#fahrweise.get(f);
+    if (!w) this.#fahrweise.set(f, w = { wart: 0, runden: 0, ruhig: 0, kriechBis: 0, zebras: null });
+    if (f.los > this.zeit) Object.assign(w, { kriechBis: f.los, runden: 2 });
+    const kriecht = this.zeit < w.kriechBis;
+    const weit = 95 + Math.max(f.tempo, 40) ** 2 / (2 * BREMSE);
+    let ziel = soll;
+    let grund = null;
+    for (const m of this.#imWeg) {
+      const dx = m.x - f.mx;
+      const dy = m.y - f.my;
+      if (dx > weit || dx < -weit || dy > weit || dy < -weit || (dx === 0 && dy === 0)) continue;
+      const breit = m.auto ? 30 : 29;
+      let o = this.#amWeg(f, m.x, m.y, weit, breit + 40);
+      if (!o) continue;
+      const seite = Math.abs(o.rechts - (kriecht ? f.aus ?? 0 : 0));
+      if (seite >= breit) {
+        // Läuft gleich vor den Wagen?
+        if (eilig || kriecht || m.auto || Math.abs(m.vx) + Math.abs(m.vy) < 15) continue;
+        const t = Math.min(0.8, o.voraus / Math.max(60, f.tempo));
+        const p = this.#amWeg(f, m.x + m.vx * t, m.y + m.vy * t, weit, breit);
+        if (!p) continue;
+        o = p;
+      }
+      const luecke = o.voraus - (m.auto ? 88 : 66);
+      const mit = m.auto ? Math.max(0, m.vx * f.zx + m.vy * f.zy) : 0;      // vor uns her fahren ist kein Hindernis
+      let v = luecke > 0 ? Math.sqrt(2 * BREMSE * luecke + mit * mit) : luecke > -20 ? mit : 0;
+      if (kriecht && (w.runden > 1 || o.voraus > 56)) v = Math.max(v, KRIECHEN);
+      if (v < ziel) {
+        ziel = v;
+        grund = { ...o, auto: m.auto };
+      }
+    }
+    if (!eilig && !kriecht) {
+      const v = this.#zebraTempo(f, w, weit);
+      if (v < ziel) {
+        ziel = v;
+        grund = { zebra: true };
+      }
+    }
+    if (grund && f.tempo < 6 && ziel < 6) {
+      w.wart += dt;
+      if (w.wart > (eilig ? 1.2 : grund.auto ? 2 : 6)) {
+        Object.assign(w, { wart: 0, kriechBis: this.zeit + 6, runden: w.runden + 1 });
+        w.aus = grund.zebra ? 0 : klemme(grund.rechts > 0 ? grund.rechts - 34 : grund.rechts + 34, -36, 36);
+        if (!grund.auto) this.imp.effekt?.({ typ: 'hupe', x: Math.round(f.x), y: Math.round(f.y) });
+      }
+    }
+    w.ruhig = grund ? 0 : w.ruhig + dt;
+    if (w.ruhig > 1.5) Object.assign(w, { wart: 0, runden: 0, aus: 0 });
+    const aus = kriecht || (w.aus && f.tempo > 1) ? w.aus ?? 0 : 0;
+    f.aus = (f.aus ?? 0) + klemme(aus - (f.aus ?? 0), -45 * dt, 45 * dt);
+    // Blaulicht von hinten: rechts ran
+    if (!eilig && !kriecht && f.tempo > 0) {
+      for (const s of this.fahrzeuge.values()) {
+        if (!s.blaulicht || s === f || s.tempo < 20 || s.zx * f.zx + s.zy * f.zy < 0.6) continue;
+        const hinten = (f.mx - s.mx) * f.zx + (f.my - s.my) * f.zy;
+        if (hinten <= 0 || hinten > 280 || Math.abs((f.mx - s.mx) * f.zy - (f.my - s.my) * f.zx) > 60) continue;
+        ziel = Math.min(ziel, 45);
+        f.aus = Math.min(24, f.aus + 90 * dt);
+      }
+    }
+    return ziel;
+  }
+
+  #zebraTempo(f, w, weit) {
+    if (!w.zebras || this.langsam === 0) w.zebras = ZEBRAS.filter((z) => Math.abs(z.x - f.mx) < 420 && Math.abs(z.y - f.my) < 420);
+    let ziel = Infinity;
+    for (const z of w.zebras) {
+      if (Math.abs(z.x - f.mx) > weit + 40 || Math.abs(z.y - f.my) > weit + 40) continue;
+      const o = this.#amWeg(f, z.x, z.y, weit + 20, z.halb);
+      if (!o) continue;
+      const luecke = o.voraus - 72;
+      if (luecke < -22) continue;                                                        // schon drauf: durchfahren
+      if (f.tempo ** 2 > 2 * 420 * Math.max(luecke + 12, 1) && f.tempo > 60) continue;        // zu spät zum Anhalten
+      if (this.#wartetWer(z, f)) ziel = Math.min(ziel, Math.sqrt(2 * BREMSE * Math.max(0, luecke)));
+    }
+    return ziel;
+  }
+
+  // Am Bordstein zählt nur, wer hinüber will; auf dem Streifen jeder, der noch nicht an uns vorbei ist.
+  #wartetWer(z, f) {
+    const c = Math.cos(z.w);
+    const s = Math.sin(z.w);
+    for (const m of this.#imWeg) {
+      if (m.auto) continue;
+      const dx = m.x - z.x;
+      const dy = m.y - z.y;
+      if (dx > 150 || dx < -150 || dy > 150 || dy < -150 || Math.abs(dx * c + dy * s) > 44) continue;
+      const quer = dy * c - dx * s;
+      const steht = Math.abs(m.vx) + Math.abs(m.vy) < 8;
+      if (Math.abs(quer) > z.halb - 4) {
+        if (Math.abs(quer) < z.halb + 46 && (m.quert || (m.ich && steht))) return true;
+        continue;
+      }
+      const spur = (f.my - z.y) * c - (f.mx - z.x) * s;
+      const weg = (m.vy * c - m.vx * s) * (quer - spur);
+      if (Math.abs(quer - spur) < 34 || weg <= 0) return true;
+    }
+    return false;
+  }
+
+  /** Fährt in den nächsten `sekunden` ein Wagen über diesen Punkt? Stehende zählen nur mit dem Stück vor der Haube. */
+  faehrtHier(x, y, sekunden = 2) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const zeit = zahl(sekunden, 0, 20, 2);
+    for (const f of this.fahrzeuge.values()) {
+      if (f.unfall || (f.zustand !== 'faehrt' && f.zustand !== 'flucht' && !f.gesteuert)) continue;
+      const weit = 62 + f.tempo * zeit;
+      if (Math.abs(x - f.mx) > weit || Math.abs(y - f.my) > weit) continue;
+      if (abstand({ x, y }, f) < 40 || this.#amWeg(f, x, y, weit, 32)) return true;
+    }
+    const a = this.imp.fahren?.auto;
+    const m = a && inStadt(a) && this.#gemerkt.get(a);
+    if (!m) return false;
+    const v = Math.hypot(m.vx, m.vy);
+    if (v < 8) return Math.hypot(x - m.x, y - m.y) < 45;
+    const voraus = ((x - m.x) * m.vx + (y - m.y) * m.vy) / v;
+    return voraus > -45 && voraus < 62 + v * zeit && Math.abs((x - m.x) * m.vy - (y - m.y) * m.vx) / v < 36;
   }
 
   #roteAmpel(f) {
@@ -814,15 +1069,20 @@ export class Logistik {
     const weich = Math.min(1, dt * 9);
     f.hx += (f.zx - f.hx) * weich;
     f.hy += (f.zy - f.hy) * weich;
-    f.x = f.mx - f.hy * f.spur;
-    f.y = f.my + f.hx * f.spur;
+    if (steht && f.aus) f.aus = 0;
+    const seite = f.spur + (f.aus ?? 0);
+    f.x = f.mx - f.hy * seite;
+    f.y = f.my + f.hx * seite;
     f.richtung = Math.abs(f.zx) >= Math.abs(f.zy) ? (f.zx >= 0 ? 'rechts' : 'links') : f.zy >= 0 ? 'unten' : 'oben';
     if (this.langsam === 0 || !f.viertel) f.viertel = this.#viertel(f);
     const mitfahrer = f.wache ? this.imp.figuren.get(f.wache) : this.#reisender(f);
     if (!mitfahrer) return;
     mitfahrer.x = f.x;
     mitfahrer.y = f.y;
-    if (f.reise) f.ladung = Math.floor(zahl(mitfahrer.ware, 0, 1e6, 0));
+    if (!f.reise) return;
+    f.ladung = Math.floor(zahl(mitfahrer.ware, 0, 1e6, 0));
+    if (mitfahrer.sorten) f.ladungSorten = { ...mitfahrer.sorten };
+    else if (f.ladungSorten) delete f.ladungSorten;
   }
 
   // ---------- Eigene Laster ----------
@@ -844,7 +1104,7 @@ export class Logistik {
       f.timer -= dt;
       if (f.timer <= 0) {
         f.timer = 2;
-        const ziel = this.#zielMitPlatz(f.auftrag);
+        const ziel = this.#zielMitPlatz(f.auftrag, f);
         if (ziel === f.auftrag?.nach) this.#beladen(f);
         else if (ziel) this.#schicken(f, ziel);
       }
@@ -918,12 +1178,14 @@ export class Logistik {
     const a = f.auftrag;
     if (!a) return this.#frei(f);
     if (a.phase === 'holen') {
-      let menge = this.#istQuelle(a.von) ? Math.min(this.vorrat(a.von), FAHRZEUGE[f.art].platz - f.ladung, a.menge) : 0;
-      if (LOKALE.has(a.nach)) menge = Math.min(menge, this.#bedarf(a));       // nichts spazieren fahren, was keiner nimmt
-      if (menge > 0) {
-        this.#lege(a.von, -menge);
-        f.ladung += menge;
-      }
+      const laden = (menge, sorte) => {
+        const mix = this.#nimm(a.von, menge, sorte, FAHRZEUGE[f.art].platz - raumVon(mischung(f, 'ladung')));
+        geben(f, mix, 'ladung');
+        return anzahl(mix);
+      };
+      let rest = this.#istQuelle(a.von) ? a.menge : 0;
+      if (!LOKALE.has(a.nach)) laden(rest, a.sorte);
+      else for (const ort of this.#runde(a)) rest -= laden(Math.min(rest, this.frei(ort)), a.sorte ?? this.#wunsch(ort));     // nichts spazieren fahren, was keiner nimmt
       if (!f.ladung) {
         if (!a.plan) this.imp.melden(`${this.name(a.von)}: nichts mehr da zum Laden.`, 'info');
         return this.#frei(f);
@@ -933,17 +1195,17 @@ export class Logistik {
       return undefined;
     }
     if (LOKALE.has(a.nach)) return this.#anliefern(f, a);
-    const menge = Math.min(f.ladung, this.frei(a.nach));
+    const mix = heraus(f, f.ladung, a.sorte, this.#raum(a.nach), 'ladung');
+    const menge = anzahl(mix);
     if (menge > 0) {
-      this.#lege(a.nach, menge);
-      f.ladung -= menge;
+      this.#lege(a.nach, mix);
       if (!ANKUNFTSORTE.includes(a.nach)) {
         this.bilanz.geliefert += menge;
         this.imp.zaehlen('geliefert', menge);
-        this.#fahrtVerdacht(f, a.nach, menge);
+        this.#fahrtVerdacht(f, a.nach, raumVon(mix));
       }
     }
-    if (!f.ladung) return this.#fahrtFertig(f);
+    if (!f.ladung || (a.sorte && mischung(f, 'ladung')[a.sorte] < 1)) return this.#fahrtFertig(f);
     if (f.grund !== 'voll') this.imp.melden(this.eigener(a.nach) ? `${this.name(a.nach)} ist voll, dein Laster wartet davor.` : 'Das Ziel gehört dir nicht mehr, dein Laster wartet.', 'schlecht');
     f.zustand = 'wartet';
     f.timer = 2;
@@ -957,18 +1219,23 @@ export class Logistik {
     this.#frei(f);
   }
 
-  // Was die Wirte auf dieser Fahrt zusammen nehmen
-  #bedarf(a) {
+  // Die Wirte, die auf dieser Fahrt etwas von der Ladung nehmen, der nächste zuerst
+  #runde(a) {
     const plan = this.fahrplaene.find((p) => p.id === a.plan);
-    return (plan?.nach ?? [a.nach]).filter((n) => LOKALE.has(n)).reduce((n, ort) => n + this.frei(ort), 0);
+    const passt = (ort) => { const w = this.#wunsch(ort); return !w || !a.sorte || w === a.sorte; };
+    return [...new Set([a.nach, ...(plan?.nach ?? [])])].filter((n) => LOKALE.has(n) && passt(n));
   }
 
   #anliefern(f, a) {
-    const r = this.imp.bewohner?.wirte?.anliefern?.(a.nach, f.ladung);
-    const menge = Math.floor(zahl(r?.menge, 0, f.ladung, 0));
+    const da = mischung(f, 'ladung');
+    const wunsch = this.#wunsch(a.nach);
+    for (const s of ALLE_SORTEN) if ((wunsch && s !== wunsch) || (a.sorte && s !== a.sorte)) da[s] = 0;
+    const r = this.imp.bewohner?.wirte?.anliefern?.(a.nach, Math.floor(anzahl(da)), { ...da });
+    const genommen = Math.floor(zahl(r?.menge, 0, anzahl(da), 0));
+    const mix = r?.mix && typeof r.mix === 'object' ? gemeint(genommen, r.mix) : nehmen(behaelter(da), genommen);
+    const menge = anzahl(heraus(f, genommen, mix, Infinity, 'ladung'));
     const geld = zahl(r?.geld, 0, 1e9, 0);
     if (menge) {
-      f.ladung -= menge;
       this.bilanz.raus += menge;
       this.bilanz.geliefert += menge;
       this.imp.zaehlen('geliefert', menge);
@@ -976,14 +1243,16 @@ export class Logistik {
       this.imp.hitzePlus?.(viertel, 0.6 * FAHRZEUGE[f.art].spuren * (AUFFALLEN[viertel] ?? 1), 'Laster');
     }
     if (geld) this.imp.gutschreiben(geld, 'bar');
-    if (menge || geld) this.imp.melden(`${this.name(a.nach)}: ${menge} Ware geliefert${geld ? `, ${dollar(geld)} in bar mitgenommen` : ''}.`, 'gut');
+    if (menge || geld) this.imp.melden(`${this.name(a.nach)}: ${wareText(mix)} geliefert${geld ? `, ${dollar(geld)} in bar mitgenommen` : ''}.`, 'gut');
     if (!f.ladung) return this.#fahrtFertig(f);
     // Rest: zum nächsten Wirt auf dem Fahrplan, sonst zurück ins Lager
     const plan = this.fahrplaene.find((p) => p.id === a.plan);
-    const weiter = plan?.nach.find((n) => n !== a.nach && this.frei(n) >= 1);
+    const bestand = mischung(f, 'ladung');
+    const weiter = plan?.nach.find((n) => n !== a.nach && this.frei(n) >= 1 && !(this.#wunsch(n) && bestand[this.#wunsch(n)] < 1));
     if (weiter && this.#schicken(f, weiter)) return undefined;
-    if (!menge) this.imp.melden(`${this.name(a.nach)} nimmt gerade nichts an, dein Laster bringt ${f.ladung} Ware zurück.`, 'info');
-    const heim = [a.von, ...this.#lagerIds()].find((n) => this.#istQuelle(n) && this.frei(n) >= f.ladung);
+    if (!menge) this.imp.melden(`${this.name(a.nach)} nimmt gerade nichts an, dein Laster bringt ${wareText(bestand)} zurück.`, 'info');
+    const heim = [a.von, ...this.#lagerIds()].find((n) => this.#istQuelle(n) && this.#raum(n) >= raumVon(bestand));
+    if (heim) a.sorte = null;
     if (heim && this.#schicken(f, heim)) return undefined;
     Object.assign(f, { zustand: 'wartet', timer: 2, grund: 'voll' });
     return undefined;
@@ -997,11 +1266,14 @@ export class Logistik {
     f.zustand = 'wartet';
   }
 
-  #zielMitPlatz(a) {
+  #zielMitPlatz(a, f) {
     if (!a) return null;
-    if (this.frei(a.nach) >= 1) return a.nach;
-    const plan = this.fahrplaene.find((p) => p.id === a.plan);
-    return plan?.nach.find((n) => this.frei(n) >= 1) ?? null;
+    // Ein Lager zählt erst, wenn wenigstens ein Paket von dem hineingeht, was im Wagen liegt.
+    const da = mischung(f, 'ladung');
+    const sorten = a.sorte ? [a.sorte] : ALLE_SORTEN.filter((s) => da[s] >= 1);
+    const passt = (n) => (sorten.length ? sorten : ['schnee']).some((s) => this.frei(n, s) >= 1);
+    if (passt(a.nach)) return a.nach;
+    return this.fahrplaene.find((p) => p.id === a.plan)?.nach.find(passt) ?? null;
   }
 
   #schicken(f, ort, ueber = [], meiden = []) {
@@ -1031,15 +1303,28 @@ export class Logistik {
     if (vorher < 50 && neu >= 50) this.imp.melden(`Dein Fahrer: Bei ${this.name(platz)} gucken die Leute schon komisch. Wir sollten uns verteilen.`, 'schlecht');
   }
 
-  #lege(ort, menge) {
-    const topf = ANKUNFTSORTE.includes(ort) ? this.wartend : this.bestand;
-    topf.set(ort, (topf.get(ort) ?? 0) + menge);
+  #lege(ort, mix) {
+    const x = { ware: this.#topf(ort).get(ort) ?? 0, sorten: this.sorten.get(ort) };
+    geben(x, mix);
+    this.#ablegen(ort, x);
+  }
+
+  #nimm(ort, n, was = null, raum = Infinity) {
+    const x = { ware: this.#topf(ort).get(ort) ?? 0, sorten: this.sorten.get(ort) };
+    const mix = heraus(x, n, was, raum);
+    if (anzahl(mix)) this.#ablegen(ort, x);
+    return mix;
+  }
+
+  #ablegen(ort, x) {
+    this.#topf(ort).set(ort, x.ware);
+    if (x.sorten) this.sorten.set(ort, x.sorten);
+    else this.sorten.delete(ort);
   }
 
   #verliere(f, anteil = 1) {
-    const weg = Math.min(f.ladung, Math.ceil(f.ladung * anteil));
-    this.#entlade(f, weg);
-    if (!f.reise) this.bilanz.verloren += weg;
+    const weg = this.#entlade(f, Math.ceil(f.ladung * anteil));
+    if (!f.reise) this.bilanz.verloren += anzahl(weg);
     return weg;
   }
 
@@ -1059,8 +1344,12 @@ export class Logistik {
     plan.rest -= dt;
     if (plan.rest > 0) return;
     plan.rest = 2;
-    if (this.vorrat(plan.von) < 1) return;
-    const ziele = plan.nach.filter((n) => this.frei(n) >= (LOKALE.has(n) ? 3 : 10));
+    if (this.vorrat(plan.von, plan.sorte) < 1) return;
+    const ziele = plan.nach.filter((n) => {
+      const wunsch = this.#wunsch(n);
+      if (wunsch && ((plan.sorte && plan.sorte !== wunsch) || this.vorrat(plan.von, wunsch) < 1)) return false;
+      return this.frei(n) >= (LOKALE.has(n) ? 3 : 10);
+    });
     if (!ziele.length) return;
     let bester = null;
     const start = this.#punkt(plan.von);
@@ -1072,7 +1361,7 @@ export class Logistik {
     const nach = plan.verteilt ? ziele[plan.zaehler % ziele.length] : ziele[0];
     const ueber = plan.verteilt && plan.zaehler % 2 ? this.#umweg(plan.von, nach) : [];
     plan.zaehler = (plan.zaehler + 1) % 1e6;
-    if (this.#auftragGeben(bester, plan.von, nach, 1e6, ueber, plan.id)) plan.rest = plan.abstand;
+    if (this.#auftragGeben(bester, plan.von, nach, 1e6, ueber, plan.id, plan.sorte)) plan.rest = plan.abstand;
   }
 
   #umweg(von, nach) {
@@ -1086,8 +1375,8 @@ export class Logistik {
     return passend.length ? [this.#eins(passend)] : [];
   }
 
-  #auftragGeben(f, von, nach, menge, ueber = [], plan = null) {
-    f.auftrag = { von, nach, menge, phase: 'holen', ueber, plan };
+  #auftragGeben(f, von, nach, menge, ueber = [], plan = null, sorte = null) {
+    f.auftrag = { von, nach, menge, phase: 'holen', ueber, plan, sorte: sorteOder(sorte) };
     if (this.#schicken(f, von)) return true;
     this.#frei(f);
     return false;
@@ -1260,18 +1549,19 @@ export class Logistik {
 
   #kontrollErgebnis(f, gruendlicher = 0) {
     const art = wagenart(f);
-    if (!f.ladung || this.imp.zufall() >= Math.min(0.97, art.fund + gruendlicher)) {
+    if (!f.ladung || this.imp.zufall() >= Math.min(0.97, (art.fund + gruendlicher) * geruch(mischung(f, 'ladung')))) {
       this.#entkommen(f, f.ladung ? `Kontrolle bestanden: Im ${art.name} hat niemand etwas gefunden.` : 'Kontrolle bestanden: Der Laster war leer.');
       return;
     }
-    const weg = this.#verliere(f);
+    const mix = this.#verliere(f);
+    const weg = anzahl(mix);
     const strafe = 300 + weg * 12;
     this.bilanz.erwischt++;
     this.imp.fahndungPlus(4, 'Ware im Laster');
-    if (this.#kosten(strafe)) this.imp.melden(`Erwischt! ${weg} Ware beschlagnahmt, ${dollar(strafe)} Strafe.`, 'schlecht');
+    if (this.#kosten(strafe)) this.imp.melden(`Erwischt! ${wareText(mix)} beschlagnahmt, ${dollar(strafe)} Strafe.`, 'schlecht');
     else {
       this.imp.fahndungPlus(4, 'Strafe nicht bezahlt');
-      this.imp.melden(`Erwischt! ${weg} Ware beschlagnahmt. Die Strafe kannst du nicht zahlen, das merken sie sich.`, 'schlecht');
+      this.imp.melden(`Erwischt! ${wareText(mix)} beschlagnahmt. Die Strafe kannst du nicht zahlen, das merken sie sich.`, 'schlecht');
     }
     this.#entkommen(f);
     if (f.reise) this.#festnahme(f, 'Ware dabei');
@@ -1279,10 +1569,10 @@ export class Logistik {
   }
 
   #gefasst(f) {
-    const weg = this.#verliere(f);
+    const weg = wareText(this.#verliere(f));
     this.bilanz.erwischt++;
     this.imp.fahndungPlus(6, 'Verfolgungsjagd');
-    this.imp.melden(`Verfolgung verloren: ${wagenart(f).name} und ${weg} Ware sind weg.`, 'schlecht');
+    this.imp.melden(`Verfolgung verloren: ${wagenart(f).name} und ${weg} sind weg.`, 'schlecht');
     if (f.reise) {
       this.#entkommen(f);
       this.#festnahme(f, 'Verfolgungsjagd');
@@ -1444,15 +1734,15 @@ export class Logistik {
       this.imp.fahndungPlus(-3, 'Durchsuchung ohne Ergebnis');
       this.imp.melden(`Durchsuchung ohne Ergebnis: ${name} war leer. Die Polizei blamiert sich.`, 'gut');
     } else {
-      const weg = Math.ceil(vorrat * BESCHLAGNAHMT[this.#stufe(bau)]);
-      this.#lege(d.platz, -weg);
+      const mix = this.#nimm(d.platz, Math.ceil(vorrat * BESCHLAGNAHMT[this.#stufe(bau)]));
+      const weg = anzahl(mix);
       this.bilanz.verloren += weg;
       this.bilanz.erwischt++;
       this.verdacht.set(d.platz, 30);
       const strafe = 1000 + weg * 10;
       const bezahlt = this.#kosten(strafe);
       this.imp.fahndungPlus(bezahlt ? 6 : 11, 'Durchsuchung');
-      this.imp.melden(`Durchsuchung: ${weg} Ware beschlagnahmt${bezahlt ? `, ${dollar(strafe)} Strafe` : ', und die Strafe bleibst du schuldig'}.`, 'schlecht');
+      this.imp.melden(`Durchsuchung: ${wareText(mix)} beschlagnahmt${bezahlt ? `, ${dollar(strafe)} Strafe` : ', und die Strafe bleibst du schuldig'}.`, 'schlecht');
     }
     this.#durchsuchungEnde();
   }
@@ -1533,7 +1823,7 @@ export class Logistik {
   }
 
   #busFuer(p, ziel) {
-    if (!(zahl(p.ware, 0, 1e6, 0) <= REISEBUS.platz)) return null;
+    if (!(raumVon(mischung(p)) <= REISEBUS.platz)) return null;
     if ([p, ziel].some((o) => (this.strassen.get(this.#viertel({ x: o.x, y: o.y })) ?? 0) < 2)) return null;
     // In der großen Stadt lohnt sich der Bus nur zwischen zwei verschiedenen Haltestellen
     const [ab, an] = [this.#haltestelle(p), this.#haltestelle(ziel)];
@@ -1676,7 +1966,7 @@ export class Logistik {
 
   #zugReise(p, r, ziel) {
     const von = this.#haltBei(p);
-    if (!von || !(zahl(p.ware, 0, 1e6, 0) <= REISEBUS.platz)) return false;
+    if (!von || !(raumVon(mischung(p)) <= REISEBUS.platz)) return false;
     const nach = [...this.strecke.halte].sort((a, b) => abstand(a, ziel) - abstand(b, ziel))[0];
     if (nach === von || abstand(nach, ziel) > abstand(p, ziel) * 0.6) return false;
     Object.assign(r, { mittel: 'zug', von: von.id, nach: nach.id });
@@ -1717,7 +2007,7 @@ export class Logistik {
     if (!ziel) return nein('Dorthin fährt kein Zug.');
     if (!von || ich.imFahrzeug || this.imp.fahren?.auto) return nein('Dafür musst du zu Fuß am Bahnhof sein.');
     if (von === ziel) return nein('Da bist du schon.');
-    if (zahl(this.imp.konto.ware, 0, 1e6, 0) > REISEBUS.platz) return nein(`Im Zug fallen mehr als ${REISEBUS.platz} Ware auf.`);
+    if (raumVon(mischung(this.imp.konto)) > REISEBUS.platz) return nein(`Im Zug fallen mehr als ${REISEBUS.platz} Ware auf.`);
     for (const r of this.reisen.values()) if (r.figur === 'ich' && r.zustand !== 'da') return nein('Du hast schon eine Fahrkarte.');
     if (!this.#kosten(FAHRKARTE, 'bar')) return nein(`Die Fahrkarte kostet ${dollar(FAHRKARTE)} in bar.`);
     this.reisen.set(`r${this.naechsteId++}`, { figur: 'ich', mittel: 'zug', zustand: 'wartet', fahrzeug: null, ziel: { x: ziel.x, y: ziel.y }, seit: this.zeit, von: von.id, nach: ziel.id });
@@ -1728,17 +2018,22 @@ export class Logistik {
   #frachthalt(ort) { return this.#halt(ort === 'bootssteg' ? 'hafenhalt' : ort === 'umland' ? 'umlandhalt' : ort); }
   frachtpreis(menge) { return 60 + 2 * menge; }
 
-  _zugFracht({ von, nach, menge }) {
+  #frachtNeu(von, nach, mix) {
+    const f = { id: `z${this.naechsteId++}`, von, nach, menge: 0, zustand: 'wartet', warnung: null };
+    geben(f, mix, 'menge');
+    this.fracht.push(f);
+  }
+
+  _zugFracht({ von, nach, menge, sorte }) {
     if (!FRACHTORTE.includes(von) || !FRACHTORTE.includes(nach) || von === nach) return nein('Der Güterzug fährt nur zwischen Bootssteg und Güterbahnhof.');
     if (!this.#lagerIds().length) return nein('Ohne eigenes Lager lohnt sich keine Fracht.');
     if (this.fracht.length >= 8) return nein('Mehr Wagen bekommst du nicht.');
-    const n = Math.min(this.vorrat(von), Math.floor(zahl(menge, 0, FRACHT_MAX, FRACHT_MAX)));
-    if (n < 1) return nein('Dort liegt nichts zum Verladen.');
-    const preis = this.frachtpreis(n);
+    const mix = heraus(behaelter(this.mischungVon(von)), zahl(menge, 0, 1e6, 1e6), sorteOder(sorte), FRACHT_MAX);
+    if (anzahl(mix) < 1) return nein('Dort liegt nichts zum Verladen.');
+    const preis = this.frachtpreis(Math.ceil(raumVon(mix)));
     if (!this.#kosten(preis, 'bank')) return nein(`Dafür brauchst du ${dollar(preis)} auf der Bank.`);
-    this.#lege(von, -n);
-    this.fracht.push({ id: `z${this.naechsteId++}`, von, nach, menge: n, zustand: 'wartet', warnung: null });
-    return ja(`${n} Ware für den nächsten Zug angemeldet.`);
+    this.#frachtNeu(von, nach, this.#nimm(von, anzahl(mix), mix));
+    return ja(`${wareText(mix)} für den nächsten Zug angemeldet.`);
   }
 
   _lademeisterSchmieren() {
@@ -1766,27 +2061,29 @@ export class Logistik {
 
   #frachtAusladen(f) {
     const chance = this.lademeisterBis > this.zeit || f.nach !== 'gueterbahnhof' ? 0
-      : klemme(0.05 + this.#hitze('industrie') / 100 * 0.4 + zahl(this.imp.konto.fahndung, 0, 100, 0) / 100 * 0.1 + f.menge / FRACHT_MAX * 0.05, 0, 0.6);
+      : klemme(0.05 + this.#hitze('industrie') / 100 * 0.4 + zahl(this.imp.konto.fahndung, 0, 100, 0) / 100 * 0.1 + raumVon(mischung(f, 'menge')) / FRACHT_MAX * 0.05, 0, 0.6);
     if (this.imp.zufall() >= chance) {
       this.#frachtDa(f);
       return;
     }
     Object.assign(f, { zustand: 'pruefung', warnung: 6 });
-    this.imp.melden(`Am Güterbahnhof wird stichprobenweise geprüft, auch dein Wagen mit ${f.menge} Ware ist dran. Der Lademeister ließe noch mit sich reden.`, 'schlecht');
+    this.imp.melden(`Am Güterbahnhof wird stichprobenweise geprüft, auch dein Wagen mit ${wareText(mischung(f, 'menge'))} ist dran. Der Lademeister ließe noch mit sich reden.`, 'schlecht');
   }
 
   #frachtWeg(f) { this.fracht = this.fracht.filter((e) => e !== f); }
 
   #frachtDa(f) {
     this.#frachtWeg(f);
-    this.#lege(f.nach, f.menge);
+    const mix = mischung(f, 'menge');
+    this.#lege(f.nach, mix);
     this.bahnraubAb = Math.max(this.bahnraubAb, this.zeit + 25);
-    this.imp.melden(`Der Zug ist da: ${f.menge} Ware am Ort ${this.name(f.nach)}. Hol sie bald ab.`, 'gut');
+    this.imp.melden(`Der Zug ist da: ${wareText(mix)} am Ort ${this.name(f.nach)}. Hol sie bald ab.`, 'gut');
   }
 
   #frachtGeprueft(f) {
     this.bilanz.kontrollen++;
-    if (this.imp.zufall() >= 0.75) {
+    const mix = mischung(f, 'menge');
+    if (this.imp.zufall() >= Math.min(0.97, 0.75 * geruch(mix))) {
       this.#frachtDa(f);
       return;
     }
@@ -1795,7 +2092,7 @@ export class Logistik {
     this.bilanz.erwischt++;
     this.imp.hitzePlus?.('industrie', 6, 'Ware im Güterwagen');
     this.imp.fahndungPlus(4, 'Ware im Güterwagen');       // Fracht reist ohne Namen, deshalb wenig
-    this.imp.melden(`${f.menge} Ware am Güterbahnhof beschlagnahmt. Auf dem Frachtbrief stand ein falscher Name.`, 'schlecht');
+    this.imp.melden(`${wareText(mix)} am Güterbahnhof beschlagnahmt. Auf dem Frachtbrief stand ein falscher Name.`, 'schlecht');
   }
 
   // Liegt Ware lange am Güterbahnhof, spricht sich das herum.
@@ -1814,11 +2111,10 @@ export class Logistik {
         this.imp.melden('Deine Leute stehen am Güterbahnhof, die Räuber ziehen wieder ab.', 'gut');
         return;
       }
-      const weg = Math.ceil(menge * 0.6);
-      this.#lege('gueterbahnhof', -weg);
-      this.bilanz.verloren += weg;
+      const weg = this.#nimm('gueterbahnhof', Math.ceil(menge * 0.6));
+      this.bilanz.verloren += anzahl(weg);
       this.bilanz.ueberfaelle++;
-      this.imp.melden(`${RIVALEN[bande]} am Güterbahnhof ${weg} Ware mitgenommen.`, 'schlecht');
+      this.imp.melden(`${RIVALEN[bande]} am Güterbahnhof ${wareText(weg)} mitgenommen.`, 'schlecht');
       return;
     }
     if (menge < 5 || this.zeit < this.bahnraubAb) return;
@@ -1835,10 +2131,10 @@ export class Logistik {
     if (this.zug.haelt !== 'gueterbahnhof') return nein('Gerade steht kein Zug hier.');
     if (this.zugraubBis) return nein('Hier ist jetzt alles alarmiert.');
     if (!ich.waffe || ich.waffe === 'keine') return nein('Ohne Waffe lacht der Wachmann nur.');
-    const n = Math.floor(Math.min(15 + this.imp.zufall() * 45, Math.max(0, zahl(this.imp.maxWare, 0, 1e6, 1e6) - konto.ware)));
+    const n = Math.floor(Math.min(15 + this.imp.zufall() * 45, Math.max(0, zahl(this.imp.maxWare, 0, 1e6, 1e6) - raumVon(mischung(konto)))));
     if (n < 1) return nein('Mehr kannst du nicht tragen.');
     this.zugraubBis = 1;
-    konto.ware += n;
+    geben(konto, { schnee: n });
     this.imp.fahndungPlus(12, 'Überfall am Güterbahnhof');
     this.imp.hitzePlus?.('industrie', 12, 'Überfall am Güterbahnhof');
     this.einsatz(ich.x, ich.y, 2, 8);
@@ -1851,8 +2147,14 @@ export class Logistik {
     const wahl = [];
     const gesperrt = this.imp.ich && inStadt(this.imp.ich) && this.#haltBei(this.imp.ich) === halt ? undefined : 'Dafür musst du hingehen';
     for (const z of this.strecke.halte) if (id !== 'bootssteg' && z !== halt) wahl.push({ befehl: 'zugFahren', daten: { nach: z.id }, text: `Mit dem Zug: ${z.name}`, preis: FAHRKARTE, zahlart: 'bar', gesperrt });
-    const n = Math.min(FRACHT_MAX, FRACHTORTE.includes(id) ? this.vorrat(id) : 0);
-    if (n) wahl.push(this.#angebot('zugFracht', { von: id, nach: FRACHTORTE.find((o) => o !== id), menge: n }, `${n} Ware mit dem Güterzug schicken`, this.frachtpreis(n)));
+    if (FRACHTORTE.includes(id) && this.vorrat(id)) {
+      const da = this.mischungVon(id);
+      for (const sorte of [null, ...einzeln(da)]) {
+        const mix = heraus(behaelter(da), 1e6, sorte, FRACHT_MAX);
+        const daten = { von: id, nach: FRACHTORTE.find((o) => o !== id), menge: anzahl(mix), ...(sorte && { sorte }) };
+        wahl.push(this.#angebot('zugFracht', daten, `${wareText(mix)} mit dem Güterzug schicken`, this.frachtpreis(Math.ceil(raumVon(mix)))));
+      }
+    }
     if (id !== 'gueterbahnhof') return wahl;
     if (this.lademeisterBis <= this.zeit) wahl.push({ befehl: 'lademeisterSchmieren', daten: {}, text: 'Den Lademeister bezahlen', preis: this.lademeisterpreis(), zahlart: 'bar' });
     if (this.zug.haelt === id) wahl.push({ befehl: 'zugUeberfallen', daten: {}, text: 'Fremde Fracht rauben', gesperrt: this.#nah(id) ? undefined : 'Dafür musst du hingehen' });
@@ -1944,12 +2246,11 @@ export class Logistik {
   #versteckeTakt() {
     for (const [id, v] of this.verstecke) {
       if (v.nach && this.zeit > v.ab) {
-        const n = Math.min(v.ware, this.eigener(v.nach) ? this.frei(v.nach) : 0);
-        if (n) {
-          this.#lege(v.nach, n);
-          this.imp.melden(`Dein Fahrer ist zu Fuß angekommen und bringt ${n} Ware mit: ${this.name(v.nach)}.`, 'gut');
+        const mix = heraus(v, v.ware, null, this.eigener(v.nach) ? this.#raum(v.nach) : 0);
+        if (anzahl(mix)) {
+          this.#lege(v.nach, mix);
+          this.imp.melden(`Dein Fahrer ist zu Fuß angekommen und bringt ${wareText(mix)} mit: ${this.name(v.nach)}.`, 'gut');
         }
-        v.ware -= n;
         v.nach = null;
       }
       if (v.ware > 0 && this.zeit <= v.bis) continue;
@@ -1982,7 +2283,7 @@ export class Logistik {
     if (u.fahrer && !u.verhalten && this.zeit >= u.entscheidet) this.#verhalten(u, f, f.ladung ? this.#eigenerKopf(u.fahrer) : 'warten');
     if (u.verstecktAb && this.zeit >= u.verstecktAb) {
       u.verstecktAb = null;
-      this.#verstecken(f, u, f.ladung, null);
+      this.#verstecken(f, u, Infinity, null);
     }
   }
 
@@ -2000,14 +2301,11 @@ export class Logistik {
     if (art !== 'fliehen' && art !== 'liegenlassen') return;
     if (f.reise) {
       // Die Figur geht zu Fuß weiter. Liegengelassene Ware gehört ab jetzt dem Wagen.
-      const menge = f.ladung;
-      if (art === 'liegenlassen') {
-        this.#entlade(f, menge);
-        this.bilanz.rein += menge;
-      }
+      const mix = art === 'liegenlassen' ? this.#entlade(f, f.ladung) : leer();
+      this.bilanz.rein += anzahl(mix);
       this.#zuFussWeiter(f);
-      if (art === 'liegenlassen') f.ladung = menge;
-    } else if (art === 'fliehen') this.#verstecken(f, u, Math.min(20, f.ladung), f.auftrag?.nach ?? this.#lagerIds()[0] ?? null);
+      geben(f, mix, 'ladung');
+    } else if (art === 'fliehen') this.#verstecken(f, u, 20, f.auftrag?.nach ?? this.#lagerIds()[0] ?? null);
     u.fahrer = null;
   }
 
@@ -2016,19 +2314,22 @@ export class Logistik {
     this.reisen.delete(f.reise);
     f.reise = null;
     f.ladung = 0;
+    delete f.ladungSorten;
     if (p) p.imFahrzeug = null;
   }
 
-  #verstecken(f, u, menge, nach) {
-    if (menge <= 0) return;
-    if (f.reise) this.bilanz.rein += menge;
-    this.#entlade(f, menge);
+  #verstecken(f, u, raum, nach) {
+    const mix = this.#entlade(f, f.ladung, null, raum);
+    if (!anzahl(mix)) return;
+    if (f.reise) this.bilanz.rein += anzahl(mix);
     const id = `w${this.naechsteId++}`;
     const daneben = () => Math.round((this.imp.zufall() - 0.5) * 160);
-    this.verstecke.set(id, { x: Math.round(u.x) + daneben(), y: Math.round(u.y) + daneben(), ware: menge, bis: this.zeit + 600, nach, ab: this.zeit + 45 });
+    const v = { x: Math.round(u.x) + daneben(), y: Math.round(u.y) + daneben(), ware: 0, bis: this.zeit + 600, nach, ab: this.zeit + 45 };
+    geben(v, mix);
+    this.verstecke.set(id, v);
     if (nach) return;
     u.versteck = id;
-    if (u.bekannt) this.imp.melden(`${u.fahrer?.name ?? 'Dein Fahrer'} hat ${menge} Ware in der Nähe des Unfalls versteckt. Hol sie, bevor es jemand anders tut.`, 'info');
+    if (u.bekannt) this.imp.melden(`${u.fahrer?.name ?? 'Dein Fahrer'} hat ${wareText(mix)} in der Nähe des Unfalls versteckt. Hol sie, bevor es jemand anders tut.`, 'info');
   }
 
   #polizeiAmUnfall(s, u) {
@@ -2046,18 +2347,19 @@ export class Logistik {
   #unfallErgebnis(u, f) {
     const da = !!u.fahrer;
     const v = this.verstecke.get(u.versteck);
-    if (v && this.imp.zufall() < 0.25) {
+    if (v && this.imp.zufall() < 0.25 * geruch(mischung(v))) {
       this.bilanz.verloren += v.ware;
       this.verstecke.delete(u.versteck);
       this.imp.fahndungPlus(2, 'versteckte Ware gefunden');
     }
-    if (f.ladung && this.imp.zufall() < (da && u.verhalten !== 'reden' ? 0.85 : 1)) {
-      const weg = this.#verliere(f);
+    // Wer redet, sagt auch, wo es liegt. Sonst zählt, wie leicht man es findet.
+    if (f.ladung && this.imp.zufall() < (da && u.verhalten === 'reden' ? 1 : (da ? 0.85 : 1) * geruch(mischung(f, 'ladung')))) {
+      const weg = wareText(this.#verliere(f));
       const nennt = da && (u.verhalten === 'reden' || this.imp.zufall() < klemme((3.6 - u.fahrer.loyal) / 2.6, 0, 0.9));
       this.bilanz.erwischt++;
       this.imp.hitzePlus?.(f.viertel, 8, 'Ware im Unfallwagen');
       this.imp.fahndungPlus(3 + (nennt ? 10 : 0) + (f.papiere ? 5 : 0), 'Ware im Unfallwagen');
-      this.imp.melden([`Im Unfallwagen lagen ${weg} Ware, jetzt liegen sie bei der Polizei.`, da ? `${u.fahrer.name}: festgenommen${nennt ? ' und hat geredet' : ', schweigt aber'}.` : '', f.papiere ? 'Der Wagen ist auf dich angemeldet.' : 'Papiere gab es keine.'].filter(Boolean).join(' '), 'schlecht');
+      this.imp.melden([`Im Unfallwagen lagen ${weg}, jetzt liegen sie bei der Polizei.`, da ? `${u.fahrer.name}: festgenommen${nennt ? ' und hat geredet' : ', schweigt aber'}.` : '', f.papiere ? 'Der Wagen ist auf dich angemeldet.' : 'Papiere gab es keine.'].filter(Boolean).join(' '), 'schlecht');
       if (f.reise) this.#festnahme(f, 'Ware im Unfallwagen');
       else if (da) f.fahrer = { koennen: 2, loyal: 3, mut: 2.5 };      // ein Neuer übernimmt
       u.fahrer = null;
@@ -2084,7 +2386,7 @@ export class Logistik {
     const weg = this.#verliere(f);
     if (f.wache) this.#aussteigen(f);
     this.fahrzeuge.delete(f.id);
-    if (FAHRZEUGE[f.art] && u.bekannt) this.imp.melden(`Der ${FAHRZEUGE[f.art].name} wurde weggeräumt${weg ? `, mit ${weg} Ware` : ''}.`, 'schlecht');
+    if (FAHRZEUGE[f.art] && u.bekannt) this.imp.melden(`Der ${FAHRZEUGE[f.art].name} wurde weggeräumt${anzahl(weg) ? `, mit ${wareText(weg)}` : ''}.`, 'schlecht');
   }
 
   #abschlepppreis(f) { return Math.round((200 + FAHRZEUGE[f.art].preis * 0.12) / 10) * 10; }
@@ -2162,9 +2464,9 @@ export class Logistik {
       this.imp.melden(`${wache.name ?? 'Deine Wache'} hat die Räuber vertrieben.`, 'gut');
     } else {
       this.bilanz.ueberfaelle++;
-      const weg = this.#verliere(f, f.unfall ? 1 : 0.6);
-      if (!f.unfall) this.imp.melden(`Überfall! ${weg} Ware geraubt.`, 'schlecht');
-      else if (this.unfaelle.get(f.id)?.bekannt) this.imp.melden(`Jemand war vor der Polizei da und hat ${weg} Ware aus dem Unfallwagen geholt.`, 'schlecht');
+      const weg = wareText(this.#verliere(f, f.unfall ? 1 : 0.6));
+      if (!f.unfall) this.imp.melden(`Überfall! ${weg} geraubt.`, 'schlecht');
+      else if (this.unfaelle.get(f.id)?.bekannt) this.imp.melden(`Jemand war vor der Polizei da und hat ${weg} aus dem Unfallwagen geholt.`, 'schlecht');
     }
     this.#entkommen(f);
     wegfahren();
@@ -2321,7 +2623,7 @@ export class Logistik {
 
   #lagerIds() {
     const ids = [];
-    for (const [id, bau] of this.imp.bauten ?? []) if (this.eigener(id) && bau.art !== 'landebahn') ids.push(id);
+    for (const [id, bau] of this.imp.bauten ?? []) if (this.eigener(id) && !['landebahn', 'labor'].includes(bau.art)) ids.push(id);
     return ids;
   }
 
@@ -2394,23 +2696,28 @@ export class Logistik {
     return ja(`Verkauft für ${dollar(erloes)}.`);
   }
 
-  _fahren({ fahrzeug, von, nach, ladung }) {
+  // `sorte`: nur diese holen; mit voller Ladefläche: nur diese abladen, der Rest bleibt im Wagen.
+  _fahren({ fahrzeug, von, nach, ladung, sorte }) {
     const f = this.#laster(fahrzeug);
     if (!f) return nein('Diesen Laster gibt es nicht.');
     if (f.gefahr || f.unfall || f.zustand === 'laedt') return nein('Das geht gerade nicht.');
     if (!this.#istZiel(nach)) return nein(LOKALE.has(nach) ? 'Mit diesem Wirt gibt es keine Absprache.' : 'Dort kann man nichts abladen.');
+    sorte = sorteOder(sorte);
+    const wunsch = this.#wunsch(nach);
+    if (sorte && wunsch && sorte !== wunsch) return nein(`${this.name(nach)} will nur ${SORTEN[wunsch].name}.`);
     if (f.ladung || von === undefined || von === null) {
-      f.auftrag = { von: this.#istQuelle(von) ? von : nach, nach, menge: 0, phase: 'bringen', ueber: [], plan: null };
+      if (sorte && f.ladung && mischung(f, 'ladung')[sorte] < 1) return nein(`Im Laster ist kein ${SORTEN[sorte].name}.`);
+      f.auftrag = { von: this.#istQuelle(von) ? von : nach, nach, menge: 0, phase: 'bringen', ueber: [], plan: null, sorte };
       if (this.#schicken(f, nach)) return ja(`Unterwegs: ${this.name(nach)}.`);
       this.#frei(f);
       return nein('Dorthin führt keine Straße.');
     }
     if (!this.#istQuelle(von) || von === nach) return nein('Von dort kann man nichts holen.');
     const menge = Math.floor(zahl(ladung, 1, 1e6, 1e6));
-    return this.#auftragGeben(f, von, nach, menge) ? ja(`Holt Ware: ${this.name(von)}, dann ${this.name(nach)}.`) : nein('Dorthin führt keine Straße.');
+    return this.#auftragGeben(f, von, nach, menge, [], null, sorte) ? ja(`Holt ${sorte ? SORTEN[sorte].name : 'Ware'}: ${this.name(von)}, dann ${this.name(nach)}.`) : nein('Dorthin führt keine Straße.');
   }
 
-  _umleiten({ fahrzeug, nach, ueber, meiden }) {
+  _umleiten({ fahrzeug, nach, ueber, meiden, sorte }) {
     const f = this.#wagen(fahrzeug);
     if (!f) return nein('Diesen Laster gibt es nicht.');
     if (f.reise && f.art !== 'bus' && ['faehrt', 'flucht'].includes(f.zustand)) {
@@ -2422,11 +2729,13 @@ export class Logistik {
     nach = nach ?? null;
     if (nach !== null && !this.#istZiel(nach)) return nein('Dort kann man nichts abladen.');
     const holt = f.auftrag.phase === 'holen';
+    if (!holt && istSorte(sorte) && mischung(f, 'ladung')[sorte] < 1) return nein(`Im Laster ist kein ${SORTEN[sorte].name}.`);
     // meiden: true heißt: um alles herum, was man gerade an Streifen und Sperren kennt
     const punkte = meiden === true ? this.#bekannteGefahren() : this.#punkte(meiden, true);
     const ort = holt ? f.auftrag.von : nach ?? f.auftrag.nach;
     if (!this.#schicken(f, ort, this.#punkte(ueber, false), punkte)) return nein(punkte.length ? 'Kein Weg führt daran vorbei.' : 'Dorthin führt keine Straße.');
     if (holt && nach) f.auftrag.nach = nach;
+    if (istSorte(sorte)) f.auftrag.sorte = sorte;
     if (f.ladung) this.imp.zaehlen('umgeleitet', 1);
     return ja(`Neue Route: ${this.name(f.auftrag.nach)}.`);
   }
@@ -2465,10 +2774,10 @@ export class Logistik {
     if (!f) return nein('Diesen Laster gibt es nicht.');
     if (!f.ladung) return nein('Der Laster ist leer.');
     if (f.zustand === 'kontrolle' || (f.unfall && f.gefahr === 'kontrolle')) return nein('Zu spät, die Polizei sieht zu.');
-    const weg = this.#verliere(f);
+    const weg = wareText(this.#verliere(f));
     if (f.gefahr === 'ueberfall') this.#entkommen(f);
     if (f.zustand !== 'flucht' && !f.reise && !f.unfall) this.#frei(f);
-    return ja(`${weg} Ware abgeworfen.`);
+    return ja(`${weg} abgeworfen.`);
   }
 
   _fliehen({ fahrzeug }) {
@@ -2539,11 +2848,11 @@ export class Logistik {
     return ja(`${p.name ?? 'Die Wache'} fährt jetzt mit.`);
   }
 
-  _fahrplan({ von, nach, abstand: alle, verteilt }) {
+  _fahrplan({ von, nach, abstand: alle, verteilt, sorte }) {
     const ziele = [...new Set(typeof nach === 'string' ? [nach] : liste(nach))].filter((n) => (this.eigener(n) || this.#wirt(n)) && n !== von).slice(0, 8);
     if (!this.#istQuelle(von) || !ziele.length) return nein('Der Fahrplan braucht einen Start und als Ziel ein eigenes Lager oder einen Wirt mit Absprache.');
     if (this.fahrplaene.length >= MAX_FAHRPLAENE) return nein('Mehr Fahrpläne kann sich niemand merken.');
-    const plan = { id: `p${this.naechsteId++}`, von, nach: ziele, abstand: Math.round(zahl(alle, 20, 600, 60)), verteilt: verteilt === true, aktiv: true, rest: 0, zaehler: 0 };
+    const plan = { id: `p${this.naechsteId++}`, von, nach: ziele, abstand: Math.round(zahl(alle, 20, 600, 60)), verteilt: verteilt === true, aktiv: true, rest: 0, zaehler: 0, sorte: sorteOder(sorte) };
     this.fahrplaene.push(plan);
     return ja('Fahrplan steht. Freie Laster fahren von selbst.', { id: plan.id });
   }
@@ -2597,33 +2906,32 @@ export class Logistik {
     return !!p && !!ich && inStadt(ich) && abstand(p, ich) < HANDNAH;
   }
 
-  _lagerHolen({ platz, menge }) {
+  _lagerHolen({ platz, menge, sorte }) {
     const wagen = typeof platz === 'string' && (this.fahrzeuge.get(platz)?.unfall || this.verstecke.has(platz));
     if (!wagen && !this.#istQuelle(platz)) return nein('Das ist nicht dein Lager.');
     if (!this.#nah(platz)) return nein('Dafür musst du hingehen.');
+    sorte = sorteOder(sorte);
+    menge = zahl(menge, 0, 1e6, 1e6);
     const konto = this.imp.konto;
-    const tragbar = Math.max(0, zahl(this.imp.maxWare, 0, 1e6, 1e6) - konto.ware);
-    if (wagen) {
-      const geholt = this.#ausladen(platz, Math.min(zahl(menge, 0, 1e6, 1e6), tragbar));
-      konto.ware += geholt;
-      return geholt ? ja(`${geholt} Ware umgeladen.`) : nein(tragbar >= 1 ? 'Hier ist nichts zu holen.' : 'Mehr kannst du nicht tragen.');
-    }
-    const n = Math.floor(Math.min(this.vorrat(platz), zahl(menge, 0, 1e6, 1e6), tragbar));
-    if (n < 1) return nein(this.vorrat(platz) ? 'Mehr kannst du nicht tragen.' : 'Hier liegt nichts.');
-    this.#lege(platz, -n);
-    this.bilanz.raus += n;
-    konto.ware += n;
-    return ja(`${n} Ware mitgenommen.`);
+    const raum = Math.max(0, zahl(this.imp.maxWare, 0, 1e6, 1e6) - raumVon(mischung(konto)));
+    const mix = wagen ? this.#ausladen(platz, menge, sorte, raum) : this.#nimm(platz, menge, sorte, raum);
+    const n = anzahl(mix);
+    if (n < 1) return nein(wagen ? (raum >= 1 ? 'Hier ist nichts zu holen.' : 'Mehr kannst du nicht tragen.') : this.vorrat(platz, sorte) ? 'Mehr kannst du nicht tragen.' : 'Hier liegt nichts.');
+    if (!wagen) this.bilanz.raus += n;
+    geben(konto, mix);
+    return ja(`${wareText(mix)} ${wagen ? 'umgeladen' : 'mitgenommen'}.`);
   }
 
-  _lagerBringen({ platz, menge }) {
+  _lagerBringen({ platz, menge, sorte }) {
     if (!this.eigener(platz)) return nein('Das ist nicht dein Lager.');
     if (!this.#nah(platz)) return nein('Dafür musst du hingehen.');
-    const n = this.einlagern(platz, Math.min(this.imp.konto.ware, zahl(menge, 0, 1e6, 1e6)));
-    if (n < 1) return nein(this.imp.konto.ware >= 1 ? 'Hier ist kein Platz mehr.' : 'Du hast keine Ware dabei.');
-    this.imp.konto.ware -= n;
+    const { konto } = this.imp;
+    sorte = sorteOder(sorte);
+    const da = sorte ? mischung(konto)[sorte] : konto.ware;
+    const n = this.einlagern(platz, zahl(menge, 0, 1e6, 1e6), sorte, konto);
+    if (n < 1) return nein(da >= 1 ? 'Hier ist kein Platz mehr.' : 'Du hast keine Ware dabei.');
     this.imp.zaehlen('lager', n);
-    return ja(`${n} Ware eingelagert.`);
+    return ja(`${n} ${sorte ? SORTEN[sorte].name : 'Ware'} eingelagert.`);
   }
 
   // ---------- Angebote für die Oberfläche ----------
@@ -2633,14 +2941,14 @@ export class Logistik {
     const f = this.#wagen(id);
     if (f?.unfall) return this.#moeglichUnfall(f);
     if (f) return this.#moeglichLaster(f);
-    if (this.verstecke.has(id)) return [{ befehl: 'lagerHolen', daten: { platz: id }, text: `${this.verstecke.get(id).ware} versteckte Ware holen`, gesperrt: this.#nah(id) ? undefined : 'Dafür musst du hingehen' }];
+    if (this.verstecke.has(id)) return this.#holen(id, mischung(this.verstecke.get(id)), `${this.verstecke.get(id).ware} versteckte Ware holen`, 'holen', false);
     if (this.strassen.has(id)) {
       const preis = this.strassenpreis(id);
       return preis ? [this.#angebot('strasseAusbauen', { viertel: id }, `Straßen ausbauen (Stufe ${this.strassen.get(id) + 1})`, preis)] : [];
     }
     if (ANKUNFTSORTE.includes(id)) {
       const n = this.vorrat(id);
-      const holen = n ? [{ befehl: 'lagerHolen', daten: { platz: id, menge: n }, text: `${n} Ware mitnehmen`, gesperrt: this.#nah(id) ? undefined : 'Dafür musst du hingehen' }] : [];
+      const holen = n ? this.#holen(id, this.mischungVon(id), `${wareText(this.mischungVon(id))} mitnehmen`) : [];
       return [...holen, ...(id === 'flugplatz' ? [] : this.#moeglichBahnhof(id))];
     }
     if (this.#halt(id)) return this.#moeglichBahnhof(id);
@@ -2650,6 +2958,15 @@ export class Logistik {
   #angebot(befehl, daten, text, preis) {
     return { befehl, daten, text, preis, zahlart: 'bank', gesperrt: this.imp.konto.bank >= preis ? undefined : 'Nicht genug auf der Bank' };
   }
+
+  // Erst alles zusammen, bei mehreren Sorten danach jede für sich
+  #holen(platz, mix, text, verb = 'mitnehmen', mitMenge = true) {
+    const gesperrt = this.#nah(platz) ? undefined : 'Dafür musst du hingehen';
+    const eintrag = (n, text, mehr) => ({ befehl: 'lagerHolen', daten: { platz, ...(mitMenge && { menge: n }), ...mehr }, text, gesperrt });
+    return [eintrag(anzahl(mix), text), ...einzeln(mix).map((sorte) => eintrag(Math.floor(mix[sorte]), `${Math.floor(mix[sorte])} ${SORTEN[sorte].name} ${verb}`, { sorte }))];
+  }
+
+  #labore() { return [...(this.imp.bauten ?? [])].filter(([id, bau]) => bau.art === 'labor' && this.eigener(id)).map(([id]) => id); }
 
   #moeglichLaster(f) {
     const wahl = [];
@@ -2665,21 +2982,31 @@ export class Logistik {
     }
     if (f.reise) {
       if (f.art !== 'bus' && f.zustand === 'faehrt') dazu('umleiten', 'Bekannte Streifen und Sperren umfahren', { meiden: true });
-      if (f.ladung && f.zustand !== 'kontrolle') dazu('abwerfen', `${f.ladung} Ware abwerfen`);
+      if (f.ladung && f.zustand !== 'kontrolle') dazu('abwerfen', `${wareText(mischung(f, 'ladung'))} abwerfen`);
       return wahl;
     }
     if (f.zustand === 'faehrt') dazu('anhalten', 'Anhalten und warten');
     if (f.zustand === 'wartet' && f.auftrag && f.grund !== 'voll') dazu('weiterfahren', 'Weiterfahren');
-    if (f.ladung && f.zustand !== 'kontrolle') dazu('abwerfen', `${f.ladung} Ware abwerfen`);
+    if (f.ladung && f.zustand !== 'kontrolle') dazu('abwerfen', `${wareText(mischung(f, 'ladung'))} abwerfen`);
     if (f.zustand === 'wartet' && !f.auftrag && !f.gefahr) {
+      const nurEine = [];
+      const jeSorte = (mix, text, daten) => { for (const sorte of einzeln(mix)) nurEine.push([`${text} (nur ${SORTEN[sorte].name})`, { ...daten, sorte }]); };
       for (const platz of this.#lagerIds()) {
-        if (f.ladung) dazu('fahren', `Abladen: ${this.name(platz)}`, { nach: platz });
-        else for (const von of [...ANKUNFTSORTE, 'b_flug']) if (this.vorrat(von)) dazu('fahren', `${this.name(von)} -> ${this.name(platz)}`, { von, nach: platz });
+        if (f.ladung) {
+          dazu('fahren', `Abladen: ${this.name(platz)}`, { nach: platz });
+          jeSorte(mischung(f, 'ladung'), `Abladen: ${this.name(platz)}`, { nach: platz });
+        } else for (const von of [...ANKUNFTSORTE, 'b_flug', ...this.#labore()]) {
+          if (!this.vorrat(von)) continue;
+          dazu('fahren', `${this.name(von)} -> ${this.name(platz)}`, { von, nach: platz });
+          jeSorte(this.mischungVon(von), `${this.name(von)} -> ${this.name(platz)}`, { von, nach: platz });
+        }
       }
+      for (const [text, daten] of nurEine.slice(0, 12)) dazu('fahren', text, daten);
       for (const ort of this.#beliefert().filter((n) => this.frei(n) >= 1).slice(0, 6)) {
-        if (f.ladung) dazu('fahren', `Liefern: ${this.name(ort)}`, { nach: ort });
+        const wunsch = this.#wunsch(ort);
+        if (f.ladung) { if (!wunsch || mischung(f, 'ladung')[wunsch] >= 1) dazu('fahren', `Liefern: ${this.name(ort)}`, { nach: ort }); }
         else {
-          const von = this.#lagerIds().filter((n) => this.vorrat(n) >= 1).sort((a, b) => abstand(this.#punkt(a), this.#punkt(ort)) - abstand(this.#punkt(b), this.#punkt(ort)))[0];
+          const von = this.#lagerIds().filter((n) => this.vorrat(n, wunsch) >= 1).sort((a, b) => abstand(this.#punkt(a), this.#punkt(ort)) - abstand(this.#punkt(b), this.#punkt(ort)))[0];
           if (von) dazu('fahren', `${this.name(von)} -> ${this.name(ort)}`, { von, nach: ort });
         }
       }
@@ -2704,7 +3031,7 @@ export class Logistik {
     if (u.phase === 'offen' && u.fahrer) {
       for (const [art, text] of Object.entries(VERHALTEN)) if (f.ladung || art === 'warten') wahl.push({ befehl: 'unfallAnweisung', daten: { ...daten, art }, text });
     }
-    if (f.ladung && u.phase !== 'aufnahme') wahl.push({ befehl: 'lagerHolen', daten: { platz: f.id }, text: `${f.ladung} Ware umladen`, gesperrt: this.#nah(f.id) ? undefined : 'Dafür musst du hingehen' });
+    if (f.ladung && u.phase !== 'aufnahme') wahl.push(...this.#holen(f.id, mischung(f, 'ladung'), `${wareText(mischung(f, 'ladung'))} umladen`, 'umladen', false));
     if (u.phase === 'fertig' && FAHRZEUGE[f.art]) wahl.push(this.#angebot('abschleppen', daten, 'Abschleppen und reparieren', this.#abschlepppreis(f)));
     return wahl;
   }
@@ -2715,13 +3042,18 @@ export class Logistik {
     const gesperrt = this.#nah(platz) ? undefined : 'Dafür musst du hingehen';
     const vorrat = this.vorrat(platz);
     if (this.durchsuchung?.platz === platz && this.durchsuchung.phase === 'laeuft') wahl.push({ befehl: 'schmieren', daten: { platz }, text: 'Die Beamten an der Tür bezahlen', preis: this.#durchsuchungPreis(platz), zahlart: 'bar' });
-    if (vorrat) wahl.push({ befehl: 'lagerHolen', daten: { platz, menge: vorrat }, text: `Ware mitnehmen (${vorrat} da)`, gesperrt });
+    if (vorrat) {
+      const mix = this.mischungVon(platz);
+      wahl.push(...this.#holen(platz, mix, `Ware mitnehmen (${mix.gras >= 1 || mix.lsd >= 1 ? mixText(mix) : vorrat} da)`));
+    }
     if (this.imp.konto.ware >= 1 && this.frei(platz)) wahl.push({ befehl: 'lagerBringen', daten: { platz, menge: this.imp.konto.ware }, text: 'Ware einlagern', gesperrt });
+    const dabei = mischung(this.imp.konto);
+    for (const sorte of einzeln(dabei)) if (this.frei(platz, sorte)) wahl.push({ befehl: 'lagerBringen', daten: { platz, menge: Math.floor(dabei[sorte]), sorte }, text: `Nur ${SORTEN[sorte].name} einlagern`, gesperrt });
     if (['lager', 'hotel'].includes(bau.art)) {
       const an = !bau.produktion;
       wahl.push({ befehl: 'produzieren', daten: { platz, an }, text: an ? 'Produktion starten (fällt auf)' : 'Produktion anhalten' });
     }
-    if (bau.art === 'landebahn') return wahl;
+    if (['landebahn', 'labor'].includes(bau.art)) return wahl;
     const voll = this.#eigene().length >= this.maxLaster();
     for (const d of Object.values(FAHRZEUGE)) {
       const angebot = this.#angebot('lasterKaufen', { stufe: d.stufe }, `${d.name} kaufen (${d.platz} Ware)`, d.preis);
@@ -2730,7 +3062,7 @@ export class Logistik {
     }
     const wirte = this.#beliefert().sort((a, b) => abstand(this.#punkt(a), this.#punkt(platz)) - abstand(this.#punkt(b), this.#punkt(platz))).slice(0, 8);
     if (wirte.length && !this.fahrplaene.some((p) => p.von === platz)) wahl.push({ befehl: 'fahrplan', daten: { von: platz, nach: wirte, abstand: 240, verteilt: true }, text: `Fahrplan: ${wirte.length === 1 ? this.name(wirte[0]) : `${wirte.length} Lokale`} von hier beliefern` });
-    const quellen = [...ANKUNFTSORTE.filter((o) => !/_\d$/.test(o) || this.vorrat(o)), ...(this.eigener('b_flug') ? ['b_flug'] : [])];
+    const quellen = [...ANKUNFTSORTE.filter((o) => !/_\d$/.test(o) || this.vorrat(o)), ...(this.eigener('b_flug') ? ['b_flug'] : []), ...this.#labore().filter((id) => id !== platz)];
     for (const von of quellen) {
       if (this.fahrplaene.some((p) => p.von === von)) continue;
       wahl.push({ befehl: 'fahrplan', daten: { von, nach: this.#lagerIds().slice(0, 8), abstand: 60, verteilt: true }, text: `Fahrplan ab ${this.name(von)}, verteilt auf alle Lager` });
@@ -2744,7 +3076,7 @@ export class Logistik {
     const rund = (map) => [...map].filter(([, n]) => n > 0).map(([id, n]) => [id, Math.round(n * 100) / 100]);
     return {
       karte: 2, zeit: Math.round(this.zeit), naechsteId: this.naechsteId, schmierpreis: Math.round(this.schmierpreis * 100) / 100,
-      strassen: rund(this.strassen), verdacht: rund(this.verdacht), bestand: rund(this.bestand), wartend: rund(this.wartend),
+      strassen: rund(this.strassen), verdacht: rund(this.verdacht), bestand: rund(this.bestand), wartend: rund(this.wartend), sorten: [...this.sorten],
       verstecke: [...this.verstecke.values()].slice(0, 20).map((v) => ({ ...v, bis: Math.round(v.bis), ab: Math.round(v.ab) })),
       reisen: [...this.fahrzeuge.values()].filter((f) => f.reise).map((f) => ({ figur: this.reisen.get(f.reise)?.figur, auto: f.auto ?? null, x: Math.round(f.x), y: Math.round(f.y) })).concat([...this.reisen.values()].filter((e) => e.mittel === 'zug' && e.zustand === 'faehrt').map((e) => ({ figur: e.figur, auto: null, x: this.#halt(e.nach).x, y: this.#halt(e.nach).y }))),
       fracht: this.fracht.slice(0, 20).map((f) => ({ ...f, warnung: null })), lademeisterBis: Math.round(this.lademeisterBis),
@@ -2752,10 +3084,10 @@ export class Logistik {
       fahrplaene: this.fahrplaene.map((p) => ({ ...p, rest: Math.round(p.rest) })),
       bilanz: { ...this.bilanz },
       laster: this.#eigene().map((f) => ({
-        id: f.id, art: f.art, x: Math.round(f.mx), y: Math.round(f.my), ladung: f.ladung, wache: f.wache ?? this.heimkehrer.find((h) => h.fahrzeug === f.id)?.wache ?? null,
+        id: f.id, art: f.art, x: Math.round(f.mx), y: Math.round(f.my), ladung: f.ladung, ...(f.ladungSorten && { ladungSorten: f.ladungSorten }), wache: f.wache ?? this.heimkehrer.find((h) => h.fahrzeug === f.id)?.wache ?? null,
         haelt: f.zustand === 'wartet' && f.grund === 'befehl', unfall: !!f.unfall, papiere: f.papiere,
         fahrer: [f.fahrer.koennen, f.fahrer.loyal, f.fahrer.mut], muede: Math.round(f.muede), wagenzustand: Math.round(f.wagenzustand),
-        auftrag: f.auftrag && { von: f.auftrag.von, nach: f.auftrag.nach, menge: f.auftrag.menge, phase: f.auftrag.phase, plan: f.auftrag.plan },
+        auftrag: f.auftrag && { von: f.auftrag.von, nach: f.auftrag.nach, menge: f.auftrag.menge, phase: f.auftrag.phase, plan: f.auftrag.plan, sorte: f.auftrag.sorte ?? undefined },
       })),
     };
   }
@@ -2786,20 +3118,30 @@ export class Logistik {
     paare(s.verdacht, this.verdacht, 100, platz, false);
     paare(s.bestand, this.bestand, 5000, platz);
     paare(s.wartend, this.wartend, 1e6, (id) => ANKUNFTSORTE.includes(id));
+    for (const p of liste(s.sorten).slice(0, 60)) {
+      if (!Array.isArray(p) || typeof p[0] !== 'string' || !this.#topf(p[0]).has(p[0])) continue;
+      const x = { ware: this.vorrat(p[0]) };
+      sortenLaden(x, p[1]);
+      if (x.sorten) this.sorten.set(p[0], x.sorten);
+    }
     const sperren = (l) => liste(l).slice(0, 20).map(objekt).filter((e) => Number.isFinite(e.x) && Number.isFinite(e.y) && this.strassen.has(e.viertel))
       .map((e) => ({ x: e.x, y: e.y, viertel: e.viertel, richtung: e.richtung === 'senkrecht' ? 'senkrecht' : 'waagrecht' }));
     this.sperren = sperren(s.sperren);
     this.bekannteSperren = sperren(s.bekannteSperren);
     for (const v of liste(s.verstecke).slice(0, 20).map(objekt)) {
       if (!Number.isFinite(v.x) || !Number.isFinite(v.y) || !(zahl(v.ware, 0, 1000, 0) >= 1)) continue;
-      this.verstecke.set(`w${this.naechsteId++}`, { x: v.x, y: v.y, ware: Math.floor(zahl(v.ware, 1, 1000)), bis: zahl(v.bis, 0, this.zeit + 600, this.zeit + 600), nach: platz(v.nach) ? v.nach : null, ab: zahl(v.ab, 0, this.zeit + 45, 0) });
+      const neu = { x: v.x, y: v.y, ware: Math.floor(zahl(v.ware, 1, 1000)), bis: zahl(v.bis, 0, this.zeit + 600, this.zeit + 600), nach: platz(v.nach) ? v.nach : null, ab: zahl(v.ab, 0, this.zeit + 45, 0) };
+      sortenLaden(neu, v.sorten);
+      this.verstecke.set(`w${this.naechsteId++}`, neu);
     }
     this.lademeisterBis = zahl(s.lademeisterBis, 0, this.zeit + 600, 0);
     this.bahnraubAb = this.zeit + 60;
     for (const f of liste(s.fracht).slice(0, 20).map(objekt)) {
       const menge = Math.floor(zahl(f.menge, 0, 5000, 0));
       if (menge < 1 || ![...FRACHTORTE, 'umland'].includes(f.von) || !FRACHTORTE.includes(f.nach) || f.von === f.nach) continue;
-      this.fracht.push({ id: `z${this.naechsteId++}`, von: f.von, nach: f.nach, menge, zustand: f.zustand === 'wartet' ? 'wartet' : 'faehrt', warnung: null });
+      const neu = { id: `z${this.naechsteId++}`, von: f.von, nach: f.nach, menge, zustand: f.zustand === 'wartet' ? 'wartet' : 'faehrt', warnung: null };
+      sortenLaden(neu, f.mengeSorten, 'menge');
+      this.fracht.push(neu);
     }
     // Die Leute lädt das Imperium erst nach uns, deshalb kommen sie im ersten Takt dran.
     this.heimkehrer = liste(s.reisen).slice(0, 20).map(objekt).filter((h) => typeof h.figur === 'string' && Number.isFinite(h.x) && Number.isFinite(h.y));
@@ -2807,17 +3149,20 @@ export class Logistik {
     for (const p of liste(s.fahrplaene).slice(0, MAX_FAHRPLAENE).map(objekt)) {
       const nach = liste(p.nach).filter((n) => typeof n === 'string' && (platz(n) || LOKALE.has(n))).slice(0, 8);
       if (!nach.length || !(ANKUNFTSORTE.includes(p.von) || platz(p.von))) continue;
-      this.fahrplaene.push({ id: this.#idOder(p.id, 'p'), von: p.von, nach, abstand: zahl(p.abstand, 20, 600, 60), verteilt: p.verteilt === true, aktiv: p.aktiv !== false, rest: zahl(p.rest, 0, 600, 0), zaehler: Math.floor(zahl(p.zaehler, 0, 1e6, 0)) });
+      this.fahrplaene.push({ id: this.#idOder(p.id, 'p'), von: p.von, nach, abstand: zahl(p.abstand, 20, 600, 60), verteilt: p.verteilt === true, aktiv: p.aktiv !== false, rest: zahl(p.rest, 0, 600, 0), zaehler: Math.floor(zahl(p.zaehler, 0, 1e6, 0)), sorte: sorteOder(p.sorte) });
     }
     for (const l of liste(s.laster).slice(0, 7).map(objekt)) {
       if (typeof l.art !== 'string' || !Object.hasOwn(FAHRZEUGE, l.art)) continue;
       const id = this.#idOder(l.id, 'f');
-      const f = this.#neu(l.art, { x: zahl(l.x, 0, 1e5, 0), y: zahl(l.y, 0, 1e5, 0) }, { id, besitzer: 'ich', ladung: Math.floor(zahl(l.ladung, 0, FAHRZEUGE[l.art].platz, 0)) });
+      const f = this.#neu(l.art, { x: zahl(l.x, 0, 1e5, 0), y: zahl(l.y, 0, 1e5, 0) }, { id, besitzer: 'ich' });
+      const ladung = { ladung: Math.floor(zahl(l.ladung, 0, 1e4, 0)) };
+      sortenLaden(ladung, l.ladungSorten, 'ladung');
+      geben(f, passend(mischung(ladung, 'ladung'), FAHRZEUGE[l.art].platz), 'ladung');
       const strasse = this.#strasse(f);
       if (abstand(strasse, f) > 80) Object.assign(f, { mx: strasse.x, my: strasse.y, x: strasse.x, y: strasse.y });
       const a = objekt(l.auftrag);
       if (this.#punkt(a.von) && this.#punkt(a.nach)) {
-        f.auftrag = { von: a.von, nach: a.nach, menge: zahl(a.menge, 0, 1e6, 1e6), phase: a.phase === 'holen' ? 'holen' : 'bringen', ueber: [], plan: typeof a.plan === 'string' ? a.plan : null };
+        f.auftrag = { von: a.von, nach: a.nach, menge: zahl(a.menge, 0, 1e6, 1e6), phase: a.phase === 'holen' ? 'holen' : 'bringen', ueber: [], plan: typeof a.plan === 'string' ? a.plan : null, sorte: sorteOder(a.sorte) };
         if (!this.#schicken(f, f.auftrag.phase === 'holen' ? a.von : a.nach)) this.#frei(f);
         else if (l.haelt === true) Object.assign(f, { zustand: 'wartet', grund: 'befehl' });
       }
@@ -2842,6 +3187,33 @@ export class Logistik {
 }
 
 const STRECKE = bahnstrecke(KARTEN[KARTE]);
+
+// Dieselben Stellen, an denen buehne.js die Streifen malt: an jedem Arm einer Kreuzung aus ruhigen Straßen
+const ZEBRAS = zebrastreifen(KARTEN[KARTE]);
+function zebrastreifen(karte) {
+  const l = [];
+  for (const k of karte.kreuzungen ?? []) {
+    if (k.arme < 3 || k.arten.includes('feld') || k.arten.includes('schnell')) continue;
+    for (const linie of karte.linien) {
+      if (linie.art !== 'a') continue;
+      let nah = -1;
+      let d = 60;
+      linie.punkte.forEach((p, i) => { const e = abstand(p, k); if (e < d) { d = e; nah = i; } });
+      if (nah < 0) continue;
+      for (const s of [1, -1]) {
+        let vor = k;
+        let weit = 0;
+        for (let i = nah + s; linie.punkte[i]; i += s) {
+          const p = linie.punkte[i];
+          weit += abstand(p, vor);
+          if (weit > 104) { l.push({ x: p.x, y: p.y, w: Math.atan2(p.y - vor.y, p.x - vor.x), halb: linie.breite * 24 }); break; }
+          vor = p;
+        }
+      }
+    }
+  }
+  return l;
+}
 
 const LOKALE = new Map((KARTEN[KARTE].lokale ?? []).map((l) => [l.id, l]));
 

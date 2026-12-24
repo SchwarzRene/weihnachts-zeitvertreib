@@ -13,6 +13,7 @@
 
 import { KARTEN, viertelBei } from '../stadt/welt.js';
 import { wuerfel } from '../geld/bank.js';
+import { ALLE_SORTEN, SORTEN, davon, geben, istSorte, menge as summeVon, mischung, nehmen, passen, sortenLaden, sortenRaus } from './waren.js';
 import { EIGENE, STRASSE, TAG, WEGE, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text as saubererText, wert, zahl } from '../regeln/werte.js';
 
 // Alle Zeiten und Raten unten sind für einen Tag von TAKT Sekunden gestimmt. Dauert er anders lang (imperium.tagDauer), läuft der Markt entsprechend schneller oder langsamer.
@@ -21,13 +22,20 @@ const BEI_FELD = 200;                       // so nah muss man an der Parzelle s
 
 // --- Lieferanten. nach: Pakete, die am Tag nachkommen. ---
 
+// nur: 'drei' gibt es erst in Partien mit drei Waren (imperium.dreiWaren), 'eine' nur in solchen ohne.
+// sorte: was er führt. Wer `zutat` hat, verkauft nur den Nachschub fürs Labor und ist längst nicht jeden Tag da.
 export const LIEFERANTEN = {
-  hafen: { name: 'Kontakt am Hafen', karte: 'stadt', ort: 'kontakt', max: 110, nach: 300, preis: 20, mindest: 1 },
-  gross: { name: 'Doña Ferrer, Großhandel', karte: 'stadt', ort: 'bootssteg', max: 280, nach: 600, preis: 17, mindest: 20 },
-  bauern: { name: 'Bauern von San Verde', karte: 'plantage', ort: 'dorf', max: 240, nach: 400, preis: 8.5, mindest: 10 },
-  hochland: { name: 'Bauern im Hochland', karte: 'hochland', ort: 'dorf', max: 380, nach: 600, preis: 7.5, mindest: 40 },
-  uebersee: { name: 'Lieferanten in Übersee', karte: null, ort: null, max: 520, nach: 840, preis: 14, mindest: 1 },
+  hafen: { name: 'Kontakt am Hafen', karte: 'stadt', ort: 'kontakt', sorte: 'schnee', max: 110, nach: 300, preis: 20, mindest: 1 },
+  garten: { name: 'Vetter vom Kontakt', nur: 'drei', karte: 'stadt', ort: 'kontakt', sorte: 'gras', max: 130, nach: 380, preis: 6, mindest: 1 },
+  gross: { name: 'Doña Ferrer, Großhandel', karte: 'stadt', ort: 'bootssteg', sorte: 'schnee', max: 280, nach: 600, preis: 17, mindest: 20 },
+  bauern: { name: 'Bauern von San Verde', nur: 'eine', karte: 'plantage', ort: 'dorf', sorte: 'schnee', max: 240, nach: 400, preis: 8.5, mindest: 10 },
+  gruen: { name: 'Bauern von San Verde', nur: 'drei', karte: 'plantage', ort: 'dorf', sorte: 'gras', max: 500, nach: 900, preis: 3, mindest: 10 },
+  hochland: { name: 'Bauern im Hochland', karte: 'hochland', ort: 'dorf', sorte: 'schnee', max: 380, nach: 600, preis: 7.5, mindest: 40 },
+  uebersee: { name: 'Lieferanten in Übersee', karte: null, ort: null, sorte: 'schnee', max: 520, nach: 840, preis: 14, mindest: 1 },
+  zutat: { name: 'Der Mann mit dem Koffer', nur: 'drei', karte: 'stadt', ort: 'bahnhof', zutat: true, max: 24, nach: 24, preis: 45, mindest: 1 },
 };
+/** Mehr Pakete (2 kg) gibt in der Stadt niemand auf einmal heraus. */
+export const AUF_EINMAL = 20;
 const RESERVE = 0.2, AUFPREIS = 1.4;
 
 // --- Kunden ---
@@ -48,16 +56,28 @@ const ART = { 1: { preis: 6, qual: 0.25 }, 2: { preis: 5.2, qual: 0.45 }, 3: { p
 const VERBRAUCH = { 1: 0.75, 2: 1, 3: 1.25 }; // Ware aus der Tasche je verkauftem Paket
 const PREIS = [5, 200];
 
+// --- Sorten: jede hat eigene Kundschaft. kunden: Vielfaches der Schnee-Kunden, treu: wie leicht sie wechseln, tempo: wie schnell ein Dealer sie loswird ---
+const NACHTORTE = new Set(['strand', 'zentrum', 'campus', 'bucht', 'palmengrund', 'altstadt']);
+const MARKT = {
+  schnee: { strasse: STRASSE, reich: 0.2, proTag: PRO_TAG, kunden: () => 1, treu: 1, tempo: 1, laune: 0.15 },
+  gras: { strasse: 17, reich: 0.06, proTag: 5, kunden: () => 1.5, treu: 0.5, tempo: 2, laune: 0.08 },
+  lsd: { strasse: 38, reich: 0.1, proTag: 2.6, kunden: (v) => (NACHTORTE.has(v) ? 1.1 : 0.3), treu: 1.3, tempo: 1.1, laune: 0.4 },
+};
+/** Schnee behält den Namen des Viertels als Schlüssel, die anderen heißen `viertel:sorte`. */
+const schluessel = (v, sorte = 'schnee') => (sorte === 'schnee' ? v : `${v}:${sorte}`);
+const TEIL = new Map(ALLE_SORTEN.flatMap((sorte) => VIERTEL.map((v) => [schluessel(v, sorte), { v, sorte, alle: Math.round(EINWOHNER[v] * MARKT[sorte].kunden(v)), ...MARKT[sorte] }])));
 const wohlstand = (v) => KARTEN.stadt.viertel.find((x) => x.id === v)?.wohlstand ?? 1;
-const viertelname = (v) => KARTEN.stadt.viertel.find((x) => x.id === v)?.name ?? v;
-export const vorgabe = (v) => Math.round(STRASSE * (0.8 + 0.2 * wohlstand(v)));
+const viertelname = (v) => { const t = TEIL.get(v), n = KARTEN.stadt.viertel.find((x) => x.id === (t?.v ?? v))?.name ?? v; return t && t.sorte !== 'schnee' ? `${n} (${SORTEN[t.sorte].name})` : n; };
+export const vorgabe = (v, sorte = 'schnee') => Math.round(MARKT[sorte].strasse * (1 + MARKT[sorte].reich * (wohlstand(v) - 1)));
 
 // --- Felder ---
 
 const GROESSE = {
-  plantage: { ertrag: 190, kauf: 2000, pacht: 260, saat: 60, arbeiter: 2, wachen: 1, sicht: 1 },
-  hochland: { ertrag: 420, kauf: 6000, pacht: 600, saat: 130, arbeiter: 4, wachen: 2, sicht: 2 },
+  plantage: { sorte: 'gras', ertrag: 190, kauf: 2000, pacht: 260, saat: 60, arbeiter: 2, wachen: 1, sicht: 1 },
+  hochland: { sorte: 'schnee', ertrag: 420, kauf: 6000, pacht: 600, saat: 130, arbeiter: 4, wachen: 2, sicht: 2 },
 };
+// Gras wächst üppiger und ist schneller verpackt
+const UEPPIG = { gras: 2.5, schnee: 1, lsd: 1 };
 const LAGE = { plantage: 'San Verde', hochland: 'im Hochland' };
 const RUECKFALL = { plantage: ['p', 10], hochland: ['h', 8] };
 /** Parzellen aus welt.js; solange sie dort fehlen, gibt es Platzhalter. */
@@ -139,13 +159,14 @@ export class Markt {
     }
     this.qualitaet = ganz(s.qualitaet, 1, 3, 2);
     this.preise = new Map(VIERTEL.map((v) => [v, zahl(s.preise?.[v], ...PREIS, vorgabe(v))]));
-    this.selbst = new Set(Array.isArray(s.selbst) ? s.selbst.filter((v) => this.preise.has(v)) : Object.keys(istObjekt(s.preise) ? s.preise : {}));   // hier hat der Spieler den Preis bestimmt
+    this.kunden = new Map(VIERTEL.map((v) => [v, { ich: 0 }]));
+    this.sorten = Object.fromEntries(ALLE_SORTEN.map((a) => [a, a === 'schnee' ? { preise: this.preise, kunden: this.kunden } : { preise: new Map(VIERTEL.map((v) => [v, zahl(s.sorten?.[a]?.[v], ...PREIS, vorgabe(v, a))])), kunden: new Map(VIERTEL.map((v) => [v, { ich: 0 }])) }]));
+    this.selbst = new Set(Array.isArray(s.selbst) ? s.selbst.filter((v) => TEIL.has(v)) : Object.keys(istObjekt(s.preise) ? s.preise : {}));   // hier hat der Spieler den Preis bestimmt
     this.abweichung = new Map();
     for (const [id, p] of (Array.isArray(s.abweichung) ? s.abweichung : []).filter(Array.isArray).slice(0, 40)) if (kurzeId(id) && Number.isFinite(p)) this.abweichung.set(id, zahl(p, ...PREIS));
-    this.kunden = new Map(VIERTEL.map((v) => [v, { ich: 0 }]));
     this.stimmen = new Map();                 // viertel -> { text, zeit }, was die eigenen Dealer hören
     this.gehoert = new Map();                 // viertel -> { wer, preis?, text, zeit }, erfragt, kann danebenliegen
-    for (const v of VIERTEL) this.#m.set(v, this.#viertelLaden(v, istObjekt(s.viertel?.[v]) ? s.viertel[v] : {}));
+    for (const v of TEIL.keys()) this.#m.set(v, this.#viertelLaden(v, istObjekt(s.viertel?.[v]) ? s.viertel[v] : {}));
     this.abhaengig = Object.fromEntries(Object.keys(BANDEN).map((b) => [b, zahl(s.abhaengig?.[b], 0, 100, 0)]));
     for (const b of Object.keys(BANDEN)) this.#bezahlt.set(b, zahl(s.bezahlt?.[b], 0, 500, 0));
     this.#umsatz = zahl(s.umsatz, 0, 1e5, 0);
@@ -155,15 +176,15 @@ export class Markt {
     this.rohware = {}; this.auslandsware = {}; this.anlagen = {}; this.dorf = {}; this.suche = {};
     for (const k of Object.keys(GROESSE)) {
       const a = istObjekt(s.ausland?.[k]) ? s.ausland[k] : {};
-      this.rohware[k] = zahl(a.roh, 0, LAGERPLATZ, 0);
-      this.auslandsware[k] = zahl(a.ware, 0, LAGERPLATZ, 0);
+      this.rohware[k] = zahl(a.roh, 0, LAGERPLATZ, 0); sortenLaden(this.rohware, a.rohSorten, k);
+      this.auslandsware[k] = zahl(a.ware, 0, LAGERPLATZ, 0); sortenLaden(this.auslandsware, a.wareSorten, k);
       this.anlagen[k] = { labor: ganz(a.labor, 0, 3, 0), piste: a.piste === true, hilfe: Object.fromEntries(Object.keys(DORF).map((w) => [w, ganz(a.hilfe?.[w], 0, 3, 0)])) };
       this.dorf[k] = zahl(a.dorf, 0, 100, 40);
       Object.defineProperty(this.suche, k, { value: zahl(a.suche, 0, 100, 0), writable: true, enumerable: false });
     }
     this.felder = new Map();
     for (const [id, p] of PARZELLEN) {
-      const f = { karte: p.karte, x: p.x, y: p.y, name: `Feld ${p.nr} ${LAGE[p.karte]}`, besitzer: null, pacht: false, zustand: 'brach', reife: 0, ausbau: {}, arbeiter: [], verwalter: null, bedarf: { wasser: 0, arbeiter: 0, wachen: 0 }, satz: '' };
+      const f = { karte: p.karte, sorte: this.#feldsorte(p.karte), x: p.x, y: p.y, name: `Feld ${p.nr} ${LAGE[p.karte]}`, besitzer: null, pacht: false, zustand: 'brach', reife: 0, ausbau: {}, arbeiter: [], verwalter: null, bedarf: { wasser: 0, arbeiter: 0, wachen: 0 }, satz: '' };
       this.felder.set(id, f);
       if (istObjekt(s.felder?.[id])) this.#feldLaden(id, f, s.felder[id]);
       this.#satz(id, f);
@@ -175,28 +196,30 @@ export class Markt {
       if (!wert(MITTEL, r.mittel) || !wert(STRECKEN, r.strecke) || !wert(GROESSE, r.von)) continue;
       const dauer = zahl(r.dauer, 1, 600, 60);
       this.fluege.push({ id: `flug${++this.nummer}`, von: r.von, mittel: r.mittel, strecke: r.strecke, menge: ganz(r.menge, 0, 1000, 0), ab: zahl(r.ab, 0, this.tag, 0), rest: zahl(r.rest, 0, dauer, dauer), dauer });
+      sortenLaden(this.fluege.at(-1), r.mengeSorten, 'menge');
     }
     this.angebote = [];                       // was mir andere anbieten: { id, von, menge, preis, bis }
     this.verkaeufe = [];                      // was ich anderen anbiete, die Ware ist zurückgelegt: { nr, an, menge, preis, bis }
-    for (const r of (Array.isArray(s.verkaeufe) ? s.verkaeufe : []).filter(istObjekt).slice(0, 5)) this.#zurueck(ganz(r.menge, 0, 500, 0));
+    for (const r of (Array.isArray(s.verkaeufe) ? s.verkaeufe : []).filter(istObjekt).slice(0, 5)) this.#zurueck({ [istSorte(r.sorte) ? r.sorte : 'schnee']: ganz(r.menge, 0, 500, 0) });
     for (const r of (Array.isArray(s.wartet) ? s.wartet : []).filter(istObjekt).slice(0, 5)) this.#kasse(zahl(r.summe, 0, 1e5, 0));
     this.#preiseZeigen();
   }
 
   #viertelLaden(v, r) {
-    const n = {}, alle = EINWOHNER[v], neu = !istObjekt(r.n);
+    const n = {}, { alle } = TEIL.get(v), neu = !istObjekt(r.n);
     let summe = 0;
     for (const a of ['ich', ...Object.keys(BANDEN), 'andere']) { n[a] = neu ? (a === 'ich' ? 0 : this.#reichweite(v, a)) : zahl(r.n[a], 0, alle, 0); summe += n[a]; }
     if (!(summe > 0)) n.andere = alle;
     else if (Math.abs(summe - alle) > 0.02) for (const a of Object.keys(n)) n[a] *= alle / summe;
     const zeit = this.zeit, krieg = {}, reiz = {}, bp = {};
     for (const b of Object.keys(BANDEN)) { const k = zahl(r.krieg?.[b], 0, this.tag, 0); krieg[b] = k ? zeit + k : 0; reiz[b] = zahl(r.reiz?.[b], -2, 1, 0); }
-    return { n, preis: zahl(r.preis, ...PREIS, this.preise.get(v)), qual: zahl(r.qual, 1, 3, 2), verl: zahl(r.verl, 0, 1, 0.8), groll: zahl(r.groll, 0, 1.5, 0), treue: zahl(r.treue, 0, 0.6, 0), betrieb: zahl(r.betrieb?.[0], 0, 5000, 0), seit: zahl(r.betrieb?.[1], 0, 1.5 * TAKT, 0), wunsch: 0, neu: 0, verpasst: 0, krieg, reiz, bp, klage: { preis: 0, qual: 0, leer: 0, hitze: 0 }, vorher: zahl(r.vorher, 0, alle, n.ich) };
+    return { n, preis: zahl(r.preis, ...PREIS, this.#preis(v)), qual: zahl(r.qual, 1, 3, 2), verl: zahl(r.verl, 0, 1, 0.8), groll: zahl(r.groll, 0, 1.5, 0), treue: zahl(r.treue, 0, 0.6, 0), betrieb: zahl(r.betrieb?.[0], 0, 5000, 0), seit: zahl(r.betrieb?.[1], 0, 1.5 * TAKT, 0), wunsch: 0, neu: 0, verpasst: 0, krieg, reiz, bp, klage: { preis: 0, qual: 0, leer: 0, hitze: 0 }, vorher: zahl(r.vorher, 0, alle, n.ich) };
   }
 
   #feldLaden(id, f, r) {
     if (r.b !== 'ich') return;
-    Object.assign(f, { besitzer: 'ich', pacht: r.pacht === true, zustand: ['brach', 'bestellt', 'waechst', 'reif', 'verbrannt'].includes(r.z) ? r.z : 'brach', reife: zahl(r.r, 0, 1, 0), verwalter: kurzeId(r.v) });
+    // Felder aus alten Spielständen tragen weiter, was sie immer trugen
+    Object.assign(f, { besitzer: 'ich', sorte: istSorte(r.s) ? r.s : 'schnee', pacht: r.pacht === true, zustand: ['brach', 'bestellt', 'waechst', 'reif', 'verbrannt'].includes(r.z) ? r.z : 'brach', reife: zahl(r.r, 0, 1, 0), verwalter: kurzeId(r.v) });
     for (const a of Object.keys(AUSBAU)) if (Array.isArray(r.a) && r.a.includes(a)) f.ausbau[a] = true;
     f.arbeiter = (Array.isArray(r.l) ? r.l : []).filter(kurzeId).slice(0, 8);
     this.#feld.set(id, { ...this.#neuesFeld(), wasser: zahl(r.w, 0, 1, 0.5), guete: zahl(r.g, 0, 1, 0), rest: zahl(r.m, 0, 1000, 0), uhr: zahl(r.u, 0, 1e4, 0), helfer: ganz(r.h?.[0], 0, 6, 0), helferBis: this.zeit + zahl(r.h?.[1], 0, this.tag, 0), wachen: ganz(r.h?.[2], 0, 6, 0), wachenBis: this.zeit + zahl(r.h?.[3], 0, this.tag, 0) });
@@ -208,6 +231,10 @@ export class Markt {
 
   // --- Kleine Helfer ---
 
+  get drei() { return this.imperium.dreiWaren === true; }
+  /** Gibt es diesen Lieferanten in dieser Partie? */
+  gibtEs(id) { const n = LIEFERANTEN[id]?.nur; return n ? (n === 'drei') === this.drei : Object.hasOwn(LIEFERANTEN, id); }
+  #feldsorte(karte) { return this.drei ? GROESSE[karte].sorte : 'schnee'; }
   get ms() { return zahl(this.imperium.jetzt?.(), 0, 1e15, 0); }
   get zeit() { return zahl(this.imperium.zeit, 0, 1e12, 0); }
   get saat() { return String(this.imperium.saat ?? ''); }
@@ -215,7 +242,11 @@ export class Markt {
   get tagMs() { return this.tag * 1000; }
   get tagnummer() { return Math.floor(this.imperium.uhr ?? this.ms / this.tagMs); }
   get anzahlFelder() { let n = 0; for (const f of this.felder.values()) if (f.besitzer === 'ich') n++; return n; }
-  get anzahlKunden() { let n = 0; for (const k of this.kunden.values()) n += k.ich; return n; }
+  get anzahlKunden() { let n = 0; for (const a of ALLE_SORTEN) for (const k of this.sorten[a].kunden.values()) n += k.ich; return n; }
+  #preis(v) { const t = TEIL.get(v); return this.sorten[t.sorte].preise.get(t.v); }
+  #preisAuf(v, p) { const t = TEIL.get(v); this.sorten[t.sorte].preise.set(t.v, p); }
+  #kundenAuf(v, n) { const t = TEIL.get(v); this.sorten[t.sorte].kunden.get(t.v).ich = Math.round(n); }
+  #besitzer(v) { return this.imperium.gebiete?.get?.(TEIL.get(v).v)?.besitzer; }
   zufall() { return zahl(this.imperium.zufall?.() ?? Math.random(), 0, 0.999999, 0.5); }
   #melden(text, art = 'info') { this.imperium.melden?.(text, art); }
   #zahlen(betrag, art) { return this.imperium.zahlen?.(betrag, art) === true; }
@@ -224,7 +255,7 @@ export class Markt {
   #nahe(ort) { return this.imperium.nahe?.(ort) === true; }
   #beiFeld(id) { const p = PARZELLEN.get(id), i = this.imperium.ich; return Boolean(p && i) && ((i.karte === p.karte && abstand(i, p) <= BEI_FELD) || this.#imDorf(p.karte)); }
   #imDorf(karte) { return this.imperium.ich?.karte === karte && this.#nahe('dorf'); }
-  #zurueck(n) { if (n > 0) this.imperium.konto.lagerWare += n; }
+  #zurueck(mix) { geben(this.imperium.konto, mix, 'lagerWare'); }
   #kasse(n) { if (n > 0) this.imperium.konto.lagerGeld = rund(this.imperium.konto.lagerGeld + n, 2); }
   /** Laufende Kosten im Ausland kommen aus dem Versteck. */
   #ausKasse(n) { const k = this.imperium.konto; if (!(k.lagerGeld >= n)) return false; k.lagerGeld = rund(k.lagerGeld - n, 2); return true; }
@@ -234,6 +265,7 @@ export class Markt {
 
   #stand(id) { const l = LIEFERANTEN[id], v = this.#vorrat.get(id), t = this.ms; return Math.min(l.max, v.m + this.#nachschub(id, v.t, t)); }
   /** An manchen Tagen bleibt die Lieferung aus, für alle gleich. */
+  daHeute(id) { return !LIEFERANTEN[id].zutat || wuerfel(`${this.saat}|koffer|${this.tagnummer}`) < 0.55; }
   #nachschub(id, von, bis) {
     const l = LIEFERANTEN[id], TAG_MS = this.tagMs;
     let n = 0;
@@ -246,13 +278,14 @@ export class Markt {
     const freund = 1 - 0.0008 * this.beziehung[id] - Math.min(0.08, zahl(s.konto.ruf, 0, 1e9, 0) / 9000) - (l.ort === 'dorf' && this.dorf[l.karte] >= 60 ? 0.08 : 0);
     return l.preis * tag * lage * freund * (1 + 0.6 * (1 - klemme(fuellung, 0, 1)) ** 1.6);
   }
-  lieferantBei(ort, karte = this.imperium.ich?.karte) { for (const [id, l] of Object.entries(LIEFERANTEN)) if (l.ort === ort && l.karte === karte) return id; return null; }
+  /** Ohne `sorte` das, wofür man dort hingeht: am Kontakt Schnee. */
+  lieferantBei(ort, karte = this.imperium.ich?.karte, sorte = null) { for (const [id, l] of Object.entries(LIEFERANTEN)) if (l.sorte && this.gibtEs(id) && l.ort === ort && l.karte === karte && (!istSorte(sorte) || l.sorte === sorte)) return id; return null; }
 
   /** Angebot, ohne zu kaufen. `preis` je Paket, `summe` für alles, `moeglich` = so viele gibt er dir. */
   einkauf(id, menge = 1, { aufpreis = false } = {}) {
     const l = wert(LIEFERANTEN, id);
-    if (!l) return { preis: 0, summe: 0, moeglich: 0, text: 'Den kennt hier keiner.' };
-    const da = this.#stand(id), reserve = aufpreis === true || this.beziehung[id] >= 40 ? 0 : l.max * RESERVE, frei = Math.floor(Math.max(0, da - reserve));
+    if (!l || !this.gibtEs(id)) return { preis: 0, summe: 0, moeglich: 0, text: 'Den kennt hier keiner.' };
+    const da = this.daHeute(id) ? this.#stand(id) : 0, reserve = aufpreis === true || this.beziehung[id] >= 40 ? 0 : l.max * RESERVE, frei = Math.floor(Math.max(0, da - reserve));
     const n = Math.min(frei, ganz(menge, 0, 1e6, 0)), mitte = (da - n / 2) / l.max, preis = rund(this.#stueckpreis(id, mitte) * (aufpreis === true ? AUFPREIS : 1), 1);
     const moeglich = n >= l.mindest ? n : 0;
     return { preis, summe: rund(preis * moeglich, 2), moeglich, text: moeglich ? '' : frei < l.mindest ? `${l.name}: gerade ausverkauft.` : `Unter ${l.mindest} Paketen lohnt sich das nicht.` };
@@ -273,7 +306,8 @@ export class Markt {
 
   #lieferantenZeigen() {
     for (const [id, l] of Object.entries(LIEFERANTEN)) {
-      const da = Math.floor(this.#stand(id)), o = this.lieferanten.get(id) ?? { name: l.name, karte: l.karte, ort: l.ort, mindestmenge: l.mindest };
+      if (!this.gibtEs(id)) continue;
+      const da = Math.floor(this.#stand(id)), o = this.lieferanten.get(id) ?? { name: l.name, karte: l.karte, ort: l.ort, sorte: l.sorte ?? null, mindestmenge: l.mindest };
       this.lieferanten.set(id, Object.assign(o, { vorrat: da, preis: rund(this.#stueckpreis(id, da / l.max), 1) }));
     }
   }
@@ -287,7 +321,7 @@ export class Markt {
   #reichweite(v, a) {
     if (a === 'andere') return ANDERE.fern;
     if (a === 'ich') { const d = this.#dealer(v); return d ? (1.35 * d) / (d + 1.2) : 0.02; }
-    if (Object.hasOwn(BANDEN, a)) return !this.#bandeAktiv(a) ? 0 : this.imperium.gebiete?.get?.(v)?.besitzer === a ? 1.25 : BANDEN[a].fern;
+    if (Object.hasOwn(BANDEN, a)) return !this.#bandeAktiv(a) ? 0 : this.#besitzer(v) === a ? 1.25 : BANDEN[a].fern;
     const f = this.#fremd.get(v)?.get(a.slice(2)), d = f && this.ms - f.t < 300000 ? f.d : 0;
     return d ? (1.35 * d) / (d + 1.2) : 0.02;
   }
@@ -295,14 +329,14 @@ export class Markt {
   /** Was Ware hier heute wert ist. Bekommt der Spieler nie als Zahl zu sehen. */
   #anker(v) {
     // Feste Eigenart des Viertels mal einer Laune, die sich über anderthalb Tage verschiebt
-    const lage = 0.68 + 0.64 * wuerfel(`${this.saat}|lage|${v}`), t = this.ms / this.tagMs / 1.5 + wuerfel(`${this.saat}|versatz|${v}`), n = Math.floor(t), w = (k) => 0.85 + 0.3 * wuerfel(`${this.saat}|laune|${v}|${k}`);
-    const x = this.imperium.exklusiv, recht = x && x.viertel === v && x.bis > this.zeit ? zahl(x.faktor, 1, 2, 1) : 1;
-    return STRASSE * (0.8 + 0.2 * wohlstand(v)) * lage * (w(n) + (w(n + 1) - w(n)) * (t - n)) * zahl(this.imperium.marktlage, 0.5, 2, 1) * recht * this.#schwemme();
+    const lage = 0.68 + 0.64 * wuerfel(`${this.saat}|lage|${v}`), t = this.ms / this.tagMs / 1.5 + wuerfel(`${this.saat}|versatz|${v}`), n = Math.floor(t), s = TEIL.get(v), w = (k) => 1 - s.laune + 2 * s.laune * wuerfel(`${this.saat}|laune|${v}|${k}`);
+    const x = this.imperium.exklusiv, recht = x && x.viertel === s.v && x.bis > this.zeit ? zahl(x.faktor, 1, 2, 1) : 1;
+    return s.strasse * (1 + s.reich * (wohlstand(s.v) - 1)) * lage * (w(n) + (w(n + 1) - w(n)) * (t - n)) * zahl(this.imperium.marktlage, 0.5, 2, 1) * recht * (s.sorte === 'schnee' ? this.#schwemme() : 1);
   }
   /** Zu viel Ware in der Stadt drückt überall den Preis. */
   #schwemme() {
     let n = this.#umsatz;
-    for (const l of this.#fremd.values()) for (const f of l.values()) if (this.ms - f.t < 300000) n += f.n * PRO_TAG;
+    for (const [v, l] of this.#fremd) if (TEIL.get(v).sorte === 'schnee') for (const f of l.values()) if (this.ms - f.t < 300000) n += f.n * PRO_TAG;
     const alle = VIERTEL.reduce((a, v) => a + EINWOHNER[v] * PRO_TAG, 0);
     return 1 - 0.28 * klemme((n / alle - 0.3) / 0.7, 0, 1);
   }
@@ -310,12 +344,12 @@ export class Markt {
   #bandenpreis(v, b, anker, m) {
     if (b === 'andere') return anker * ANDERE.preis;
     const noise = 0.95 + 0.1 * wuerfel(`${this.saat}|bandenpreis|${b}|${v}|${Math.floor(this.ms / this.tagMs / 0.75)}`);
-    const drueckt = m.n.ich > EINWOHNER[v] * 0.45 && this.imperium.gebiete?.get?.(v)?.besitzer === b ? 0.94 : 1;
+    const drueckt = m.n.ich > TEIL.get(v).alle * 0.45 && this.#besitzer(v) === b ? 0.94 : 1;
     return anker * BANDEN[b].preis * noise * drueckt * (m.krieg[b] > this.zeit ? 0.62 : 1) * (1 - 0.0012 * this.abhaengig[b]);
   }
 
   #anbieter(v, m) {
-    const anker = this.#anker(v), h = zahl(this.imperium.hitze?.get?.(v), 0, 100, 0), liste = [];
+    const teil = TEIL.get(v), anker = this.#anker(v), h = zahl(this.imperium.hitze?.get?.(teil.v), 0, 100, 0), liste = [];
     for (const a of Object.keys(m.n)) {
       const reich = this.#reichweite(v, a);
       if (a === 'ich') liste.push({ a, reich, p: m.preis, q: m.qual, v: m.verl });
@@ -326,15 +360,15 @@ export class Markt {
       } else { const f = this.#fremd.get(v)?.get(a.slice(2)); liste.push({ a, reich, p: f?.p ?? anker, q: f?.q ?? 2, v: f && this.ms - f.t < 300000 ? f.v : 0 }); }
     }
     let summe = 0, gewicht = 0;
-    for (const x of liste) { const g = x.reich * 0.5 + m.n[x.a] / EINWOHNER[v]; summe += g * Math.min(x.p, anker * 1.6); gewicht += g; }
-    const ueblich = 0.5 * anker + 0.5 * (gewicht ? summe / gewicht : anker), art = ART[wohlstand(v)] ?? ART[1], reich = liste.reduce((n, x) => n + x.reich, 0) || 1;
+    for (const x of liste) { const g = x.reich * 0.5 + m.n[x.a] / teil.alle; summe += g * Math.min(x.p, anker * 1.6); gewicht += g; }
+    const ueblich = 0.5 * anker + 0.5 * (gewicht ? summe / gewicht : anker), art = ART[wohlstand(teil.v)] ?? ART[1], reich = liste.reduce((n, x) => n + x.reich, 0) || 1;
     for (const x of liste) {
       const d = x.p / ueblich - 1, zuviel = Math.max(0, d - 0.12);
       x.uPreis = -art.preis * Math.max(-0.45, d) - 11 * zuviel * zuviel;
       x.uQual = art.qual * (x.q - 2);
       x.uLeer = 2.2 * (x.v - 0.9);
       x.uHitze = x.a === 'andere' ? 0 : -0.8 * Math.max(0, h - 40) / 60;
-      x.u = x.uPreis + x.uQual + x.uLeer + x.uHitze + (this.imperium.gebiete?.get?.(v)?.besitzer === x.a ? 0.3 : 0);
+      x.u = x.uPreis + x.uQual + x.uLeer + x.uHitze + (this.#besitzer(v) === x.a ? 0.3 : 0);
       x.anteil = x.reich / reich;
     }
     return { liste, ueblich, anker, h };
@@ -342,23 +376,26 @@ export class Markt {
 
   /** Solange der Spieler nichts sagt, richten sich die Dealer grob nach dem, was hier bezahlt wird. Wer nachfragt, trifft es besser. */
   #ortsueblich(v, m) {
-    if (this.selbst.has(v) || this.leiter.has(v) || this.zeit < (m.richten ?? 0)) return;
+    const { v: viertel, sorte } = TEIL.get(v);
+    if (this.selbst.has(v) || this.leiter.has(viertel) || this.zeit < (m.richten ?? 0)) return;
     m.richten = this.zeit + this.tag / 2;
-    const p = Math.round(0.3 * vorgabe(v) + 0.7 * this.#anker(v));
-    if (Math.abs(p / this.preise.get(v) - 1) > 0.04) this.preise.set(v, klemme(p, ...PREIS));
+    const p = Math.round(0.3 * vorgabe(viertel, sorte) + 0.7 * this.#anker(v));
+    if (Math.abs(p / this.#preis(v) - 1) > 0.04) this.#preisAuf(v, klemme(p, ...PREIS));
   }
   /** Alle 5 Sekunden je Viertel: Wahrnehmung, Wechsel, Bestellungen. */
   #marktSchritt(v, m, dt) {
-    const alle = EINWOHNER[v], da = this.#da.get(v), dealer = this.#dealer(v);
+    const teil = TEIL.get(v), { alle } = teil, da = this.#da.get(v), dealer = this.#dealer(v), guete = teil.sorte === 'schnee' ? this.qualitaet : 2;
+    // Wo ich mit dieser Sorte nie war und niemand sonst, muss nichts gerechnet werden
+    if (teil.sorte !== 'schnee' && !dealer && !da?.size && m.n.ich < 0.05 && !this.#fremd.get(v)?.size) { m.wunsch = 0; return; }
     if (da) for (const [id, d] of da) if (d.bis <= this.zeit) da.delete(id);
     // Preise steigen sofort im Gerede, Nachlässe sprechen sich langsam herum. Güte und Verlässlichkeit genauso.
     if (dealer) this.#ortsueblich(v, m);
-    let soll = this.preise.get(v);
+    let soll = this.#preis(v);
     if (da?.size) { soll = 0; for (const d of da.values()) soll += d.preis; soll /= da.size; }
     // Wo niemand Kunde ist, erinnert sich auch keiner
     const fremd = m.n.ich < 1;
     m.preis = naehern(m.preis, soll, dt, fremd ? 30 : soll > m.preis ? 45 : 200);
-    m.qual = naehern(m.qual, this.qualitaet, dt, fremd ? 30 : this.qualitaet < m.qual ? 110 : 420);
+    m.qual = naehern(m.qual, guete, dt, fremd ? 30 : guete < m.qual ? 110 : 420);
     const bedient = !dealer ? 0 : m.neu > 0 ? klemme(1 - m.verpasst / m.neu, 0, 1) : 1;
     if (!fremd || dealer) m.verl = naehern(m.verl, bedient, dt, bedient < m.verl ? 110 : 160);
     m.neu = m.verpasst = 0;
@@ -373,7 +410,7 @@ export class Markt {
     for (const x of liste) for (const y of liste) {
       if (x === y || n[x.a] <= 0) continue;
       const bleibt = x.a === 'ich' ? m.treue : 0, groll = y.a === 'ich' ? m.groll * 2 : 0;
-      const k = Math.min(0.2, (dt / 330) * y.anteil * Math.exp(klemme((y.u - groll - x.u - bleibt) / 2, -4, 4))) * n[x.a];
+      const k = Math.min(0.2, (dt / 330) * teil.treu * y.anteil * Math.exp(klemme((y.u - groll - x.u - bleibt) / 2, -4, 4))) * n[x.a];
       plus[x.a] -= k; plus[y.a] += k;
       if (x.a === 'ich') raus += k;
       if (y.a === 'ich') rein += k;
@@ -388,28 +425,31 @@ export class Markt {
     m.groll *= Math.exp(-dt / 800);
     m.treue = naehern(m.treue, vorher < 1 ? 0 : 0.6 * klemme(1 + ich.uPreis / 2 + ich.uLeer, 0, 1), dt, ich.uPreis < -0.5 ? 200 : 1000);
     this.#anteileOrdnen(v, m);
-    this.#preiskrieg(v, m, dt, dealer);
+    if (teil.sorte === 'schnee') this.#preiskrieg(v, m, dt, dealer);
 
     // Bestellungen bis zum nächsten Schritt
-    const s = this.imperium, stufe = zahl(s.einsatzstufe?.(v), 0, 4, 0), relativ = m.preis / anker;
-    const lust = (1.12 / (1 + Math.exp((relativ - 1.35) * 6))) * (stufe === 4 ? 0 : 1 - Math.max(0, h - 60) / 70) * zahl(s.logistik?.kundschaft?.(v), 0.5, 2, 1);
+    const s = this.imperium, stufe = zahl(s.einsatzstufe?.(teil.v), 0, 4, 0), relativ = m.preis / anker;
+    const lust = (1.12 / (1 + Math.exp((relativ - 1.35) * 6))) * (stufe === 4 ? 0 : 1 - Math.max(0, h - 60) / 70) * zahl(s.logistik?.kundschaft?.(teil.v), 0.5, 2, 1) * this.#stunde(teil.sorte);
     const leute = this.#andrang(v, m, dt);
     let laufend = 0, summe = 0;
     if (dealer) { for (const x of liste) summe += x.reich * Math.exp(x.u); laufend = (LAUFKUNDEN * alle * ich.reich * Math.exp(ich.u)) / summe * Math.max(1, 4 - this.anzahlKunden); }   // am Anfang kommen die Neugierigen
-    const neu = (n.ich * (1 - LAUFKUNDEN) * (0.3 + 0.7 * leute) + laufend * leute) * (PRO_TAG / TAKT) * dt * lust;
+    const neu = (n.ich * (1 - LAUFKUNDEN) * (0.3 + 0.7 * leute) + laufend * leute) * (teil.proTag / TAKT) * dt * lust;
     m.wunsch += neu; m.neu = neu;
     // Niemand wartet ewig: Was über etwa 40 Sekunden liegen bleibt, geht enttäuscht nach Hause
     const geduld = Math.max(1.5, (neu / dt) * 40);
     if (m.wunsch > geduld) { m.verpasst = Math.min(neu, m.wunsch - geduld); m.wunsch = geduld; }
-    this.kunden.get(v).ich = Math.round(n.ich);
+    this.#kundenAuf(v, n.ich);
   }
+
+  /** LSD geht nachts, am Wochenende erst recht; den Rest der Woche schläft das Geschäft. */
+  #stunde(sorte) { return sorte !== 'lsd' ? 1 : (this.imperium.nacht ? 2 : 0.45) * (((this.tagnummer % 7) + 7) % 7 >= 5 ? 1.7 : 0.75); }
 
   /**
    * Wie viel im Viertel gerade los ist, 1 = wie im Schnitt. Verglichen wird mit dem gewohnten Betrieb dort:
    * Wie viele Kunden es insgesamt gibt, bleibt fest, nur wann sie kommen, ändert sich.
    */
   #andrang(v, m, dt) {
-    const s = this.imperium, n = typeof s.bewohner?.anzahl === 'function' ? s.bewohner.anzahl(v) : NaN;
+    const s = this.imperium, n = typeof s.bewohner?.anzahl === 'function' ? s.bewohner.anzahl(TEIL.get(v).v) : NaN;
     if (!Number.isFinite(n) || n < 0) return s.nacht ? 1.15 : 0.95;
     const jetzt = Math.min(n, 5000);
     m.seit = Math.min(1.5 * TAKT, m.seit + dt);
@@ -419,7 +459,7 @@ export class Markt {
 
   /** Summe bleibt gleich. Meldungen anderer Spieler ziehen nur langsam und nie über ihre Grenze. */
   #anteileOrdnen(v, m) {
-    const n = m.n, alle = EINWOHNER[v];
+    const n = m.n, { alle } = TEIL.get(v);
     let spieler = 0, rest = 0;
     for (const a of Object.keys(n)) {
       if (!a.startsWith('s:')) { if (a !== 'ich') rest += n[a]; continue; }
@@ -455,45 +495,57 @@ export class Markt {
    * Verkauf eines Dealers an seiner Ecke. `menge` sind ganze Pakete, `preis` je Paket vor seinem Anteil,
    * `verbrauch` geht aus seiner Tasche ab (hängt an der Güte).
    */
-  absatz(v, dealer, dt = 1) {
-    const m = this.#m.get(v), leer = { menge: 0, preis: 0, verbrauch: 0 };
+  absatz(viertel, dealer, dt = 1, sorte = 'schnee') {
+    const v = schluessel(viertel, sorte), m = this.#m.get(v), teil = TEIL.get(v), schnee = sorte === 'schnee', leer = { menge: 0, preis: 0, verbrauch: 0 };
     dt = (zahl(dt, 0, 60, 0) * TAKT) / this.tag;
     if (!m || !istObjekt(dealer) || !dt) return leer;
-    const eigener = this.abweichung.get(dealer.id), preis = eigener ?? this.preise.get(v), je = VERBRAUCH[this.qualitaet], ware = zahl(dealer.ware, 0, 1e6, 0);
+    const eigener = schnee ? this.abweichung.get(dealer.id) : undefined, preis = eigener ?? this.#preis(v), je = schnee ? VERBRAUCH[this.qualitaet] : 1, ware = zahl(davon(dealer, sorte), 0, 1e6, 0);
     this.#hinstellen(v, dealer, preis, ware >= je);
     if (ware < je) return leer;
     if (this.imperium.umsatz < 150 && m.wunsch < 1) m.wunsch += 0.1 * dt;   // die ersten Käufer sind Bekannte
-    const n = Math.max(1, this.#dealer(v)), koennen = 0.135 * (0.45 + 0.28 * zahl(dealer.werte?.verkauf, 1, 5, 2)) * (0.6 + zahl(dealer.stimmung, 0, 100, 60) / 160);
+    const n = Math.max(1, this.#dealer(v)), koennen = 0.135 * teil.tempo * (0.45 + 0.28 * zahl(dealer.werte?.verkauf, 1, 5, 2)) * (0.6 + zahl(dealer.stimmung, 0, 100, 60) / 160);
     // Teurer als die Kollegen nebenan verkauft weniger
-    const eigen = eigener ? Math.exp(-3 * Math.max(-0.4, eigener / this.preise.get(v) - 1)) : 1;
+    const eigen = eigener ? Math.exp(-3 * Math.max(-0.4, eigener / this.#preis(v) - 1)) : 1;
     const x = Math.min(koennen * dt, (m.wunsch * 2 * Math.min(1.5, eigen)) / (n + 1), m.wunsch, ware / je);
     m.wunsch -= x;
-    const offen = (this.#offen.get(dealer) ?? 0) + x, menge = Math.min(Math.floor(offen + 1e-9), Math.floor(ware / je + 1e-9));
-    this.#offen.set(dealer, Math.min(3, offen - menge));
+    const angebrochen = this.#offen.get(dealer) ?? {}, offen = (angebrochen[sorte] ?? 0) + x, menge = Math.min(Math.floor(offen + 1e-9), Math.floor(ware / je + 1e-9));
+    this.#offen.set(dealer, { ...angebrochen, [sorte]: Math.min(3, offen - menge) });
     if (!menge) return leer;
-    this.#umsatz += menge;
+    if (schnee) this.#umsatz += menge;
     // Billigware lockt Trauben an, und Trauben fallen auf
-    if (m.ueblich && preis < m.ueblich * 0.85) this.imperium.hitzePlus?.(v, menge * 0.03);
+    if (m.ueblich && preis < m.ueblich * 0.85) this.imperium.hitzePlus?.(teil.v, menge * 0.03);
     return { menge, preis: rund(preis * (0.96 + 0.08 * this.zufall()), 2), verbrauch: menge * je };
   }
 
+  #aufstellen(f) {
+    const v = f.auftrag.viertel, mix = mischung(f), ohne = summeVon(mix) < 0.5;
+    for (const a of ALLE_SORTEN) if (mix[a] >= 0.5 || (ohne && a === 'schnee')) this.#hinstellen(schluessel(v, a), f, a === 'schnee' ? this.abweichung.get(f.id) ?? this.preise.get(v) : this.#preis(schluessel(v, a)), mix[a] >= (a === 'schnee' ? VERBRAUCH[this.qualitaet] : 1));
+  }
   #hinstellen(v, f, preis, ware) {
     if (!this.#da.has(v)) this.#da.set(v, new Map());
     this.#da.get(v).set(f.id, { bis: this.zeit + 12, preis, ware });
   }
 
   /** Der Spieler oder ein Läufer verkauft selbst an jemanden: ein neues Gesicht mehr. */
-  handverkauf(v, menge = 1) {
-    const m = this.#m.get(v);
+  handverkauf(viertel, menge = 1, sorte = 'schnee') {
+    const m = this.#m.get(schluessel(viertel, sorte));
     if (!m) return;
     const n = Math.min(m.n.andere, 0.05 * zahl(menge, 0, 5, 0));
     m.n.andere -= n; m.n.ich += n;
-    this.#umsatz += zahl(menge, 0, 20, 0);
+    if (sorte === 'schnee') this.#umsatz += zahl(menge, 0, 20, 0);
   }
   /** Was jemand auf der Straße beim Spieler selbst zahlt. */
-  preisVon(v) { return this.preise.get(v) ?? STRASSE; }
+  preisVon(v, sorte = 'schnee') { return this.sorten[sorte].preise.get(v) ?? MARKT[sorte].strasse; }
+  /** Wonach jemand auf der Straße fragt, wenn man mehrere Sorten dabeihat. */
+  gefragt(v, mix) {
+    const da = ALLE_SORTEN.filter((a) => mix[a] >= 1);
+    if (da.length < 2) return da[0] ?? 'schnee';
+    const lust = da.map((a) => (TEIL.get(schluessel(v, a))?.alle ?? 1) * MARKT[a].proTag * this.#stunde(a));
+    let w = this.zufall() * lust.reduce((p, q) => p + q, 0);
+    return da.find((_, i) => (w -= lust[i]) < 0) ?? da[0];
+  }
 
-  #preiseZeigen() { for (const [v, m] of this.#m) this.kunden.get(v).ich = Math.round(m.n.ich); this.#lieferantenZeigen(); }
+  #preiseZeigen() { for (const [v, m] of this.#m) this.#kundenAuf(v, m.n.ich); this.#lieferantenZeigen(); }
 
   /** Was die eigenen Dealer am Abend erzählen. Nur Worte, und nur der Hauptgrund. */
   #abends() {
@@ -513,8 +565,8 @@ export class Markt {
   }
 
   /** Erfragt oder beobachtet. Über andere Spieler gibt es nie Zahlen und nie Namen. */
-  #auskunft(v, fehler) {
-    const m = this.#m.get(v), [wer] = Object.entries(m.n).filter(([a]) => a !== 'ich').sort((a, b) => b[1] - a[1])[0], p = m.bp[wer] ?? this.#fremd.get(v)?.get(wer.slice(2))?.p;
+  #auskunft(viertel, fehler, sorte = 'schnee') {
+    const v = schluessel(viertel, sorte), m = this.#m.get(v), [wer] = Object.entries(m.n).filter(([a]) => a !== 'ich').sort((a, b) => b[1] - a[1])[0], p = m.bp[wer] ?? this.#fremd.get(v)?.get(wer.slice(2))?.p;
     let e;
     if (wer.startsWith('s:') || !p) {
       const d = (p ?? m.preis) * (1 + (this.zufall() - 0.5) * 2 * fehler) / m.preis - 1;
@@ -532,11 +584,13 @@ export class Markt {
   /** Gebietsleiter: schätzt den üblichen Preis, je besser er ist, desto genauer. */
   #leiterSchritt() {
     for (const [v, id] of this.leiter) {
-      const f = this.#figur(id), m = this.#m.get(v);
+      const f = this.#figur(id);
       if (!lebt(f) || f.besitzer !== 'ich') { this.leiter.delete(v); continue; }
-      if (!m.ueblich) continue;
       const fehler = 0.24 - 0.03 * zahl(f.werte?.verkauf, 1, 5, 2), w = wuerfel(`${this.saat}|${id}|${v}|${Math.floor((this.zeit * 2) / this.tag)}`) * 2 - 1;
-      this.preise.set(v, klemme(Math.round(naehern(this.preise.get(v), m.ueblich * (0.99 + fehler * w), 1, 1.5)), ...PREIS));
+      for (const a of ALLE_SORTEN) {
+        const key = schluessel(v, a), m = this.#m.get(key);
+        if (m.ueblich) this.#preisAuf(key, klemme(Math.round(naehern(this.#preis(key), m.ueblich * (0.99 + fehler * w), 1, 1.5)), ...PREIS));
+      }
     }
   }
 
@@ -561,7 +615,7 @@ export class Markt {
   #sekunde(dt) {
     const takt = (dt * TAKT) / this.tag;
     if (!this.#uhr.da) { this.#uhr.da = true; this.#einteilen(); }
-    for (const f of this.#leute()) if (f.art === 'dealer' && f.auftrag?.typ === 'verkaufen' && f.k?.amPlatz && this.#m.has(f.auftrag.viertel) && lebt(f)) this.#hinstellen(f.auftrag.viertel, f, this.abweichung.get(f.id) ?? this.preise.get(f.auftrag.viertel), f.ware >= VERBRAUCH[this.qualitaet]);
+    for (const f of this.#leute()) if (f.art === 'dealer' && f.auftrag?.typ === 'verkaufen' && f.k?.amPlatz && this.#m.has(f.auftrag.viertel) && lebt(f)) this.#aufstellen(f);
     for (const [id, f] of this.felder) if (f.besitzer === 'ich') this.#feldSchritt(id, f, takt);
     for (const k of Object.keys(GROESSE)) { this.#laborSchritt(k, takt); this.#gefahren(k, takt); }
     this.#suchflug();
@@ -597,7 +651,7 @@ export class Markt {
       if (a.bezahlt) { this.#kasse(a.bezahlt); this.#melden(`${a.von} hat nicht geliefert. Dein Geld ist zurück.`, 'schlecht'); }
       return false;
     });
-    this.verkaeufe = this.verkaeufe.filter((a) => { if (a.bis > t) return true; this.#zurueck(a.menge); this.#melden(`${a.an} hat dein Angebot über ${a.menge} Pakete nicht angenommen.`, 'info'); return false; });
+    this.verkaeufe = this.verkaeufe.filter((a) => { if (a.bis > t) return true; this.#zurueck({ [a.sorte]: a.menge }); this.#melden(`${a.an} hat dein Angebot über ${a.menge} Pakete nicht angenommen.`, 'info'); return false; });
     for (const [k, bis] of this.#rueck) if (bis <= t) this.#rueck.delete(k);
     for (const [k, bis] of this.#haende) if (bis <= t) this.#haende.delete(k);
   }
@@ -608,7 +662,7 @@ export class Markt {
   #boden(id) { return 0.85 + 0.3 * wuerfel(`${this.saat}|boden|${id}`); }
   /** Je mehr Felder man hat, desto teurer verkaufen die Bauern das nächste. */
   feldpreis(id, art = 'kauf') { const g = GROESSE[PARZELLEN.get(id)?.karte]; return g ? Math.round((g[art] * this.#boden(id) * (1 + 0.1 * this.anzahlFelder)) / 10) * 10 : 0; }
-  #ertrag(id, f, guete, reife) { return Math.round(GROESSE[f.karte].ertrag * this.#boden(id) * (0.55 + 0.45 * guete) * reife * reife); }
+  #ertrag(id, f, guete, reife) { return Math.round(GROESSE[f.karte].ertrag * UEPPIG[f.sorte] * this.#boden(id) * (0.55 + 0.45 * guete) * reife * reife); }
 
   #vorOrt(f, art) {
     let n = 0;
@@ -641,7 +695,7 @@ export class Markt {
       if (f.reife >= 0.9999) this.#reif(id, f, x);
     } else if (f.zustand === 'reif') {
       if (x.uhr > 0.75 * TAKT) x.rest = Math.max(0, x.rest - x.rest * 0.004 * dt);
-      if (x.haende) this.#einbringen(f, x, x.haende * 1.1 * (f.ausbau.wege ? 1.4 : 1) * dt, f.verwalter);
+      if (x.haende) this.#einbringen(f, x, x.haende * 1.1 * UEPPIG[f.sorte] * (f.ausbau.wege ? 1.4 : 1) * dt, f.verwalter);
       if (x.rest < 0.5) this.#leer(f, x);
     } else if (f.zustand === 'verbrannt' && x.uhr >= 90) f.zustand = 'brach';
     else if (f.zustand === 'brach' && this.#vorOrt(f, 'arbeiter') && x.uhr > 5 && this.#ausKasse(GROESSE[f.karte].saat)) this.#bestellen(f, x);
@@ -659,7 +713,7 @@ export class Markt {
     x.rest -= n;
     // Ein unehrlicher Verwalter zweigt etwas ab, ohne dass es jemand sagt
     const fehlt = verwalter ? n * this.#griff(verwalter) : 0;
-    this.rohware[f.karte] += n - fehlt;
+    geben(this.rohware, { [f.sorte]: n - fehlt }, f.karte);
     this.#ganze('geerntet', n - fehlt);
     return n;
   }
@@ -729,17 +783,19 @@ export class Markt {
 
   #feldWeg(id, f) {
     for (const a of f.arbeiter) { const p = this.#figur(a); if (p?.auftrag?.feld === id) p.auftrag = { typ: 'warten' }; }
-    Object.assign(f, { besitzer: null, pacht: false, zustand: 'brach', reife: 0, ausbau: {}, arbeiter: [], verwalter: null, bedarf: { wasser: 0, arbeiter: 0, wachen: 0 } });
+    Object.assign(f, { besitzer: null, sorte: this.#feldsorte(f.karte), pacht: false, zustand: 'brach', reife: 0, ausbau: {}, arbeiter: [], verwalter: null, bedarf: { wasser: 0, arbeiter: 0, wachen: 0 } });
     this.#feld.delete(id); this.#pacht.delete(id);
     this.#geaendert.add(`feld:${id}`);
     this.#satz(id, f);
   }
 
   #laborSchritt(k, dt) {
-    const x = Math.min(this.rohware[k] / ROH_JE_WARE, (LABOR[this.anlagen[k].labor].tag / TAKT) * dt, LAGERPLATZ - this.auslandsware[k]);
+    if (!(this.rohware[k] > 0)) return;
+    const gras = mischung(this.rohware, k).gras / this.rohware[k], tempo = (LABOR[this.anlagen[k].labor].tag / TAKT) * (1 + (UEPPIG.gras - 1) * gras), x = Math.min(this.rohware[k] / ROH_JE_WARE, tempo * dt, LAGERPLATZ - this.auslandsware[k]);
     if (!(x > 0)) return;
-    this.rohware[k] = Math.max(0, this.rohware[k] - x * ROH_JE_WARE);
-    this.auslandsware[k] += x;
+    const roh = nehmen(this.rohware, x * ROH_JE_WARE, null, k);
+    for (const a of ALLE_SORTEN) roh[a] /= ROH_JE_WARE;
+    geben(this.auslandsware, roh, k);
     this.#ganze('produziert', x);
   }
 
@@ -792,9 +848,10 @@ export class Markt {
 
   // --- Transport zurück ---
 
-  #mittel(m) {
+  /** San Verde liegt nah: Auf der kurzen Strecke geht doppelt so viel mit. */
+  #mittel(m, von) {
     const w = zahl(this.imperium.wege?.[m], 0, 3, 0);
-    return m === 'miete' ? MITTEL.miete.platz : w ? WEGE[m].stufen[Math.floor(w) - 1].menge : 0;
+    return (m === 'miete' ? MITTEL.miete.platz : w ? WEGE[m].stufen[Math.floor(w) - 1].menge : 0) * (this.drei && von === 'plantage' ? 2 : 1);
   }
   #flugfrei(m) { return !this.fluege.some((f) => f.mittel === m); }
 
@@ -803,21 +860,22 @@ export class Markt {
     if ((f.rest -= dt) > 0) return;
     this.fluege.splice(this.fluege.indexOf(f), 1);
     const s = this.imperium, m = MITTEL[f.mittel], eigen = f.mittel === 'flugzeug' && [...(s.bauten?.values?.() ?? [])].some((b) => b.besitzer === 'ich' && b.art === 'landebahn' && !(b.fertigIn > 0) && !(b.schaden >= 0.5)), gunst = zahl(s.gunst?.militaer, 0, 1e6, 0) > 0;
-    let n = f.menge;
+    const verlieren = (weg) => nehmen(f, weg, null, 'menge');
     const risiko = klemme(f.risiko ?? this.#risiko(f), 0.01, 0.6);
     if (this.zufall() < risiko) {
-      const weg = Math.ceil(n * (0.5 + 0.5 * this.zufall()));
-      n -= weg;
+      const weg = Math.ceil(f.menge * (0.5 + 0.5 * this.zufall()));
+      verlieren(weg);
       s.fahndungPlus?.(4);
       this.#melden(`${m.name} abgefangen: ${weg} Pakete sind verloren.`, 'schlecht');
     } else if (!eigen && f.mittel !== 'boot' && !gunst && this.zufall() < 0.12) {
-      const weg = Math.ceil(n * 0.3);
-      n -= weg;
+      const weg = Math.ceil(f.menge * 0.3);
+      verlieren(weg);
       this.#melden(`Der Zoll am Flugplatz wollte seinen Anteil: ${weg} Pakete.`, 'schlecht');
     }
+    const n = Math.floor(f.menge), mix = mischung(f, 'menge');
     if (n < 1) return;
     const ort = eigen ? 'landebahn' : m.ort;
-    if (s.logistik?.ankunft?.(ort, n) !== true) { this.#zurueck(n); this.#melden(`${m.name} ist da: ${n} Pakete liegen zu Hause.`, 'gut'); }
+    if (s.logistik?.ankunft?.(ort, n, mix) !== true) { this.#zurueck(mix); this.#melden(`${m.name} ist da: ${n} Pakete liegen zu Hause.`, 'gut'); }
   }
 
   #risiko({ von, mittel, strecke, menge, nachts, wieder = 0 }) {
@@ -837,16 +895,16 @@ export class Markt {
   #innen = {
     figur: (id) => this.#figur(id), nahe: (o) => this.#nahe(o), beiFeld: (id) => this.#beiFeld(id), imDorf: (k) => this.#imDorf(k), zahlen: (n, a) => this.#zahlen(n, a), reicht: (n, a) => this.#vorhanden(n, a),
     feld: (id) => this.#feld.get(id), pacht: this.#pacht, haende: this.#haende, uhr: this.#uhr, geaendert: this.#geaendert, rueck: this.#rueck, bezahlt: this.#bezahlt, raus: this.#raus,
-    m: (v) => this.#m.get(v), auskunft: (v, f) => this.#auskunft(v, f), melden: (t, a) => this.#melden(t, a),
+    m: (v) => this.#m.get(v), auskunft: (v, f, a) => this.#auskunft(v, f, a), melden: (t, a) => this.#melden(t, a),
     uebernehmen: (id, pacht, p) => {
       const f = this.felder.get(id);
-      Object.assign(f, { besitzer: 'ich', pacht, zustand: 'brach', reife: 0, ausbau: {}, arbeiter: [], verwalter: null });
+      Object.assign(f, { besitzer: 'ich', sorte: this.#feldsorte(f.karte), pacht, zustand: 'brach', reife: 0, ausbau: {}, arbeiter: [], verwalter: null });
       this.#feld.set(id, this.#neuesFeld()); this.#pacht.set(id, { p, t: this.ms, seit: this.zeit });
       this.#geaendert.add(`feld:${id}`); this.#bedarf(id, f, this.#feld.get(id)); this.#satz(id, f);
     },
     bestellen: (f, x) => this.#bestellen(f, x), reif: (id, f, x) => this.#reif(id, f, x), einbringen: (f, x, n) => this.#einbringen(f, x, n), leer: (f, x) => this.#leer(f, x), versorgen: (...a) => this.#versorgen(...a),
     neu: (id, f) => { const x = this.#feld.get(id); if (x) this.#bedarf(id, f, x); this.#satz(id, f); },
-    weg: (id, f) => this.#feldWeg(id, f), platz: (m) => this.#mittel(m), frei: (m) => this.#flugfrei(m), risiko: (f) => this.#risiko(f), umsatz: (n) => { this.#umsatz += n; }, anker: (v) => this.#anker(v),
+    weg: (id, f) => this.#feldWeg(id, f), platz: (m, von) => this.#mittel(m, von), frei: (m) => this.#flugfrei(m), risiko: (f) => this.#risiko(f), umsatz: (n) => { this.#umsatz += n; }, anker: (v) => this.#anker(v),
   };
 
   /** Höchstens vier Einträge ohne `mehr`, die wichtigsten zuerst. */
@@ -859,6 +917,10 @@ export class Markt {
     const karte = this.imperium.ich?.karte;
     if (this.felder.has(id)) this.#moeglichFeld(id, this.felder.get(id), dazu);
     else if (this.preise.has(id)) {
+      for (const a of ['gras', 'lsd']) if (this.sorten[a].kunden.get(id).ich >= 1 || this.#dealer(schluessel(id, a))) for (const [mal, wort] of [[0.94, 'billiger'], [1.06, 'teurer']]) {
+        const alt = this.sorten[a].preise.get(id), neu = Math.max(PREIS[0], mal < 1 ? Math.min(alt - 1, Math.round(alt * mal)) : Math.max(alt + 1, Math.round(alt * mal)));
+        dazu('preisSetzen', { viertel: id, preis: neu, sorte: a }, `${SORTEN[a].name} ${wort}: ${dollar(neu)}`, true);
+      }
       const p = this.preise.get(id), ein = Math.max(1, Math.round(p * 0.05));
       dazu('preisSetzen', { viertel: id, preis: p - ein }, `Billiger: ${dollar(p - ein)}`);
       dazu('preisSetzen', { viertel: id, preis: p + ein }, `Teurer: ${dollar(p + ein)}`);
@@ -868,20 +930,21 @@ export class Markt {
     } else {
       const l = this.lieferantBei(id, karte);
       if (l && l !== 'hafen') {
-        const q = LIEFERANTEN[l], platz = Math.max(q.mindest, zahl(this.imperium.maxWare, 1, 1e4, 40) - Math.floor(zahl(this.imperium.konto.ware, 0, 1e6, 0)));
-        dazu('einkaufen', { lieferant: l, menge: platz }, `${platz} Pakete kaufen`);
+        const q = LIEFERANTEN[l], platz = Math.max(q.mindest, passen(this.imperium.konto, zahl(this.imperium.maxWare, 1, 1e4, 40), q.sorte));
+        dazu('einkaufen', { lieferant: l, menge: platz }, `${platz} Pakete${this.drei ? ` ${SORTEN[q.sorte].name}` : ''} kaufen`);
         if (q.karte !== 'stadt') dazu('einkaufen', { lieferant: l, menge: 100, lager: true }, '100 Pakete fürs Lager hier kaufen');
       }
+      if (this.drei && id === LIEFERANTEN.zutat.ort && karte === 'stadt') for (const n of [1, 5]) dazu('zutatKaufen', { menge: n }, `${n}× Nachschub fürs Labor kaufen`);
       if (id === 'dorf' && Object.hasOwn(GROESSE, karte ?? '')) for (const w of Object.keys(DORF)) if (this.anlagen[karte].hilfe[w] < 3) dazu('dorfHelfen', { was: w }, `${DORF[w].name} fürs Dorf bezahlen`, w !== 'brunnen');
       if (['labor', 'flugplatz'].includes(id) && Object.hasOwn(GROESSE, karte ?? '')) {
-        const n = Math.floor(this.auslandsware[karte]), m = ['flugzeug', 'boot', 'miete'].find((x) => this.#mittel(x) && this.#flugfrei(x)) ?? 'miete', menge = Math.max(1, Math.min(n, this.#mittel(m)));
+        const n = Math.floor(this.auslandsware[karte]), m = ['flugzeug', 'boot', 'miete'].find((x) => this.#mittel(x) && this.#flugfrei(x)) ?? 'miete', menge = Math.max(1, Math.min(n, passen({ menge: 0 }, this.#mittel(m, karte), mischung(this.auslandsware, karte), 'menge')));
         for (const st of Object.keys(STRECKEN)) dazu('flugPlanen', { von: karte, menge, zeit: 'nacht', strecke: st, mittel: m }, `${menge} Pakete heimschicken, ${STRECKEN[st].name}`, st === 'umweg');
         dazu('flugPlanen', { von: karte, menge, zeit: 'sofort', strecke: 'direkt', mittel: m }, `${menge} Pakete sofort heimschicken`, true);
         if (id === 'labor' && LABOR[this.anlagen[karte].labor + 1]) dazu('feldAusbauen', { karte, was: 'labor' }, 'Labor vergrößern');
         if (id === 'flugplatz' && !this.anlagen[karte].piste) dazu('feldAusbauen', { karte, was: 'flugplatz' }, 'Eigenen Feldflugplatz bauen', true);
       }
       if (id === 'klub' && karte === 'stadt') {
-        for (const b of Object.keys(BANDEN)) if (this.#bandeAktiv(b)) dazu('grosshandel', { an: b, menge: Math.max(10, Math.min(40, Math.floor(this.imperium.konto.lagerWare))), preis: 14 }, `Im Großen verkaufen: ${BANDEN[b].name}`, b === 'docks');
+        for (const b of Object.keys(BANDEN)) if (this.#bandeAktiv(b)) dazu('grosshandel', { an: b, menge: Math.max(10, Math.min(40, Math.floor(davon(this.imperium.konto, 'schnee', 'lagerWare')))), preis: 14 }, `Im Großen verkaufen: ${BANDEN[b].name}`, b === 'docks');
         for (const a of this.angebote) if (!a.bezahlt) dazu('grosshandelAnnehmen', { id: a.id }, `${a.menge} Pakete von ${a.von} für ${dollar(a.menge * a.preis)}`, true);
       }
     }
@@ -932,23 +995,24 @@ export class Markt {
     if (daten.was === 'angebot') {
       const menge = ganz(daten.menge, 0, 500, 0), preis = rund(zahl(daten.preis, 0, 200, 0), 1);
       if (menge < 1 || preis < 1 || nr < 0 || this.angebote.length >= 6 || this.angebote.filter((a) => a.von === von).length >= 2 || !this.#erlaubt(von, 'angebot', 4, 120)) return true;
-      this.angebote.push({ id: `a${++this.nummer}`, nr, von, menge, preis, bis: this.zeit + 90 });
-      this.#melden(`${von} bietet dir ${menge} Pakete für zusammen ${dollar(menge * preis)} an.`, 'info');
+      const sorte = this.drei && istSorte(daten.sorte) ? daten.sorte : 'schnee';
+      this.angebote.push({ id: `a${++this.nummer}`, nr, von, menge, preis, sorte, bis: this.zeit + 90 });
+      this.#melden(`${von} bietet dir ${menge} Pakete${sorte === 'schnee' ? '' : ` ${SORTEN[sorte].name}`} für zusammen ${dollar(menge * preis)} an.`, 'info');
     } else if (daten.was === 'annahme' || daten.was === 'absage') {
       const i = this.verkaeufe.findIndex((a) => a.nr === nr && a.an === von);
       if (i < 0) return true;
       const [a] = this.verkaeufe.splice(i, 1);
-      if (daten.was === 'absage') { this.#zurueck(a.menge); this.#melden(`${von} will deine Ware nicht.`, 'info'); return true; }
+      if (daten.was === 'absage') { this.#zurueck({ [a.sorte]: a.menge }); this.#melden(`${von} will deine Ware nicht.`, 'info'); return true; }
       this.#kasse(a.menge * a.preis);
       this.#raus.push({ name: 'markt', daten: { was: 'lieferung', an: von, nr, menge: a.menge } });
       s.zaehlen?.('grosshandel', a.menge); s.zaehlen?.('wareVerkauft', a.menge); s.zaehlen?.('geldVerdient', a.menge * a.preis);
-      this.#umsatz += a.menge * 0.3;
+      if (a.sorte === 'schnee') this.#umsatz += a.menge * 0.3;
       this.#melden(`${von} kauft ${a.menge} Pakete. ${dollar(a.menge * a.preis)} liegen zu Hause.`, 'gut');
     } else if (daten.was === 'lieferung') {
       const i = this.angebote.findIndex((a) => a.nr === nr && a.von === von && a.bezahlt);
       if (i < 0) return true;
       const [a] = this.angebote.splice(i, 1);
-      this.#zurueck(a.menge);
+      this.#zurueck({ [a.sorte]: a.menge });
       this.#melden(`${a.menge} Pakete von ${von} liegen zu Hause.`, 'gut');
     } else if (daten.was === 'raub') this.#fremderRaub(daten, von, vonId);
     else if (daten.was === 'raubgut') {
@@ -956,7 +1020,7 @@ export class Markt {
       if (!f || !(this.#rueck.get(id) > this.zeit) || f.besitzer !== von) return true;
       this.#rueck.delete(id);
       const n = Math.min(ganz(daten.menge, 0, 120, 0), LAGERPLATZ - this.rohware[f.karte]);
-      if (n > 0) this.rohware[f.karte] += n;
+      if (n > 0) geben(this.rohware, { [f.sorte]: n }, f.karte);
       this.#melden(n > 0 ? 'Der Überfall hat sich gelohnt. Die Säcke stehen im Labor.' : 'Die Wachen waren schneller. Nichts zu holen.', n > 0 ? 'gut' : 'schlecht');
     }
     return true;
@@ -1018,7 +1082,7 @@ export class Markt {
   }
 
   #marktRein(v, w) {
-    const a = istObjekt(w) && istObjekt(w.a) ? w.a : {}, jetzt = this.ms, ich = String(this.imperium.name ?? ''), alle = EINWOHNER[v];
+    const a = istObjekt(w) && istObjekt(w.a) ? w.a : {}, jetzt = this.ms, ich = String(this.imperium.name ?? ''), { alle } = TEIL.get(v);
     if (!this.#fremd.has(v)) this.#fremd.set(v, new Map());
     const liste = this.#fremd.get(v);
     for (const [roh, x] of Object.entries(a).slice(0, 25)) {
@@ -1056,20 +1120,20 @@ export class Markt {
   stand() {
     const zeit = this.zeit, r = (o, n = 2) => Object.fromEntries(Object.entries(o).filter(([, x]) => x).map(([k, x]) => [k, rund(x, n)]));
     return {
-      qualitaet: this.qualitaet, nummer: this.nummer, umsatz: rund(this.#umsatz, 1), preise: Object.fromEntries(this.preise), selbst: [...this.selbst], abweichung: [...this.abweichung].filter(([id]) => this.#figur(id)).slice(0, 40), leiter: Object.fromEntries(this.leiter),
-      vorrat: Object.fromEntries([...this.#vorrat].map(([id, v]) => [id, [rund(v.m, 1), v.t]])), beziehung: r(this.beziehung), abhaengig: r(this.abhaengig, 1), bezahlt: Object.fromEntries(this.#bezahlt),
-      viertel: Object.fromEntries([...this.#m].map(([v, m]) => {
+      qualitaet: this.qualitaet, nummer: this.nummer, umsatz: rund(this.#umsatz, 1), preise: Object.fromEntries(this.preise), sorten: Object.fromEntries(['gras', 'lsd'].map((a) => [a, Object.fromEntries([...this.sorten[a].preise].filter(([v, p]) => p !== vorgabe(v, a)))])), selbst: [...this.selbst], abweichung: [...this.abweichung].filter(([id]) => this.#figur(id)).slice(0, 40), leiter: Object.fromEntries(this.leiter),
+      vorrat: Object.fromEntries([...this.#vorrat].filter(([id]) => this.gibtEs(id)).map(([id, v]) => [id, [rund(v.m, 1), v.t]])), beziehung: r(this.beziehung), abhaengig: r(this.abhaengig, 1), bezahlt: Object.fromEntries(this.#bezahlt),
+      viertel: Object.fromEntries([...this.#m].filter(([v, m]) => TEIL.get(v).sorte === 'schnee' || m.n.ich >= 0.05).map(([v, m]) => {
         const n = {};
         for (const [a, x] of Object.entries(m.n)) if (a.startsWith('s:')) n.andere = (n.andere ?? 0) + x; else n[a] = (n[a] ?? 0) + x;
         return [v, { n: Object.fromEntries(Object.entries(n).map(([a, x]) => [a, rund(x, 3)])), preis: rund(m.preis, 2), qual: rund(m.qual, 2), verl: rund(m.verl, 2), groll: rund(m.groll, 2), treue: rund(m.treue, 2), betrieb: m.seit ? [rund(m.betrieb, 1), Math.round(m.seit)] : undefined, vorher: rund(m.vorher, 1), krieg: Object.fromEntries(Object.entries(m.krieg).filter(([, t]) => t > zeit).map(([b, t]) => [b, Math.round(t - zeit)])), reiz: r(m.reiz) }];
       })),
-      ausland: Object.fromEntries(Object.keys(GROESSE).map((k) => [k, { roh: rund(this.rohware[k], 2), ware: rund(this.auslandsware[k], 2), dorf: rund(this.dorf[k], 1), suche: rund(this.suche[k], 1), ...this.anlagen[k] }])),
+      ausland: Object.fromEntries(Object.keys(GROESSE).map((k) => [k, { roh: rund(this.rohware[k], 2), rohSorten: sortenRaus(this.rohware, k), ware: rund(this.auslandsware[k], 2), wareSorten: sortenRaus(this.auslandsware, k), dorf: rund(this.dorf[k], 1), suche: rund(this.suche[k], 1), ...this.anlagen[k] }])),
       felder: Object.fromEntries([...this.felder].filter(([, f]) => f.besitzer === 'ich').map(([id, f]) => {
         const x = this.#feld.get(id), p = this.#pacht.get(id);
-        return [id, { b: 'ich', pacht: f.pacht || undefined, z: f.zustand, r: rund(f.reife, 3), v: f.verwalter ?? undefined, a: Object.keys(f.ausbau), l: f.arbeiter, w: rund(x.wasser, 2), g: rund(x.guete, 3), m: rund(x.rest, 1), u: Math.round(Math.min(1e4, x.uhr)), h: [x.helfer, Math.max(0, Math.round(x.helferBis - zeit)), x.wachen, Math.max(0, Math.round(x.wachenBis - zeit))], p: p.p, t: p.t }];
+        return [id, { b: 'ich', s: f.sorte, pacht: f.pacht || undefined, z: f.zustand, r: rund(f.reife, 3), v: f.verwalter ?? undefined, a: Object.keys(f.ausbau), l: f.arbeiter, w: rund(x.wasser, 2), g: rund(x.guete, 3), m: rund(x.rest, 1), u: Math.round(Math.min(1e4, x.uhr)), h: [x.helfer, Math.max(0, Math.round(x.helferBis - zeit)), x.wachen, Math.max(0, Math.round(x.wachenBis - zeit))], p: p.p, t: p.t }];
       })),
       letzteStrecke: this.letzteStrecke, fluege: this.fluege.map(({ risiko, id, ...f }) => ({ ...f, ab: rund(f.ab), rest: rund(f.rest) })),
-      verkaeufe: this.verkaeufe.map(({ menge }) => ({ menge })), wartet: this.angebote.filter((a) => a.bezahlt).map((a) => ({ summe: a.bezahlt })),
+      verkaeufe: this.verkaeufe.map(({ menge, sorte }) => ({ menge, sorte })), wartet: this.angebote.filter((a) => a.bezahlt).map((a) => ({ summe: a.bezahlt })),
     };
   }
 }
@@ -1086,7 +1150,9 @@ const meinFeld = (m, d) => { const f = typeof d.feld === 'string' ? m.felder.get
 const BEFEHLE = {
   preisSetzen(m, d, test) {
     const p = zahl(d.preis, ...PREIS, NaN);
+    const sorte = istSorte(d.sorte) ? d.sorte : 'schnee', { preise } = m.sorten[sorte];
     if (!m.preise.has(d.viertel) || !Number.isFinite(p)) return nein('Welcher Preis, und wo?');
+    if (d.figur !== undefined && sorte !== 'schnee') return nein('Eigene Preise je Dealer gibt es nur für Schnee.');
     if (test) return ja();
     const preis = rund(p, 1);
     if (d.figur !== undefined) {
@@ -1095,10 +1161,10 @@ const BEFEHLE = {
       if (preis === m.preise.get(d.viertel)) m.abweichung.delete(f.id); else if (m.abweichung.size < 40 || m.abweichung.has(f.id)) m.abweichung.set(f.id, preis);
       return ja(`${f.name} verlangt ab jetzt ${dollar(preis)}.`);
     }
-    m.preise.set(d.viertel, preis);
-    m.selbst.add(d.viertel);
+    preise.set(d.viertel, preis);
+    m.selbst.add(schluessel(d.viertel, sorte));
     m.leiter.delete(d.viertel);
-    return ja(`${viertelname(d.viertel)}: ab jetzt ${dollar(preis)} das Paket.`);
+    return ja(`${viertelname(schluessel(d.viertel, sorte))}: ab jetzt ${dollar(preis)} das Paket.`);
   },
 
   qualitaetSetzen(m, d, test) {
@@ -1118,26 +1184,42 @@ const BEFEHLE = {
     if (test) return ja('', mehr);
     x.zahlen(15, 'bar');
     x.uhr.fragen = m.zeit + 20;
-    return ja(x.auskunft(v, 0.09).text);
+    return ja(x.auskunft(v, 0.09, istSorte(d.sorte) ? d.sorte : 'schnee').text);
   },
 
   /** Für den Spieler oder, über alsFigur, für jemanden, der beim Lieferanten steht. Wie viel eine Figur trägt, begrenzt der Aufrufer. */
   einkaufen(m, d, test, x) {
-    const id = d.lieferant ?? 'hafen', l = wert(LIEFERANTEN, id), s = m.imperium, ich = s.ich;
-    if (!l || !l.ort) return nein('Den kennt hier keiner.');
+    const s = m.imperium, ich = s.ich, id = d.lieferant ?? (Object.keys(LIEFERANTEN).find((i) => LIEFERANTEN[i].sorte === d.sorte && m.gibtEs(i) && LIEFERANTEN[i].karte === ich?.karte && x.nahe(LIEFERANTEN[i].ort))) ?? 'hafen', l = wert(LIEFERANTEN, id);
+    if (!l || !m.gibtEs(id) || !l.ort || !l.sorte) return nein('Den kennt hier keiner.');
     if (ich?.karte !== l.karte || !x.nahe(l.ort)) return nein('Geh näher ran.', { zuWeit: true });
-    const lager = d.lager === true && Object.hasOwn(GROESSE, l.karte), platz = lager ? LAGERPLATZ - m.auslandsware[l.karte] : ich.art === 'spieler' ? zahl(s.maxWare, 0, 1e5, 40) - s.konto.ware : 500;
+    const lager = d.lager === true && Object.hasOwn(GROESSE, l.karte), platz = lager ? LAGERPLATZ - m.auslandsware[l.karte] : ich.art === 'spieler' ? passen(s.konto, zahl(s.maxWare, 0, 1e5, 40), l.sorte) : 500;
     if (platz < 1) return nein('Mehr kann man nicht tragen.');
-    const q = m.einkauf(id, Math.min(platz, ganz(d.menge, 1, 1e6, l.mindest)), { aufpreis: d.aufpreis === true }), mehr = { preis: q.summe, zahlart: 'bar', menge: q.moeglich };
+    const q = m.einkauf(id, Math.min(platz, l.karte === 'stadt' ? AUF_EINMAL : platz, ganz(d.menge, 1, 1e6, l.mindest)), { aufpreis: d.aufpreis === true }), mehr = { preis: q.summe, zahlart: 'bar', menge: q.moeglich };
     if (!q.moeglich) return nein(q.text);
     const zu = teuer(x, q.summe, 'bar');
     if (zu) return zu;
     if (test) return ja('', mehr);
     x.zahlen(q.summe, 'bar');
     m.entnehmen(id, q.moeglich);
-    if (lager) m.auslandsware[l.karte] += q.moeglich; else s.konto.ware += q.moeglich;
+    if (lager) geben(m.auslandsware, { [l.sorte]: q.moeglich }, l.karte); else geben(s.konto, { [l.sorte]: q.moeglich });
     s.zaehlen?.('gekauft', q.moeglich);
     return ja(`${q.moeglich} Pakete für ${dollar(q.summe)} gekauft.`, mehr);
+  },
+
+  /** Nachschub fürs Labor: selten, teuer, und mehr sagt darüber keiner. */
+  zutatKaufen(m, d, test, x) {
+    const s = m.imperium, l = LIEFERANTEN.zutat;
+    if (s.ich?.karte !== l.karte || !x.nahe(l.ort)) return nein('Geh näher ran.', { zuWeit: true });
+    if (!m.gibtEs('zutat') || !m.daHeute('zutat')) return nein(`${l.name} ist heute nicht da.`);
+    const q = m.einkauf('zutat', ganz(d.menge, 1, 100, 1)), mehr = { preis: q.summe, zahlart: 'bar', menge: q.moeglich };
+    if (!q.moeglich) return nein(q.text);
+    const zu = teuer(x, q.summe, 'bar');
+    if (zu) return zu;
+    if (test) return ja('', mehr);
+    x.zahlen(q.summe, 'bar');
+    m.entnehmen('zutat', q.moeglich);
+    s.konto.zutat = zahl(s.konto.zutat, 0, 1e4, 0) + q.moeglich;
+    return ja(`${q.moeglich}× Nachschub fürs Labor für ${dollar(q.summe)}.`, mehr);
   },
 
   feldKaufen(m, d, test, x) {
@@ -1207,7 +1289,7 @@ const BEFEHLE = {
     const y = x.feld(d.feld);
     if (f.zustand !== 'reif') x.reif(d.feld, f, y);
     x.haende.set(wer, m.zeit + 6);
-    const n = x.einbringen(f, y, HAENDEVOLL);
+    const n = x.einbringen(f, y, HAENDEVOLL * UEPPIG[f.sorte]);
     if (y.rest < 0.5) { x.leer(f, y); x.geaendert.add(`feld:${d.feld}`); }
     x.neu(d.feld, f);
     return ja(`${Math.round(n)} Säcke eingebracht.`);
@@ -1323,20 +1405,20 @@ const BEFEHLE = {
   flugPlanen(m, d, test, x) {
     const k = typeof d.von !== 'string' ? null : Object.hasOwn(GROESSE, d.von) ? d.von : m.felder.get(d.von)?.karte ?? null, st = wert(STRECKEN, d.strecke ?? 'direkt'), s = m.imperium;
     if (!k || !st) return nein('Von wo, und wie?');
-    const mittel = wert(MITTEL, d.mittel) ? d.mittel : ['flugzeug', 'boot', 'miete'].find((y) => x.platz(y) && x.frei(y)) ?? 'miete', w = MITTEL[mittel], platz = x.platz(mittel);
+    const mittel = wert(MITTEL, d.mittel) ? d.mittel : ['flugzeug', 'boot', 'miete'].find((y) => x.platz(y) && x.frei(y)) ?? 'miete', w = MITTEL[mittel], platz = x.platz(mittel, k), sorte = istSorte(d.sorte) ? d.sorte : null;
     if (!platz) return nein(`${w.name}: hast du noch nicht.`);
     if (!x.frei(mittel)) return nein(`${w.name} ist noch unterwegs.`);
-    const menge = Math.min(ganz(d.menge, 0, 1e6, 0), platz, Math.floor(m.auslandsware[k]));
+    const halle = m.auslandsware, menge = Math.min(ganz(d.menge, 0, 1e6, 0), passen({ menge: 0 }, platz, sorte ?? mischung(halle, k), 'menge'), Math.floor(davon(halle, sorte, k)));
     if (menge < 1) return nein('Hier liegt keine fertige Ware.');
     const t = zahl(s.konto.tageszeit, 0, 1, 0.5), nacht = d.zeit === 'nacht', ab = nacht ? (t > 0.86 || t < 0.22 ? 0 : (0.88 - t) * m.tag) : zahl(d.zeit, 0, m.tag, 0), preis = Math.round((w.fest + w.stueck * menge) * st.preis), mehr = { preis, zahlart: 'bar', menge };
     const zu = teuer(x, preis, 'bar');
     if (zu) return zu;
     if (test) return ja('', mehr);
     x.zahlen(preis, 'bar');
-    m.auslandsware[k] -= menge;
-    const strecke = d.strecke ?? 'direkt', los = (t + ab / m.tag) % 1, wieder = m.letzteStrecke[0] === strecke ? Math.min(4, m.letzteStrecke[1] + 1) : 0, dauer = w.dauer * st.dauer;
+    const mix = nehmen(halle, menge, sorte, k), strecke = d.strecke ?? 'direkt', los = (t + ab / m.tag) % 1, wieder = m.letzteStrecke[0] === strecke ? Math.min(4, m.letzteStrecke[1] + 1) : 0, dauer = w.dauer * st.dauer;
     m.letzteStrecke = [strecke, wieder];
-    const flug = { id: `flug${++m.nummer}`, von: k, mittel, strecke, menge, ab, rest: dauer, dauer };
+    const flug = { id: `flug${++m.nummer}`, von: k, mittel, strecke, menge: 0, ab, rest: dauer, dauer };
+    geben(flug, mix, 'menge');
     // Verborgen: Wie gefährlich es ist, soll man an den Folgen merken
     Object.defineProperty(flug, 'risiko', { value: x.risiko({ von: k, mittel, strecke, menge, nachts: los > 0.86 || los < 0.22, wieder }), enumerable: false });
     m.fluege.push(flug);
@@ -1344,21 +1426,22 @@ const BEFEHLE = {
   },
 
   grosshandel(m, d, test, x) {
-    const s = m.imperium, menge = ganz(d.menge, 0, 500, 0), preis = rund(zahl(d.preis, 0, 200, 0), 1), an = typeof d.an === 'string' ? d.an : '';
+    const s = m.imperium, menge = ganz(d.menge, 0, 500, 0), preis = rund(zahl(d.preis, 0, 200, 0), 1), an = typeof d.an === 'string' ? d.an : '', sorte = istSorte(d.sorte) ? d.sorte : 'schnee';
     if (menge < 1 || preis < 1) return nein('Wie viel, und zu welchem Preis?');
-    if (Math.floor(s.konto.lagerWare) < menge) return nein('So viel liegt nicht zu Hause.');
+    if (Math.floor(davon(s.konto, sorte, 'lagerWare')) < menge) return nein('So viel liegt nicht zu Hause.');
     if (!Object.hasOwn(BANDEN, an)) {
       const spieler = [...(s.fremde?.values?.() ?? [])].find((f) => f?.name === an);
       if (!spieler) return nein('Der ist gerade nicht in der Stadt.');
       if (m.verkaeufe.length >= 5 || m.verkaeufe.filter((a) => a.an === an).length >= 2) return nein('Es laufen schon genug Angebote.');
       if (test) return ja();
-      s.konto.lagerWare -= menge;
+      nehmen(s.konto, menge, sorte, 'lagerWare');
       const nr = ++m.nummer;
-      m.verkaeufe.push({ nr, an, menge, preis, bis: m.zeit + 100 });
-      x.raus.push({ name: 'markt', daten: { was: 'angebot', an, nr, menge, preis } });
+      m.verkaeufe.push({ nr, an, menge, preis, sorte, bis: m.zeit + 100 });
+      x.raus.push({ name: 'markt', daten: { was: 'angebot', an, nr, menge, preis, sorte } });
       return ja(`Angebot an ${an}: ${menge} Pakete für ${dollar(menge * preis)}.`);
     }
     const gruppe = s.rivalen?.gruppen?.get?.(an), b = BANDEN[an];
+    if (sorte !== 'schnee') return nein('Dafür haben sie keine Verwendung.');
     if (gruppe?.aktiv === false) return nein('Die sind gerade nicht in der Stadt.');
     if (!x.nahe('klub')) return nein('Solche Geschäfte macht man im Klub.', { zuWeit: true });
     if (menge < 10) return nein('Unter 10 Paketen steht da keiner auf.');
@@ -1373,7 +1456,7 @@ const BEFEHLE = {
     const n = Math.min(menge, frei), summe = rund(n * preis, 2);
     if (gruppe && zahl(gruppe.geld, 0, 1e12, 0) < summe) return nein('Sie sind gerade knapp bei Kasse. Sagen sie.');
     if (gruppe) gruppe.geld -= summe;
-    s.konto.lagerWare -= n;
+    nehmen(s.konto, n, 'schnee', 'lagerWare');
     s.gutschreiben?.(summe, 'bar');
     x.bezahlt.set(an, heute + n);
     x.umsatz(n * 0.3);

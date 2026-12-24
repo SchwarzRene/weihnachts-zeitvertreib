@@ -6,8 +6,9 @@ import { EIGENE, SCHUTZ, WAFFEN, abstand, dollar, klemme, lebt, nah, rund, zahl 
 import { entfernen, freierPunkt, gehen, hat, hinkommen, imWagen, istEigen, ort, punktIn, schaue, sieht, sprich, tempoVon, viertelVon } from './figuren.js';
 import { einflussBewegen } from './gebiete.js';
 import { schussZeugen } from './passanten.js';
-import { hitzePlus, laerm } from './polizei.js';
+import { eingreifen, hitzePlus, laerm } from './polizei.js';
 import { trefferSenden } from './netz.js';
+import { geben, nehmen, umladen } from '../handel/waren.js';
 
 const imKrieg = (s, f) => (s.krieg.get(f.besitzer) ?? 0) > s.zeit && !s.imKlan(f.besitzer);
 
@@ -83,6 +84,7 @@ export function angriff(s, f, ziel, gezielt) {
     if (vonMir) schussFolgen(s, f);
     schussZeugen(s, f, treffer ? null : ziel, vonMir);
   }
+  if (ziel === s.ich) eingreifen(s, f);
   if (!treffer) return false;
   const schaden = w.schaden * (0.8 + s.zufall() * 0.4) * (0.85 + f.werte.kampf * 0.06);
   if (vonMir) {
@@ -146,11 +148,11 @@ export const RAUBTIPP = 'Beim nächsten Mal: Bargeld vorher zur Bank bringen ode
 export function beuteNehmen(s, f, von) {
   const quelle = f === s.ich ? s.konto : f;
   // Bei mir bleibt immer etwas übrig: ein Teil steckt im Schuh.
-  const [a, b] = f === s.ich ? [0.4 + s.zufall() * 0.3, 0.5] : [1, 1], geld = Math.floor(quelle.geld * a), ware = Math.ceil(Math.floor(quelle.ware) * b);
-  if (f === s.ich) { quelle.geld = rund(quelle.geld - geld, 2); quelle.ware -= ware; } else quelle.geld = quelle.ware = 0;
+  const [a, b] = f === s.ich ? [0.4 + s.zufall() * 0.3, 0.5] : [1, 1], geld = Math.floor(quelle.geld * a), ware = Math.ceil(Math.floor(quelle.ware) * b), mix = nehmen(quelle, ware);
+  if (f === s.ich) quelle.geld = rund(quelle.geld - geld, 2); else { quelle.geld = 0; nehmen(quelle, quelle.ware); }
   if (von?.art === 'raeuber') raubFrieden(s);
-  if (von?.netz) s.raus('beute', { an: von.netz, geld, ware, figur: f.id });
-  else if (von) { von.geld += geld; von.ware += ware; }
+  if (von?.netz) s.raus('beute', { an: von.netz, geld, ware, ...((mix.gras || mix.lsd) && { sorten: { gras: mix.gras, lsd: mix.lsd } }), figur: f.id });
+  else if (von) { von.geld += geld; geben(von, mix); }
   return { geld, ware };
 }
 
@@ -195,12 +197,12 @@ function umfallen(s, f, von, vonMir) {
   s.kreise.leumundPlus('gewalt', 0.5);
   s.kreise.ereignis('tat', { figuren: s.listen.eigene.filter((g) => g.waffe !== 'keine' && nah(g, f, 420)).slice(0, 6).map((g) => g.id) });
   if (f.karte === 'stadt') { hitzePlus(s, viertelVon(f), 2); s.spitzel.ereignis?.('gewalt', { viertel: viertelVon(f) }); }
-  const geld = Math.floor(f.geld), ware = Math.floor(f.ware);
-  f.geld = f.ware = 0;
+  const geld = Math.floor(f.geld), ware = Math.floor(f.ware), mix = nehmen(f, ware);
+  nehmen(f, f.ware); f.geld = 0;
   if (von === s.ich || nah(f, s.ich, 220)) {
-    s.konto.geld += geld; s.konto.ware += ware;
+    s.konto.geld += geld; geben(s.konto, mix);
     if (geld || ware) s.effekt({ typ: 'geld', x: f.x, y: f.y - 40, text: `+${dollar(geld)}`, karte: f.karte });
-  } else { von.geld += geld; von.ware += ware; }
+  } else { von.geld += geld; geben(von, mix); }
   if (f.art === 'rivale') {
     s.konto.ruf += 3;
     wuetend(s, f.besitzer, 6);
@@ -240,8 +242,8 @@ export function aufstehen(s, f, anteil) {
 /** Räuber und Schläger nehmen Unbewaffneten einen Teil ab, statt zu schießen; das Opfer flieht kurz ins Versteck. */
 export function ausrauben(s, taeter, opfer) {
   const ich = opfer === s.ich, quelle = ich ? s.konto : opfer, geld = Math.floor(quelle.geld * (0.4 + s.zufall() * 0.3)), ware = Math.floor(quelle.ware / 2);
-  taeter.geld += geld; taeter.ware += ware;
-  quelle.geld = rund(quelle.geld - geld, 2); quelle.ware -= ware;
+  taeter.geld += geld; umladen(quelle, taeter, ware);
+  quelle.geld = rund(quelle.geld - geld, 2);
   raubFrieden(s);
   if (ich) {
     opfer.k.flieht = s.zeit + 40;

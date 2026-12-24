@@ -8,6 +8,7 @@ import { hitzePlus, razziaPlanen, stufe } from './polizei.js';
 import { geschenktePerson } from './handlungen.js';
 import { gunstGeben } from './befehle.js';
 import { eigeneBauten, fertig } from './bauten.js';
+import { geben } from '../handel/waren.js';
 
 const ja = (text = '') => ({ ok: true, text });
 const nein = (text) => ({ ok: false, text });
@@ -223,7 +224,7 @@ function wirken(s, w, { person, viertel, ereignis }) {
   if (w.bank) konto.bank = Math.max(0, rund(konto.bank + betrag(w.bank, konto.bank), 2));
   if (w.ware) {
     const n = betrag(w.ware, konto.ware + konto.lagerWare);
-    if (n >= 0) konto.lagerWare += n; else { const a = Math.min(Math.floor(konto.ware), -n); konto.ware -= a; konto.lagerWare = Math.max(0, konto.lagerWare + n + a); }
+    if (n >= 0) geben(konto, { schnee: n }, 'lagerWare'); else { const a = Math.min(Math.floor(konto.ware), -n); konto.ware -= a; konto.lagerWare = Math.max(0, konto.lagerWare + n + a); }
   }
   if (w.ruf) konto.ruf = Math.max(0, konto.ruf + w.ruf);
   if (w.fahndung) konto.fahndung = klemme(konto.fahndung + w.fahndung, 0, 100);
@@ -235,7 +236,7 @@ function wirken(s, w, { person, viertel, ereignis }) {
   if (viertel && w.einfluss) einflussBewegen(s, viertel, w.einfluss);
   if (viertel && w.kunden) for (let i = 0; i < Math.abs(w.kunden) / 5; i++) if (w.kunden > 0) s.markt.handverkauf(viertel, 5);
   if (w.dorf) for (const k of Object.keys(s.markt.dorf)) s.markt.dorf[k] = klemme(s.markt.dorf[k] + w.dorf, 0, 100);
-  if (w.rohware) { const alle = s.markt.rohware, da = Object.values(alle).reduce((a, b) => a + b, 0), n = betrag(w.rohware, da), k = alle.hochland > alle.plantage ? 'hochland' : 'plantage'; alle[k] = klemme(alle[k] + n, 0, 4000); }
+  if (w.rohware) { const alle = s.markt.rohware, da = alle.plantage + alle.hochland, n = betrag(w.rohware, da), k = alle.hochland > alle.plantage ? 'hochland' : 'plantage'; alle[k] = klemme(alle[k] + n, 0, 4000); }
   if (w.feldSchaden) { const l = [...s.markt.felder.values()].filter((f) => f.besitzer === 'ich' && ['waechst', 'reif'].includes(f.zustand)); if (l.length) Object.assign(waehle(s, l), { zustand: 'verbrannt', reife: 0 }); }
   if (viertel && w.hitze) hitzePlus(s, viertel, w.hitze);
   if (w.verdacht && s.logistik.verdacht?.size) { const [id, n] = [...s.logistik.verdacht].sort((a, b) => b[1] - a[1])[0]; s.logistik.verdacht.set(id, klemme(n + w.verdacht, 0, 100)); }

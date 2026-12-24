@@ -5,6 +5,7 @@ import { ALLE_AUSSEHEN, aussehenPruefen, imWagen, istEigen, viertelVon } from '.
 import { schadenAn } from './kampf.js';
 import { verlieren } from './gebiete.js';
 import { platzDaten } from './bauten.js';
+import { sortenLaden, umladen } from '../handel/waren.js';
 import { fremdesGebot } from './geld.js';
 import { schutzgeldFrage } from './geschichte.js';
 
@@ -122,7 +123,10 @@ function empfangen(s, d, wer) {
   if (!geld && !ware) return;
   s.konto.geld += geld;
   const platz = Math.min(ware, Math.max(0, s.maxWare - Math.floor(s.konto.ware)));
-  s.konto.ware += platz; s.konto.lagerWare += ware - platz;
+  // Erst die Mischung aus dem Netz prüfen, dann in die Taschen, der Rest nach Hause
+  const paket = { ware };
+  if (s.dreiWaren) sortenLaden(paket, d.sorten);
+  umladen(paket, s.konto, platz); umladen(paket, s.konto, ware - platz, { nachFeld: 'lagerWare' });
   s.melden(`${wer}: ${[geld && dollar(geld), ware && `${ware} Pakete`].filter(Boolean).join(' und ')}.`, 'gut');
 }
 

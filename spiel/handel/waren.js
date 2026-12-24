@@ -61,8 +61,17 @@ export function umladen(von, nach, n, { sorte = null, feld = 'ware', nachFeld = 
   return rund(menge(mix), 4);
 }
 
-/** Wie viele Pakete einer Sorte noch hineinpassen, wenn `platz` für so viele Pakete Schnee reicht. */
-export const passen = (x, platz, sorte = 'schnee', feld = 'ware') => Math.max(0, Math.floor((platz - raumVon(mischung(x, feld)) + 1e-6) / SORTEN[sorte].platz));
+/** Wie viele Pakete einer Sorte oder Mischung noch hineinpassen, wenn `platz` für so viele Pakete Schnee reicht. */
+export function passen(x, platz, was = 'schnee', feld = 'ware') {
+  const je = istSorte(was) ? SORTEN[was].platz : istObjekt(was) && menge(was) > 0 ? raumVon(was) / menge(was) : 1;
+  return Math.max(0, Math.floor((platz - raumVon(mischung(x, feld)) + 1e-6) / je));
+}
+/** Was davon gemeint ist: eine Sorte oder die ganze Mischung. */
+export const davon = (x, sorte, feld = 'ware') => (istSorte(sorte) ? mischung(x, feld)[sorte] : zahl(x?.[feld], 0, 1e9, 0));
+/** Logistik bucht Mischungen selbst um; hat sie es nicht getan, gilt die Zahl als Schnee. */
+export function nachbuchen(x, vorher, n) { if (n && x.ware === vorher) { if (n > 0) geben(x, { schnee: n }); else nehmen(x, -n); } return Math.abs(n); }
+/** „12 Pakete Schnee“ für ein einzelnes Gut, sonst „12 Pakete“ */
+export const paketText = (n, mix) => { const da = mix ? ALLE_SORTEN.filter((a) => mix[a] >= 0.5) : []; return `${n} Pakete${da.length === 1 && da[0] !== 'schnee' ? ` ${SORTEN[da[0]].name}` : ''}`; };
 
 /** Für Spielstand und Netz: nur glaubwürdige Werte, zusammen nie mehr als die Gesamtzahl. */
 export function sortenLaden(x, roh, feld = 'ware') {
@@ -71,6 +80,9 @@ export function sortenLaden(x, roh, feld = 'ware') {
   x[nebenfeld(feld)] = { gras: zahl(roh.gras, 0, 1e9, 0), lsd: zahl(roh.lsd, 0, 1e9, 0) };
   setzen(x, mischung(x, feld), feld);
 }
+
+/** Fürs Speichern gerundet, `undefined`, wenn alles Schnee ist. */
+export function sortenRaus(x, feld = 'ware') { const s = x[nebenfeld(feld)]; return s && Object.fromEntries(Object.entries(s).map(([a, n]) => [a, Math.floor(n * 100) / 100])); }
 
 /** „12 Gras, 3 LSD“ */
 export const mixText = (mix) => ALLE_SORTEN.filter((a) => mix[a] >= 1).map((a) => `${ganz(mix[a], 0, 1e9, 0)} ${SORTEN[a].name}`).join(', ');

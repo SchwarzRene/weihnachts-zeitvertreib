@@ -7,6 +7,7 @@
 
 import { KARTEN } from '../stadt/welt.js';
 import { STRASSE, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, zahl } from '../regeln/werte.js';
+import { davon, geben, nehmen } from '../handel/waren.js';
 
 export const GROESSE = 25, HOECHSTENS = 16;
 const HANDGELD = 60, VORARBEITER = 1500, START = 5, WECHSEL = 45;
@@ -75,7 +76,7 @@ export class Mannschaften {
     if (m.art === 'wache') { const g = s.gebiete?.get?.(m.ort); if (g?.besitzer === 'ich') g.einfluss = Math.min(100, g.einfluss + m.n * kraft * 0.0015); return; }
     if (m.art === 'feld') return;
     // Nachschub holen sie selbst von zu Hause, höchstens drei Pakete je Kopf
-    if (m.ware < m.n) { const n = Math.min(Math.floor(m.n * 3 - m.ware), Math.floor(zahl(k.lagerWare, 0, 1e9, 0))); if (n > 0) { k.lagerWare -= n; m.ware += n; } }
+    if (m.ware < m.n) { const n = Math.min(Math.floor(m.n * 3 - m.ware), Math.floor(davon(k, 'schnee', 'lagerWare'))); if (n > 0) { nehmen(k, n, 'schnee', 'lagerWare'); m.ware += n; } }
     if (m.ware < 1 || zahl(s.einsatzstufe?.(m.ort), 0, 4, 0) === 4) return;
     // Fünf Leute teilen sich eine Ecke
     const ecken = Math.ceil(m.n / 5), markt = this.#markt(), besetzt = m.n / (ecken * 5);
@@ -119,7 +120,7 @@ export class Mannschaften {
 
   #aufloesen(m) {
     this.liste.delete(m.id);
-    this.imperium.konto.lagerWare += Math.floor(m.ware);
+    geben(this.imperium.konto, { schnee: Math.floor(m.ware) }, 'lagerWare');
     for (const [id, g] of this.gesichter) if (g.m === m) this.#weg(id);
   }
 

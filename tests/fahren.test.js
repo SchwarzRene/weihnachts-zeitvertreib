@@ -83,7 +83,7 @@ test('10 Minuten wilde Eingaben in der echten Stadt: nie NaN, nie in der Wand, n
         const w = z() * 7;
         e = z() < 0.03 ? { dx: NaN, dy: 'x' } : { dx: Math.cos(w), dy: Math.sin(w), vollgas: z() < 0.5 };
       }
-      a.zustand = 100; a.unfall = null; // hier geht es nur ums Fahren
+      a.zustand = 100; a.unfall = null; a.tank = 1; // hier geht es nur ums Fahren
       const vx = a.x, vy = a.y;
       i.fahren.tick(DT, e);
       assert.ok(Number.isFinite(a.x + a.y + a.winkel + a.vx + a.vy + a.tempo));
@@ -107,15 +107,171 @@ test('10 Minuten wilde Eingaben in der echten Stadt: nie NaN, nie in der Wand, n
   }
 });
 
-test('Niemand wird überfahren, auch nicht in der engen Gasse', () => {
-  const gasse = ebene({ mauern: [{ x: 1000, y: 4900, b: 4000, h: 75 }, { x: 1000, y: 5025, b: 4000, h: 75 }] });
-  for (const welt of [ebene(), gasse]) {
-    const leute = Array.from({ length: 12 }, (_, n) => ({ id: `p${n}`, x: 1500 + n * 130, y: 5000 + (n % 3) * 6 - 6 }));
-    const i = spiel({ welt, figuren: leute }), a = i.setzen(1100, 5000);
-    let nah = Infinity;
-    i.lauf(12, { dx: 1, dy: 0, vollgas: true }, () => { for (const f of i.figuren.values()) if (f !== i.ich) nah = Math.min(nah, abstand(f, a)); });
-    assert.ok(nah > 20, `zu nah: ${nah}`);
+test('Wer sich ans Limit hält, erwischt niemanden, der ausweichen kann; langsam wird nur geschubst', () => {
+  const leute = n => Array.from({ length: n }, (_, q) => ({ id: `p${q}`, name: 'Ana', x: 1700 + q * 160, y: 5000 + (q % 3) * 8 - 8 }));
+  const i = spiel({ welt: ebene(), figuren: leute(12) }); i.setzen(1100, 5000);
+  i.lauf(12, { dx: 1, dy: 0 });
+  assert.equal(i.fahren.notfaelle.length, 0); assert.equal(i.figuren.size, 13); assert.equal(i.fahren.buendel.size, 0);
+  const g = spiel({ welt: ebene({ mauern: [{ x: 1000, y: 4900, b: 4000, h: 75 }, { x: 1000, y: 5025, b: 4000, h: 75 }] }), figuren: leute(3) }); g.setzen(1500, 5000);
+  g.lauf(20, { dx: 0.25, dy: 0 });
+  assert.equal(g.fahren.notfaelle.length, 0); assert.ok(g.figuren.get('p0').spruch, 'beschwert sich');
+});
+
+// Ein Mensch vor dem fahrenden Auto; kein Platz und keine Zeit zum Ausweichen
+function vorfall({ tempo, zeuge = false, figur = {}, papiere = true, zufall = () => 0.5, ware = 0 }) {
+  const i = spiel({ welt: ebene(), zufall, figuren: [{ id: 'p', name: 'Ana', x: 5045, y: 5000, leben: 100, maxLeben: 100, k: { pfad: [1] }, ...figur }, ...(zeuge ? [{ id: 'z', x: 5000, y: 5150, name: 'Luz' }] : [])] });
+  const a = i.setzen(5000, 5000); a.vx = a.tempo = tempo; a.papiere = papiere; a.kofferraum.ware = ware;
+  i.lauf(0.1);
+  return { i, a, f: i.figuren.get('p') };
+}
+
+test('Angefahren: Hilfe rettet, Rufen auch, beides bringt die Polizei an den Wagen', () => {
+  for (const art of ['krankenwagen', 'ersteHilfe']) {
+    const { i, a, f } = vorfall({ tempo: 200, zeuge: true, ware: 12 });
+    assert.ok(f.verletzt && f.animation === 'liegen'); assert.equal(i.fahren.notfaelle.length, 1); assert.ok(a.zustand < 100 && a.spur.gesehen);
+    i.lauf(3);
+    assert.ok(i.fahren.moeglich('auto').some(m => m.befehl === 'krankenwagen'));
+    if (art === 'ersteHilfe') { assert.ok(!i.fahren.befehl(art, { figur: 'p' }).ok); assert.ok(i.fahren.befehl('aussteigen').ok); i.ich.x = f.x + 20; i.ich.y = f.y; }
+    assert.ok(i.fahren.moeglich('p').some(m => m.befehl === art && !m.gesperrt));
+    assert.ok(i.fahren.befehl(art, { figur: 'p' }).ok);
+    i.lauf(30);
+    assert.equal(i.fahren.notfaelle.length, 0); assert.equal(f.k.abholung, 0, 'abgeholt'); assert.equal(i.fahren.buendel.size, 0);
+    assert.equal(i.fahren.vorladungen.length, 1); assert.equal(a.spur, null);
+    i.lauf(30);
+    assert.equal(a.kofferraum.ware, 0, 'die Polizei schaut in den Kofferraum');
   }
+});
+
+test('Fahrerflucht: Zeugen merken sich das Kennzeichen, ohne Zeugen stirbt das Opfer unbemerkt', () => {
+  const weg = v => { v.i.fahren.befehl('vollgas', { an: true }); v.i.lauf(4, { dx: 1, dy: 0 }); return v; };
+  const mit = weg(vorfall({ tempo: 200, zeuge: true })), ohne = weg(vorfall({ tempo: 200 })), falsch = weg(vorfall({ tempo: 200, zeuge: true, papiere: false }));
+  assert.ok(mit.a.gesucht > 250 && mit.i.konto.fahndung >= 13); assert.equal(ohne.i.konto.fahndung, 0); assert.equal(ohne.a.gesucht, 0);
+  assert.ok(falsch.i.konto.fahndung < mit.i.konto.fahndung / 2);
+  for (const v of [mit, ohne]) v.i.lauf(50);
+  assert.equal(mit.i.fahren.buendel.size, 0, 'der Zeuge hat angerufen'); assert.equal(ohne.i.fahren.buendel.size, 1); assert.equal([...ohne.i.fahren.buendel.values()][0].von, 'ich');
+  // Kontrolle mit Delle und gemerktem Kennzeichen
+  mit.i.fahren._kontrolleStart(null, 'Zufallskontrolle', mit.i.ich); mit.i.fahren.befehl('kontrolleHalten'); mit.i.lauf(8);
+  assert.equal(mit.i.fahren.auto, null); assert.match(mit.i.meldungen.at(-1), /Fahrerflucht/); assert.equal(mit.a.spur, null);
+  ohne.i.fahren._kontrolleStart(null, 'Zufallskontrolle', ohne.i.ich); ohne.i.fahren.befehl('kontrolleHalten'); ohne.i.lauf(8);
+  assert.ok(ohne.i.fahren.auto, 'nur verdächtig');
+  const st = JSON.parse(JSON.stringify(ohne.i.fahren.stand())); assert.deepEqual(st.autos[0].spur, { tot: true, gesehen: false });
+});
+
+test('Schnell überfahren ist tödlich, eigene Leute und Beamte zählen anders', () => {
+  const { i, a } = vorfall({ tempo: 400, zeuge: true });
+  assert.ok(!i.figuren.has('p')); assert.equal(i.fahren.buendel.size, 1); assert.ok(a.spur.tot && a.zustand <= 92); assert.ok(i.konto.ansehen === 0);
+  const bewohner = vorfall({ tempo: 400, figur: { nr: 7 } });
+  assert.ok(bewohner.f.verletzt && bewohner.f.k.abholung === 0, 'bewohner.js nimmt sie selbst aus der Stadt');
+  const eigen = vorfall({ tempo: 400, figur: { art: 'laeufer', besitzer: 'ich', stimmung: 60 } });
+  assert.ok(eigen.f.animation === 'liegen' && eigen.f.leben === 0 && eigen.f.stimmung === 35); assert.equal(eigen.i.fahren.buendel.size, 0); assert.equal(eigen.a.spur, null);
+  const beamter = vorfall({ tempo: 400, figur: { art: 'polizist' } });
+  assert.ok(beamter.i.konto.fahndung >= 35 && beamter.a.gesucht > 200);
+  const wirt = vorfall({ tempo: 400, figur: { art: 'haendler' } });
+  assert.equal(wirt.i.figuren.has('p'), true, 'wichtige Leute verschwinden nie'); assert.equal(wirt.i.fahren.notfaelle.length, 0);
+});
+
+test('Feste Schritte: bei jeder Bildrate dieselbe Fahrt, gezeichnet ohne Sprünge', () => {
+  const enden = [30, 60, 144].map(fps => {
+    const i = spiel({ welt: ebene({ mauern: [{ x: 1000, y: 5150, b: 6000, h: 100 }] }) }), a = i.setzen(1200, 5000);
+    let p = null, v = null, sprung = 0;
+    for (let n = 0; n < 8 * fps; n++) {
+      const t = n / fps, e = t < 2 ? { dx: 1, dy: 0 } : t < 5 ? { dx: 0.95, dy: 0.3 } : { dx: 0.95, dy: -0.3 };
+      i.fahren.tick(1 / fps, { ...e, vollgas: true });
+      const z = a.anzeige, neu = p && { x: (z.x - p.x) * fps, y: (z.y - p.y) * fps };
+      if (v && neu) sprung = Math.max(sprung, Math.hypot(neu.x - v.x, neu.y - v.y));
+      p = { ...z }; v = neu;
+      assert.ok(abstand(z, a) < 25, `Bild und Rechnung laufen auseinander: ${abstand(z, a)}`);
+    }
+    assert.ok(sprung < 160, `Sprung ${sprung} bei ${fps}`);
+    return a;
+  });
+  for (const a of enden) assert.ok(abstand(a, enden[1]) < 25, `${enden.map(e => `${e.x | 0},${e.y | 0}`)}`);
+});
+
+test('Zusammenstoß: beide Wagen bewegen sich, der leichtere mehr, im Auto wird man bei hohem Tempo verletzt', () => {
+  const stoss = (art, tempo) => {
+    const i = spiel({ welt: ebene(), zufall: () => 0.5 }), a = i.setzen(3000, 5000), hoerbar = [];
+    i.ich.leben = i.ich.maxLeben = 100; i.laerm = (x, y, s) => hoerbar.push(s);
+    const o = { id: 'f1', art, x: 3060, y: 5000, mx: 3060, my: 5000, zx: 1, zy: 0, tempo: 0, wagenzustand: 100 };
+    i.logistik.fahrzeuge.set('f1', o); a.vx = a.tempo = tempo;
+    i.lauf(1);
+    return { i, a, o, hoerbar };
+  };
+  const leicht = stoss('auto', 400), schwer = stoss('laster', 400), sanft = stoss('laster', 120), hart = stoss('laster', 730);
+  assert.ok(leicht.o.mx - 3060 > 2 * (schwer.o.mx - 3060) && schwer.o.mx > 3062, `${leicht.o.mx} ${schwer.o.mx}`);
+  assert.ok(schwer.a.zustand < leicht.a.zustand && leicht.a.zustand < 100, `${schwer.a.zustand} ${leicht.a.zustand}`);
+  assert.ok(schwer.a.unfall && schwer.hoerbar.length && schwer.o.wagenzustand < 100);
+  assert.equal(sanft.a.zustand, 100); assert.equal(sanft.hoerbar.length, 0); assert.equal(sanft.i.ich.leben, 100);
+  assert.ok(hart.i.ich.leben < 100 && hart.i.ich.leben > 0, `${hart.i.ich.leben}`);
+  // Das eigene geparkte Auto rollt weg
+  const i = spiel({ welt: ebene({ orte: { autohaus: { x: 8000, y: 2000 } } }) }), a = i.setzen(3000, 5000), b = i.fahren._neuesAuto('limousine', { x: 6000, y: 6000 });
+  b.x = 3060; b.y = 5000; a.vx = a.tempo = 300; i.lauf(2);
+  assert.ok(b.x > 3080 && b.tempo === 0 && abstand(a, b) >= 33, `${b.x}`);
+});
+
+const TANKE = { tankstelle: { x: 5000, y: 5000, name: 'Tankstelle West' } };
+test('Tank: reicht 12 bis 15 Minuten, dann rollt das Auto aus', () => {
+  for (const art of Object.keys(AUTOS)) {
+    const i = spiel({ welt: ebene() }), a = i.setzen(6000, 6000); a.art = art;
+    let t = 0;
+    for (; a.tank > 0 && t < 2000; t += DT) i.fahren.tick(DT, { dx: Math.cos(t / 4), dy: Math.sin(t / 4) });
+    if (process.env.ZAHLEN) console.log('Tank', art, (t / 60).toFixed(1), 'min');
+    assert.ok(t > 11.5 * 60 && t < 15.5 * 60, `${art}: ${(t / 60).toFixed(1)} min`);
+    const x = { ...a }; i.lauf(5, { dx: 1, dy: 0 });
+    assert.equal(a.tempo, 0); assert.ok(abstand(x, a) > 50, 'rollt aus'); assert.ok(i.meldungen.some(m => /Tank ist leer/.test(m)));
+  }
+});
+
+test('Tanken mit Regler, Kanister und Abschleppwagen', () => {
+  const i = spiel({ welt: ebene({ orte: TANKE }), konto: { geld: 30, bank: 1000 } }), a = i.setzen(5100, 5100); a.tank = 0.2;
+  const m = i.fahren.moeglich('tankstelle').find(x => x.befehl === 'tanken');
+  assert.ok(!m.gesperrt); assert.deepEqual(m.regler, { feld: 'betrag', min: 1, max: 48, schritt: 1, vorgabe: 48, einheit: '$' });
+  assert.ok(i.fahren.moeglich('auto').some(x => x.befehl === 'tanken'));
+  assert.ok(i.fahren.befehl('tanken', { auto: a.id, betrag: 12 }).ok); assert.ok(Math.abs(a.tank - 0.4) < 0.001); assert.equal(i.konto.geld, 18);
+  assert.ok(i.fahren.befehl('tanken', { auto: a.id }).ok); assert.equal(a.tank, 1); assert.equal(i.konto.geld, 0); assert.equal(i.konto.bank, 1000 - 18);
+  assert.ok(!i.fahren.befehl('tanken', { auto: a.id }).ok); a.tank = 0.5;
+  for (const betrag of [0, -5, NaN, 'x']) assert.ok(!i.fahren.befehl('tanken', { auto: a.id, betrag }).ok);
+  a.x = 9000; assert.ok(!i.fahren.befehl('tanken', { auto: a.id }).ok, 'nur an der Tankstelle');
+
+  a.tank = 0; assert.ok(i.fahren.befehl('aussteigen').ok);
+  assert.ok(!i.fahren.befehl('kanisterKaufen').ok); i.ich.x = i.ich.y = 5050;
+  assert.ok(i.fahren.befehl('kanisterKaufen').ok); assert.ok(!i.fahren.befehl('kanisterKaufen').ok);
+  assert.equal(spiel({ welt: ebene({ orte: TANKE }), stand: i.fahren.stand() }).fahren.kanister, true);
+  assert.ok(!i.fahren.befehl('kanisterLeeren', { auto: a.id }).ok); i.ich.x = a.x; i.ich.y = a.y;
+  assert.ok(i.fahren.befehl('kanisterLeeren', { auto: a.id }).ok); assert.equal(a.tank, 0.25); assert.equal(i.fahren.kanister, false);
+  assert.ok(!i.fahren.befehl('autoAbschleppen', { auto: a.id }).ok, 'fährt noch'); a.tank = 0;
+  assert.ok(i.fahren.befehl('einsteigen', { auto: a.id }).ok); assert.ok(i.fahren.moeglich('auto').some(x => x.befehl === 'autoAbschleppen'));
+  assert.ok(i.fahren.befehl('autoAbschleppen', { auto: a.id }).ok); i.lauf(16);
+  assert.ok(abstand(a, TANKE.tankstelle) < 230 && abstand(i.ich, a) < 1 && abstand(a.anzeige, a) < 1);
+});
+
+test('Geliehenes Auto verbraucht Sprit und wird von den eigenen Leuten betankt', () => {
+  const i = spiel({ welt: ebene() }), a = [...i.fahren.autos.values()][0];
+  const fahrt = tank => { a.tank = tank; a.verliehen = 'l1'; i.lauf(1.1); Object.assign(a, { verliehen: null, x: a.x + 5000 }); i.lauf(1.1); a.x -= 5000; };
+  fahrt(1); assert.ok(a.tank < 0.99 && a.tank > 0.9, `${a.tank}`); assert.equal(i.konto.geld, 1000);
+  fahrt(0.3); assert.equal(a.tank, 1); assert.ok(i.konto.geld < 1000);
+});
+
+test('Geschlossene Schranke hält das Auto auf, offene nicht, von den Gleisen kommt man herunter', () => {
+  for (const [zu, vollgas] of [[true, false], [true, true], [false, true]]) {
+    const i = spiel({ welt: ebene() }), a = i.setzen(2000, 5000);
+    i.logistik.schranken = [{ x: 4000, y: 5000, zu, winkel: Math.PI / 2, breite: 144 }];
+    i.lauf(14, { dx: 1, dy: 0, vollgas });
+    if (zu) { assert.ok(a.x > 3850 && a.x < 3950, `${a.x}`); assert.equal(a.zustand, 100); i.logistik.schranken[0].zu = false; i.lauf(4, { dx: 1, dy: 0 }); }
+    assert.ok(a.x > 4060, `${a.x}`);
+    i.logistik.schranken[0].zu = true; a.x = 4010; a.vx = 0; i.lauf(4, { dx: 1, dy: 0 }); assert.ok(a.x > 4200);
+  }
+  for (const s of S.schranken) assert.ok(Number.isFinite(s.winkel + s.breite));
+});
+
+test('Alter Spielstand ohne Tank, Delle und Kanister lädt mit vollem Tank', () => {
+  const alt = { nr: 9, faehrt: 'a1', autos: [{ id: 'a1', art: 'limousine', karte: 'stadt', x: 5000, y: 5000, winkel: 1.2, zustand: 61, papiere: false, unfall: null, gesucht: 40, kofferraum: { geld: 200, ware: 7, waffe: 'pistole', buendel: [{ opfer: 'Rico', von: 'ich' }] } }],
+    buendel: [{ id: 'bu3', x: 4000, y: 4000, karte: 'stadt', opfer: 'Tito', zeit: 1.1, alter: 5, von: 'ich' }], vorladungen: [{ id: 'v4', bussgeld: 90, frist: 0.5, bis: 1.8, ueberfaellig: false, grund: 'geblitzt' }], blitzer: 1, blitzerTag: 1, bekannt: [], fallenTag: 1, orte: { wald: 1 }, helfer: [] };
+  const i = spiel({ welt: ebene(), stand: alt }), a = i.fahren.auto, neu = i.fahren.stand();
+  assert.equal(a.tank, 1); assert.equal(a.spur, null); assert.equal(i.fahren.kanister, false); assert.deepEqual({ x: a.anzeige.x, y: a.anzeige.y }, { x: 5000, y: 5000 });
+  for (const k of Object.keys(alt)) if (k !== 'autos') assert.deepEqual(neu[k], alt[k], k);
+  for (const k of Object.keys(alt.autos[0])) if (k !== 'kofferraum') assert.deepEqual(neu.autos[0][k], alt.autos[0][k], k);
+  for (const k of ['geld', 'ware', 'waffe', 'buendel']) assert.deepEqual(neu.autos[0].kofferraum[k], alt.autos[0].kofferraum[k], k);
 });
 
 test('Regeln zählen nur, wenn eine Streife es sieht', () => {
@@ -311,12 +467,13 @@ test('Aufprall: Rempler harmlos, mit Limit nie ein Unfall, mit Vollgas frontal s
     const i = spiel({ welt: ebene({ mauern: [{ x: 3000, y: 2000, b: 300, h: 6000 }] }), zufall: () => 0.5 }), a = i.setzen(2000, 5000, winkel);
     a.kofferraum.ware = 12; vorher?.(a);
     i.lauf(6, { dx: Math.cos(winkel), dy: Math.sin(winkel), vollgas }, () => !a.unfall);
+    if (a.unfall) i.lauf(1.5);
     return [i, a];
   };
   let [, a] = fahrt(false, 0); assert.equal(a.unfall, null); assert.ok(a.zustand > 85, `${a.zustand}`);
   [, a] = fahrt(true, 1); assert.equal(a.unfall, null); assert.ok(a.zustand > 90, `schräg ${a.zustand}`);
   let i; [i, a] = fahrt(true, 0);
-  assert.ok(a.unfall && a.unfall.rest >= 15 && a.unfall.rest <= 40 && a.zustand < 75); assert.equal(a.tempo, 0);
+  assert.ok(a.unfall && a.unfall.rest >= 13 && a.unfall.rest <= 40 && a.zustand < 75); assert.equal(a.tempo, 0);
   assert.ok(i.effekte.some(e => e.typ === 'unfall'));
   i.lauf(60); assert.equal(a.kofferraum.ware, 0, 'die Polizei schaut hinein'); assert.ok(i.konto.fahndung >= 8);
   // Rechtzeitig ausgeräumt und weggegangen
@@ -369,12 +526,12 @@ test('Speichern und laden, auch kaputte Stände', () => {
 
 test('Unsinnige Befehle richten nichts an', () => {
   const i = spiel({ streifen: [{ x: 3000, y: 1700 }] }), z = saat(8);
-  const befehle = ['einsteigen', 'aussteigen', 'vollgas', 'autoKaufen', 'autoVerkaufen', 'autoReparieren', 'kofferraum', 'kontrolleHalten', 'kontrolleSchmieren', 'kontrolleFliehen', 'fliehen', 'bussgeldZahlen', 'bussgeldSchmieren', 'buendelLaden', 'buendelVergraben', 'aufraeumen'];
+  const befehle = ['tanken', 'kanisterKaufen', 'kanisterLeeren', 'autoAbschleppen', 'krankenwagen', 'ersteHilfe', 'einsteigen', 'aussteigen', 'vollgas', 'autoKaufen', 'autoVerkaufen', 'autoReparieren', 'kofferraum', 'kontrolleHalten', 'kontrolleSchmieren', 'kontrolleFliehen', 'fliehen', 'bussgeldZahlen', 'bussgeldSchmieren', 'buendelLaden', 'buendelVergraben', 'aufraeumen'];
   const werte = [undefined, null, NaN, Infinity, -1, 1e99, '', 'a1', 'auto', '__proto__', 'constructor', {}, [], true];
   const w = () => werte[Math.floor(z() * werte.length)];
   assert.equal(i.fahren.befehl('gibtsNicht', {}), null); assert.equal(i.fahren.befehl('fliehen', { fahrzeug: 'l7' }), null);
   for (let n = 0; n < 6000; n++) {
-    const t = befehle[Math.floor(z() * befehle.length)], d = z() < 0.1 ? w() : { auto: w(), art: w(), ware: w(), geld: w(), waffe: w(), id: w(), figur: w(), an: w(), fahrzeug: w() };
+    const t = befehle[Math.floor(z() * befehle.length)], d = z() < 0.1 ? w() : { auto: w(), art: w(), ware: w(), geld: w(), waffe: w(), betrag: w(), id: w(), figur: w(), an: w(), fahrzeug: w() };
     const e = i.fahren.befehl(t, d);
     assert.ok(e === null && t === 'fliehen' || typeof e.ok === 'boolean' && typeof e.text === 'string', t);
     assert.ok(Array.isArray(i.fahren.moeglich(w())));

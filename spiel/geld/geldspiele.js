@@ -1020,7 +1020,7 @@ class Bank {
   blatt_konto(k, f) {
     const frei = Math.max(0, (f.freiEinzahlen ?? 500) - (f.eingezahlt ?? 0)), ab = f.abhebbar ?? Math.floor(k.bank), gesperrt = f.gesperrt ?? 0;
     const ein = Math.max(0, Math.min(Math.floor(k.geld), (f.hoechstensEinzahlen ?? Infinity) - (f.eingezahlt ?? 0)));
-    return [el('h2', {}, 'Kontobuch'), el('dl', { klasse: 'gs-bon' }, el('dt', {}, 'Auf dem Konto'), el('dd', {}, geld(Math.floor(k.bank))), el('dt', {}, 'Bargeld dabei'), el('dd', {}, geld(Math.floor(k.geld)))),
+    return [el('h2', {}, 'Kontobuch'), el('p', {}, 'Die Bank macht dein Bargeld sauber. Häuser, Autos und Aktien bezahlst du nur vom Konto.'), el('dl', { klasse: 'gs-bon' }, el('dt', {}, 'Auf dem Konto'), el('dd', {}, geld(Math.floor(k.bank))), el('dt', {}, 'Bargeld dabei'), el('dd', {}, geld(Math.floor(k.geld)))),
       el('h3', {}, 'Abheben'), this.zahlfeld('ab', ab, [50, 200, 1000], b => this.tu('abheben', { betrag: b }), 'Abheben'), gesperrt > 0 ? el('p', { klasse: 'gs-fein' }, `${geld(Math.min(gesperrt, k.bank))} sind geliehen und ohne Sicherheit. Ausgeben geht, abheben nicht.`) : null,
       el('h3', {}, 'Einzahlen'), this.zahlfeld('ein', ein, [frei || 500, 100, 1000].sort((a, b) => a - b), b => this.tu('einzahlen', { betrag: b }), 'Einzahlen'),
       el('p', { klasse: `gs-fein ${frei ? '' : 'gs-achtung'}` }, frei ? `Heute noch ${geld(frei)} ohne Aufsehen. Alles darüber steigert die Fahndung.` : 'Heute fällt jede weitere Einzahlung auf und steigert die Fahndung.')].filter(Boolean);

@@ -91,7 +91,8 @@ test('einkaufen: nah, bar, nur was in die Taschen passt, nichts geht verloren', 
   assert.equal(m.befehl('einkaufen', { lieferant: 'gross', menge: 20 }).ok, false);
   const geld = w.konto.geld, r = m.befehl('einkaufen', { menge: 500 });
   assert.equal(r.ok, true, r.text);
-  assert.equal(w.konto.ware, 40);
+  assert.equal(w.konto.ware, 20, 'höchstens 2 kg auf einmal');
+  w.konto.ware = 40;
   assert.ok(Math.abs(geld - w.konto.geld - r.preis) < 0.01);
   assert.equal(m.befehl('einkaufen', { menge: 1 }).ok, false);
   w.konto.geld = 0; w.konto.ware = 0;

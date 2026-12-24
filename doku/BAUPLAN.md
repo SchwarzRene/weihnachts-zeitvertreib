@@ -132,7 +132,7 @@ Stufen 1 bis 3. `konto.ansehen` (0..100) senkt den Anstieg der Fahndung, macht P
 **Normale Leute** haben einen Tagesablauf: Wohnung, Arbeit, Markt, Kirche, Strand, abends Klub. Manche gehören zusammen (`haushalt`: Paare, Geschwister, Großeltern, Nachbarn; nur Erwachsene). Sie sind keine Kulisse:
 
 - Bei Schüssen fliehen sie, gehen in Deckung oder rufen die Polizei. Sie merken sich, wen sie gesehen haben, und können Zeugen sein (Beziehung und Angst entscheiden, ob sie reden).
-- Sie können verletzt werden (setzen sich hin, dann kommt ein Krankenwagen; keine Darstellung von Wunden, kein Tod). Das kostet den Schuldigen sehr viel Ansehen, der Haushalt spricht nicht mehr mit ihm, die Hitze springt. Gezielt auf sie schießen geht nicht.
+- Sie können verletzt werden (setzen sich hin, dann kommt ein Krankenwagen; keine Darstellung von Wunden). Wer mit hohem Tempo überfahren wird, kann sterben. Das kostet den Schuldigen sehr viel Ansehen, der Haushalt spricht nicht mehr mit ihm, die Hitze springt. Gezielt angreifen geht seit dem 24.12. auch (Wunsch des Nutzers, siehe `doku/FEEDBACK.md`), mit denselben schweren Folgen.
 - Hilfe (`helfen {figur}`) kostet Zeit am Tatort und bringt Ansehen.
 - Ist es im Viertel oft gefährlich, bleiben sie abends zu Hause und ziehen weg: weniger Kundschaft, weniger Miete.
 

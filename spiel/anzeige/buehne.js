@@ -1086,6 +1086,9 @@ export class Buehne {
 
   zeichnen(szene, dt) {
     if (!this.texturen || !KARTEN[szene.karte]) return;
+    // Eigene Autos und die Kamera folgen der geglätteten Lage, nicht den festen Rechenschritten
+    const glatt = (a) => (a?.anzeige ? { ...a, ...a.anzeige } : a), auto = glatt(szene.auto);
+    szene = { ...szene, auto, kamera: szene.auto && szene.kamera === szene.auto ? auto : szene.kamera, autos: szene.autos && werteListe(szene.autos).map(glatt) };
     dt = klemme(dt || 0, 0, 0.1);
     this.zeit += dt; this.szene = szene; this.dt = dt;
     const { g, canvas, k } = this;
@@ -1598,7 +1601,7 @@ export class Buehne {
   // ---------- Effekte ----------
 
   neueEffekte(szene) {
-    const dauer = { schuss: 0.13, treffer: 0.45, geld: 1.5, text: 1.7, staub: 0.7, blitz: 0.35 };
+    const dauer = { schuss: 0.13, treffer: 0.45, geld: 1.5, text: 1.7, staub: 0.7, blitz: 0.35, hupe: 1.1 };
     for (const e of szene.effekte ?? []) if (dauer[e.typ]) this.effekte.push({ ...e, alter: 0, dauer: dauer[e.typ], saat: Math.random() });
     if (this.effekte.length > 160) this.effekte.splice(0, this.effekte.length - 160);
   }
@@ -1926,6 +1929,9 @@ export class Buehne {
       if (e.typ === 'geld' || e.typ === 'text') {
         g.globalAlpha = klemme((1 - u) * 2.2, 0, 1);
         this.stelle(g, this.schild(e.text ?? '$', { farbe: e.typ === 'text' ? '#fff' : String(e.text).startsWith('-') ? '#ff9c8a' : '#9dff8f', groesse: 17 }), X(e.x), Y(e.y - 60) - (1 - (1 - u) ** 2) * 38, 1 + Math.max(0, 0.12 - u) * 3);
+      } else if (e.typ === 'hupe') {
+        g.globalAlpha = klemme((1 - u) * 4, 0, 1);
+        this.stelle(g, this.schild('Tut!', { art: 'blase', groesse: 13 }), X(e.x), Y(e.y - 46));
       } else if (e.typ === 'blitz') blitz = Math.max(blitz, (1 - u) * 0.6);
     }
     if (blitz > 0) { g.globalAlpha = Math.min(1, blitz); g.fillStyle = '#fff'; g.fillRect(0, 0, B, H); }

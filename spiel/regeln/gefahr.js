@@ -4,6 +4,7 @@ import { rennen } from './rennen.js';
 import { WAFFEN, abstand, dollar, ganz, klemme, lebt, nah, rund, zahl } from './werte.js';
 import { entfernen, freierPunkt, gehen, imWagen, neueFigur, ort, punktIn, sprich, tempoVon, viertelDaten, viertelName, viertelVon, vorPlatz } from './figuren.js';
 import { platzDaten } from './bauten.js';
+import { geben, umladen } from '../handel/waren.js';
 import { bandeSchlaegtZu, ausrauben, kaempfen, naechsterVonMir } from './kampf.js';
 
 /** Trupps starten außer Sicht, aber nicht am anderen Ende der Welt. */
@@ -64,20 +65,20 @@ function einbruchTick(s, f, dt) {
   if (s.zeit - k.da < 5) return;
   if (s.wohnen.falscheTuer) {
     const h = s.wohnen.dahinter, geld = Math.floor((h?.geld ?? 0) * 0.3), ware = Math.floor((h?.ware ?? 0) * 0.3);
-    if (h) { h.geld = rund(h.geld - geld, 2); h.ware -= ware; }
-    f.geld += geld; f.ware += ware;
+    if (h) { h.geld = rund(h.geld - geld, 2); umladen(h, f, ware); }
+    f.geld += geld;
     s.wohnen.nachgefragt();
     s.melden(geld || ware ? `Am alten Ort wurde eingebrochen: ${dollar(geld)} und ${ware} Pakete fehlen.` : 'In deiner alten Wohnung wurde die Tür aufgebrochen. Gefunden haben sie nur Staub.', 'info');
     return abziehen(s, f, 60);
   }
   const { konto } = s, geld = Math.floor(konto.lagerGeld * 0.1), ware = Math.floor(konto.lagerWare * 0.12);
-  konto.lagerGeld = rund(konto.lagerGeld - geld, 2); konto.lagerWare -= ware;
-  f.geld += geld; f.ware += ware;
+  konto.lagerGeld = rund(konto.lagerGeld - geld, 2); umladen(konto, f, ware, { feld: 'lagerWare' });
+  f.geld += geld;
   s.melden(`Bei dir zu Hause wurde eingebrochen: ${dollar(geld)} und ${ware} Pakete fehlen.`, 'schlecht');
   abziehen(s, f, 60);
 }
 
-const abziehen = (s, f, dauer = 30) => { f.auftrag = { typ: 'abzug' }; f.k.bis = s.zeit + dauer; f.k.ziel = null; f.k.gegner = null; };
+export const abziehen = (s, f, dauer = 30) => { f.auftrag = { typ: 'abzug' }; f.k.bis = s.zeit + dauer; f.k.ziel = null; f.k.gegner = null; };
 
 function abzugTick(s, f, dt) {
   const { k } = f;
@@ -263,7 +264,7 @@ export function rivaleTick(s, f, dt) {
     if (gehen(s, f, dt, w, 150, 60)) {
       f.animation = 'zielen';
       k.droht ??= s.zeit;
-      if (s.zeit - k.droht > 3) { const n = Math.floor(zahl(w.ladung, 0, 1e5, 0)); if (n && s.logistik.befehl('abwerfen', { fahrzeug: w.id }).ok) { f.ware += n; s.melden(`Überfall auf einen Laster: ${n} Pakete weg!`, 'schlecht'); } abziehen(s, f); }
+      if (s.zeit - k.droht > 3) { const n = Math.floor(zahl(w.ladung, 0, 1e5, 0)); if (n && s.logistik.befehl('abwerfen', { fahrzeug: w.id }).ok) { geben(f, { schnee: n }); s.melden(`Überfall auf einen Laster: ${n} Pakete weg!`, 'schlecht'); } abziehen(s, f); }
     } else k.droht = undefined;
     return;
   }

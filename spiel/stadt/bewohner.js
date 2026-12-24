@@ -13,12 +13,14 @@
 // Die Figuren haben Kennungen ab n900000000, damit Spielstand, Spitzel und Netz sie wie jede andere Figur behandeln.
 
 import { KARTEN, blockiert, freieSicht, viertelBei } from './welt.js';
+import { umladen } from '../handel/waren.js';
 import { NAMEN } from '../leute/geschichten.js';
 import { wuerfel } from '../geld/bank.js';
 import { MERKMALE, freierPunkt, gehen, neuerKopf, schaue, sprich } from '../regeln/figuren.js';
 import { abstand, ganz, istObjekt, klemme, nah, rund, text as saubererText, zahl } from '../regeln/werte.js';
 import { EINWOHNER, LOKALE, Wirte } from './wirte.js';
 import { Mannschaften } from '../leute/mannschaften.js';
+import { Verkehr, aufStrasse, querungen, vomAsphalt } from './fussweg.js';
 
 // baukasten.js entsteht getrennt. Fehlt es, tragen alle die festen Passanten-Bilder.
 const kasten = await import('../leute/baukasten.js').catch(() => null);
@@ -138,13 +140,16 @@ const KLUBS = AUSWAHL[KLUB].map((k) => ORTE[k.nr]);
 const HALTE = (Array.isArray(STADT.haltestellen) && STADT.haltestellen.length ? STADT.haltestellen : TREFFS.map((n) => ORTE[n]).reduce((l, o) => (l.every((p) => abstand(p, o) > 620) ? [...l, o] : l), [])).map(({ x, y }) => ({ x, y }));
 for (const o of ORTE) { o.halt = HALTE.reduce((a, b) => (abstand(b, o) < abstand(a, o) ? b : a)); o.haltweg = abstand(o, o.halt); }
 const VIERTEL = STADT.viertel.filter((v) => v.id !== 'umland');
-// Charakter je Viertel aus dem, was dort steht: Wie leicht greift jemand zum Hörer (je Person), wie viel Lärm ist ohnehin
-const RUFT = {}, LEBHAFT = new Set();
+// Charakter je Viertel aus dem, was dort steht: Wie bereitwillig man hier die Polizei ruft (Neigung je Schuss, wenn genug Leute
+// ihn hören) und ob ohnehin viel Lärm ist. Hält eine Bande ein armes Viertel, ruft man seltener an.
+const RUFT = {}, LEBHAFT = new Set(), ARM = new Set();
 for (const v of VIERTEL) {
   const hier = ORTE.filter((o) => o.viertel === v.id), villen = hier.reduce((n, o) => n + (o.bild === 'villa' ? o.wohnungen : 0), 0), alle = hier.reduce((n, o) => n + (o.wohnungen ?? 0), 0), amt = hier.some((o) => /^(rathaus|boerse|bankhaus)/.test(o.bild));
-  RUFT[v.id] = (0.016 + 0.014 * ((v.wohlstand ?? 2) - 1)) * (villen > alle * 0.3 ? 3.8 : amt ? 2 : 1);
+  if ((v.wohlstand ?? 2) < 2) ARM.add(v.id);
   if (amt || hier.some((o) => o.bild === 'stand')) LEBHAFT.add(v.id);
+  RUFT[v.id] = [0.44, 0.48, 0.55][(v.wohlstand ?? 2) - 1] * (LEBHAFT.has(v.id) && v.wohlstand > 1 ? 2.6 : villen > alle * 0.3 ? 1.1 : 1);
 }
+const BANDEN = new Set(['vipern', 'krone', 'docks']);
 const viertelNr = (x, y) => { for (let i = 0; i < VIERTEL.length; i++) { const v = VIERTEL[i]; if (x >= v.x && x < v.x + v.b && y >= v.y && y < v.y + v.h) return i; } return VIERTEL.length; };
 
 // --- Zustand einer Person ---
@@ -572,6 +577,7 @@ export class Bewohner {
     if (zeit >= this.#uhr.sekunde) { this.#uhr.sekunde = zeit + 1; this.#sekunde(); }
     // Die eigenen Leute haben ihre Wege schon gesucht, der Rest gehört den Bewohnern
     if (this.#da.size || this.mannschaften.gesichter.size) this.imperium.wegBudget = 1;
+    this.verkehr.auffrischen(this.imperium);
     for (const [i, f] of this.#da) this.#figurTick(i, f, dt);
     this.mannschaften.tick(dt);
   }
@@ -631,7 +637,27 @@ export class Bewohner {
     return true;
   }
 
+  /** Wer stirbt, ist sofort und für alle weg. Nach drei Tagen zieht jemand Neues ein. false bei fremder oder alter Kennung. */
+  tot(id) {
+    const i = typeof id === 'string' ? this.nummer(id) : -1;
+    if (i < 0) return false;
+    // Wer schon eingestellt war, wohnt für die Stadt nicht mehr hier; der Eintrag bleibt
+    if (!this.#weg.has(i) || this.#weg.get(i).art === 'v') this.#eintragen(i, { art: 'w', t: Math.floor(this.ms / 1000), wer: '' });
+    this.#entfernen(i);
+    return true;
+  }
+
+  /** Höchstens vier Leute aus demselben Haushalt, die noch hier wohnen, auch nach dem Tod der Person. [{ id, name }] */
+  angehoerige(id) {
+    const n = typeof id === 'string' ? nummerVon(id) : null, liste = [];
+    // Nur die ersten Bewohner teilen sich Wohnungen, wer später einzieht, wohnt allein
+    if (!n || n.gen !== 0) return liste;
+    for (let j = 0; j < ANZAHL && liste.length < 4; j++) if (j !== n.nr && this.#gen[j] === 0 && this.#haus[j] === this.#haus[n.nr] && (this.#weg.get(j)?.art ?? 'v') === 'v') liste.push({ id: this.id(j), name: this.person(j).name });
+    return liste;
+  }
+
   #verletzt(i, f) {
+    if (this.#weg.has(i)) return this.#entfernen(i);
     this.#eintragen(i, { art: 'v', t: Math.floor(this.ms / 1000), wer: '' });
     if (f.boese) this.groll.add(this.#haushalt(i));
     if (this.groll.size > 40) this.groll.delete(this.groll.values().next().value);
@@ -704,7 +730,7 @@ export class Bewohner {
     if (!f || !figur) return;
     s.figuren.delete(id);
     s.gutschreiben?.(f.preis + zahl(figur.geld, 0, 1e6, 0), 'bar');
-    if (figur.ware >= 1) s.konto.lagerWare += Math.floor(figur.ware);
+    if (figur.ware >= 1) umladen(figur, s.konto, Math.floor(figur.ware), { nachFeld: 'lagerWare' });
     s.listenBauen?.();
     s.melden?.(`${figur.name} hat schon bei ${wer} zugesagt. Dein Handgeld ist zurück.`, 'schlecht');
   }
@@ -733,6 +759,7 @@ export class Bewohner {
 
   #gebunden(id) {
     const s = this.imperium;
+    if (s.figuren.get(id)?.k?.gespraechBis > s.zeit) return true;
     if (s.spitzel?.informanten?.has?.(id)) return true;
     // Jemand ist gerade zu ihr geschickt
     for (const g of s.listen?.eigene ?? []) for (const x of g.auftrag?.schritte ?? []) if (x?.ziel?.figur === id) return true;
@@ -759,10 +786,11 @@ export class Bewohner {
 
     const liste = [];
     let steher = 0;
+    if (this.#leer.length) this.#leer = this.#leer.filter((q) => q.bis > s.zeit);
     const { h } = this.#planzeit(this.ms), p = this.#plan, vorn = new Set(KLUBS.filter((o) => this.sichtbar(o.x, o.y, 0)).map((o) => o.nr));   // Klubs im Bild
     for (let i = 0; i < ANZAHL; i++) {
       // Klubgäste steigen eine Straße früher aus. Sonst kämen sie erst zu Fuß ins Bild, wenn ihre Zeit in der Schlange schon läuft
-      if (!erste && this.#art[i] === IM_BUS && vorn.has(this.#ort[i]) && !this.#da.has(i) && this.#drin[i] !== this.#seg[i] && !this.#weg.has(i)) {
+      if (!erste && !this.#leer.length && this.#art[i] === IM_BUS && vorn.has(this.#ort[i]) && !this.#da.has(i) && this.#drin[i] !== this.#seg[i] && !this.#weg.has(i)) {
         const o = ORTE[this.#ort[i]], j = i * SEG + this.#seg[i], d = abstand(o, m);
         if (p.ab[j] + p.reise[j] - h < 1.3 && d < ein) { liste.push([d - 300, i, true]); steher++; }
         continue;
@@ -770,6 +798,7 @@ export class Bewohner {
       if (!imFreien(this.#art[i]) || this.#da.has(i) || this.#weg.has(i) || this.#drin[i] === this.#seg[i]) continue;
       const d = Math.hypot(this.#x[i] - m.x, this.#y[i] - m.y);
       if (d >= ein) continue;
+      if (this.#leer.some((q) => (q.x - this.#x[i]) ** 2 + (q.y - this.#y[i]) ** 2 < q.r * q.r)) continue;
       const gast = vorn.has(this.#ort[i]);
       liste.push([d + anteil(this.#wer.keim[i], 31) * 300 - (gast ? 600 : 0), i, gast]);
       if (gast) steher++;
@@ -788,7 +817,7 @@ export class Bewohner {
       if (!gast && platz <= frei - this.#anstehende) continue;
       const p = this.#auftritt(i, erste);
       if (!p) continue;
-      this.#erscheinen(i, p); platz--; neu--;
+      this.#erscheinen(i, p, erste); platz--; neu--;
     }
   }
 
@@ -824,8 +853,8 @@ export class Bewohner {
   /** Ein fester Treffpunkt in einem Viertel. */
   treffIn(viertel, text) { const l = TREFFS.filter((n) => ORTE[n].viertel === viertel), o = ORTE[nimm(l.length ? l : TREFFS, keimAus(text) / 4294967296)]; return { x: o.x, y: o.y }; }
 
-  #erscheinen(i, ort) {
-    const s = this.imperium, p = this.person(i), q = freierPunkt('stadt', ort.x + (this.zufall() - 0.5) * 14, ort.y + this.zufall() * 8), heim = { x: p.heim.x, y: p.heim.y }, job = p.arbeit ? { x: p.arbeit.x, y: p.arbeit.y } : heim;
+  #erscheinen(i, ort, erste = false) {
+    const s = this.imperium, p = this.person(i), auf = freierPunkt('stadt', ort.x + (this.zufall() - 0.5) * 14, ort.y + this.zufall() * 8), rand = vomAsphalt(auf), q = erste || !this.sichtbar(rand.x, rand.y) ? rand : auf, heim = { x: p.heim.x, y: p.heim.y }, job = p.arbeit ? { x: p.arbeit.x, y: p.arbeit.y } : heim;
     const f = {
       id: p.id, nr: i, art: 'passant', aussehen: p.aussehen, name: p.name, karte: 'stadt', x: q.x, y: q.y, richtung: 'unten', animation: 'stehen', leben: 100, maxLeben: 100, waffe: 'keine', besitzer: null, feind: false,
       werte: { ...p.werte }, erfahrung: 0, auftrag: { typ: 'bummeln' }, ware: 0, geld: 0, lohn: 0, stimmung: 60, spruch: '', merkmale: [...p.merkmale], haushalt: p.haushalt, plan: { heim, arbeit: job, freizeit: job, abend: heim },
@@ -852,6 +881,8 @@ export class Bewohner {
     return { x: q.x + (anteil(k, 51) - 0.5) * 16 - (zu % 9) * 22, y: q.y + (anteil(k, 52) - 0.3) * 14 + Math.floor(zu / 9) * 20 };
   }
 
+  verkehr = new Verkehr();
+
   /** Wie `gehen`, aber in Etappen und nicht genau auf der Ideallinie. */
   laufen(f, dt, ziel, tempo, genau = 16) {
     const { k } = f, { zeit } = this;
@@ -862,7 +893,13 @@ export class Bewohner {
       if (!k.etappe || abstand(k.etappe, f) < 70 || k.etappe.x0 !== ziel.x || k.etappe.y0 !== ziel.y) k.etappe = { ...freierPunkt('stadt', f.x + ((ziel.x - f.x) / d) * 650, f.y + ((ziel.y - f.y) / d) * 650), x0: ziel.x, y0: ziel.y };
       z = k.etappe;
     }
-    const pfad = k.pfad, da = gehen(this.imperium, f, dt, z, tempo * (k.gang ?? 1), z === ziel ? genau : 40);
+    const panik = k.panikBis > zeit || k.angstBis > zeit;
+    tempo *= k.gang ?? 1;
+    if (this.verkehr.warten(f, zeit, tempo, panik)) { f.animation = 'stehen'; k.spur = null; return false; }
+    k.plantSelbst = true;
+    const pfad = k.pfad, da = gehen(this.imperium, f, dt, z, tempo, z === ziel ? genau : 40);
+    k.plantSelbst = false;
+    this.verkehr.heraus(f);
     if (k.pfad !== pfad && k.pfad.length > 1 && k.seite) {
       let v = f;
       for (let j = 0; j < k.pfad.length - 1; j++) {
@@ -871,6 +908,7 @@ export class Bewohner {
         v = p;
       }
     }
+    if (k.pfad !== pfad && k.pfad.length && !panik) k.pfad = querungen(f, k.pfad);
     if (k.fehler >= 4) { k.fehler = 0; return true; }
     // Niemand läuft auf der Stelle: Wer drei Sekunden nicht vorankommt, gibt das Ziel auf
     if (!k.spur || abstand(k.spur, f) > 6 || f.animation !== 'gehen') k.spur = { x: f.x, y: f.y, seit: zeit };
@@ -882,12 +920,36 @@ export class Bewohner {
     const s = this.imperium, { k } = f, { zeit } = s;
     if (f.besitzer === 'ich' || s.figuren.get(f.id) !== f) return;
     if (f.verletzt) { f.animation = 'liegen'; if (zeit > (k.abholung ?? 0)) this.#verletzt(i, f); return; }
-    if (k.redetBis > zeit && nah(f, s.ich, 130)) { schaue(f, s.ich.x - f.x, s.ich.y - f.y); f.animation = 'stehen'; return; }
-    if (k.angstBis > zeit) {
-      if (!k.flucht) { const o = k.schreck ?? s.ich, l = abstand(f, o) || 1, r = 300 + this.zufall() * 160; k.flucht = freierPunkt('stadt', f.x + ((f.x - o.x) / l) * r, f.y + ((f.y - o.y) / l) * r); k.ruhe = 0; }
-      if (this.laufen(f, dt, k.flucht, 130, 24)) f.animation = 'stehen';
+    // Wer angesprochen wird, bleibt stehen, dreht sich her und nickt ab und zu. Nur mitten auf der Straße geht man erst zu Ende hinüber
+    const absage = k.geste?.bis > zeit;
+    if ((k.gespraechBis > zeit || absage) && !(k.panikBis > zeit || k.angstBis > zeit) && !(aufStrasse(f) && k.pfad.length)) {
+      schaue(f, s.ich.x - f.x, s.ich.y - f.y); f.animation = 'stehen'; k.spur = null; k.quert = false;
+      if (absage) k.ruhe = 0;
+      else if (!(k.nicktAb > zeit)) { if (k.nicktAb) k.geste = { art: 'ja', bis: zeit + 0.7 }; k.nicktAb = zeit + 4 + this.zufall() * 5; }
+      if (k.steht) k.steht += dt;
       return;
     }
+    if (!(k.gespraechBis > zeit)) k.nicktAb = 0;
+    if (k.redetBis > zeit && nah(f, s.ich, 130)) { schaue(f, s.ich.x - f.x, s.ich.y - f.y); f.animation = 'stehen'; return; }
+    if (k.panikBis > zeit || k.angstBis > zeit) {
+      const o = k.schreck ?? s.ich;
+      if (k.ab > zeit) { schaue(f, o.x - f.x, o.y - f.y); f.animation = 'stehen'; return; }
+      if (!k.flucht) {
+        // Weg vom Schuss, nach und nach zur Seite, wenn dort kein Durchkommen ist. Wer eine Tür vor sich hat, rettet sich hinein
+        const r = Math.max(420, 1050 - abstand(f, o)), w = Math.atan2(f.y - o.y, f.x - o.x) + (this.zufall() - 0.5) * (1 + (k.versuch ?? 0));
+        k.flucht = freierPunkt('stadt', f.x + Math.cos(w) * r, f.y + Math.sin(w) * r); k.ruhe = 0;
+      }
+      if (this.laufen(f, dt, k.flucht, 138, 24)) {
+        f.animation = 'stehen';
+        if (abstand(f, o) < 650 && (k.versuch = (k.versuch ?? 0) + 1) < 5) k.flucht = null;
+        else if (!this.sichtbar(f.x, f.y) && !this.#gebunden(f.id)) this.#entfernen(i);
+      }
+      return;
+    }
+    k.versuch = 0;
+    // Wer in die leere Straße hineinläuft, stutzt und kehrt um
+    const q = this.#leer.length ? this.#leer.find((z) => z.bis > zeit && abstand(z, f) < z.r * 0.85) : null;
+    if (q && !f.drinnen) { Object.assign(k, { schreck: q, panikBis: q.bis + this.zufall() * 6, panik: 'kehrt um', ab: zeit + 0.4 + this.zufall(), flucht: null, ziel: null, ruhe: 0 }); return; }
     if (k.flucht) { k.flucht = null; k.ziel = null; }
     const art = this.#art[i], o = ORTE[this.#ort[i]], key = this.#seg[i] * 8 + (art === SCHLANGE ? 6 : art === DRAUSSEN ? 3 : 0);
     if (f.drinnen) {
@@ -904,13 +966,13 @@ export class Bewohner {
     if (art === SCHLANGE) k.ansteht = o.nr;
     if (k.ansteht === o.nr && k.steht && art === DRINNEN && zeit - k.steht > 4 + anteil(this.#wer.keim[i], 53) * 6) { k.ansteht = null; k.warGast = key; k.ziel = null; }
     if (!gast || k.ansteht !== o.nr) { k.ansteht = null; k.steht = 0; }
-    if (k.ansteht === o.nr) { if (abstand(f, o) < 200) k.steht ||= zeit; const p = this.#platzInSchlange(i); if (!k.ziel || abstand(k.ziel, p) > (abstand(f, p) > 220 ? 90 : 12)) k.ziel = p; if (this.laufen(f, dt, k.ziel, k.steht ? 60 : 88, 7)) { schaue(f, o.x - f.x, 0); k.ruhe = zeit + 0.6 + this.zufall(); this.#plaudern(f, 0.02); } return; }
+    if (k.ansteht === o.nr) { if (abstand(f, o) < 200) k.steht ||= zeit; const p = this.#platzInSchlange(i); if (!k.ziel || abstand(k.ziel, p) > (abstand(f, p) > 220 ? 90 : 12)) k.ziel = p; if (this.laufen(f, dt, k.ziel, k.steht ? 60 : 110, 7)) { schaue(f, o.x - f.x, 0); k.ruhe = zeit + 0.6 + this.zufall(); this.#plaudern(f, 0.02); } return; }
     if (art === DRAUSSEN && abstand(f, o) < 1500) {
       if (!k.ziel) {
         // Meistens bleibt man in der Nähe stehen, statt hin und her zu laufen
         const q = o.plaetze ? nimm(o.plaetze, this.zufall()) : null, erst = k.erst !== key, w = o.weite ?? 90;
         k.ziel = erst ? freierPunkt('stadt', this.#x[i], this.#y[i]) : q && abstand(q, f) < 260 ? q : freierPunkt('stadt', o.x + (this.zufall() - 0.5) * 2 * w, o.y + (this.zufall() - 0.35) * w);
-        k.erst = key;
+        k.ziel = vomAsphalt(k.ziel); k.erst = key;
       }
       if (this.laufen(f, dt, k.ziel, 52)) { k.ziel = null; k.ruhe = zeit + 5 + this.zufall() * 14; this.#umsehen(f); this.#plaudern(f, 0.14); }
       return;
@@ -953,62 +1015,97 @@ export class Bewohner {
   // --- Schüsse hört man ---
 
   /**
-   * laut: 0 Messer, 1 Pistole, 2 MP, 0.2 mit Schalldämpfer. Liefert { gehoert, wach, zeugen, anruf, schweigt, erzaehlt }.
+   * laut: 0 Messer, 1 Pistole, 2 MP, 0.2 mit Schalldämpfer. Ein Schuss trägt draußen gut 1.000 Pixel, nachts etwas weiter, drinnen halb so weit.
+   * Liefert { gehoert, wach, zeugen, anruf, schweigt, erzaehlt, ohren, aufsehen, panik }. gehoert zählt nur, wer bei diesem Schuss neu aufhorcht,
+   * ohren alle seit dem ersten Schuss, aufsehen ist 0 (Wüste) bis 1 (volle Straße), panik die Zahl der sichtbaren Leute, die reagieren.
    * anruf = null oder { in: Sekunden, wer } und kommt je Vorfall höchstens einmal. vonMir: Leumund, Ansehen und Bekanntschaft zählen.
    */
   hoeren(x, y, laut = 1, { vonMir = true } = {}) {
-    const leer = { gehoert: 0, wach: 0, zeugen: [], anruf: null, schweigt: 0, erzaehlt: 0 };
+    const leer = { gehoert: 0, wach: 0, zeugen: [], anruf: null, schweigt: 0, erzaehlt: 0, ohren: 0, aufsehen: 0, panik: 0 };
     laut = zahl(laut, 0, 4, 0);
     if (!laut || !Number.isFinite(x) || !Number.isFinite(y)) return leer;
     const s = this.imperium, { zeit } = this, u = this.uhr, hier = { x, y }, vid = VIERTEL[viertelNr(x, y)]?.id;
     // Stille trägt weiter, Verkehr und Musik schlucken viel
-    const klub = KLUBS.find((o) => abstand(o, hier) < 420 && this.gaeste(o.id) > 12), laerm = klub ? 0.5 : u.nacht ? 1.4 : LEBHAFT.has(vid) ? 0.85 : 1;
-    const frei = 500 * Math.sqrt(laut) * laerm, drinnen = frei * 0.5;
-    let v = this.#vorfaelle.find((w) => abstand(w, hier) < 350);
+    const klub = KLUBS.find((o) => abstand(o, hier) < 420 && this.gaeste(o.id) > 12), laerm = klub ? 0.65 : u.nacht ? 1.12 : LEBHAFT.has(vid) ? 0.92 : 1;
+    const frei = 1130 * (laut < 1 ? laut : Math.min(1.25, 0.88 + 0.12 * laut)) * laerm, drinnen = frei * 0.5;
+    let v = this.#vorfaelle.find((w) => abstand(w, hier) < 450);
     const neu = !v;
-    if (neu) { v = { x, y, gehoert: new Set(), druck: 0, anruf: false, zuletzt: zeit }; this.#vorfaelle.push(v); if (this.#vorfaelle.length > 12) this.#vorfaelle.shift(); }
+    if (neu) { v = { x, y, gehoert: new Set(), ohren: 0, mut: 0, groll: 0, rufer: -1, bester: 0, zeugen: 0, anruf: false, seit: zeit, zuletzt: zeit }; this.#vorfaelle.push(v); if (this.#vorfaelle.length > 12) this.#vorfaelle.shift(); }
     v.zuletzt = zeit;
     const { furcht = 5 } = vonMir ? s.kreise?.leumund ?? {} : {}, ansehen = vonMir ? zahl(s.konto?.ansehen, 0, 100, 0) : 0, gewicht = zahl(s.kreise?.wirkung?.zeugen, 0.2, 3, 1);
     const raus = { ...leer, zeugen: [] };
-    let druck = 0, rufer = -1, staerkster = 0;
     for (let i = 0; i < ANZAHL; i++) {
       const art = this.#art[i];
-      if (art === WEG || art === IM_BUS) continue;
-      const dx = this.#x[i] - x, dy = this.#y[i] - y, d2 = dx * dx + dy * dy;
+      if (art === WEG || art === IM_BUS || v.gehoert.has(i)) continue;
+      // Wer zu sehen ist, steht dort, wo die Figur steht
+      const f = this.#da.get(i), fx = f && !f.drinnen ? f.x : this.#x[i], fy = f && !f.drinnen ? f.y : this.#y[i], d2 = (fx - x) ** 2 + (fy - y) ** 2;
       if (d2 > frei * frei) continue;
-      const offen = imFreien(art), d = Math.sqrt(d2);
-      // Drinnen dämpfen Wände, im Klub hört man gar nichts
-      if (!offen && (d > drinnen || (klub && this.#ort[i] === klub.nr))) continue;
-      if (v.gehoert.has(i)) continue;
-      const keim = this.#wer.keim[i];
+      const offen = f ? !f.drinnen : imFreien(art), d = Math.sqrt(d2), keim = this.#wer.keim[i];
+      // Drinnen dämpfen Wände, im Klub hört man gar nichts. Nicht jedes Fenster steht offen
+      if (!offen && (d > drinnen || (klub && this.#ort[i] === klub.nr) || anteil(keim, 63) < d / drinnen * 0.6)) continue;
       if (art === SCHLAEFT && anteil(keim, Math.floor(zeit)) > 0.75 - 0.5 * (d / drinnen)) continue;
-      const sieht = offen && d < 300 && freieSicht('stadt', { x: this.#x[i], y: this.#y[i] }, hier);
-      if (offen && !sieht && d > frei * 0.75) continue;
       v.gehoert.add(i);
       raus.gehoert++;
       if (art === SCHLAEFT) raus.wach++;
       if (!offen && ORTE[this.#ort[i]].wohnungen) this.#licht.set(this.#ort[i], zeit + 70 + anteil(keim, 61) * 60);
-      const f = this.#da.get(i);
-      if (f && !f.verletzt && d < 420) { if (!(f.k.angstBis > zeit)) { f.k.flucht = null; f.k.schreck = hier; } f.k.angstBis = zeit + 5 + anteil(keim, 62) * 6; }
-      const mut = this.#wer.mut[i], bekannt = vonMir ? zahl(s.spitzel?.beziehung?.(this.id(i)), 0, 100, 10) : 0;
+      const sieht = offen && d < 450 && v.zeugen < 12 && freieSicht('stadt', { x: fx, y: fy }, hier), bekannt = vonMir ? zahl(s.spitzel?.beziehung?.(this.id(i)), 0, 100, 10) : 0, boese = this.groll.has(this.#haushalt(i));
       // Angst wirkt doppelt: Wer es gesehen hat, traut sich weniger als wer es nur gehört hat
-      let p = (RUFT[vid] ?? 0.004) * gewicht * (0.4 + 1.2 * mut) * (1 - ansehen / 180) * (1 - bekannt / 115) * (1 - furcht / (sieht ? 115 : 170)) * (d > frei * 0.7 ? 0.7 : 1);
-      if (this.groll.has(this.#haushalt(i))) p *= 3;
-      p = klemme(p, 0, 0.7);
-      druck += p;
-      const r = this.zufall(), ruft = r < p, redet = !ruft && r > 0.72 + 0.2 * (furcht / 100);
-      if (ruft && p > staerkster) { staerkster = p; rufer = i; }
-      if (redet) raus.erzaehlt++; else if (!ruft) raus.schweigt++;
-      if (sieht && raus.zeugen.length < 12) raus.zeugen.push({ nr: i, id: this.id(i), name: this.person(i).name, reaktion: ruft ? 'ruft' : redet ? 'erzaehlt' : 'schweigt' });
+      const traut = (0.4 + 1.2 * this.#wer.mut[i]) * (1 - ansehen / 180) * (1 - bekannt / 115) * (1 - furcht / (sieht ? 105 : 130)) * (boese ? 3 : 1);
+      // Am Rand hält man es eher für einen Auspuff
+      const ohr = d > frei * 0.7 ? 0.5 : 1;
+      v.ohren += ohr; v.mut += traut * ohr;
+      if (boese) v.groll++;
+      const wert = traut * ohr * this.zufall();
+      if (wert > v.bester) { v.bester = wert; v.rufer = i; }
+      const redet = this.zufall() > 0.72 + 0.2 * (furcht / 100);
+      if (redet) raus.erzaehlt++; else raus.schweigt++;
+      if (sieht) { v.zeugen++; raus.zeugen.push({ nr: i, id: this.id(i), name: this.person(i).name, reaktion: redet ? 'erzaehlt' : 'schweigt' }); }
     }
-    // Weitere Schüsse: Wer schon wach ist, überlegt es sich noch einmal
-    if (!neu && rufer < 0 && v.gehoert.size && this.zufall() < 1 - Math.exp(-0.14 * Math.sqrt(laut) * v.druck)) rufer = nimm([...v.gehoert], this.zufall());
-    v.druck += druck;
+    raus.ohren = v.gehoert.size;
+    raus.aufsehen = rund(1 - Math.exp(-v.ohren / 22), 2);
+    // Viele Ohren machen einen Anruf wahrscheinlich, aber nie sicher: Jeder denkt, ein anderer ruft schon an
+    if (!v.anruf && v.rufer >= 0) {
+      const wer = s.gebiete?.get?.(vid)?.besitzer ?? null, bande = ARM.has(vid) && BANDEN.has(wer) ? 0.4 : 1;
+      const neigung = ((RUFT[vid] ?? 0.1) * bande * (v.mut / v.ohren) * (1 - Math.exp(-v.ohren / 9)) ** 2 + Math.min(0.4, v.groll * 0.15)) * gewicht * (laut < 1 ? laut ** 2 : Math.sqrt(laut));
+      if (this.zufall() < 1 - Math.exp(-neigung)) {
+        v.anruf = true;
+        raus.anruf = { in: Math.round(Math.max(3, Math.min(11 - (zeit - v.seit), 4 + this.zufall() * 5 + (u.nacht ? 1 : 0)))), wer: this.id(v.rufer) };
+        const z = raus.zeugen.find((w) => w.nr === v.rufer);
+        if (z) { raus[z.reaktion]--; z.reaktion = 'ruft'; }
+      }
+    }
+    raus.panik = this.#erschrecken(hier, frei, laut);
     if (raus.gehoert) this.#fensterStellen();
-    if (rufer >= 0 && !v.anruf) { v.anruf = true; raus.anruf = { in: Math.round(4 + this.zufall() * 9 + (u.nacht ? 3 : 0)), wer: this.id(rufer) }; }
     if (vonMir && neu) for (const z of raus.zeugen.filter((w) => w.reaktion === 'erzaehlt').slice(0, 2)) s.kreise?.erinnern?.('zeuge', { figur: z.id, name: z.name, viertel: vid });
     return raus;
   }
+
+  /** Alle sichtbaren Leute reagieren sofort: Die meisten rennen, manche erstarren, manche gaffen kurz. Weiter weg dreht man nur den Kopf. */
+  #erschrecken(hier, frei, laut) {
+    const s = this.imperium, { zeit } = this, nahe = Math.min(700, frei * 0.65);
+    let n = 0;
+    for (const f of s.figuren.values()) {
+      if (f.art !== 'passant' || f.karte !== 'stadt' || f.verletzt || f.drinnen || f.mannschaft || f.k.zivil || f.besitzer) continue;
+      const d = abstand(f, hier), { k } = f, w = keimAus(f.id);
+      if (d > frei) continue;
+      if (d > nahe) { if (!(k.panikBis > zeit)) { schaue(f, hier.x - f.x, hier.y - f.y); f.animation = 'stehen'; k.ruhe = Math.max(k.ruhe ?? 0, zeit + 1 + anteil(w, 64) * 1.5); } continue; }
+      n++;
+      const los = anteil(w, 65);
+      if (!(k.panikBis > zeit)) {
+        k.panik = d < 160 || los < 0.7 ? 'rennt' : los < 0.87 ? 'erstarrt' : 'gafft';
+        k.ab = zeit + anteil(w, 66) * 0.5 + (k.panik === 'rennt' ? 0 : 2 + anteil(w, 67) * 5);
+        k.flucht = null; k.ziel = null; k.ruhe = 0; k.redetBis = 0;
+        if (f.nr === undefined) k.pfad.length = 0;
+      } else if (k.panik !== 'rennt' && k.ab > zeit + 0.6) k.ab = zeit + 0.6;   // beim zweiten Schuss rennen auch die anderen
+      k.schreck = hier;
+      k.panikBis = zeit + 45 + anteil(w, 68) * 20;
+      k.angstBis = Math.max(k.angstBis ?? 0, k.panikBis);
+    }
+    // Eine Minute lang traut sich niemand auf diese Straße
+    if (laut >= 0.5) { const l = this.#leer.find((q) => abstand(q, hier) < 250); if (l) l.bis = zeit + 55; else { this.#leer.push({ ...hier, r: nahe, bis: zeit + 55 }); if (this.#leer.length > 8) this.#leer.shift(); } }
+    return n;
+  }
+  #leer = [];
 
   // --- Befehle, Auswahl, Spielstand ---
 

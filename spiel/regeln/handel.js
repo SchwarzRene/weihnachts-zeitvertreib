@@ -3,8 +3,10 @@ import { KLUB, STAEDTE, WEGE, abstand, dollar, ganz, klemme, lebt, nah, rund } f
 import { entfernen, freierPunkt, gehen, hat, hinkommen, nachKarte, imWagen, mitBeruf, ort, punktIn, sprich, tempoVon, viertelVon, vorPlatz } from './figuren.js';
 import { einflussBewegen } from './gebiete.js';
 import { hitzePlus, stufe } from './polizei.js';
+import { ALLE_SORTEN, geben, mischung, nachbuchen, nehmen, passen, umladen } from '../handel/waren.js';
 
 export const dealerMax = (f) => 20 + Math.round(f.werte.verkauf * 8);
+const LEER_WARTEN = 45;
 export const traglast = (f) => (f.art === 'dealer' ? dealerMax(f) : 30 + Math.round(f.werte.tempo * 15));
 
 /** Verkäufe eines Dealers, einmal pro Sekunde. Wie viele kommen und was sie zahlen, weiß markt.js. */
@@ -13,14 +15,21 @@ export function dealerSekunde(s, f) {
   if (f.auftrag.typ !== 'verkaufen' || f.karte !== 'stadt' || !k.amPlatz || k.flieht > s.zeit || stufe(s, v) === 4) return;
   // Wer neu anfängt, bringt ein paar Bekannte mit.
   if (!f.erfahrung && f.ware >= 1) { f.erfahrung = 0.01; for (let i = 0; i < 10 + f.werte.verkauf * 8; i++) s.markt.handverkauf(v, 2); }
-  const { menge: n, preis, verbrauch } = s.markt.absatz(v, f, 1);
+  // Wer mehrere Sorten dabeihat, teilt seine Zeit auf. Leere Taschen zählen als Schnee, sonst merkt niemand, dass er fehlt.
+  const mix = mischung(f), arten = ALLE_SORTEN.filter((a) => mix[a] >= 0.5);
+  for (const a of arten.length ? arten : ['schnee']) absetzen(s, f, v, a, 1 / Math.max(1, arten.length));
+}
+
+function absetzen(s, f, v, sorte, teil) {
+  const { menge: n, preis, verbrauch } = s.markt.absatz(v, f, teil, sorte);
   if (!n) return;
   const meins = preis * n * (1 - f.lohn / 100);
-  f.ware = Math.max(0, rund(f.ware - verbrauch, 2));
+  nehmen(f, verbrauch, sorte);
   f.geld = rund(f.geld + meins, 2);
   f.erfahrung += n;
   f.werte.verkauf = rund(Math.min(5, f.werte.verkauf + 0.004 * n * (5.3 - f.werte.verkauf)), 4);
   verkauft(s, n, meins, v);
+  s.rivalen.verkaufGesehen?.({ x: f.x, y: f.y, figur: f.id, menge: n, geld: preis * n });
   if (nah(f, s.ich, 700)) s.effekt({ typ: 'geld', x: f.x, y: f.y - 50, text: `+${dollar(meins)}`, karte: f.karte });
 }
 
@@ -42,7 +51,18 @@ export function verkaufenTick(s, f, dt) {
     k.amPlatz = false;
     if (!(s.logistik.bestand?.get(k.lager) >= 1)) { k.lager = null; return; }
     k.lagerZiel ??= vorPlatz(k.lager);
-    if (!k.lagerZiel || hinkommen(s, f, dt, k.lagerZiel, tempoVon(f), 40)) { if (k.lagerZiel) f.ware += ganz(s.logistik.entnehmen?.(k.lager, dealerMax(f) - Math.floor(f.ware)), 0, 200, 0); k.lager = null; }
+    if (!k.lagerZiel || hinkommen(s, f, dt, k.lagerZiel, tempoVon(f), 40)) { if (k.lagerZiel) { const vorher = f.ware; nachbuchen(f, vorher, ganz(s.logistik.entnehmen?.(k.lager, passen(f, dealerMax(f), s.logistik.mischungVon?.(k.lager)), null, f), 0, 200, 0)); } k.lager = null; }
+    return;
+  }
+  // Steht er lange mit leeren Taschen da, geht er selbst zu dir nach Hause: Geld abgeben, Ware holen.
+  if (f.ware >= 1) k.leerAb = null; else k.leerAb ??= s.zeit;
+  if (k.leerAb !== null && s.zeit > k.leerAb + LEER_WARTEN && (k.zuHause || ((f.geld >= 100 || s.konto.lagerWare >= 5) && abstand(f, s.heim) < 3500))) {
+    k.amPlatz = false; k.zuHause = true;
+    if (!hinkommen(s, f, dt, s.heim, tempoVon(f), 60)) return;
+    const n = Math.min(Math.floor(s.konto.lagerWare), passen(f, dealerMax(f), mischung(s.konto, 'lagerWare')));
+    s.konto.lagerGeld = rund(s.konto.lagerGeld + f.geld, 2); f.geld = 0;
+    umladen(s.konto, f, n, { feld: 'lagerWare' });
+    k.zuHause = false; k.leerAb = s.zeit;
     return;
   }
   if (!k.ecke || k.eckeIn !== a.viertel || s.zeit > k.eckeBis) {
@@ -112,7 +132,7 @@ function liefern(s, art, w) {
   const risiko = klemme(0.05 + konto.fahndung / 400 - (s.gunst.militaer > 0 ? 0.12 : 0) - s.gunst.politik * 0.015, 0.01, 0.3);
   if (!w.bahn && s.zufall() < risiko) { const weg = Math.ceil(n * 0.5); n -= weg; s.melden(`${name} kontrolliert: ${weg} Pakete beschlagnahmt.`, 'schlecht'); }
   if (n > 0 && s.logistik.ankunft?.(w.bahn ? 'landebahn' : WEGE[art].ort, n) === true) s.melden(`${name} ist da: ${n} Pakete warten auf einen Laster.`, 'gut');
-  else { konto.lagerWare += n; s.melden(`${name} ist da: ${n} Pakete liegen bei dir zu Hause.`, 'gut'); }
+  else { geben(konto, { schnee: n }, 'lagerWare'); s.melden(`${name} ist da: ${n} Pakete liegen bei dir zu Hause.`, 'gut'); }
 }
 
 export function geschaefteSekunde(s) {

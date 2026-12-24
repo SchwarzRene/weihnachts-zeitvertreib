@@ -7,6 +7,7 @@
 // Nur der erste Wirt holt bis zu 15 Pakete am Tag selbst ab. Eigener Klub (imperium.klub.stufe > 0): kein Anteil, eigene Gefahr.
 
 import { KARTEN } from './welt.js';
+import { SORTEN, davon, geben, istSorte, nehmen } from '../handel/waren.js';
 import { NAMEN } from '../leute/geschichten.js';
 import { wuerfel } from '../geld/bank.js';
 import { STRASSE, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text as saubererText, zahl } from '../regeln/werte.js';
@@ -27,6 +28,9 @@ const PUBLIKUM = {
   mittel: { preis: 1, geld: 1, guete: 8, ruhe: 0.15, satz: 'gemischte Gäste' },
   nobel: { preis: 1.22, geld: 0.7, guete: 16, ruhe: 0.4, satz: 'feine Gäste, gute Ware und keine Aufregung' },
 };
+// Nur in Partien mit drei Waren: was die Gäste je Art am liebsten nehmen. Nobel nimmt nur Schnee. Preis im Verhältnis zu Schnee
+const GESCHMACK = { klub: { lsd: 0.45 }, bar: { gras: 0.45, lsd: 0.05 }, diner: { gras: 0.75 }, restaurant: { gras: 0.2 } };
+const WERT = { schnee: 1, gras: 0.45, lsd: 0.95 };
 const ja = (text = '', mehr) => ({ ok: true, text, ...mehr });
 const nein = (text, mehr) => ({ ok: false, text, ...mehr });
 
@@ -71,6 +75,7 @@ export class Wirte {
         bez: zahl(r[4], 0, 100, 20), bestand: zahl(r[5], 0, 500, 0), offen: zahl(r[6], 0, 1e6, 0), preis: zahl(r[7], 0, 500, 0),
         vertrag: wer === 'ich' && zahl(r[8], 0, 80, 0) >= 1 ? { menge: ganz(r[8], 1, 80, 1), preis: zahl(r[9], 1, 500, 40), holt: r[10] === 1, tag: zahl(r[11], 0, 1e9, 0) } : null,
         heute: zahl(r[12], 0, 1000, 0), gestern: zahl(r[13], 0, 1000, 0), auffaellig: zahl(r[14], 0, 100, 0), gebot: zahl(r[15], 0, 100, 0), leer: zahl(r[16], 0, 1e5, 0), gefehlt: ganz(r[17], 0, 99, 0),
+        sorte: istSorte(r[21]) ? r[21] : r[8] >= 1 || r[5] >= 1 ? 'schnee' : this.#geschmack(ort),   // alte Absprachen gelten für Schnee
         druck: zahl(r[18], 0, 60, 0), gebracht: zahl(r[19], 0, 1000, 0), bedroht: zahl(r[20], 0, 1e9, 0), rest: 0,
       });
     }
@@ -102,6 +107,14 @@ export class Wirte {
   }
   /** Wie viel hier noch hineinpasst oder heute gebraucht wird; damit ein Läufer weiß, was er mitnimmt. */
   uhrGestellt() { this.#tag = this.#abend = null; }
+  /** Die eine Sorte, die der Wirt nimmt. Sie steht je Lokal fest und ist für alle im Raum gleich. */
+  wunsch(ort) { return this.lokale.get(ort)?.sorte ?? 'schnee'; }
+  #geschmack({ id, art, klasse }) {
+    if (!this.imperium.dreiWaren || klasse === 'nobel') return 'schnee';
+    let w = wuerfel(`${this.bewohner.saat}|wirt|${id}|s`);
+    for (const [sorte, teil] of Object.entries(GESCHMACK[art] ?? {})) if ((w -= teil) < 0) return sorte;
+    return 'schnee';
+  }
   bedarf(ort) { const l = this.lokale.get(ort); return !l?.will || this.gesperrt(ort) ? 0 : Math.max(0, Math.min(l.vertrag ? Math.ceil(l.vertrag.menge * 1.5) : l.ort.tag, l.ort.platz) - Math.floor(l.bestand)); }
 
   // --- Preise und Wille ---
@@ -109,7 +122,7 @@ export class Wirte {
   /** Was Gäste je Paket zahlen. */
   ladenpreis(l) {
     const lage = typeof this.imperium.markt === 'number' ? this.imperium.markt : zahl(this.imperium.marktlage, 0.5, 2, 1);
-    return STRASSE * (0.8 + 0.2 * l.ort.wohlstand) * ARTEN[l.art].aufschlag * PUBLIKUM[l.klasse].preis * lage;
+    return STRASSE * (0.8 + 0.2 * l.ort.wohlstand) * ARTEN[l.art].aufschlag * PUBLIKUM[l.klasse].preis * lage * WERT[l.sorte];
   }
   get #guete() { return ganz(this.imperium.markt?.qualitaet, 1, 3, 2); }
   geschuetzt(l) {
@@ -171,8 +184,8 @@ export class Wirte {
     if (this.gesperrt(l.id)) return;
     const k = this.imperium.konto, v = l.vertrag;
     if (v.holt) {
-      const soll = Math.max(0, Math.min(v.menge, l.ort.platz - Math.floor(l.bestand))), n = Math.min(soll, Math.floor(zahl(k.lagerWare, 0, 1e9, 0))), geld = Math.floor(l.offen);
-      k.lagerWare -= n; this.#einraeumen(l, n, v.preis); l.offen = rund(l.offen - geld, 2);
+      const soll = Math.max(0, Math.min(v.menge, l.ort.platz - Math.floor(l.bestand))), n = Math.min(soll, Math.floor(davon(k, l.sorte, 'lagerWare'))), geld = Math.floor(l.offen);
+      nehmen(k, n, l.sorte, 'lagerWare'); this.#einraeumen(l, n, v.preis); l.offen = rund(l.offen - geld, 2);
       k.lagerGeld = rund(zahl(k.lagerGeld, 0, 1e13, 0) + geld, 2);
       if (n && n === soll) this.#melden(`${l.ort.name}: ${n} Pakete abgeholt, ${dollar(geld)} liegen zu Hause.`, 'gut');
     }
@@ -213,8 +226,8 @@ export class Wirte {
   #merken(l) { l.seit = Math.floor(this.sek); this.#geaendert.add(l.id); }
   #ende(l, warum) {
     const k = this.imperium.konto, n = Math.floor(l.bestand), geld = Math.floor(l.offen);
-    k.lagerWare += n; k.lagerGeld = rund(zahl(k.lagerGeld, 0, 1e13, 0) + geld, 2);
-    Object.assign(l, { bestand: 0, offen: 0, vertrag: null, gebracht: 0 });
+    geben(k, { [l.sorte]: n }, 'lagerWare'); k.lagerGeld = rund(zahl(k.lagerGeld, 0, 1e13, 0) + geld, 2);
+    Object.assign(l, { bestand: 0, offen: 0, vertrag: null, gebracht: 0, sorte: this.#geschmack(l.ort) });
     if (warum) this.#melden(`${l.wirt.name} (${l.ort.name}) ${warum}.${n || geld ? ` ${n} Pakete und ${dollar(geld)} liegen wieder zu Hause.` : ''}`, 'schlecht');
   }
 
@@ -226,14 +239,14 @@ export class Wirte {
     l.bestand += n; l.gebracht += n;
   }
 
-  /** Für Laster: räumt höchstens `n` Pakete ein und gibt das verdiente Geld mit. { menge, geld } */
-  anliefern(ort, n) {
+  /** Für Laster: räumt höchstens `n` Pakete ein und gibt das verdiente Geld mit. { menge, geld, mix }. Aus einer Mischung nimmt er nur seine Sorte. */
+  anliefern(ort, n, mix = null) {
     const l = this.lokale.get(ort);
     if (!l?.vertrag || this.gesperrt(ort)) return { menge: 0, geld: 0 };
-    const menge = Math.min(ganz(n, 0, 500, 0), Math.max(0, Math.floor(l.ort.platz - l.bestand))), geld = Math.floor(l.offen);
+    const menge = Math.min(ganz(n, 0, 500, 0), mix ? ganz(mix[l.sorte], 0, 500, 0) : 500, Math.max(0, Math.floor(l.ort.platz - l.bestand))), geld = Math.floor(l.offen);
     this.#einraeumen(l, menge, l.vertrag.preis);
     l.offen = rund(l.offen - geld, 2);
-    return { menge, geld };
+    return { menge, geld, ...(mix && { mix: { [l.sorte]: menge } }) };
   }
 
   // --- Befehle ---
@@ -302,10 +315,10 @@ export class Wirte {
       this.#merken(l);
       return ja(holt ? `Abgemacht: ${l.wirt.name} holt jeden Abend ${menge} Pakete bei dir zu Hause ab, ${dollar(preis)} je Paket.` : `Abgemacht: jeden Tag bis ${SPERRSTUNDE} Uhr ${menge} Pakete für ${ort.name}, ${dollar(preis)} je Paket. Bringen musst du sie oder deine Leute.`, mehr);
     }
-    const n = Math.min(ganz(d.menge, 1, 500, 500), Math.floor(zahl(s.konto.ware, 0, 1e6, 0)), Math.floor(ort.platz - l.bestand)), geld = Math.floor(l.offen);
-    if (n < 1) return nein(s.konto.ware < 1 ? 'Keine Ware dabei.' : 'Der Schrank ist voll. Erst müssen Gäste kommen.', mehr);
+    const n = Math.min(ganz(d.menge, 1, 500, 500), Math.floor(davon(s.konto, l.sorte)), Math.floor(ort.platz - l.bestand)), geld = Math.floor(l.offen);
+    if (n < 1) return nein(davon(s.konto, l.sorte) < 1 ? `${l.wirt.name} will ${SORTEN[l.sorte].name}, davon hast du nichts dabei.` : 'Der Schrank ist voll. Erst müssen Gäste kommen.', mehr);
     if (test) return ja('', { ...mehr, menge: n });
-    s.konto.ware -= n;
+    nehmen(s.konto, n, l.sorte);
     this.#einraeumen(l, n, preis);
     // Wer bringt, nimmt das Geld gleich mit
     l.offen = rund(l.offen - geld, 2); s.konto.geld = rund(s.konto.geld + geld, 2);
@@ -320,7 +333,7 @@ export class Wirte {
     const liste = [], { tag, platz } = l.ort, meins = this.#meiner(l), hoch = meins ? Math.round(this.ladenpreis(l)) : this.hoechstpreis(l), p = l.vertrag?.preis ?? hoch;
     const dazu = (befehl, daten, text, handlung) => { const r = this.befehl(befehl, daten, true); liste.push({ befehl, daten, text, handlung, ...(!r.ok && { gesperrt: r.text }) }); };
     if (l.offen >= 1) dazu('wirtKasse', { ort: id }, `Kassieren (${dollar(l.offen)})`, 'holen');
-    dazu('beliefern', { ort: id, menge: Math.max(1, this.bedarf(id)) }, `Ware bringen, ${dollar(p)} je Paket`, 'bringen');
+    dazu('beliefern', { ort: id, menge: Math.max(1, this.bedarf(id)) }, `${this.imperium.dreiWaren ? SORTEN[l.sorte].name : 'Ware'} bringen, ${dollar(p)} je Paket`, 'bringen');
     const guenstig = Math.max(1, Math.round(p * 0.86));
     if (!l.vertrag) {
       dazu('beliefern', { ort: id, menge: tag, preis: p, taeglich: true }, `Jeden Tag ${tag} ${tag === 1 ? 'Paket' : 'Pakete'}`, 'reden');
@@ -341,7 +354,7 @@ export class Wirte {
     const g = this.bewohner.gaeste(id), wer = this.#lieferant(l), { wirt, ort } = l;
     const voll = this.gesperrt(id) ? 'Von der Polizei geschlossen' : !this.bewohner.offen(id) ? 'Noch geschlossen' : g < 5 ? 'Kaum jemand da' : g < 35 ? `Etwa ${Math.max(5, Math.round(g / 5) * 5)} Gäste` : `Voll, gut ${Math.round(g / 10) * 10} Gäste`;
     const laune = this.#meiner(l) ? 'Dein Laden' : !l.will ? `${wirt.name} will mit so etwas nichts zu tun haben` : l.vertrag ? (l.gebot ? `${wirt.name} hat ein besseres Angebot` : l.gefehlt ? `${wirt.name} ist verärgert` : l.bez > 55 ? `${wirt.name} verlässt sich auf dich` : `${wirt.name} kauft bei dir`) : wer && wer !== 'ich' ? `${wirt.name} kauft bei ${this.#werName(wer)}` : `${wirt.name} sucht einen Lieferanten`;
-    return { satz: `${voll}. ${laune}.`, wirt: { ...wirt }, klasse: l.klasse, publikum: PUBLIKUM[l.klasse].satz, lieferant: wer, bestand: Math.floor(l.bestand), offen: Math.floor(l.offen), bedarf: { ware: rund(klemme(l.bestand / Math.max(1, l.vertrag?.menge ?? ort.tag), 0, 1), 2), schutz: this.geschuetzt(l) ? 1 : 0 } };
+    return { satz: `${voll}. ${laune}.`, wirt: { ...wirt }, klasse: l.klasse, publikum: PUBLIKUM[l.klasse].satz, sorte: l.sorte, lieferant: wer, bestand: Math.floor(l.bestand), offen: Math.floor(l.offen), bedarf: { ware: rund(klemme(l.bestand / Math.max(1, l.vertrag?.menge ?? ort.tag), 0, 1), 2), schutz: this.geschuetzt(l) ? 1 : 0 } };
   }
 
   // --- Mehrspieler und Spielstand ---
@@ -378,7 +391,7 @@ export class Wirte {
       // Wo ich nie war, gilt der gemeinsame Eintrag oder der Anfang
       if (l.wer !== 'ich' && !l.seit && !l.zu && l.bez === 20 && !l.bestand && !l.offen && !l.bedroht) continue;
       const v = l.vertrag;
-      const eintrag = [l.wer, rund(l.nutzen), l.seit, l.zu, rund(l.bez), Math.floor(l.bestand), rund(l.offen), rund(l.preis), v?.menge ?? 0, v?.preis ?? 0, v?.holt ? 1 : 0, v?.tag ?? 0, l.heute, l.gestern, rund(l.auffaellig), rund(l.gebot), l.leer, l.gefehlt, rund(l.druck), l.gebracht, l.bedroht];
+      const eintrag = [l.wer, rund(l.nutzen), l.seit, l.zu, rund(l.bez), Math.floor(l.bestand), rund(l.offen), rund(l.preis), v?.menge ?? 0, v?.preis ?? 0, v?.holt ? 1 : 0, v?.tag ?? 0, l.heute, l.gestern, rund(l.auffaellig), rund(l.gebot), l.leer, l.gefehlt, rund(l.druck), l.gebracht, l.bedroht, ...(this.imperium.dreiWaren && (v || l.bestand >= 1) ? [l.sorte] : [])];
       platz -= JSON.stringify(eintrag).length + l.id.length + 4;
       if (platz > 0) s.l[l.id] = eintrag;
     }

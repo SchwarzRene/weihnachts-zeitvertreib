@@ -4,6 +4,7 @@ import { automat, blackjackStart, blackjackZug, einsatzGueltig, roulette } from 
 import { aktuellesGeschaeft } from '../geld/geschaefte.js';
 import { AKTIEN_MAX, HEBEL, SCHICHT, WAFFEN, dollar, ganz, istObjekt, klemme, rund, wert, zahl } from './werte.js';
 import { geschenktePerson } from './handlungen.js';
+import { geben } from '../handel/waren.js';
 
 const ja = (text = '', mehr) => ({ ok: true, text, ...mehr });
 const nein = (text, mehr) => ({ ok: false, text, ...mehr });
@@ -289,7 +290,7 @@ function zuschlag(s, g) {
 function belohnen(s, g) {
   const w = g.werte;
   let text = g.titel;
-  if (g.art === 'lieferung') { s.konto.lagerWare += w.ware; text = `${w.ware} Pakete liegen bei dir zu Hause.`; } else if (g.art === 'exklusiv') { s.exklusiv = { viertel: w.viertel, bis: s.zeit + w.sekunden, faktor: w.faktor }; text = 'Das Viertel gehört für eine Weile deinen Leuten.'; } else if (g.art === 'waffen') { s.waffen[w.waffe] += w.anzahl; s.zaehlen('waffen', w.anzahl); text = `${w.anzahl}× ${WAFFEN[w.waffe].name}.`; } else if (g.art === 'schutz') {
+  if (g.art === 'lieferung') { geben(s.konto, { schnee: w.ware }, 'lagerWare'); text = `${w.ware} Pakete liegen bei dir zu Hause.`; } else if (g.art === 'exklusiv') { s.exklusiv = { viertel: w.viertel, bis: s.zeit + w.sekunden, faktor: w.faktor }; text = 'Das Viertel gehört für eine Weile deinen Leuten.'; } else if (g.art === 'waffen') { s.waffen[w.waffe] += w.anzahl; s.zaehlen('waffen', w.anzahl); text = `${w.anzahl}× ${WAFFEN[w.waffe].name}.`; } else if (g.art === 'schutz') {
     if (w.ziel === 'politik') s.gunst.polizei += w.sekunden; else s.gunst[w.ziel] += w.sekunden;
     s.konto.fahndung = Math.max(0, s.konto.fahndung - 15);
     text = 'Jemand schaut jetzt eine Weile weg.';

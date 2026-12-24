@@ -27,6 +27,7 @@ export const BAUTEN = {
   spielplatz: { name: 'Spielplatz', preis: 2000, zeit: 30, einnahme: 0, waesche: 0, ansehen: 6 },
   schule: { name: 'Schule', preis: 9000, zeit: 60, einnahme: 0, waesche: 0, ansehen: 15 },
   lager: { name: 'Lager', preis: 5000, zeit: 40, einnahme: 0, waesche: 0, ansehen: 0 },
+  labor: { name: 'Labor', preis: 9000, zeit: 60, einnahme: 0, waesche: 0, ansehen: -1 },
   landebahn: { name: 'Landebahn', preis: 80000, zeit: 90, einnahme: 0, waesche: 0, ansehen: -5 },
 };
 export const PLATZ_FLUG = 'b_flug';

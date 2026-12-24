@@ -3,6 +3,7 @@ import { BAUTEN, abstand, lebt, rund } from './werte.js';
 import { hat, imWagen, istEigen } from './figuren.js';
 import { bauname, platzDaten, reparieren } from './bauten.js';
 import { auftragSetzen } from './handlungen.js';
+import { nachbuchen } from '../handel/waren.js';
 
 const ja = (text = '') => ({ ok: true, text });
 const nein = (text) => ({ ok: false, text });
@@ -64,6 +65,6 @@ function abholen(s, ziel, b) {
 function zugreifen(s, f, ziel) {
   if (hat(f, 'treu') || f.werte.loyalitaet > (hat(f, 'gierig') ? 3.5 : 2.5) || s.zufall() > 0.12) return;
   const n = Math.min(2, Math.floor(s.logistik.bestand.get(ziel) ?? 0)), kasse = BAUTEN[s.bauten.get(ziel).art].einnahme * 0.03;
-  if (n) f.ware += s.logistik.entnehmen(ziel, n);
+  if (n) { const vorher = f.ware; nachbuchen(f, vorher, s.logistik.entnehmen(ziel, n, null, f)); }
   else if (kasse > 0 && s.konto.bank > kasse) { s.konto.bank = rund(s.konto.bank - kasse, 2); f.geld = rund(f.geld + kasse, 2); }
 }

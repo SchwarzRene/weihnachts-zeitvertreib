@@ -6,22 +6,30 @@
 //   melden(text, art)*, effekt(e)*, zaehlen(zielTyp, n)*, fahndungPlus(n, grund)*, ansehenPlus(n)*, schicht*, welt* (Ersatz für welt.js)
 // Imperium ruft: tick(dt, { dx, dy, vollgas? }) immer; befehl/moeglich/stand; buendelNeu(...) nach einem tödlichen Kampf;
 //   verlassen() vor einem Kartenwechsel. Sind auto oder gesperrt gesetzt, bewegt nur Fahren die Spielfigur.
+// Zum Zeichnen und für die Kamera: auto.anzeige { x, y, winkel }, zwischen zwei festen Rechenschritten gemittelt.
 import * as WeltModul from '../stadt/welt.js';
 import * as LogistikModul from './logistik.js';
+import { SORTEN, davon, istSorte, mischung, nehmen, passen, raumVon, sortenLaden, umladen } from './waren.js';
 
 export const RADIUS = 18;
 export const AUTOS = {
-  schrottkarre: { name: 'Schrottkarre', preis: 900, tempo: 480, zug: 230, lenkung: 2.9, halt: 6, platz: 20, auffaellig: 0.3, buendel: 1 },
-  limousine: { name: 'Limousine', preis: 5500, tempo: 570, zug: 300, lenkung: 3, halt: 8, platz: 35, auffaellig: 0.1, buendel: 1 },
-  sportwagen: { name: 'Sportwagen', preis: 24000, tempo: 740, zug: 480, lenkung: 3.4, halt: 7, platz: 12, auffaellig: 0.8, buendel: 1 },
-  lieferwagen: { name: 'Lieferwagen', preis: 9000, tempo: 500, zug: 200, lenkung: 2.5, halt: 7, platz: 90, auffaellig: 0.4, buendel: 3 },
+  schrottkarre: { name: 'Schrottkarre', preis: 900, tempo: 480, zug: 230, lenkung: 2.9, halt: 6, platz: 20, auffaellig: 0.3, buendel: 1, masse: 1, durst: 1, tankpreis: 60 },
+  limousine: { name: 'Limousine', preis: 5500, tempo: 570, zug: 300, lenkung: 3, halt: 8, platz: 35, auffaellig: 0.1, buendel: 1, masse: 1.2, durst: 0.95, tankpreis: 80 },
+  sportwagen: { name: 'Sportwagen', preis: 24000, tempo: 740, zug: 480, lenkung: 3.4, halt: 7, platz: 12, auffaellig: 0.8, buendel: 1, masse: 1.1, durst: 1.1, tankpreis: 140 },
+  lieferwagen: { name: 'Lieferwagen', preis: 9000, tempo: 500, zug: 200, lenkung: 2.5, halt: 7, platz: 90, auffaellig: 0.4, buendel: 3, masse: 2, durst: 1.05, tankpreis: 110 },
 };
 // Anteil der Höchstgeschwindigkeit je Untergrund
 export const GELAENDE = { schnell: 1, haupt: 0.8, neben: 0.43, feld: 0.26, gehweg: 0.42, platz: 0.42, gras: 0.3, sand: 0.28, wald: 0.26, wasser: 0.2 };
 export const LIMITS = { schnell: 450, haupt: 250, neben: 150, feld: 100 };
 const VERSTECKE = ['wald', 'sumpf', 'klippen'];
 const BLECH = 24, SICHT = LogistikModul.SICHT ?? 260, SICHT_JAGD = 480, STREIFE_TEMPO = 502, MAX_AUTOS = 6, MAX_BUENDEL = 12;
-const HART = 200, UNFALL = 320;      // Aufprall in px/s: darunter harmlos, darüber Blechschaden, dann Unfall
+const HART = 200, UNFALL = 320, VERLETZT_AB = 430;      // Aufprall in px/s: darunter harmlos, darüber Blechschaden, Unfall, Verletzung
+const SCHRITT = 1 / 120;
+const MASSE = { streife: 1.3, militaer: 3, lieferwagen: 2, laster: 4, tarnlaster: 3, bus: 6, zug: 80 };
+const SCHUBSEN = 90, TOEDLICH = 260;                    // Tempo in px/s: darunter nur geschubst, ab hier kommt jede Hilfe zu spät
+const JE_PX = 4e-6, JE_SEKUNDE = 8e-4;              // Verbrauch, ein Tank reicht so für 12 bis 15 Minuten normales Fahren
+const KANISTER = { preis: 25, inhalt: 0.25 }, SCHLEPPEN = 150, AN_DER_SAEULE = 230;
+const STATT = ['He! Augen auf!', 'Hast du den Führerschein gewonnen?', 'Das ist ein Gehweg!', 'Pass doch auf!'];
 const LAUNE_SCHMIERT = { bestechlich: 0.95, muede: 0.8, gemuetlich: 0.75, streng: 0.35 };
 
 const klemm = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -73,6 +81,9 @@ export class Fahren {
     this._fallen = []; this._fallenTag = null; this._bekannt = new Set();
     this._limits = { ...LIMITS };
     for (const k of this._karte().strassen?.kanten || []) if (k.art && k.limit > 0) this._limits[k.art] = k.limit;
+    this.notfaelle = [];        // angefahrene Leute: { figur, name, x, y, tot, rest, gesehen, gerufen }
+    this.kanister = false;
+    this._rest = 0; this._stoesse = new Map(); this._zugAlt = null;
     this._laden(stand);
     if (!this.autos.size) this._neuesAuto('schrottkarre', this._ort('versteck') || imperium.ich);
     this._fallenPruefen();
@@ -126,7 +137,7 @@ export class Fahren {
   _neuesAuto(art, ort) {
     const p = this._parkplatz('stadt', ort);
     const a = { id: `a${this._nr++}`, art, karte: 'stadt', x: p.x, y: p.y, winkel: 0, richtung: 'rechts', vx: 0, vy: 0, dreh: 0, tempo: 0,
-      rueck: 0, wandZeit: 0, wandX: 0, wandY: 0, rutscht: false, bremst: false, grund: 'haupt', limitAlt: 0, limitGnade: 0, aufprall: 0, zustand: 100, papiere: true, verliehen: null, unfall: null, gesucht: 0, falsch: 0, kofferraum: { geld: 0, ware: 0, waffe: 'keine', buendel: [] } };
+      rueck: 0, wandZeit: 0, wandX: 0, wandY: 0, rutscht: false, bremst: false, schub: 0, benommen: 0, tank: 1, spur: null, schleppt: 0, leihe: null, anzeige: { x: p.x, y: p.y, winkel: 0 }, glatt: { x: p.x, y: p.y, winkel: 0, px: p.x, py: p.y, pw: 0, vx: 0, vy: 0 }, ruck: false, grund: 'haupt', limitAlt: 0, limitGnade: 0, aufprall: 0, zustand: 100, papiere: true, verliehen: null, unfall: null, gesucht: 0, falsch: 0, kofferraum: { geld: 0, ware: 0, waffe: 'keine', buendel: [] } };
     this.autos.set(a.id, a);
     return a;
   }
@@ -146,10 +157,20 @@ export class Fahren {
       if (l > 1) { dx /= l; dy /= l; }
       if (haltend) dx = dy = 0;
       const x = a.x, y = a.y;
-      this._lenken(a, dx, dy, dt, !!eingabe?.vollgas || this.vollgas || !!this.verfolgung, haltend);
-      this._strecke += Math.hypot(a.x - x, a.y - y);
-      this._ausweichen(a, dt);
-      this._anderesBlech(a);
+      const vollgas = !!eingabe?.vollgas || this.vollgas || !!this.verfolgung;
+      this._zugTempo(dt);
+      this._rest += dt;
+      // Feste Schritte: Das Auto fährt bei jeder Bildrate gleich
+      while (this._rest >= SCHRITT - 1e-9 && this.auto === a) {
+        this._rest = Math.max(0, this._rest - SCHRITT);
+        this._lenken(a, dx, dy, SCHRITT, vollgas, haltend);
+        this._anderesBlech(a);
+        this._glaetten(a, SCHRITT);
+      }
+      const weg = Math.hypot(a.x - x, a.y - y);
+      this._strecke += weg;
+      this._verbrauch(a, weg, dt);
+      this._leute(a, dt);
       ich.x = a.x; ich.y = a.y; ich.richtung = a.richtung; ich.animation = 'stehen';
       this._regeln(a, dt);
       this._mautstelle(a);
@@ -158,7 +179,12 @@ export class Fahren {
     for (const a of this.autos.values()) {
       if (a.gesucht > 0) a.gesucht = Math.max(0, a.gesucht - dt);
       if (a.unfall) this._unfallTick(a, dt);
+      if (a !== this.auto && (a.vx || a.vy)) this._ausrollen(a, dt);
+      if (a.schleppt > 0 && (a.schleppt -= dt) <= 0) this._geschleppt(a);
+      this._anzeigen(a);
     }
+    if (this._stoesse.size) this._stoesseTick(dt);
+    for (const n of [...this.notfaelle]) this._notfallTick(n, dt);
     if ((this._blick -= dt) <= 0) { this._blick = 0.2; if (this.auto) this._streifenSchauen(0.2); }
     if (this.kontrolle) this._kontrolleTick(dt);
     if (this.verfolgung) this._jagdTick(dt);
@@ -184,68 +210,138 @@ export class Fahren {
       if (p) { a.x = p.x; a.y = p.y; a.vx = a.vy = 0; }
     }
     this._grundLesen(a, dt);
-    const last = 1 - 0.2 * klemm(a.kofferraum.ware / typ.platz, 0, 1);
+    const last = 1 - 0.2 * klemm(raumVon(mischung(a.kofferraum)) / typ.platz, 0, 1), leer = a.tank <= 0;
     const spitze = typ.tempo * (GELAENDE[a.grund] ?? 0.4) * (a.zustand < 50 ? 0.35 + a.zustand * 0.013 : 1), limit = this._limits[a.grund] || 0;
     // Brav gefahren wird an der Maut von selbst langsamer
     const maut = a.grund === 'schnell' && this._ort('maut'), erlaubt = maut && abstand(a, maut) < 260 ? 200 : limit * 0.98;
     const grenze = !vollgas && limit ? Math.min(spitze, erlaubt) : spitze;
     const druck = Math.min(1, Math.hypot(dx, dy)), c = Math.cos(a.winkel), s = Math.sin(a.winkel);
-    let vor = a.vx * c + a.vy * s, quer = -a.vx * s + a.vy * c, zielDreh = 0, laengs = null;
-    a.bremst = false; a.wandZeit = Math.max(0, a.wandZeit - dt);
+    let vor = a.vx * c + a.vy * s, quer = -a.vx * s + a.vy * c, zielDreh = 0, laengs = null, soll = 0, rollt = false;
+    a.bremst = false; a.wandZeit = Math.max(0, a.wandZeit - dt); a.benommen = Math.max(0, a.benommen - dt);
+    const v = Math.abs(vor), wendig = typ.lenkung * (v < 130 ? 0.45 + 0.55 * v / 130 : 1 - 0.42 * klemm((v - 130) / 450, 0, 1));
 
-    if (druck < 0.12) {
-      const ab = (haltend ? 520 : 260) * dt;
-      vor = Math.abs(vor) <= ab ? 0 : vor - Math.sign(vor) * ab;
+    if (druck < 0.12 || leer || a.benommen > 0) {
+      rollt = true;
+      soll = -Math.sign(vor) * (haltend ? 520 : a.benommen > 0 ? 420 : leer && druck >= 0.12 ? 110 : 250);
       a.bremst = haltend && vor !== 0; a.rueck = 0;
+      if (leer && druck >= 0.12) zielDreh = klemm(drehung(a.winkel, Math.atan2(dy, dx)) * 6, -wendig, wendig) * Math.min(1, v / 60);
     } else {
       let wunsch = Math.atan2(dy, dx);
       // An der Wand lenkt das Auto von selbst längs, statt sich hineinzubohren
       if (a.wandZeit > 0) {
         const hinein = dx * a.wandX + dy * a.wandY, lx = dx - hinein * a.wandX, ly = dy - hinein * a.wandY;
         if (hinein < 0 && Math.hypot(lx, ly) > 0.1 * druck) { wunsch = Math.atan2(ly, lx); laengs = { x: Math.cos(wunsch), y: Math.sin(wunsch) }; }
+        else if (hinein < 0 && (laengs = this._umDieEcke(a))) wunsch = Math.atan2(laengs.y, laengs.x);
       }
-      const diff = drehung(a.winkel, wunsch), weit = Math.abs(diff), v = Math.abs(vor);
-      const wendig = typ.lenkung * (v < 130 ? 0.45 + 0.55 * v / 130 : 1 - 0.42 * klemm((v - 130) / 450, 0, 1));
+      const diff = drehung(a.winkel, wunsch), weit = Math.abs(diff);
       if (weit > 2.1 && vor > 70 && !a.rueck) {
-        vor -= 560 * dt; a.bremst = true;
+        soll = -560; a.bremst = true;
         zielDreh = klemm(diff * 3, -wendig, wendig) * 0.5;
       } else if ((a.rueck || weit > 2.1) && !laengs) {
         // Erst gerade zurück, um freizukommen; wer die Richtung hält, wendet dabei
         a.rueck += dt;
         zielDreh = a.rueck < 0.8 ? klemm(drehung(a.winkel + Math.PI, wunsch) * 4, -1.8, 1.8) : (diff >= 0 ? 1 : -1) * typ.lenkung;
-        vor += klemm(-150 * druck - vor, -420 * dt, 420 * dt);
+        soll = klemm((-150 * druck - vor) * 8, -420, 420);
         if (weit < 1.5) a.rueck = 0;
       } else {
         a.rueck = 0;
-        const ziel = grenze * druck * (laengs && weit > 0.8 ? 0.15 : 1 - 0.45 * Math.min(1, weit / 1.6));
-        if (vor < ziel) vor = Math.min(ziel, vor + typ.zug * last * (vor < 0 ? 2.4 : 1.25 - 0.6 * vor / typ.tempo) * dt);
-        else { a.bremst = vor - ziel > 40; vor = Math.max(ziel, vor - (vor > spitze ? 620 : 380) * dt); }
-        zielDreh = klemm(diff * 7, -wendig, wendig);
+        const ziel = grenze * druck * (laengs && weit > 0.8 ? 0.15 : 1 - 0.45 * Math.min(1, weit / 1.6)), fehlt = ziel - vor;
+        a.bremst = fehlt < -40;
+        // Kurz vor dem Wunschtempo wird sanft weggenommen, sonst nickt der Wagen
+        soll = fehlt >= 0 ? Math.min(fehlt * 6, typ.zug * last * (vor < 0 ? 2.4 : 1.25 - 0.6 * vor / typ.tempo)) : Math.max(fehlt * 6, vor > spitze ? -620 : -380);
+        zielDreh = weit < 0.015 ? 0 : klemm(diff * 7, -wendig, wendig);
       }
     }
-    a.dreh += (zielDreh - a.dreh) * Math.min(1, 12 * dt);
+    // Gas und Bremse setzen weich ein
+    a.schub += klemm(soll - a.schub, -3600 * dt, (soll > 0 ? 1500 : 3600) * dt);
+    if (rollt && Math.abs(vor) <= Math.max(3, Math.abs(a.schub) * dt)) { vor = 0; a.schub = 0; } else vor += a.schub * dt;
+    a.dreh += (zielDreh - a.dreh) * (1 - Math.exp(-(v > 250 ? 10.5 : 12) * dt));
     a.winkel = drehung(0, a.winkel + a.dreh * dt);
-    // Seitlicher Halt lässt in schnellen Kurven und auf losem Boden nach: das Heck kommt leicht
-    const lose = a.grund === 'feld' || a.grund === 'gras' || a.grund === 'sand';
-    quer *= Math.exp(-typ.halt * (lose ? 0.6 : 1) / (1 + Math.abs(a.dreh * vor) / 700) * dt);
+    // Seitlicher Halt lässt in schnellen Kurven, bei Vollgas und auf losem Boden nach: das Heck kommt leicht
+    const lose = a.grund === 'feld' || a.grund === 'gras' || a.grund === 'sand', drift = vollgas && v > typ.tempo * 0.45 && Math.abs(a.dreh) > 0.8 ? 0.88 : 1;
+    quer *= Math.exp(-typ.halt * (lose ? 0.6 : 1) * drift / (1 + Math.abs(a.dreh * vor) / 700) * dt);
+    if (rollt && !vor && Math.abs(quer) < 8) quer = 0;
     a.rutscht = Math.abs(quer) > 45;
     // Der Schwung bleibt in Weltrichtung, gedreht wird nur der Wagen
     a.vx = vor * c - quer * s; a.vy = vor * s + quer * c;
     if (laengs) {
       const fehlt = 140 - (a.vx * laengs.x + a.vy * laengs.y);
-      if (fehlt > 0) { const schub = Math.min(fehlt, 900 * dt); a.vx += laengs.x * schub; a.vy += laengs.y * schub; }
+      if (fehlt > 0) { const schub = Math.min(fehlt, 700 * dt); a.vx += laengs.x * schub; a.vy += laengs.y * schub; }
     }
-
-    const x0 = a.x, y0 = a.y, vx = a.vx, vy = a.vy;
+    this._vorSchranke(a);
     a.aufprall = Math.max(0, a.aufprall - 600 * dt);
-    if (this._schieben(a, a.vx * dt, a.vy * dt)) {
-      a.vx = (a.x - x0) / dt * 0.99; a.vy = (a.y - y0) / dt * 0.99;
-      const v = Math.hypot(a.vx, a.vy);
-      if (this._wandLage(a)) this._aufprall(a, -(vx * a.wandX + vy * a.wandY));
-      if (v > 25 && vor > 0) a.winkel = drehung(0, a.winkel + klemm(drehung(a.winkel, Math.atan2(a.vy, a.vx)), -4 * dt, 4 * dt));
-    }
+    this._bewegen(a, dt, vor);
     a.tempo = Math.hypot(a.vx, a.vy);
     a.richtung = richtungAus(a.winkel);
+  }
+
+  // Frontal davor, aber die Ecke ist nah: dorthin rollen statt stehen zu bleiben
+  _umDieEcke(a) {
+    for (let d = 10; d <= 50; d += 10) for (const s of [1, -1]) {
+      const x = -a.wandY * s, y = a.wandX * s;
+      if (!this._frei(a.karte, a.x + x * d, a.y + y * d)) continue;
+      if (this._frei(a.karte, a.x + x * d - a.wandX * 14, a.y + y * d - a.wandY * 14)) return { x, y };
+    }
+    return null;
+  }
+
+  // An der Wand verliert das Auto nur den Schwung, der hineinzeigt, und gleitet mit dem Rest weiter
+  _bewegen(a, dt, vor) {
+    if (!a.vx && !a.vy) return;
+    if (this._frei(a.karte, a.x + a.vx * dt, a.y + a.vy * dt)) { a.x += a.vx * dt; a.y += a.vy * dt; return; }
+    const x0 = a.x, y0 = a.y, vx = a.vx, vy = a.vy;
+    let wucht = 0;
+    if (this._wandLage(a)) {
+      wucht = -(vx * a.wandX + vy * a.wandY);
+      if (wucht > 0) { const zurueck = wucht * (wucht > HART ? 1.25 : 1); a.vx += a.wandX * zurueck; a.vy += a.wandY * zurueck;
+        // Schräg an die Wand kostet kaum Tempo
+        const ganz = Math.hypot(vx, vy), rest = Math.hypot(a.vx, a.vy);
+        if (rest > wucht && rest > 20) { const mal = (rest + (ganz - rest) * 0.6) / rest; a.vx *= mal; a.vy *= mal; }
+      }
+    }
+    a.vx *= 1 - 0.5 * dt; a.vy *= 1 - 0.5 * dt;
+    const sx = a.vx * dt, sy = a.vy * dt;
+    let da = false;
+    for (const raus of [0, 0.4, 1.5]) if (this._frei(a.karte, a.x + sx + a.wandX * raus, a.y + sy + a.wandY * raus)) { a.x += sx + a.wandX * raus; a.y += sy + a.wandY * raus; da = true; break; }
+    if (!da && !this._gleiten(a, sx, sy, a.karte)) { const rest = Math.exp(-12 * dt); a.vx *= rest; a.vy *= rest; }
+    const v = Math.hypot(a.vx, a.vy);
+    if (vor > 0 && v > 25 && (a.x !== x0 || a.y !== y0)) a.winkel = drehung(0, a.winkel + klemm(drehung(a.winkel, Math.atan2(a.vy, a.vx)) * 6, -4, 4) * dt);
+    this._aufprall(a, wucht);
+  }
+
+  // Gezeichneter Ort: folgt dem gerechneten mit geglättetem Tempo, damit Kanten und Treppen an Wänden nicht zittern
+  _glaetten(a, dt) {
+    const g = a.glatt, t = 1 - Math.exp(-dt / 0.045), zug = 1 - Math.exp(-dt / 0.14);
+    g.px = g.x; g.py = g.y; g.pw = g.winkel;
+    if (a.ruck) { g.vx = a.vx; g.vy = a.vy; a.ruck = false; } else { g.vx += (a.vx - g.vx) * t; g.vy += (a.vy - g.vy) * t; }
+    g.x += g.vx * dt + (a.x - g.x) * zug; g.y += g.vy * dt + (a.y - g.y) * zug;
+    g.winkel += drehung(g.winkel, a.winkel) * (1 - Math.exp(-dt / 0.03));
+  }
+  // Zwischen zwei Schritten gemittelt; nach einem Sprung (Abschleppen, Laden) sofort am neuen Ort
+  _anzeigen(a) {
+    const z = a.anzeige, g = a.glatt;
+    if (a !== this.auto || Math.abs(a.x - g.x) + Math.abs(a.y - g.y) > 60) Object.assign(g, { x: a.x, y: a.y, winkel: a.winkel, px: a.x, py: a.y, pw: a.winkel, vx: a.vx, vy: a.vy });
+    const t = klemm(this._rest / SCHRITT, 0, 1);
+    z.x = g.px + (g.x - g.px) * t; z.y = g.py + (g.y - g.py) * t; z.winkel = drehung(0, g.pw + drehung(g.pw, g.winkel) * t);
+  }
+  _ausrollen(a, dt) {
+    this._schieben(a, a.vx * dt, a.vy * dt);
+    const v = Math.hypot(a.vx, a.vy), neu = Math.max(0, v - 420 * dt);
+    a.vx *= neu / v; a.vy *= neu / v; a.tempo = neu;
+  }
+
+  // Geschlossene Schranke: rechtzeitig bremsen. Wer schon auf den Gleisen steht, darf hinunter.
+  _vorSchranke(a) {
+    if (a.karte !== 'stadt') return;
+    for (const s of this.imperium.logistik?.schranken || []) {
+      if (!s.zu || Math.abs(s.x - a.x) > 320 || Math.abs(s.y - a.y) > 320) continue;
+      const plan = s.winkel != null ? s : (this._karte().schranken || []).find(p => abstand(p, s) < 60) || { winkel: 0 };
+      const nx = -Math.sin(plan.winkel), ny = Math.cos(plan.winkel), rx = a.x - s.x, ry = a.y - s.y, q = rx * nx + ry * ny, seite = q < 0 ? -1 : 1;
+      if (Math.abs(q) < 48 || Math.abs(rx * ny - ry * nx) > zahl(plan.breite, 144) / 2 + 40) continue;
+      const hin = -(a.vx * nx + a.vy * ny) * seite, zuviel = hin - Math.sqrt(2 * 600 * Math.max(0, Math.abs(q) - 66));
+      if (zuviel <= 0) continue;
+      a.vx += nx * seite * zuviel; a.vy += ny * seite * zuviel; a.schub = Math.min(a.schub, 0); a.bremst = true;
+    }
   }
 
   // Merkt sich, wohin es von der Wand weg geht
@@ -262,16 +358,25 @@ export class Fahren {
 
   // Leichte Rempler sind harmlos, nur wer mit viel Tempo frontal auffährt, hat ein Problem
   _aufprall(a, wucht) {
+    if (wucht > 130) a.ruck = true;
     const vorher = Math.max(HART, a.aufprall);
     if (wucht <= vorher) return;
     a.aufprall = wucht;
     a.zustand = Math.max(0, a.zustand - (a.aufprall - vorher) * 0.12);
-    if (vorher === HART) this._effekt({ typ: 'staub', x: a.x, y: a.y });
+    if (vorher === HART) {
+      this._effekt({ typ: 'staub', x: a.x, y: a.y });
+      if (a.karte === 'stadt') this.imperium.laerm?.(a.x, a.y, klemm(wucht / 600, 0.3, 1));
+    }
     if (a.aufprall > UNFALL && !a.unfall && a.karte === 'stadt') this._unfall(a);
+    const ich = this.imperium.ich, ab = Math.max(VERLETZT_AB, vorher);
+    if (a === this.auto && wucht > ab && ich.leben > 0) {
+      if (vorher <= VERLETZT_AB) this._melden('Das hat dich durchgeschüttelt. Du bist verletzt.', 'schlecht');
+      ich.leben = Math.max(Math.min(ich.leben, 8), Math.round(ich.leben - 6 - (wucht - ab) * 0.18));
+    }
   }
 
   _unfall(a) {
-    this._halt(a);
+    a.benommen = 0.9; a.schub = 0;
     a.zustand = Math.max(0, a.zustand - 25);
     const gemeldet = this.imperium.logistik?.unfallMelden?.({ x: a.x, y: a.y, auto: a });
     // In der Verfolgung ist die Polizei schon da, dann zählt nur der Schaden
@@ -297,12 +402,13 @@ export class Fahren {
   unfallAufnahme(id, streife = null) {
     const a = this.autos.get(id);
     if (!a?.unfall) return false;
+    const { gemeldet } = a.unfall;
     a.unfall = null;
     const i = this.imperium, r = a.kofferraum, da = a.karte === i.ich.karte && abstand(a, i.ich) < 200;
     if (da && this.auto === a) {
       this._halt(a);
       this._kontrolleStart(streife && freieStreife(streife) ? streife : null, 'Unfall', a);
-      Object.assign(this.kontrolle, { halten: true, sicher: 0.75 });
+      Object.assign(this.kontrolle, { halten: true, sicher: 0.75, anzeige: !gemeldet });
       return true;
     }
     if (this._z() > 0.75 || this._leer(a)) {
@@ -350,45 +456,263 @@ export class Fahren {
     return false;
   }
 
-  // Niemand wird überfahren: Leute springen zur Seite, notfalls hält das Auto
-  _ausweichen(a, dt) {
+  // ---------- Angefahrene Leute ----------
+  // Wer das Auto kommen sieht, geht zur Seite. Bei erlaubtem Tempo reicht das fast immer, bei Vollgas nicht.
+  _leute(a, dt) {
     if (a.tempo < 15) return;
-    const ux = a.vx / a.tempo, uy = a.vy / a.tempo, vorne = 40 + a.tempo * 0.35, ich = this.imperium.ich;
-    for (const f of this.imperium.figuren.values()) {
-      if (f === ich || f.karte !== a.karte || f.animation === 'liegen') continue;
+    const ux = a.vx / a.tempo, uy = a.vy / a.tempo, vorne = 115, ich = this.imperium.ich, hinten = -20 - a.tempo * dt;
+    for (const f of [...this.imperium.figuren.values()]) {
+      if (f === ich || f.karte !== a.karte || f.animation === 'liegen' || f.verletzt || f.drinnen || f.imFahrzeug) continue;
       const rx = f.x - a.x, ry = f.y - a.y;
       if (rx > vorne || rx < -vorne || ry > vorne || ry < -vorne) continue;
-      const laengs = rx * ux + ry * uy, quer = -rx * uy + ry * ux;
-      if (laengs < -BLECH || laengs > vorne || Math.abs(quer) > BLECH + 8) continue;
-      const seite = quer >= 0 ? 1 : -1, nah = laengs < BLECH + 14, fehlt = BLECH + 9 - Math.abs(quer);
-      const versuch = (s, d) => {
-        const x = f.x - uy * s * d, y = f.y + ux * s * d;
+      const laengs = rx * ux + ry * uy, quer = -rx * uy + ry * ux, breit = Math.abs(quer);
+      if (laengs < hinten || laengs > vorne || breit > BLECH + 8) continue;
+      const seite = quer >= 0 ? 1 : -1, langsam = a.tempo < SCHUBSEN, weit = Math.min((langsam ? 220 : 150) * dt, BLECH + 9 - breit);
+      const geht = s => {
+        const x = f.x - uy * s * weit, y = f.y + ux * s * weit;
         if (!this._frei(a.karte, x, y, 10)) return false;
         f.x = x; f.y = y;
         return true;
       };
-      const weit = nah ? fehlt : Math.min(300 * dt, fehlt);
-      if (!versuch(seite, weit) && !versuch(-seite, nah ? BLECH + 9 + Math.abs(quer) : weit) && nah && laengs > 0) {
-        a.vx = a.vy = a.tempo = 0;
-        const d = Math.hypot(rx, ry) || 1;
-        if (d < BLECH) this._schieben(a, -(rx / d) * (BLECH - d), -(ry / d) * (BLECH - d));
-      } else if (nah) this._effekt({ typ: 'staub', x: f.x, y: f.y });
+      const frei = geht(seite) || geht(-seite), beruehrt = laengs < 36 && breit < BLECH + 2;
+      if (!beruehrt) continue;
+      if (!langsam) { this._angefahren(a, f); continue; }
+      this._schubsen(a, f);
+      if (!frei && laengs > 0) { a.vx = a.vy = a.tempo = a.schub = 0; }
+    }
+  }
+  _schubsen(a, f) {
+    const zeit = zahl(this.imperium.zeit);
+    a.vx *= 0.96; a.vy *= 0.96;
+    if (f.geschubst > zeit) return;
+    Object.defineProperty(f, 'geschubst', { value: zeit + 6, writable: true, configurable: true, enumerable: false });
+    f.spruch = STATT[Math.floor(this._z() * STATT.length) % STATT.length];
+    if (f.k) f.k.spruchBis = zeit + 2.5;
+    if (f.besitzer === 'ich') { if (Number.isFinite(f.stimmung)) f.stimmung = Math.max(0, f.stimmung - 2); } else this._ansehen(-0.3);
+  }
+
+  _angefahren(a, f) {
+    const i = this.imperium, tempo = a.tempo, tot = tempo >= TOEDLICH, k = f.k || {};
+    a.vx *= 0.8; a.vy *= 0.8; a.tempo *= 0.8;
+    a.zustand = Math.max(0, a.zustand - (tot ? 8 : 4));
+    this._effekt({ typ: 'staub', x: f.x, y: f.y });
+    if (k.pfad) k.pfad.length = 0;
+    const eigen = f.besitzer === 'ich', gegner = f.art === 'rivale' || f.art === 'raeuber', staat = f.art === 'polizist' || f.art === 'soldat';
+    // Eigene Leute liegen wie nach einem Kampf: versorgen, solange es geht
+    if (eigen) {
+      f.leben = 0; f.animation = 'liegen'; k.liegtSeit = zahl(i.zeit); k.toedlich = false;
+      if (Number.isFinite(f.stimmung)) f.stimmung = Math.max(0, f.stimmung - 25);
+      i.laerm?.(f.x, f.y, 0.4);
+      return this._melden(`Du hast ${f.name} angefahren! Versorge sie oder ihn schnell.`, 'schlecht');
+    }
+    if (f.art !== 'passant' && !gegner && !staat) return this._schubsen(a, f);
+    const n = { figur: f.id, name: f.name || 'Jemand', art: f.art, x: f.x, y: f.y, karte: f.karte, tot, rest: 45, auto: a.id, gesehen: false, polizei: false, gerufen: 0, blick: 0, buendel: null };
+    a.spur = { tot: tot || !!a.spur?.tot, gesehen: a.spur?.gesehen === true };
+    this._notfallBlick(n, 340, f);
+    i.laerm?.(f.x, f.y, n.gesehen ? 1 : 0.4);
+    i.hitzePlus?.(this._viertel(f), tot ? 8 : 4, 'Angefahren');
+    if (staat) { this._fahndung(tot ? 35 : 22, 'Beamten angefahren'); a.gesucht = Math.max(a.gesucht, 300); }
+    if (f.art === 'passant') { this._ansehen(tot ? -10 : -5); i.kreise?.leumundPlus?.('unbeteiligte'); this._haushalt(f); }
+    if (tot) this._sterben(n, f); else if (f.art === 'passant') { f.verletzt = true; f.animation = 'liegen'; k.abholung = zahl(i.zeit) + 90; } else { f.leben = 0; f.animation = 'liegen'; k.liegtSeit = zahl(i.zeit); }
+    // Verletzte Gegner und Beamte versorgt ihre eigene Seite
+    if (tot || f.art === 'passant') { if (this.notfaelle.length >= 8) this.notfaelle.shift(); this.notfaelle.push(n); }
+    this._melden(tot ? `Du hast ${n.name} überfahren. Hier hilft niemand mehr.` : f.art === 'passant' ? `Du hast ${n.name} angefahren! Halt an, hilf oder ruf einen Krankenwagen.` : `Du hast ${n.name} umgefahren.`, 'schlecht');
+  }
+  _haushalt(f) { if (f.haushalt == null) return; for (const q of this.imperium.figuren.values()) if (q.art === 'passant' && q.haushalt === f.haushalt) q.boese = true; }
+
+  _sterben(n, f) {
+    const i = this.imperium;
+    n.tot = true;
+    const a = this.autos.get(n.auto);
+    if (a?.spur) a.spur.tot = true;
+    n.buendel = this.buendelNeu({ x: f?.x ?? n.x, y: f?.y ?? n.y, karte: n.karte, opfer: n.name, von: 'ich' })?.id ?? null;
+    if (Number.isFinite(i.tote)) i.tote++;
+    i.kreise?.leumundPlus?.('tot');
+    if (!f) return;
+    // Bewohner nimmt bewohner.js selbst aus der Stadt, alle anderen verschwinden hier
+    if (f.nr !== undefined || f.mannschaft) { f.verletzt = true; f.animation = 'liegen'; if (f.k) f.k.abholung = 0; } else i.figuren.delete(f.id);
+  }
+
+  // Wer hat es gesehen? Zeugen merken sich das Kennzeichen, eine Streife sowieso.
+  _notfallBlick(n, weite, opfer = null) {
+    if (n.gesehen && n.polizei) return;
+    const z = this._zeuge(n, n.karte, weite, opfer);
+    if (!z) return;
+    n.gesehen = true; n.polizei ||= ['streife', 'polizist', 'soldat', 'militaer'].includes(z.art);
+    const a = this.autos.get(n.auto);
+    if (a?.spur) a.spur.gesehen = true;
+  }
+
+  _notfallTick(n, dt) {
+    const i = this.imperium, f = i.figuren.get(n.figur), a = this.autos.get(n.auto), fertig = () => { this.notfaelle.splice(this.notfaelle.indexOf(n), 1); };
+    if (n.gerufen > 0 && (n.gerufen -= dt) <= 0) {
+      if (n.tot) this.buendel.delete(n.buendel); else if (f?.k) { f.k.abholung = 0; }
+      this._melden(n.tot ? `Der Krankenwagen nimmt ${n.name} mit. Es war zu spät.` : `${n.name} kommt ins Krankenhaus und wird wieder gesund.`, n.tot ? 'info' : 'gut');
+      return fertig();
+    }
+    if (n.gerufen > 0) return;
+    // Jemand anderes hat geholfen (Befehl `helfen`)
+    if (!n.tot && (!f || !f.verletzt)) return fertig();
+    if (n.tot && !this.buendel.has(n.buendel)) { if (n.gesehen && !n.weg) this._fahrerflucht(n, a); return fertig(); }
+    if ((n.blick -= dt) <= 0 && !n.weg) { n.blick = 1; this._notfallBlick(n, 200, f); }
+    if (!n.weg && (i.ich.karte !== n.karte || abstand(i.ich, n) > 330)) { n.weg = true; this._fahrerflucht(n, a); }
+    if (n.tot) { if (n.weg) fertig(); return; }
+    if (f.k) f.k.abholung = Math.max(zahl(f.k.abholung), zahl(i.zeit) + 5);
+    if ((n.rest -= dt) > 0) return;
+    // Zeugen rufen meist einen Krankenwagen. Ohne Zeugen kommt niemand.
+    if (n.gesehen && this._z() < 0.8) { if (f.k) f.k.abholung = 0; if (!n.weg) this._melden(`Jemand hat für ${n.name} einen Krankenwagen gerufen.`); return fertig(); }
+    this._sterben(n, f);
+    this._ansehen(-5);
+    this._melden(`${n.name} hat es nicht geschafft. Niemand hat geholfen.`, 'schlecht');
+    if (n.weg) fertig();
+  }
+
+  _fahrerflucht(n, a) {
+    n.weg = true;
+    if (!n.gesehen) return this._melden('Niemand scheint es gesehen zu haben. Die Delle am Auto bleibt.');
+    const papiere = a?.papiere !== false;
+    if (a) a.gesucht = Math.max(a.gesucht, n.tot ? 420 : 300);
+    this._fahndung((n.tot ? 22 : 13) * (papiere ? 1 : 0.4), 'Fahrerflucht'); this._ansehen(n.tot ? -6 : -4);
+    this._melden(papiere ? 'Fahrerflucht! Jemand hat sich dein Kennzeichen gemerkt.' : 'Fahrerflucht! Das Kennzeichen führt nicht zu dir, aber nach dem Auto wird gesucht.', 'schlecht');
+  }
+
+  // Wer bleibt, bekommt die Polizei an den Wagen, mit allem, was im Kofferraum liegt
+  _stehenBleiben(n) {
+    const a = this.autos.get(n.auto);
+    n.gerufen = 12 + this._z() * 8;
+    if (a?.spur) a.spur = null;
+    this._fahndung(n.tot ? 10 : 2, n.tot ? 'tödlicher Unfall' : 'Unfall mit Verletzten'); this._ansehen(n.tot ? 3 : 4);
+    this._neueVorladung(n.tot ? 600 : 200, n.tot ? 'tödlicher Unfall' : 'Unfall mit Verletzten');
+    if (a && !a.unfall && !this.verfolgung && a.karte === 'stadt') {
+      const g = this.imperium.logistik?.unfallMelden?.({ x: a.x, y: a.y, auto: a });
+      a.unfall = { rest: zahl(g?.rest, 15 + this._z() * 20), eigen: !g, gemeldet: true, x: a.x, y: a.y };
+    }
+  }
+  _notfallBei(id, weite) {
+    const ich = this.imperium.ich;
+    return this.notfaelle.find(n => !n.gerufen && (id == null || n.figur === id || n.buendel === id) && n.karte === ich.karte && abstand(n, ich) <= weite) || null;
+  }
+
+  // ---------- Zusammenstöße ----------
+  _zugTempo(dt) {
+    const z = this.imperium.logistik?.zug, alt = this._zugAlt;
+    if (!z || !Number.isFinite(z.x)) { this._zugAlt = null; return; }
+    const vx = alt ? (z.x - alt.x) / dt : 0, vy = alt ? (z.y - alt.y) / dt : 0, echt = Math.hypot(vx, vy) < 900;
+    this._zugAlt = { x: z.x, y: z.y, vx: echt ? vx : 0, vy: echt ? vy : 0 };
+  }
+  _schwung(o) {
+    if (o.vx !== undefined) return { x: zahl(o.vx), y: zahl(o.vy) };
+    if (o.gesteuert) return { x: Math.cos(zahl(o.winkel)) * zahl(o.v), y: Math.sin(zahl(o.winkel)) * zahl(o.v) };
+    return { x: zahl(o.zx) * zahl(o.tempo), y: zahl(o.zy) * zahl(o.tempo) };
+  }
+  // Stoß nach Masse und Tempo: Beide Wagen bekommen ihren Teil, der leichtere den größeren
+  _anderesBlech(a) {
+    if (a.karte !== 'stadt') return;
+    const ma = AUTOS[a.art].masse;
+    const stoss = (o, mo) => {
+      const dx = a.x - o.x, dy = a.y - o.y;
+      if (dx > 36 || dx < -36 || dy > 36 || dy < -36) return;
+      const d = Math.hypot(dx, dy);
+      if (d >= 36 || d < 0.01) return;
+      const nx = dx / d, ny = dy / d, w = this._schwung(o), zu = (a.vx - w.x) * nx + (a.vy - w.y) * ny, teil = mo / (ma + mo), tief = Math.min(4, 36 - d);
+      this._schieben(a, nx * tief * teil, ny * tief * teil);
+      if (zu >= 0) return;
+      const jagd = this.verfolgung && o.gesteuert, ruck = -zu * (jagd ? 0.4 : zu < -120 ? 1.25 : 1), meins = ruck * teil, seins = ruck * (1 - teil);
+      a.vx += nx * meins; a.vy += ny * meins; a.tempo = Math.hypot(a.vx, a.vy);
+      this._weggestossen(o, -nx * seins, -ny * seins, seins);
+      // Im Gerangel einer Verfolgung hält das Blech mehr aus
+      this._aufprall(a, Math.min(-zu * 1.5, meins * 1.6) * (jagd ? 0.5 : 1));
+      if (-zu > HART && freieStreife(o) && !this.kontrolle && !this.verfolgung) { this._fahndung(6, 'Streife gerammt'); this._kontrolleStart(o, 'Streife gerammt', o); }
+    };
+    for (const o of this._fahrzeuge().values()) stoss(o, MASSE[o.art] || 1.2);
+    for (const o of this.autos.values()) if (o !== a && o.karte === a.karte && !o.verliehen) stoss(o, AUTOS[o.art].masse);
+    const z = this.imperium.logistik?.zug, v = this._zugAlt;
+    if (z && v) for (const o of [z, ...(z.wagen || [])]) if (Math.abs(o.x - a.x) < 40 && Math.abs(o.y - a.y) < 40) stoss({ art: 'zug', x: o.x, y: o.y, vx: v.vx, vy: v.vy }, MASSE.zug);
+  }
+  _weggestossen(o, vx, vy, wucht) {
+    if (o.art === 'zug') return;
+    if (this.autos.get(o.id) === o) { o.vx += vx; o.vy += vy; this._aufprall(o, wucht * 1.6); return; }
+    if (wucht < 5) return;
+    if (Number.isFinite(o.wagenzustand) && wucht > 60) o.wagenzustand = Math.max(5, o.wagenzustand - wucht * 0.08);
+    if (o.gesteuert) { o.v = Math.max(0, zahl(o.v) - wucht); if (wucht > 200) o.schleudert = Math.max(zahl(o.schleudert), 1); } else if (Number.isFinite(o.tempo)) o.tempo = Math.max(0, o.tempo - wucht);
+    const s = this._stoesse.get(o.id) || { x: 0, y: 0 };
+    s.x += vx; s.y += vy; this._stoesse.set(o.id, s);
+  }
+  // Fahrzeuge aus logistik.js rutschen neben ihre Spur und finden von selbst zurück
+  _stoesseTick(dt) {
+    for (const [id, s] of this._stoesse) {
+      const o = this._fahrzeuge().get(id), v = Math.hypot(s.x, s.y);
+      if (!o || v < 8) { this._stoesse.delete(id); continue; }
+      const p = o.gesteuert || !Number.isFinite(o.mx) ? ['x', 'y'] : ['mx', 'my'], x = o[p[0]] + s.x * dt, y = o[p[1]] + s.y * dt;
+      if (this._frei('stadt', x, y)) { o[p[0]] = x; o[p[1]] = y; }
+      const rest = Math.exp(-5 * dt); s.x *= rest; s.y *= rest;
     }
   }
 
-  _anderesBlech(a) {
-    if (a.karte !== 'stadt') return;
-    const stoss = o => {
-      const dx = a.x - o.x, dy = a.y - o.y, d = Math.hypot(dx, dy);
-      if (d >= 36 || d < 0.01) return;
-      const zu = (a.vx * dx + a.vy * dy) / d;
-      if (zu < 0) this._aufprall(a, -zu - Math.abs(zahl(o.v)) * 0.3);
-      if (zu < 0) { a.vx -= zu * dx / d; a.vy -= zu * dy / d; }
-      this._schieben(a, dx / d * Math.min(6, 36 - d), dy / d * Math.min(6, 36 - d));
-      a.tempo = Math.hypot(a.vx, a.vy);
-    };
-    for (const o of this._fahrzeuge().values()) stoss(o);
-    for (const o of this.autos.values()) if (o !== a && o.karte === a.karte) stoss(o);
+  // ---------- Tank ----------
+  _verbrauch(a, weg, dt) {
+    if (a.tank <= 0) return;
+    const vorher = a.tank, gas = klemm(a.schub / AUTOS[a.art].zug, 0, 1);
+    a.tank = Math.max(0, a.tank - (weg * JE_PX + (0.25 + gas) * JE_SEKUNDE * dt * (weg > 0 ? 1 : 0.2)) * AUTOS[a.art].durst);
+    if (a.tank <= 0) this._melden('Der Tank ist leer. Kanister holen oder abschleppen lassen.', 'schlecht');
+    else if (vorher > 0.15 && a.tank <= 0.15) this._melden('Der Tank ist fast leer. Zeit für eine Tankstelle.');
+  }
+  _tankstellen() { const orte = this._karte().orte || {}; return Object.keys(orte).filter(o => /^tankstelle(_\d+)?$/.test(o)).map(o => orte[o]); }
+  _tankstelleBei(p) { return p.karte === 'stadt' && this._tankstellen().some(o => abstand(o, p) < AN_DER_SAEULE); }
+  _tankKosten(a) { return Math.ceil((1 - a.tank) * AUTOS[a.art].tankpreis - 1e-6); }
+  _geldDa() { const k = this.imperium.konto; return Math.max(0, Math.floor(zahl(k.geld))) + Math.max(0, Math.floor(zahl(k.bank))); }
+  // Erst bar, der Rest vom Bankkonto
+  _bezahlen(preis) {
+    const k = this.imperium.konto;
+    if (this._geldDa() < preis) return false;
+    const bar = Math.min(preis, Math.max(0, Math.floor(zahl(k.geld))));
+    k.geld = zahl(k.geld) - bar; k.bank = zahl(k.bank) - (preis - bar);
+    return true;
+  }
+  _tankenGesperrt(a) {
+    if (!a) return 'Kein Auto in der Nähe.';
+    if (this.kontrolle || this.verfolgung) return 'Nicht jetzt.';
+    if (a.tempo > 20) return 'Erst anhalten.';
+    if (!this._tankstelleBei(a)) return 'Fahr zu einer Tankstelle.';
+    if (this._tankKosten(a) < 1) return 'Der Tank ist voll.';
+    return this._geldDa() < 1 ? 'Kein Geld' : null;
+  }
+  _tanken(d) {
+    const a = this._autoNah(d.auto, AN_DER_SAEULE), grund = this._tankenGesperrt(a);
+    if (grund) return nein(grund);
+    const voll = this._tankKosten(a), betrag = Math.min(voll, this._geldDa(), d.betrag == null ? voll : Math.floor(zahl(d.betrag)));
+    if (betrag < 1 || !this._bezahlen(betrag)) return nein('Dafür gibt es keinen Tropfen.');
+    a.tank = betrag >= voll ? 1 : Math.min(1, a.tank + betrag / AUTOS[a.art].tankpreis);
+    return ja(`Getankt für ${dollar(betrag)}, Tank ${Math.round(a.tank * 100)} %.`);
+  }
+  _schleppenGesperrt(a) {
+    if (!a || a.verliehen) return 'Kein Auto in der Nähe.';
+    if (this.kontrolle || this.verfolgung || a.unfall) return 'Nicht jetzt.';
+    if (a.schleppt > 0) return 'Der Abschleppwagen ist unterwegs.';
+    if (a.tempo > 20) return 'Erst anhalten.';
+    if (a.tank > 0.03 && a.zustand >= 25) return 'Das Auto fährt noch.';
+    if (a.karte !== 'stadt') return 'Hierher kommt kein Abschleppwagen.';
+    return this._geldDa() < SCHLEPPEN ? 'Zu wenig Geld' : null;
+  }
+  // Leer geht es zur nächsten Tankstelle, kaputt zum Autohaus
+  _geschleppt(a) {
+    a.schleppt = 0;
+    const ziele = a.tank <= 0.03 ? this._tankstellen() : [this._ort('autohaus')].filter(Boolean);
+    const o = ziele.sort((p, q) => abstand(p, a) - abstand(q, a))[0];
+    if (a.verliehen || !o || this.verfolgung || this.kontrolle) return;
+    const p = this._parkplatz('stadt', o);
+    this._halt(a); a.x = p.x; a.y = p.y; a.unfall = null; a.tank = Math.max(a.tank, 0.05);
+    if (this.auto === a) { this.imperium.ich.x = a.x; this.imperium.ich.y = a.y; }
+    this._melden(`Dein Auto steht jetzt hier: ${o.name || 'Tankstelle'}.`, 'gut');
+  }
+  // Eigene Leute verbrauchen genauso und tanken selbst, bevor es knapp wird
+  _leiheTick(a) {
+    if (a.verliehen) { a.leihe ||= { x: a.x, y: a.y }; return; }
+    if (!a.leihe) return;
+    const weg = abstand(a, a.leihe) * 1.3;
+    a.leihe = null;
+    a.tank = Math.max(0.05, a.tank - weg * (JE_PX + 0.7 * JE_SEKUNDE / 200) * AUTOS[a.art].durst);
+    if (a.tank < 0.3 && this._bezahlen(this._tankKosten(a))) a.tank = 1;
   }
 
   // ---------- Verkehrsregeln ----------
@@ -582,6 +906,10 @@ export class Fahren {
     const k = this.kontrolle, gefunden = sicher || this._z() < (k.sicher || this.suchChance());
     if (k.anzeige) this._neueVorladung(90, k.grund);
     this._kontrolleEnde();
+    // Eine Delle zum gesuchten Kennzeichen passt zu gut
+    const spur = this.auto?.spur;
+    if (spur?.gesehen && !this.notfaelle.some(n => n.auto === this.auto.id && !n.weg)) return this._festnahme('Fahrerflucht', spur.tot ? 25 : 12, spur.tot ? 8 : 4);
+    if (spur && !gefunden) { this._fahndung(4, 'auffällige Delle'); return this._melden('Papiere in Ordnung. Aber die Delle hat er sich notiert.', 'schlecht'); }
     if (!gefunden) return this._melden('Papiere in Ordnung, gute Fahrt.', 'gut');
     this._durchsuchen();
   }
@@ -612,7 +940,7 @@ export class Fahren {
     k.bank = zahl(k.bank) - kaution;
     this._halt(a);
     const platz = this._parkplatz('stadt', p);
-    a.x = platz.x; a.y = platz.y; a.gesucht = 0; a.unfall = null;
+    a.x = platz.x; a.y = platz.y; a.gesucht = 0; a.unfall = null; a.spur = null;
     this.auto = null; this.vollgas = false; i.ich.x = p.x; i.ich.y = p.y;
     this._fahndung(fahndung, grund); this._ansehen(-ansehen);
     this._melden(`Festgenommen: ${grund}. Ware, Waffe und Kofferraum sind weg, Kaution ${dollar(kaution)}. Dein Auto steht vor der Wache.`, 'schlecht');
@@ -687,7 +1015,9 @@ export class Fahren {
       this._zaehlen('entkommen');
       return this._melden('Abgehängt! Mit diesem Auto fällst du aber noch eine Weile auf.', 'gut');
     }
-    v.nah = naechste < 62 && a.tempo < 80 && v.dauer > 3 ? v.nah + dt : Math.max(0, v.nah - dt);
+    // Wer steht, ist gefasst; wer sich lange nicht löst, wird abgedrängt
+    const dran = naechste < 62 && v.dauer > 3;
+    v.nah = dran && a.tempo < 80 ? v.nah + dt : dran && naechste < 44 && v.dauer > 20 ? v.nah + dt * 0.2 : Math.max(0, v.nah - dt);
     if (v.nah > 1.3) {
       const b = a.kofferraum.buendel.length > 0;
       return this._festnahme(b ? 'Flucht mit Bündel im Kofferraum' : 'Flucht vor der Polizei', b ? 45 : 15, b ? 18 : 5);
@@ -830,9 +1160,9 @@ export class Fahren {
     this.buendel.set(b.id, b);
     return b;
   }
-  _zeuge(ort, k, weite = 220) {
+  _zeuge(ort, k, weite = 220, ohne = null) {
     for (const f of this.imperium.figuren.values()) {
-      if (f === this.imperium.ich || f.besitzer === 'ich' || f.karte !== k || f.animation === 'liegen') continue;
+      if (f === this.imperium.ich || f === ohne || f.besitzer === 'ich' || f.karte !== k || f.animation === 'liegen' || f.drinnen || f.imFahrzeug) continue;
       if (Math.abs(f.x - ort.x) < weite && Math.abs(f.y - ort.y) < weite && abstand(f, ort) < weite && this._sicht(k, f, ort)) return f;
     }
     if (k === 'stadt') for (const s of this._fahrzeuge().values()) if (s.art === 'streife' && abstand(s, ort) < SICHT && this._sicht(k, s, ort)) return s;
@@ -844,6 +1174,7 @@ export class Fahren {
     return beste;
   }
   _vorgangTick(dt) {
+    if (this.vorgang.typ === 'helfen') return this._helfenTick(dt);
     const v = this.vorgang, i = this.imperium, a = this.autos.get(v.auto), b = v.typ === 'laden' ? this.buendel.get(v.id) : null;
     if (!a || this.auto || v.typ === 'laden' && !b || abstand(i.ich, v) > 40) { this.vorgang = null; return; }
     v.schau -= dt;
@@ -867,6 +1198,16 @@ export class Fahren {
     this._zaehlen('aufgeraeumt', n);
     this._melden('Erledigt. Niemand hat etwas gesehen.', 'gut');
     if (this._z() < 0.04 * oft) { this._fahndung(8, 'Gerüchte'); this._melden('An dieser Stelle warst du zu oft. Es gibt Gerede.', 'schlecht'); }
+  }
+  _helfenTick(dt) {
+    const v = this.vorgang, n = this.notfaelle.find(x => x.figur === v.id);
+    if (!n || n.tot || n.gerufen || this.auto || abstand(this.imperium.ich, v) > 40) { this.vorgang = null; return; }
+    n.rest = Math.max(n.rest, 5);
+    if ((v.rest -= dt) > 0) return;
+    this.vorgang = null;
+    this._stehenBleiben(n);
+    this._ansehen(3); this.imperium.kreise?.leumundPlus?.('hilfe');
+    this._melden(`${n.name} ist versorgt, der Krankenwagen kommt. Die Leute haben gesehen, dass du geblieben bist.`, 'gut');
   }
   _gefunden(b, wer) {
     this.buendel.delete(b.id);
@@ -895,6 +1236,7 @@ export class Fahren {
     }
     for (const h of [...this._helfer]) this._helferTick(h);
     this._abschleppen();
+    for (const a of this.autos.values()) this._leiheTick(a);
   }
 
   // Falsch abgestellt und lange genug dort: abgeschleppt
@@ -931,7 +1273,7 @@ export class Fahren {
   }
 
   // ---------- Befehle ----------
-  _halt(a) { a.vx = a.vy = a.tempo = a.dreh = a.rueck = a.wandZeit = 0; a.rutscht = a.bremst = false; }
+  _halt(a) { a.vx = a.vy = a.tempo = a.dreh = a.rueck = a.wandZeit = a.schub = a.benommen = 0; a.rutscht = a.bremst = false; }
 
   verlassen() {
     if (this.kontrolle || this.verfolgung) return false;
@@ -964,7 +1306,7 @@ export class Fahren {
     switch (typ) {
       case 'einsteigen': {
         if (this.auto) return nein('Du sitzt schon im Auto.');
-        if (this.vorgang || i.schicht) return nein('Gerade geht das nicht.');
+        if (this.vorgang || i.schicht || i.ich.leben <= 0) return nein('Gerade geht das nicht.');
         const a = this._autoNah(d.auto);
         if (!a) return nein('Du bist zu weit weg vom Auto.');
         this.auto = a; this._halt(a); a.falsch = 0; this._strecke = 0; this.vollgas = false; this._maut = { nah: false, bezahlt: false };
@@ -1000,7 +1342,7 @@ export class Fahren {
         const nah = o && a.karte === 'stadt' && abstand(a, o) < 420 && abstand(ich, o) < 420, preis = this._reparatur(a, nah);
         if (!nah && (this.auto === a || !this._autoNah(a.id))) return nein('Steig aus und stell dich daneben, oder fahr zum Autohaus.');
         if (!(k.bank >= preis)) return nein(`Das kostet ${dollar(preis)} vom Bankkonto.`);
-        k.bank -= preis; a.zustand = 100;
+        k.bank -= preis; a.zustand = 100; a.spur = null;
         return ja(`Repariert für ${dollar(preis)}.`);
       }
       case 'autoVerkaufen': {
@@ -1015,6 +1357,43 @@ export class Fahren {
         return ja(`Verkauft für ${dollar(preis)}.`);
       }
       case 'kofferraum': return this._kofferraum(d);
+      case 'tanken': return this._tanken(d);
+      case 'kanisterKaufen':
+        if (this.auto) return nein('Steig erst aus.');
+        if (this.kanister) return nein('Du trägst schon einen.');
+        if (ich.karte !== 'stadt' || !this._tankstelleBei(ich)) return nein('Kanister gibt es an der Tankstelle.');
+        if (!this._bezahlen(KANISTER.preis)) return nein(`Das kostet ${dollar(KANISTER.preis)}.`);
+        this.kanister = true;
+        return ja('Ein voller Kanister. Zurück zum Auto.');
+      case 'kanisterLeeren': {
+        const a = this._autoNah(d.auto);
+        if (!this.kanister) return nein('Du hast keinen Kanister.');
+        if (!a) return nein('Du bist zu weit weg vom Auto.');
+        if (a.tank > 1 - KANISTER.inhalt) return nein('Der Tank ist noch voll genug.');
+        a.tank += KANISTER.inhalt; this.kanister = false;
+        return ja(`Tank ${Math.round(a.tank * 100)} %. Das reicht bis zur Tankstelle.`);
+      }
+      case 'autoAbschleppen': {
+        const a = this._autoNah(d.auto), grund = this._schleppenGesperrt(a);
+        if (grund) return nein(grund);
+        if (!this._bezahlen(SCHLEPPEN)) return nein(`Das kostet ${dollar(SCHLEPPEN)}.`);
+        a.schleppt = 15;
+        return ja('Der Abschleppwagen ist in 15 Sekunden da.');
+      }
+      case 'krankenwagen': {
+        const n = this._notfallBei(d.figur, 330);
+        if (!n) return nein('Hier braucht niemand Hilfe.');
+        this._stehenBleiben(n);
+        return ja('Der Krankenwagen ist unterwegs, die Polizei auch. Bleib hier.');
+      }
+      case 'ersteHilfe': {
+        const n = this._notfallBei(d.figur, 95);
+        if (!n || n.tot) return nein('Hier kannst du nicht helfen.');
+        if (this.auto) return nein('Steig erst aus.');
+        if (this.vorgang) return nein('Du bist schon dabei.');
+        this.vorgang = { typ: 'helfen', id: n.figur, rest: 4, dauer: 4, x: ich.x, y: ich.y };
+        return ja('Du bleibst da und hilfst.');
+      }
       case 'kontrolleHalten':
         if (!this.kontrolle) return nein('Niemand will dich anhalten.');
         this.kontrolle.halten = true;
@@ -1094,22 +1473,23 @@ export class Fahren {
   _altwert(a) { return Math.round(AUTOS[a.art].preis * 0.5 * (0.4 + a.zustand * 0.006) / 10) * 10; }
   stauraum(a) { return AUTOS[a.art].platz; }
   _leer(a) { const r = a.kofferraum; return !r.ware && !r.geld && !r.buendel.length && r.waffe === 'keine'; }
-  // Wie viel Schnee passt noch in die Hände
-  _tragbar() { return Math.max(0, Math.floor(zahl(this.imperium.maxWare, 1e9) - zahl(this.imperium.konto.ware))); }
+  // Wie viel davon passt noch in die Hände
+  _tragbar(was) { return passen(this.imperium.konto, zahl(this.imperium.maxWare, 1e9), was); }
   _kofferraum(d) {
     const a = this._autoNah(d.auto), k = this.imperium.konto, ich = this.imperium.ich;
     if (!a) return nein('Kein Auto in der Nähe.');
     if (a.tempo > 20 || this.kontrolle || this.verfolgung) return nein('Nicht während der Fahrt.');
     const r = a.kofferraum, platz = AUTOS[a.art].platz, teile = [];
     // Positiv = einladen, negativ = herausnehmen
-    const ware = klemm(Math.trunc(zahl(d.ware)), -Math.min(r.ware, this._tragbar()), Math.max(0, Math.min(Math.floor(zahl(k.ware)), platz - r.ware)));
+    const sorte = istSorte(d.sorte) ? d.sorte : null, name = sorte ? SORTEN[sorte].name : 'Ware';
+    const ware = klemm(Math.trunc(zahl(d.ware)), -Math.min(Math.floor(davon(r, sorte)), this._tragbar(sorte ?? mischung(r))), Math.min(Math.floor(davon(k, sorte)), passen(r, platz, sorte ?? mischung(k))));
     const geld = klemm(Math.trunc(zahl(d.geld)), -r.geld, Math.max(0, Math.floor(zahl(k.geld))));
-    if (ware) { r.ware += ware; k.ware -= ware; teile.push(`${Math.abs(ware)} Schnee ${ware > 0 ? 'rein' : 'raus'}`); }
+    if (ware) { if (ware > 0) umladen(k, r, ware, { sorte }); else umladen(r, k, -ware, { sorte }); teile.push(`${Math.abs(ware)} ${name} ${ware > 0 ? 'rein' : 'raus'}`); }
     if (geld) { r.geld += geld; k.geld -= geld; teile.push(`${dollar(Math.abs(geld))} ${geld > 0 ? 'rein' : 'raus'}`); }
     if (d.waffe === true && bewaffnet(ich) && r.waffe === 'keine') { r.waffe = ich.waffe; ich.waffe = 'keine'; teile.push('Waffe rein'); }
     if (d.waffe === false && r.waffe !== 'keine' && !bewaffnet(ich)) { ich.waffe = r.waffe; r.waffe = 'keine'; teile.push('Waffe raus'); }
-    if (!teile.length) return nein(zahl(d.ware) > 0 && r.ware >= platz ? 'Der Kofferraum ist voll.' : zahl(d.ware) < 0 && r.ware ? 'Mehr kannst du nicht tragen.' : 'Da gibt es nichts umzuladen.');
-    return ja(`Kofferraum: ${teile.join(', ')} (${r.ware}/${platz}).`);
+    if (!teile.length) return nein(zahl(d.ware) > 0 && raumVon(mischung(r)) >= platz ? 'Der Kofferraum ist voll.' : zahl(d.ware) < 0 && r.ware ? 'Mehr kannst du nicht tragen.' : 'Da gibt es nichts umzuladen.');
+    return ja(`Kofferraum: ${teile.join(', ')} (${Math.ceil(raumVon(mischung(r)))}/${platz}).`);
   }
 
   _ladenGesperrt(b) {
@@ -1139,7 +1519,11 @@ export class Fahren {
     const i = this.imperium, ich = i.ich, k = i.konto, liste = [];
     const dazu = (befehl, daten, text, mehr = {}) => { const e = { befehl, daten, text, ...mehr }; if (!e.gesperrt) delete e.gesperrt; liste.push(e); };
     const zuTeuer = (preis, topf) => (zahl(k[topf]) >= preis ? null : topf === 'bank' ? 'Zu wenig auf der Bank' : 'Zu wenig Bargeld');
-    const a = id === 'auto' ? this.auto : this.autos.get(id);
+    const a = id === 'auto' ? this.auto : this.autos.get(id), n = this._notfallBei(id === 'auto' ? null : id, 330);
+    if (n && (id !== 'auto' || a)) {
+      dazu('krankenwagen', { figur: n.figur }, `Krankenwagen für ${n.name} rufen`);
+      if (!n.tot && !this.auto) dazu('ersteHilfe', { figur: n.figur }, 'Dableiben und helfen (4 s)', { gesperrt: abstand(n, ich) > 95 ? 'Zu weit weg' : this.vorgang ? 'Du bist schon dabei' : null });
+    }
     if (a) { this._moeglichAuto(a, dazu, zuTeuer); return liste; }
     const b = this.buendel.get(id);
     if (b) {
@@ -1157,12 +1541,23 @@ export class Fahren {
         dazu('bussgeldSchmieren', { id: v.id }, `Akte verschwinden lassen (${this._schmierChance() > 0.75 ? 'dürfte klappen' : this._schmierChance() > 0.5 ? 'gewagt' : 'sehr gewagt'})${warnung}`, { preis: s, zahlart: 'bar', gesperrt: da || zuTeuer(s, 'geld') });
       }
     }
+    if (this._karte().orte?.[id] && /^tankstelle/.test(id)) {
+      const wagen = this.auto || [...this.autos.values()].filter(x => !x.verliehen && x.karte === ich.karte && abstand(x, ich) < AN_DER_SAEULE).sort((p, q) => abstand(p, ich) - abstand(q, ich))[0];
+      this._moeglichTanken(wagen, dazu);
+      dazu('kanisterKaufen', {}, 'Kanister kaufen', { preis: KANISTER.preis, zahlart: zahl(k.geld) >= KANISTER.preis ? 'bar' : 'bank', gesperrt: this.auto ? 'Steig erst aus' : this.kanister ? 'Du trägst schon einen' : !this._tankstelleBei(ich) ? 'Zu weit weg' : this._geldDa() < KANISTER.preis ? 'Zu wenig Geld' : null });
+    }
     if (id === 'autohaus') for (const [art, t] of Object.entries(AUTOS)) for (const papiere of [true, false]) {
       const preis = this._autoPreis(art, papiere);
       dazu('autoKaufen', { art, papiere }, papiere ? `${t.name}: Platz ${t.platz}, Spitze ${Math.round(t.tempo / 5)} km/h` : `${t.name} ohne Papiere (führt nicht zu dir)`, { preis, zahlart: papiere ? 'bank' : 'bar', gesperrt: this.autos.size >= MAX_AUTOS ? 'Genug Autos' : zuTeuer(preis, papiere ? 'bank' : 'geld') });
     }
     if (VERSTECKE.includes(id) && [...this.autos.values()].some(x => x.kofferraum.buendel.length)) dazu('buendelVergraben', {}, 'Verschwinden lassen (8 s)', { gesperrt: this._vergrabenGesperrt(this._versteckBei()) });
     return liste;
+  }
+
+  _moeglichTanken(a, dazu) {
+    const grund = this._tankenGesperrt(a), voll = a ? this._tankKosten(a) : 0, max = Math.min(voll, this._geldDa());
+    dazu('tanken', { auto: a?.id ?? null, betrag: max }, a ? `Tanken (Tank ${Math.round(a.tank * 100)} %)` : 'Tanken', { preis: max, zahlart: max <= zahl(this.imperium.konto.geld) ? 'bar' : 'bank', gesperrt: grund,
+      ...(!grund && { regler: { feld: 'betrag', min: 1, max, schritt: 1, vorgabe: max, einheit: '$', ...(max < voll && { grund: 'Mehr Geld hast du nicht' }) } }) });
   }
 
   _moeglichAuto(a, dazu, zuTeuer) {
@@ -1184,13 +1579,16 @@ export class Fahren {
       dazu('einsteigen', q, `Einsteigen (${AUTOS[a.art].name})`, { gesperrt: this.auto ? 'Du sitzt schon in einem Auto' : a.verliehen ? 'Damit ist gerade jemand unterwegs' : weit });
       if (weit || this.auto || a.verliehen) return;
     }
+    if (this._tankstelleBei(a) && a.tank < 0.98) this._moeglichTanken(a, dazu);
+    if (this.kanister && a.tank <= 1 - KANISTER.inhalt) dazu('kanisterLeeren', q, 'Kanister in den Tank füllen');
+    if (a.tank <= 0.03 || a.zustand < 25) dazu('autoAbschleppen', q, a.tank <= 0.03 ? 'Zur Tankstelle abschleppen lassen' : 'Zum Autohaus abschleppen lassen', { preis: SCHLEPPEN, zahlart: zahl(k.geld) >= SCHLEPPEN ? 'bar' : 'bank', gesperrt: this._schleppenGesperrt(a) });
     if (a.zustand < 99 && !a.unfall) {
       const o = this._ort('autohaus'), nah = !!o && a.karte === 'stadt' && abstand(a, o) < 420, preis = this._reparatur(a, nah);
       if (nah || a !== this.auto) dazu('autoReparieren', q, `Reparieren (Zustand ${Math.round(a.zustand)} %)`, { preis, zahlart: 'bank', gesperrt: zuTeuer(preis, 'bank') });
     }
-    const rein = Math.min(Math.floor(zahl(k.ware)), platz - r.ware), raus = Math.min(r.ware, this._tragbar());
-    if (rein > 0) dazu('kofferraum', { ...q, ware: rein }, `${rein} Schnee einladen (${r.ware}/${platz})`);
-    if (r.ware) dazu('kofferraum', { ...q, ware: -(raus || r.ware) }, `${raus || r.ware} Schnee herausnehmen`, { gesperrt: raus ? null : 'Mehr kannst du nicht tragen' });
+    const rein = Math.min(Math.floor(zahl(k.ware)), passen(r, platz, mischung(k))), raus = Math.min(Math.floor(r.ware), this._tragbar(mischung(r)));
+    if (rein > 0) dazu('kofferraum', { ...q, ware: rein }, `${rein} Ware einladen (${Math.ceil(raumVon(mischung(r)))}/${platz})`);
+    if (r.ware) dazu('kofferraum', { ...q, ware: -(raus || r.ware) }, `${raus || Math.floor(r.ware)} Ware herausnehmen`, { gesperrt: raus ? null : 'Mehr kannst du nicht tragen' });
     if (k.geld >= 1) dazu('kofferraum', { ...q, geld: Math.floor(k.geld) }, `${dollar(Math.floor(k.geld))} in den Kofferraum`);
     if (r.geld) dazu('kofferraum', { ...q, geld: -r.geld }, `${dollar(r.geld)} herausnehmen`);
     if (bewaffnet(ich) && r.waffe === 'keine') dazu('kofferraum', { ...q, waffe: true }, 'Waffe in den Kofferraum');
@@ -1204,9 +1602,9 @@ export class Fahren {
   stand() {
     const r = Math.round;
     return {
-      nr: this._nr, faehrt: this.auto?.id ?? null,
+      nr: this._nr, faehrt: this.auto?.id ?? null, kanister: this.kanister,
       // Neu laden beendet eine Jagd, das Auto bleibt aber gesucht
-      autos: [...this.autos.values()].map(a => ({ id: a.id, art: a.art, karte: a.karte, x: r(a.x), y: r(a.y), winkel: r(a.winkel * 100) / 100, zustand: r(a.zustand), papiere: a.papiere, unfall: a.unfall ? r(a.unfall.rest) : null, gesucht: r(this.verfolgung && a === this.auto ? 150 : a.gesucht), kofferraum: { ...a.kofferraum, buendel: a.kofferraum.buendel.map(b => ({ ...b })) } })),
+      autos: [...this.autos.values()].map(a => ({ id: a.id, art: a.art, karte: a.karte, x: r(a.x), y: r(a.y), winkel: r(a.winkel * 100) / 100, zustand: r(a.zustand), tank: Math.ceil(a.tank * 1000) / 1000, spur: a.spur && { ...a.spur }, papiere: a.papiere, unfall: a.unfall ? r(a.unfall.rest) : null, gesucht: r(this.verfolgung && a === this.auto ? 150 : a.gesucht), kofferraum: { ...a.kofferraum, buendel: a.kofferraum.buendel.map(b => ({ ...b })) } })),
       buendel: [...this.buendel.values()].map(b => ({ ...b, x: r(b.x), y: r(b.y) })),
       vorladungen: this.vorladungen.map(v => ({ ...v })), blitzer: this._blitzer, blitzerTag: this._blitzerTag,
       bekannt: [...this._bekannt], fallenTag: this._fallenTag, orte: { ...this._orteGenutzt },
@@ -1229,9 +1627,17 @@ export class Fahren {
       if (p) { a.karte = karte; a.x = p.x; a.y = p.y; }
       a.winkel = drehung(0, zahl(q.winkel)); a.richtung = richtungAus(a.winkel); a.gesucht = klemm(zahl(q.gesucht), 0, 200);
       a.zustand = klemm(zahl(q.zustand, 100), 0, 100); a.papiere = q.papiere !== false;
+      // Stände von früher kennen keinen Tank: Sie beginnen voll
+      a.tank = klemm(zahl(q.tank, 1), 0, 1);
+      if (q.spur && typeof q.spur === 'object') a.spur = { tot: q.spur.tot === true, gesehen: q.spur.gesehen === true };
+      this._anzeigen(a);
       if (Number.isFinite(q.unfall)) a.unfall = { rest: klemm(q.unfall, 0, 40), eigen: true, x: a.x, y: a.y };
       const r = q.kofferraum && typeof q.kofferraum === 'object' ? q.kofferraum : {};
-      a.kofferraum = { geld: ganz(r.geld, 1e9), ware: ganz(r.ware, AUTOS[a.art].platz), waffe: ['messer', 'pistole', 'mp'].includes(r.waffe) ? r.waffe : 'keine', buendel: feld(r.buendel).slice(0, AUTOS[a.art].buendel).map(b => ({ opfer: text(b.opfer), von: text(b.von) })) };
+      a.kofferraum = { geld: ganz(r.geld, 1e9), ware: ganz(r.ware, AUTOS[a.art].platz * 4), waffe: ['messer', 'pistole', 'mp'].includes(r.waffe) ? r.waffe : 'keine', buendel: feld(r.buendel).slice(0, AUTOS[a.art].buendel).map(b => ({ opfer: text(b.opfer), von: text(b.von) })) };
+      sortenLaden(a.kofferraum, r.sorten);
+      // Mehr, als hineinpasst, glaubt niemand
+      const raum = raumVon(mischung(a.kofferraum)), voll = AUTOS[a.art].platz;
+      if (raum > voll) nehmen(a.kofferraum, Math.ceil(a.kofferraum.ware * (1 - voll / raum)));
     }
     for (const b of feld(s.buendel).slice(0, MAX_BUENDEL)) {
       if (!kennung(b.id, 'bu') || !Number.isFinite(b.x) || !Number.isFinite(b.y) || !karteDa(b.karte)) continue;
@@ -1239,6 +1645,7 @@ export class Fahren {
     }
     for (const v of feld(s.vorladungen).slice(0, 8)) if (kennung(v.id, 'v')) this.vorladungen.push({ id: v.id, bussgeld: ganz(v.bussgeld, 20000), frist: klemm(zahl(v.frist), 0, 1), bis: Math.min(zahl(v.bis), this._tag() + 1), ueberfaellig: v.ueberfaellig === true, grund: text(v.grund) });
     for (const h of feld(s.helfer).slice(0, MAX_BUENDEL)) if (this.buendel.has(h.id) && (h.phase === 'hin' || h.phase === 'weg')) this._helfer.push({ id: h.id, figur: h.figur, phase: h.phase, zeit: ganz(h.zeit, 1000), vorher: h.vorher && typeof h.vorher === 'object' ? h.vorher : null });
+    this.kanister = s.kanister === true;
     this._blitzer = ganz(s.blitzer, 100); this._blitzerTag = ganz(s.blitzerTag, 1e6);
     for (const o of VERSTECKE) if (s.orte?.[o] > 0) this._orteGenutzt[o] = ganz(s.orte[o], 1000);
     if (s.fallenTag === Math.floor(zahl(this.imperium.konto.tag)) && Array.isArray(s.bekannt)) for (const n of s.bekannt) if (Number.isInteger(n) && n >= 0 && n < 7) this._bekannt.add(n);

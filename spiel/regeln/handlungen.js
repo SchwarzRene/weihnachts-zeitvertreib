@@ -5,8 +5,9 @@ import { BERUF, NAH, ORT_NAH, UEBERFALL, WAFFEN, abstand, dollar, ganz, istObjek
 import { alsBeruf, entfernen, gehen, hat, hinkommen, imWagen, istEigen, kraft, mitBeruf, nachKarte, neueFigur, ort, sprich, tempoVon, viertelName, viertelVon, vorPlatz } from './figuren.js';
 import { wuetend } from './kampf.js';
 import { dealerMax, lohnFuer, naechstesLager, traglast, verkauft } from './handel.js';
-import { bestechen, freiesFeld, revierSchmieren, warenlager } from './befehle.js';
-import { LIEFERANTEN, vorgabe } from '../handel/markt.js';
+import { bestechen, freiesFeld, lagerBei, revierSchmieren } from './befehle.js';
+import { AUF_EINMAL, LIEFERANTEN, vorgabe } from '../handel/markt.js';
+import { SORTEN, davon, geben, istSorte, mischung, nachbuchen, nehmen, passen, paketText, umladen } from '../handel/waren.js';
 import { KARTEN } from '../stadt/welt.js';
 import { hitzeBei, hitzePlus, polizist, stufe } from './polizei.js';
 
@@ -15,7 +16,10 @@ export const MITTEL = ['egal', 'auto', 'bus', 'zug', 'fuss'];
 const ja = (t = '', mehr) => ({ ok: true, text: t, ...mehr });
 const nein = (t, mehr) => ({ ok: false, text: t, ...mehr });
 const beutel = (s, f) => (f === s.ich ? s.konto : f);
-const platzFuer = (s, f) => Math.max(0, (f === s.ich ? s.maxWare : traglast(f)) - Math.floor(beutel(s, f).ware));
+/** Wie viele Pakete noch in die Taschen passen. `was`: Sorte oder Mischung. */
+const platzFuer = (s, f, was) => passen(beutel(s, f), f === s.ich ? s.maxWare : traglast(f), was);
+/** So viel von `n` Paketen aus dem Behälter `x` kann `f` noch tragen. */
+const tragbar = (s, f, x, sorte, feld = 'ware') => platzFuer(s, f, istSorte(sorte) ? sorte : mischung(x, feld));
 const anheuerpreis = (s, w) => Math.round((20 + 14 * w ** 2.2) * (1 + Math.min(0.5, s.konto.ruf / 2000)));
 export const WERT_FUER = { dealer: 'verkauf', kaempfer: 'kampf', laeufer: 'tempo', arbeiter: 'tempo' };
 
@@ -26,6 +30,7 @@ export function schrittPruefen(roh) {
   if (!art) return null;
   const s = { handlung: roh.handlung, ziel: { [art]: art === 'ort' ? ortsart(roh.ziel.ort) : roh.ziel[art], ...(art === 'ort' && Object.hasOwn(KARTEN, roh.ziel.karte ?? '') && { karte: roh.ziel.karte }) } };
   for (const n of ['was', 'als', 'zweck', 'thema', 'viertel']) if (typeof roh[n] === 'string') s[n] = roh[n].slice(0, 30);
+  if (istSorte(roh.sorte)) s.sorte = roh.sorte;
   if (roh.menge !== undefined) s.menge = ganz(roh.menge, 1, 100000, 1);
   if (roh.betrag !== undefined) s.betrag = ganz(roh.betrag, 1, 1e8, 1);
   if (MITTEL.includes(roh.mittel)) s.mittel = roh.mittel;
@@ -64,7 +69,7 @@ export function ausfuehren(s, f, schritt, test = false) {
 }
 
 /** Was der Lieferant für `n` Pakete will, höchstens für das vorhandene Geld. Mein Ruf als Partner zählt mit. */
-function angebot(s, id, n, geld) {
+export function angebot(s, id, n, geld) {
   const mal = s.kreise.wirkung.preis, frage = (m) => { const q = s.markt.einkauf(id, m); return { menge: q.moeglich, summe: rund(q.summe * mal, 2), text: q.text }; };
   let q = frage(n);
   for (let i = 0; i < 6 && q.menge && q.summe > geld; i++) {
@@ -79,10 +84,10 @@ const amFeld = (s, f, typ, d, test) => s.alsFigur(f, () => s.markt.befehl(typ, d
 
 function insHaus(s, h, st, b, was, n, test) {
   if (h.zuhause) return nein('Das liefert man zu Hause ab.');
-  n = Math.min(n, h.nutzung === 'versteck' ? Math.floor(s.wohnen.frei(st.ziel.platz)[was]) : 0);
+  n = Math.min(n, h.nutzung !== 'versteck' ? 0 : was === 'ware' ? s.wohnen.passt(st.ziel.platz, st.sorte ?? mischung(b)) : Math.floor(s.wohnen.frei(st.ziel.platz)[was]));
   if (n < 1) return nein(b[was] < 1 ? 'Nichts dabei.' : 'Hier ist kein Platz dafür.');
   if (test) return ja();
-  b[was] = rund(b[was] - n, 2); h[was] = rund(h[was] + n, 2);
+  if (was === 'ware') umladen(b, h, n, { sorte: st.sorte }); else { b[was] = rund(b[was] - n, 2); h[was] = rund(h[was] + n, 2); }
   return ja(was === 'geld' ? `${dollar(n)} versteckt.` : `${n} Pakete versteckt.`);
 }
 
@@ -100,17 +105,18 @@ const VERBEN = {
       s.zaehlen('waffen', n);
       return ja(`${WAFFEN[waffe].name} gekauft.`);
     }
-    const id = s.markt.lieferantBei(st.ziel.ort, z.punkt?.karte), platz = platzFuer(s, f);
-    if (!id) return nein('Hier gibt es nichts zu kaufen.');
+    const id = s.markt.lieferantBei(st.ziel.ort, z.punkt?.karte, st.sorte);
+    if (!id) return nein(st.sorte ? 'Das führt er nicht.' : 'Hier gibt es nichts zu kaufen.');
+    const { sorte } = LIEFERANTEN[id], platz = platzFuer(s, f, sorte);
     if (platz < 1) return nein('Mehr kann man nicht tragen.');
-    const q = angebot(s, id, Math.min(platz, st.menge ?? platz), st.menge && f === s.ich ? Infinity : b.geld), n = q.menge, preis = q.summe / Math.max(1, n), mehr = { preis: q.summe, zahlart: 'bar', menge: n };
+    const q = angebot(s, id, Math.min(LIEFERANTEN[id].karte === 'stadt' ? AUF_EINMAL : platz, platz, st.menge ?? platz), st.menge && f === s.ich ? Infinity : b.geld), n = q.menge, preis = q.summe / Math.max(1, n), mehr = { preis: q.summe, zahlart: 'bar', menge: n };
     if (!n) return nein(q.text);
     if (b.geld < q.summe) return nein(`Kostet ${dollar(q.summe)} bar.`, mehr);
     if (test) return ja('', mehr);
     s.markt.entnehmen(id, n);
-    b.geld = rund(b.geld - q.summe, 2); b.ware += n;
+    b.geld = rund(b.geld - q.summe, 2); geben(b, { [sorte]: n });
     s.zaehlen('gekauft', n);
-    return ja(`${n} Pakete für ${dollar(n * preis)} gekauft.`);
+    return ja(`${paketText(n, { [sorte]: n })} für ${dollar(n * preis)} gekauft.`);
   },
 
   bringen(s, f, st, z, test) {
@@ -130,26 +136,26 @@ const VERBEN = {
       return ja(`${dollar(n)} ${z.g ? 'übergeben' : 'sicher verstaut'}.`);
     }
     if (s.bewohner?.wirte.lokale.has(st.ziel.ort)) return s.alsFigur(f, () => s.bewohner.befehl('beliefern', { ort: st.ziel.ort, menge: st.menge ?? (s.bewohner.wirte.bedarf(st.ziel.ort) || 1) }, test)) ?? nein('Das geht hier nicht.');
-    let n = Math.min(st.menge ?? Infinity, Math.floor(b.ware));
+    let n = Math.min(st.menge ?? Infinity, Math.floor(davon(b, st.sorte)));
     if (n < 1) return nein('Keine Ware dabei.');
     if (z.haus) return insHaus(s, z.haus, st, b, 'ware', n, test);
-    if (st.ziel.ort === 'versteck') { if (test) return ja(); b.ware -= n; if (f.karte === 'stadt') s.konto.lagerWare += n; else s.markt.auslandsware[f.karte] += n; return ja(`${n} Pakete eingelagert.`); }
+    if (st.ziel.ort === 'versteck') { if (test) return ja(); const [lager, nachFeld] = lagerBei(s, f.karte); umladen(b, lager, n, { sorte: st.sorte, nachFeld }); return ja(`${n} Pakete eingelagert.`); }
     if (st.ziel.platz) {
       if (test) return ja();
-      n = ganz(s.logistik.einlagern?.(st.ziel.platz, n), 0, n, 0);
-      b.ware -= n;
+      const vorher = b.ware;
+      n = nachbuchen(b, vorher, -ganz(s.logistik.einlagern?.(st.ziel.platz, n, st.sorte ?? mischung(b), b), 0, n, 0));
       return n ? ja(`${n} Pakete eingelagert.`) : nein('Dort ist kein Platz für Ware.');
     }
-    if (z.g?.netz) { if (test) return ja(); b.ware -= n; s.raus('uebergabe', { an: z.g.netz, geld: 0, ware: n }); return ja(`${n} Pakete übergeben.`); }
-    if (z.g === s.ich) n = Math.min(n, platzFuer(s, s.ich));
+    if (z.g?.netz) { if (test) return ja(); const mix = nehmen(b, n, st.sorte); s.raus('uebergabe', { an: z.g.netz, geld: 0, ware: n, ...((mix.gras || mix.lsd) && { sorten: { gras: mix.gras, lsd: mix.lsd } }) }); return ja(`${n} Pakete übergeben.`); }
+    if (z.g === s.ich) n = Math.min(n, tragbar(s, s.ich, b, st.sorte));
     else if (istEigen(z.g)) {
-      n = Math.min(n, platzFuer(s, z.g));
+      n = Math.min(n, tragbar(s, z.g, b, st.sorte));
       // Ohne feste Menge wird fair auf alle Dealer verteilt, die noch auf der Liste stehen.
-      if (!st.menge && f !== s.ich) n = Math.min(n, Math.ceil(b.ware / Math.max(1, offeneDealer(s, f).length)));
+      if (!st.menge && f !== s.ich) n = Math.min(n, Math.ceil(davon(b, st.sorte) / Math.max(1, offeneDealer(s, f).length)));
     } else return nein('Der Person gibt man keine Ware.');
     if (n < 1) return nein(`${z.name} hat die Taschen voll.`);
     if (test) return ja();
-    b.ware -= n; beutel(s, z.g).ware += n;
+    umladen(b, beutel(s, z.g), n, { sorte: st.sorte });
     if (istEigen(z.g)) z.g.stimmung = Math.min(100, z.g.stimmung + 1);
     return ja(`${z.name} hat ${n} Pakete bekommen.`);
   },
@@ -157,10 +163,10 @@ const VERBEN = {
   holen(s, f, st, z, test) {
     const b = beutel(s, f);
     if (z.haus) {
-      const was = st.was === 'geld' ? 'geld' : 'ware', n = Math.min(Math.floor(z.haus[was]), st.menge ?? Infinity, was === 'ware' ? platzFuer(s, f) : Infinity);
+      const was = st.was === 'geld' ? 'geld' : 'ware', n = Math.min(Math.floor(was === 'ware' ? davon(z.haus, st.sorte) : z.haus.geld), st.menge ?? Infinity, was === 'ware' ? tragbar(s, f, z.haus, st.sorte) : Infinity);
       if (n < 1) return nein('Nichts zu holen.');
       if (test) return ja();
-      z.haus[was] = rund(z.haus[was] - n, 2); b[was] = rund(b[was] + n, 2);
+      if (was === 'ware') umladen(z.haus, b, n, { sorte: st.sorte }); else { z.haus.geld = rund(z.haus.geld - n, 2); b.geld = rund(b.geld + n, 2); }
       return ja(was === 'geld' ? `${dollar(n)} geholt.` : `${n} Pakete geholt.`);
     }
     if (z.feld) return amFeld(s, f, 'feldErnten', { feld: st.ziel.feld }, test);
@@ -173,36 +179,35 @@ const VERBEN = {
       return ja(`${dollar(n)} aus der Klubkasse geholt.`);
     }
     if (st.ziel.ort === 'versteck') {
-      const geld = st.was === 'geld', da = Math.floor(geld ? s.konto.lagerGeld : warenlager(s, f.karte));
-      const max = geld ? Infinity : platzFuer(s, f);
+      const geld = st.was === 'geld', [lager, feld] = lagerBei(s, f.karte), da = Math.floor(geld ? s.konto.lagerGeld : davon(lager, st.sorte, feld));
+      const max = geld ? Infinity : tragbar(s, f, lager, st.sorte, feld);
       let n = Math.min(da, max, st.menge ?? (f === s.ich ? Infinity : geld ? brauchtGeld(s, f) : brauchtWare(s, f)));
       if (st.menge === undefined && geld && f !== s.ich) n = Math.min(n, Math.floor(da / 2));
       if (!(n >= 1)) return nein(da < 1 ? `${f.karte === 'stadt' ? 'Zu Hause' : 'Im Unterschlupf'} ist ${geld ? 'kein Bargeld' : 'keine Ware'}.` : max < 1 ? 'Mehr kann man nicht tragen.' : 'Nichts nötig.');
       if (test) return ja();
-      if (geld) { s.konto.lagerGeld = rund(s.konto.lagerGeld - n, 2); b.geld += n; } else { if (f.karte === 'stadt') s.konto.lagerWare -= n; else s.markt.auslandsware[f.karte] -= n; b.ware += n; }
+      if (geld) { s.konto.lagerGeld = rund(s.konto.lagerGeld - n, 2); b.geld += n; } else umladen(lager, b, n, { sorte: st.sorte, feld });
       return ja(geld ? `${dollar(n)} mitgenommen.` : `${n} Pakete mitgenommen.`);
     }
     if (st.ziel.ort === 'labor') {
-      const n = Math.min(Math.floor(s.markt.auslandsware[f.karte] ?? 0), platzFuer(s, f), st.menge ?? Infinity);
+      const halle = s.markt.auslandsware, n = Math.min(Math.floor(davon(halle, st.sorte, f.karte)), tragbar(s, f, halle, st.sorte, f.karte), st.menge ?? Infinity);
       if (n < 1) return nein('Hier liegt nichts, was du tragen kannst.');
       if (test) return ja();
-      s.markt.auslandsware[f.karte] -= n; b.ware += n;
+      umladen(halle, b, n, { sorte: st.sorte, feld: f.karte });
       return ja(`${n} Pakete mitgenommen.`);
     }
     if (st.ziel.platz) {
-      const n = Math.min(platzFuer(s, f), st.menge ?? (f === s.ich || z.wagen ? Infinity : brauchtWare(s, f)), Math.floor((z.wagen ? z.wagen.ware ?? z.wagen.ladung : s.logistik.bestand.get(st.ziel.platz)) ?? 0));
+      const mix = st.sorte ? { [st.sorte]: 1 } : s.logistik.mischungVon?.(st.ziel.platz), n = Math.min(platzFuer(s, f, mix), st.menge ?? (f === s.ich || z.wagen ? Infinity : brauchtWare(s, f)), Math.floor((st.sorte && s.logistik.vorrat ? s.logistik.vorrat(st.ziel.platz, st.sorte) : z.wagen ? z.wagen.ware ?? z.wagen.ladung : s.logistik.bestand.get(st.ziel.platz)) ?? 0));
       if (n < 1) return nein('Nichts zu holen.');
       if (test) return ja();
-      const w = ganz(s.logistik.entnehmen?.(st.ziel.platz, n), 0, n, 0);
-      b.ware += w;
+      const vorher = b.ware, w = nachbuchen(b, vorher, ganz(s.logistik.entnehmen?.(st.ziel.platz, n, st.sorte, b), 0, n, 0));
       return ja(`${w} Pakete abgeholt.`);
     }
     if (!istEigen(z.g) || z.g === f) return nein('Hier ist nichts zu holen.');
     if (st.was === 'ware') {
-      const n = Math.min(Math.floor(z.g.ware), platzFuer(s, f), st.menge ?? Infinity);
+      const n = Math.min(Math.floor(davon(z.g, st.sorte)), tragbar(s, f, z.g, st.sorte), st.menge ?? Infinity);
       if (n < 1) return nein(`${z.name} hat keine Ware.`);
       if (test) return ja();
-      z.g.ware -= n; b.ware += n;
+      umladen(z.g, b, n, { sorte: st.sorte });
       return ja(`${n} Pakete von ${z.name} genommen.`);
     }
     const n = Math.floor(z.g.geld), kiste = Object.entries(z.g.kiste ?? {});
@@ -268,7 +273,7 @@ const VERBEN = {
     }
     if (z.g?.art !== 'passant') return nein('Hier kauft niemand.');
     const { k } = z.g, viertel = f.karte === 'stadt' ? viertelVon(f) : '';
-    if (b.ware < 1) return nein('Keine Ware dabei.');
+    if (davon(b, st.sorte) < 1) return nein('Keine Ware dabei.');
     if (z.g.boese) return nein(`${z.name} will mit dir nichts zu tun haben.`);
     if (k.kauftAb > s.zeit) return nein(`${z.name} hat gerade kein Interesse.`);
     if (viertel && stufe(s, viertel) === 4) return nein('Hier steht das Militär. Niemand kauft.');
@@ -282,17 +287,18 @@ const VERBEN = {
       return nein('Das war ein Zivilfahnder! Die Ware ist weg.');
     }
     // Wer mehr verlangt als hier üblich, hört öfter Nein.
-    const teuer = klemme(s.markt.preisVon(viertel) / vorgabe(viertel) - 1, -0.3, 1);
+    const sorte = st.sorte ?? s.markt.gefragt(viertel, mischung(b)), teuer = klemme(s.markt.preisVon(viertel, sorte) / vorgabe(viertel, sorte) - 1, -0.3, 1);
     const chance = 0.72 - teuer * 0.8 - hitzeBei(s, f) / 250 + (f.werte.verkauf - 1.5) * 0.06;
     if (!erste && s.zufall() > chance) return nein(`${z.name} schüttelt den Kopf und geht weiter.`);
-    const n = Math.min(Math.floor(b.ware), 1 + Math.floor(s.zufall() * 3)), summe = Math.round(n * s.markt.preisVon(viertel) * (0.95 + s.zufall() * 0.2));
-    b.ware -= n; b.geld += summe;
+    const n = Math.min(Math.floor(davon(b, sorte)), 1 + Math.floor(s.zufall() * 3)), summe = Math.round(n * s.markt.preisVon(viertel, sorte) * (0.95 + s.zufall() * 0.2));
+    nehmen(b, n, sorte); b.geld += summe;
     f.werte.verkauf = rund(Math.min(5, f.werte.verkauf + 0.01), 3);
     verkauft(s, n, summe, viertel);
-    s.markt.handverkauf(viertel, n);
+    s.markt.handverkauf(viertel, n, sorte);
+    if (f.karte === 'stadt') s.rivalen.verkaufGesehen?.({ x: f.x, y: f.y, figur: f === s.ich ? 'ich' : f.id, menge: n, geld: summe });
     if (s.schulNah(f)) s.ansehenPlus(-4);
     s.effekt({ typ: 'geld', x: z.g.x, y: z.g.y - 50, text: `+${dollar(summe)}`, karte: f.karte });
-    return ja(`${n} ${n === 1 ? 'Paket' : 'Pakete'} für ${dollar(summe)} verkauft.`);
+    return ja(`${n} ${n === 1 ? 'Paket' : 'Pakete'}${sorte === 'schnee' ? '' : ` ${SORTEN[sorte].name}`} für ${dollar(summe)} verkauft.`);
   },
 
   beschuetzen(s, f, st, z, test) {
@@ -471,13 +477,13 @@ export function auftragSetzen(s, f, a) {
 /** Fertige Listen: Runde, Zahlrunde und Bote sind nur Schreibweisen für `liste`. */
 const TUEREN = new Map(KARTEN.stadt.tueren.map((t) => [t.id, t])), tuerDaten = (id) => TUEREN.get(id);
 const HAENDLER = ['kontakt', 'bootssteg'];
-export function rundeAlsListe(s, stationen) {
+export function rundeAlsListe(s, stationen, sorte) {
   const schritte = [], versteck = { ort: 'versteck' };
   for (const id of stationen) {
     if (id === 'versteck') {
       schritte.push({ handlung: 'bringen', ziel: versteck, was: 'geld' }, { handlung: 'holen', ziel: versteck, was: 'ware' });
       if (stationen.some((x) => HAENDLER.includes(x))) schritte.push({ handlung: 'holen', ziel: versteck, was: 'geld' });
-    } else if (HAENDLER.includes(id)) schritte.push({ handlung: 'kaufen', ziel: { ort: id }, was: 'ware' });
+    } else if (HAENDLER.includes(id)) schritte.push({ handlung: 'kaufen', ziel: { ort: id }, was: 'ware', ...(sorte && { sorte }) });
     else if (id === 'klub' && s.klub.stufe) schritte.push({ handlung: 'holen', ziel: { ort: 'klub' }, was: 'geld' });
     else if (s.bewohner.wirte.lokale.has(id)) schritte.push({ handlung: 'holen', ziel: { ort: id }, was: 'geld' }, { handlung: 'bringen', ziel: { ort: id }, was: 'ware' });
     else if (s.bauten.has(id)) schritte.push({ handlung: 'holen', ziel: { platz: id }, was: 'ware' });
@@ -486,17 +492,45 @@ export function rundeAlsListe(s, stationen) {
   return { typ: 'liste', art: 'runde', schritte, wiederholen: true, danach: 'zurueck' };
 }
 
+/** Reicht, was jemand in der Tasche hat, für diesen einen Schritt? Nur sonst lohnt der Umweg über zu Hause. */
+function reicht(s, f, st) {
+  if (st.handlung === 'bringen' && (st.was ?? 'ware') === 'ware') return davon(f, st.sorte) >= (st.menge ?? 1) || !brauchtWare(s, f) || s.konto.lagerWare < 1;
+  if (st.handlung === 'verkaufen' && st.ziel.figur) return davon(f, st.sorte) >= 1 || s.konto.lagerWare < 1;
+  if (!['kaufen', 'bezahlen'].includes(st.handlung) && !(st.handlung === 'reden' && st.was === 'anheuern')) return true;
+  const n = Math.max(1, Math.min(platzFuer(s, f), AUF_EINMAL)), will = st.handlung === 'kaufen' && st.ziel.ort !== 'waffen' && !st.menge ? s.einkaufspreis * Math.min(5, n) : brauchtGeld(s, { ...f, geld: 0, auftrag: { typ: 'liste', schritte: [st] } });
+  return f.geld >= will || s.konto.lagerGeld < 1;
+}
+/** Steht der Spieler daneben, gibt er mit, was für den Auftrag fehlt. Liefert den Satz dazu. */
+export function mitgeben(s, f) {
+  const a = f.auftrag, st = a.schritte?.[a.i ?? 0];
+  if (a.typ !== 'liste' || !a.ausKasse || !st) return '';
+  const teile = [];
+  if (nah(f, s.ich, 160) && lebt(s.ich) && !s.fahren.auto) {
+    const ware = Math.min(brauchtWare(s, f), Math.floor(s.konto.ware), platzFuer(s, f, mischung(s.konto))), braucht = offene(f).some((x) => x.handlung === 'bringen' && (x.was ?? 'ware') === 'ware');
+    if (braucht && ware >= 1 && !offene(f).some((x) => ['kaufen', 'holen'].includes(x.handlung))) { umladen(s.konto, f, ware, {}); teile.push(`${ware / 10 >= 1 ? `${String(ware / 10).replace('.', ',')} kg` : `${ware * 100} g`}`); }
+    const geld = Math.min(brauchtGeld(s, f), Math.floor(s.konto.geld));
+    if (geld >= 1) { s.konto.geld = rund(s.konto.geld - geld, 2); f.geld = rund(f.geld + geld, 2); teile.push(dollar(geld)); }
+  }
+  if (teile.length) return `${f.name} bekommt ${teile.join(' und ')} von dir und geht direkt los.`;
+  return reicht(s, f, st) ? '' : `${f.name} holt erst zu Hause, was fehlt.`;
+}
+
 const offene = (f) => (f.auftrag.typ === 'liste' ? f.auftrag.schritte.slice(f.auftrag.i ?? 0) : []);
 const offeneDealer = (s, f) => offene(f).filter((x) => x.handlung === 'bringen' && (x.was ?? 'ware') === 'ware' && istEigen(s.figuren.get(x.ziel.figur)));
 function brauchtWare(s, f) {
   let n = 0;
-  for (const x of offene(f)) if (x.handlung === 'bringen' && (x.was ?? 'ware') === 'ware') { const d = s.figuren.get(x.ziel.figur); n += x.menge ?? (istEigen(d) ? Math.max(0, traglast(d) - Math.floor(d.ware)) : x.ziel.platz ? traglast(f) : s.bewohner?.wirte.bedarf(x.ziel.ort) ?? 0); } else if (x.handlung === 'verkaufen' && x.ziel.figur) n += 3;
+  for (const x of offene(f)) if (x.handlung === 'bringen' && (x.was ?? 'ware') === 'ware') { const d = s.figuren.get(x.ziel.figur); n += x.menge ?? (istEigen(d) ? passen(d, traglast(d), x.sorte) : x.ziel.platz ? traglast(f) : s.bewohner?.wirte.bedarf(x.ziel.ort) ?? 0); } else if (x.handlung === 'verkaufen' && x.ziel.figur) n += 3;
   return Math.max(0, n - Math.floor(f.ware));
+}
+/** Was der Einkauf etwa kostet, mit etwas Luft: Der Preis steigt, je leerer das Lager des Händlers ist. */
+function warenpreis(s, f, x) {
+  const n = x.menge ?? Math.min(AUF_EINMAL, platzFuer(s, f)), id = s.markt.lieferantBei(x.ziel.ort, x.ziel.karte ?? 'stadt', x.sorte), q = id ? angebot(s, id, n, Infinity) : null;
+  return q?.menge >= n ? q.summe * 1.04 : s.einkaufspreis * 1.04 * n;
 }
 function brauchtGeld(s, f) {
   let n = 0;
   for (const x of offene(f)) {
-    if (x.handlung === 'kaufen') n += x.ziel.ort === 'waffen' ? (WAFFEN[x.was]?.preis ?? 0) * (x.menge ?? 1) : s.einkaufspreis * (x.menge ?? platzFuer(s, f));
+    if (x.handlung === 'kaufen') n += x.ziel.ort === 'waffen' ? (WAFFEN[x.was]?.preis ?? 0) * (x.menge ?? 1) : warenpreis(s, f, x);
     else if (x.handlung === 'bezahlen') n += x.betrag ?? s.preisFuer(x);
     else if (x.handlung === 'reden' && x.was === 'anheuern') n += 200;
     else if (x.handlung === 'reden') n += x.betrag && x.was === 'fragen' ? x.betrag : 0;
@@ -513,7 +547,7 @@ export function listeTick(s, f, dt) {
   if (k.kasse) return zurKasse(s, f, dt);
   const st = a.schritte[a.i ?? 0];
   if (!st) return listenEnde(s, f, dt);
-  if (a.ausKasse && !k.kasseWar && ((['kaufen', 'bezahlen'].includes(st.handlung) && brauchtGeld(s, f) > 0) || (st.handlung === 'bringen' && (st.was ?? 'ware') === 'ware' && brauchtWare(s, f) > 0))) { k.kasse = true; return; }
+  if (a.ausKasse && !k.kasseWar && !reicht(s, f, st)) { k.kasse = true; return; }
   const z = zielVon(s, f, st.ziel);
   k.seit ??= s.zeit;
   const weiter = (text2) => {
@@ -539,9 +573,9 @@ function zurKasse(s, f, dt) {
   const { k } = f;
   if (!nachKarte(s, f, dt, 'stadt')) return;
   if (!hinkommen(s, f, dt, heim(s), tempoVon(f), 48, f.auftrag.mittel)) return;
-  const geld = Math.min(brauchtGeld(s, f), Math.floor(s.konto.lagerGeld)), ware = Math.min(brauchtWare(s, f), Math.floor(s.konto.lagerWare), platzFuer(s, f));
+  const geld = Math.min(brauchtGeld(s, f), Math.floor(s.konto.lagerGeld)), sorte = offene(f).find((x) => x.handlung === 'bringen' && x.sorte)?.sorte, ware = Math.min(brauchtWare(s, f), Math.floor(davon(s.konto, sorte, 'lagerWare')), tragbar(s, f, s.konto, sorte, 'lagerWare'));
   s.konto.lagerGeld = rund(s.konto.lagerGeld - geld, 2); f.geld += geld;
-  s.konto.lagerWare -= ware; f.ware += ware;
+  umladen(s.konto, f, ware, { sorte, feld: 'lagerWare' });
   k.kasse = false; k.kasseWar = true; k.ruhe = s.zeit + 1;
 }
 
@@ -552,12 +586,12 @@ function listenEnde(s, f, dt) {
   if (a.danach === 'zurueck') {
     if (!nachKarte(s, f, dt, 'stadt')) return;
     if (!hinkommen(s, f, dt, heim(s), tempoVon(f), 48, a.mittel)) return;
-    const geld = Math.floor(f.geld);
+    const geld = Math.floor(f.geld), ware = f.art === 'dealer' ? 0 : Math.floor(f.ware);
     s.konto.lagerGeld = rund(s.konto.lagerGeld + geld, 2); f.geld = rund(f.geld - geld, 2);
-    if (f.art !== 'dealer') { s.konto.lagerWare += Math.floor(f.ware); f.ware = 0; }
+    if (f.art !== 'dealer') { umladen(f, s.konto, Math.floor(f.ware), { nachFeld: 'lagerWare' }); nehmen(f, f.ware); }
     for (const [w, n] of Object.entries(f.kiste ?? {})) s.waffen[w] += n;
     f.kiste = undefined;
-    s.melden(`${f.name} ist zurück: ${a.geschafft ?? 0} von ${a.schritte.length} erledigt${geld ? `, ${dollar(geld)} abgeliefert` : ''}.`, a.geschafft ? 'gut' : 'info');
+    s.melden(`${f.name} ist zurück: ${a.geschafft ?? 0} von ${a.schritte.length} erledigt${geld ? `, ${dollar(geld)} abgeliefert` : ''}${ware ? `, ${ware >= 10 ? `${String(ware / 10).replace('.', ',')} kg` : `${ware * 100} g`} im Lager` : ''}.`, a.geschafft ? 'gut' : 'info');
   } else s.melden(`${f.name} ist fertig.`, 'info');
   for (const n of a.nachrichten ?? []) s.melden(n, 'info');
   f.erfahrung += 3;

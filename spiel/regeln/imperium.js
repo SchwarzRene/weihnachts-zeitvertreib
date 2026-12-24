@@ -12,6 +12,7 @@ import { Rivalen } from '../leute/rivalen.js';
 import { Spitzel } from '../leute/spitzel.js';
 import { Kreise } from '../leute/kreise.js';
 import { Markt } from '../handel/markt.js';
+import { sortenLaden } from '../handel/waren.js';
 import { Bewohner } from '../stadt/bewohner.js';
 import { AKTIEN, KRYPTO } from '../geld/boerse.js';
 import { BAUTEN, EIGENE, HEBEL, KLUB, ORT_NAH, PLATZ_FLUG, SCHUTZ, START, TAG, VERSTECK, WAFFEN, dollar, einzahl, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './werte.js';
@@ -33,12 +34,14 @@ const BANDENNAMEN = { vipern: 'Vipern', krone: 'Krone', docks: 'Docks', hai: 'de
 const UNTERWEGS = ['folgen', 'warten', 'bewachen', 'angreifen'];
 
 export class Imperium {
-  constructor({ name = 'Unbekannt', stand = null, zufall = Math.random, saat = 'solo', jetzt = () => Date.now(), wohnung = null } = {}) {
+  constructor({ name = 'Unbekannt', stand = null, zufall = Math.random, saat = 'solo', jetzt = () => Date.now(), wohnung = null, dreiWaren = false } = {}) {
     let g = istObjekt(stand) && [1, 2].includes(stand.version) ? stand : {};
     if (g.version === 1) g = { ...(istObjekt(g.hitze) && Object.hasOwn(g.hitze, 'ostkai') ? g : umrechnen(g)), haeuser: { liste: [] } };
     this._wohnung = g.version ? 'zuhause_1' : wohnung;
     this.name = spielername(name);
     this.saat = String(saat ?? '');
+    // Gras und LSD neben Schnee: noch nicht fertig, deshalb nirgends angeboten.
+    this.dreiWaren = dreiWaren === true || g.dreiWaren === true;
     this.zufall = zufall;
     this.jetzt = jetzt;
     this.neu = !g.version;
@@ -94,6 +97,8 @@ export class Imperium {
       geld: geld('geld', this.neu ? START.geld : 0), ware: ganz(k.ware, 0, 1e6, 0), bank: geld('bank', this.neu ? START.bank : 0), lagerGeld: geld('lagerGeld'), lagerWare: zahl(k.lagerWare, 0, 1e7, 0),
       fahndung: zahl(k.fahndung, 0, 100, 0), ansehen: zahl(k.ansehen, 0, 100, 10), ruf: zahl(k.ruf, 0, 1e9, 0), tag: ganz(k.tag, 1, 1e6, 1), tageszeit: this.uhr % 1,
     };
+    sortenLaden(this.konto, k.sorten); sortenLaden(this.konto, k.lagerSorten, 'lagerWare');
+    this.konto.zutat = ganz(k.zutat, 0, 1e4, 0);
     this.umsatz = zahl(g.umsatz, 0, 1e13, 0);
     this.kapitel = ganz(g.kapitel, 1, 99, 1);
     this.dabei = g.dabei === true;   // erst wer im Geschäft ist, hört von Banden, Versteigerungen und Schutzgeld
@@ -134,7 +139,7 @@ export class Imperium {
     this.bauten = new Map();
     for (const [id, b] of Object.entries(istObjekt(g.bauten) ? g.bauten : {})) {
       if (!platzDaten(id) || !istObjekt(b) || typeof b.art !== 'string' || !Object.hasOwn(BAUTEN, b.art) || (b.art === 'landebahn') !== (id === PLATZ_FLUG)) continue;
-      this.bauten.set(id, { art: b.art, stufe: ganz(b.stufe, 1, 3, 1), besitzer: b.besitzer === 'ich' || this.istBande(b.besitzer) ? b.besitzer : spielername(b.besitzer), schaden: zahl(b.schaden, 0, 1, 0), fertigIn: zahl(b.fertigIn, 0, 200, 0), ...(b.produktion === true && { produktion: true }) });
+      this.bauten.set(id, { art: b.art, stufe: ganz(b.stufe, 1, 3, 1), besitzer: b.besitzer === 'ich' || this.istBande(b.besitzer) ? b.besitzer : spielername(b.besitzer), schaden: zahl(b.schaden, 0, 1, 0), fertigIn: zahl(b.fertigIn, 0, 200, 0), ...(b.art === 'labor' && { vorrat: zahl(b.vorrat, 0, 8, 0), fertig: zahl(b.fertig, 0, 1, 0) }), ...(b.produktion === true && { produktion: true }) });
     }
     this.wohnen = new Haeuser(this, istObjekt(g.haeuser) ? g.haeuser : null, this._wohnung);
     const i = istObjekt(g.ich) ? g.ich : {}, karte = typeof i.karte === 'string' && Object.hasOwn(KARTEN, i.karte) ? i.karte : 'stadt', v = karte === 'stadt' ? this.#vorDerTuer() : startpunkt(karte, this.name);
@@ -170,7 +175,8 @@ export class Imperium {
     const liste = (Array.isArray(g.leute) ? g.leute : []).filter((r) => istObjekt(r) && EIGENE.includes(r.art)).slice(0, 60);
     for (const r of liste) {
       const maxLeben = zahl(r.maxLeben, 50, 250, 100);
-      this.#aufstellen(r, { besitzer: 'ich', maxLeben, leben: zahl(r.leben, 1, maxLeben, maxLeben), waffe: typeof r.waffe === 'string' && Object.hasOwn(WAFFEN, r.waffe) ? r.waffe : 'keine', ware: ganz(r.ware, 0, 5000, 0), geld: zahl(r.geld, 0, 1e9, 0), stimmung: zahl(r.stimmung, 0, 100, 60), forderung: ganz(r.forderung, 0, 1000, 0), vorarbeiter: r.vorarbeiter === true && r.art === 'laeufer', vorab: zahl(r.vorab, 0, 1e6, 0), ...(r.mitwisser === true && { mitwisser: true }), ...(r.frei && { frei: ganz(r.frei, 0, 1e6, 0) }), ...(istObjekt(r.kiste) && { kiste: Object.fromEntries(['messer', 'pistole', 'mp'].map((w) => [w, ganz(r.kiste[w], 0, 99, 0)])) }) });
+      const f = this.#aufstellen(r, { besitzer: 'ich', maxLeben, leben: zahl(r.leben, 1, maxLeben, maxLeben), waffe: typeof r.waffe === 'string' && Object.hasOwn(WAFFEN, r.waffe) ? r.waffe : 'keine', ware: ganz(r.ware, 0, 5000, 0), geld: zahl(r.geld, 0, 1e9, 0), stimmung: zahl(r.stimmung, 0, 100, 60), forderung: ganz(r.forderung, 0, 1000, 0), vorarbeiter: r.vorarbeiter === true && r.art === 'laeufer', vorab: zahl(r.vorab, 0, 1e6, 0), ...(r.mitwisser === true && { mitwisser: true }), ...(r.frei && { frei: ganz(r.frei, 0, 1e6, 0) }), ...(istObjekt(r.kiste) && { kiste: Object.fromEntries(['messer', 'pistole', 'mp'].map((w) => [w, ganz(r.kiste[w], 0, 99, 0)])) }) });
+      sortenLaden(f, r.sorten);
     }
     for (const r of (Array.isArray(g.quellen) ? g.quellen : []).filter(istObjekt).slice(0, 12)) {
       const f = this.#aufstellen({ ...r, art: 'passant' }, { auftrag: { typ: 'bummeln' }, haushalt: r.id }), p = { x: f.x, y: f.y };
@@ -397,9 +403,9 @@ export class Imperium {
   alsFigur(f, tun) {
     const { ich, konto } = this;
     if (f === ich) return tun();
-    const { geld, ware } = konto;
-    this.ich = f; konto.geld = f.geld; konto.ware = f.ware;
-    try { return tun(); } finally { f.geld = rund(konto.geld, 2); f.ware = konto.ware; this.ich = ich; konto.geld = geld; konto.ware = ware; }
+    const { geld, ware, sorten } = konto;
+    this.ich = f; konto.geld = f.geld; konto.ware = f.ware; konto.sorten = f.sorten;
+    try { return tun(); } finally { f.geld = rund(konto.geld, 2); f.ware = konto.ware; f.sorten = konto.sorten; this.ich = ich; konto.geld = geld; konto.ware = ware; konto.sorten = sorten; }
   }
 
   fahndungPlus(n) { this.konto.fahndung = klemme(this.konto.fahndung + (n > 0 ? n * (1 - 0.4 * this.konto.ansehen / 100) * (1 - this.gunst.politik * 0.06) : zahl(n, -100, 0, 0)), 0, 100); }
@@ -512,7 +518,7 @@ export class Imperium {
     const auftrag = (a) => { const { nachrichten, vorher, pauseBis, geschafft, ...rest } = a; return rest; };
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
-      version: 2, partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
+      version: 2, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
       filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug }, lieferung: runden(this.lieferung),
       klub: runden(this.klub), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
       exklusiv: this.exklusiv && this.exklusiv.bis > zeit ? { viertel: this.exklusiv.viertel, rest: bis(this.exklusiv.bis), faktor: this.exklusiv.faktor } : null,
@@ -520,7 +526,7 @@ export class Imperium {
       gebiete: Object.fromEntries([...this.gebiete].map(([id, g]) => [id, { b: g.besitzer, e: rund(g.einfluss, 1), a: rund(g.anteil, 1) }])), hitze: Object.fromEntries([...this.hitze].map(([id, h]) => [id, [rund(h, 1), stufe(this, id)]])),
       reviere: Object.fromEntries([...this.reviere].map(([id, r]) => [id, { mal: r.mal, bis: bis(r.bis), streng: bis(r.streng) }])), bauten: Object.fromEntries([...this.bauten].map(([id, b]) => [id, runden(b)])),
       ich: { karte: ich.karte, x: rund(ich.x), y: rund(ich.y), leben: Math.max(1, rund(ich.leben)), waffe: ich.waffe, aussehen: ich.aussehen, kampf: ich.werte.kampf, verkauf: ich.werte.verkauf },
-      leute: eigene.map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y), leben: Math.max(1, rund(f.leben)), maxLeben: f.maxLeben, waffe: f.waffe, ware: Math.floor(f.ware), geld: rund(f.geld, 2), stimmung: rund(f.stimmung), ...(f.forderung && { forderung: f.forderung }), ...(f.vorab > 0 && { vorab: f.vorab }), ...(f.vorarbeiter && { vorarbeiter: true }), ...(f.kiste && { kiste: f.kiste }), ...(f.mitwisser && { mitwisser: true }), ...(f.frei && { frei: f.frei }), auftrag: auftrag(f.auftrag) })),
+      leute: eigene.map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y), leben: Math.max(1, rund(f.leben)), maxLeben: f.maxLeben, waffe: f.waffe, ware: Math.floor(f.ware), ...(f.sorten && { sorten: f.sorten }), geld: rund(f.geld, 2), stimmung: rund(f.stimmung), ...(f.forderung && { forderung: f.forderung }), ...(f.vorab > 0 && { vorab: f.vorab }), ...(f.vorarbeiter && { vorarbeiter: true }), ...(f.kiste && { kiste: f.kiste }), ...(f.mitwisser && { mitwisser: true }), ...(f.frei && { frei: f.frei }), auftrag: auftrag(f.auftrag) })),
       quellen: [...this.figuren.values()].filter((f) => f.art === 'passant' && this.spitzel.informanten?.has(f.id)).map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y) })),
       haft: this.haft, auftraege: { fertig: [...this.erledigt], vorlagen: this.vorlagen, endlos: this.endlos, zaehler: this.auftragZaehler },
       logistik: this.logistik.stand(), markt: this.markt.stand(), fahren: this.fahren.stand(), finanzen: this.finanzen.stand(), rivalen: this.rivalen.stand(), spitzel: this.spitzel.stand(), kreise: this.kreise.stand(), bewohner: this.bewohner.stand(),

@@ -1,7 +1,8 @@
 // Gebäude, sauberes Geld, Waschen, Ansehen.
 import { KARTEN } from '../stadt/welt.js';
-import { BAUTEN, EILVERLUST, HEISS_AB, KLUB, LAGE, PLATZ_FLUG, STUFE_PREIS, STUFE_WIRKUNG, WASCHVERLUST, dollar, ganz, klemme, rund } from './werte.js';
-import { viertelDaten } from './figuren.js';
+import { BAUTEN, EILVERLUST, HEISS_AB, KLUB, LAGE, PLATZ_FLUG, STUFE_PREIS, STUFE_WIRKUNG, WASCHVERLUST, abstand, dollar, ganz, klemme, lebt, rund, zahl } from './werte.js';
+import { geben } from '../handel/waren.js';
+import { viertelDaten, vorPlatz } from './figuren.js';
 
 const ja = (text = '', mehr) => ({ ok: true, text, ...mehr });
 const nein = (text, mehr) => ({ ok: false, text, ...mehr });
@@ -24,7 +25,7 @@ const preisFuer = (s, art, id, stufe) => Math.round((BAUTEN[art].preis * lage(id
 const zuTeuer = (s, preis) => (s.konto.bank < preis ? nein(`Kostet ${dollar(preis)} von der Bank.`, { preis, zahlart: 'bank' }) : null);
 
 export function bauen(s, d, test) {
-  const p = PLAETZE.get(d.platz), a = typeof d.art === 'string' && Object.hasOwn(BAUTEN, d.art) ? BAUTEN[d.art] : null;
+  const p = PLAETZE.get(d.platz), a = typeof d.art === 'string' && Object.hasOwn(BAUTEN, d.art) && (d.art !== 'labor' || s.dreiWaren) ? BAUTEN[d.art] : null;
   if (!p || !a) return nein('Das kann man hier nicht bauen.');
   if ((d.art === 'landebahn') !== (d.platz === PLATZ_FLUG)) return nein(d.platz === PLATZ_FLUG ? 'Hier passt nur eine Landebahn hin.' : 'Eine Landebahn braucht das große Feld im Umland.');
   if (s.bauten.has(d.platz)) return nein('Hier steht schon etwas.');
@@ -87,6 +88,7 @@ export function waschgrenze(s) {
   let n = s.klub.stufe ? KLUB[s.klub.stufe - 1].waesche : 0;
   for (const [id, b] of eigeneBauten(s)) if (fertig(b) && b.schaden < 0.25) n += BAUTEN[b.art].waesche * lage(id) * STUFE_WIRKUNG[b.stufe - 1];
   // Belieferte Wirte buchen ein wenig über ihre Kasse, ehe man etwas Eigenes hat.
+  if (s.schichten >= 3) n += 100;   // im Laden kennt man dich, ein paar Scheine mehr in der Kasse fallen nicht auf
   n += 80 * Math.min(3, [...(s.bewohner?.wirte?.lokale.values() ?? [])].filter((l) => l.vertrag).length);
   return Math.round(n);
 }
@@ -94,7 +96,7 @@ export function waschgrenze(s) {
 /** `eilig` geht über die Tagesgrenze hinaus, kostet mehr und fällt auf. */
 export function waschen(s, d, test) {
   const eilig = d.eilig === true, bar = Math.floor(s.konto.geld + s.konto.lagerGeld), rest = Math.max(0, waschgrenze(s) - s.gewaschenHeute);
-  if (!eilig && rest < 1) return nein(waschgrenze(s) ? 'Für heute ist die Grenze erreicht.' : 'Dafür brauchst du einen Laden, ein Hotel, den Klub oder einen Wirt als festen Kunden.');
+  if (!eilig && rest < 1) return nein(waschgrenze(s) ? 'Für heute ist die Grenze erreicht.' : 'Dafür brauchst du einen Laden, ein Hotel, den Klub, einen Wirt als festen Kunden oder drei Schichten im Laden.');
   const betrag = Math.min(ganz(d.betrag, 0, 1e9, 0), bar, eilig ? Math.max(5000, waschgrenze(s)) : rest);
   if (betrag < 1) return nein('Dafür fehlt Bargeld.');
   if (test) return ja('', { betrag });
@@ -114,6 +116,21 @@ function gewaschen(s, betrag, verlust) {
   s.zaehlen('gewaschen', betrag);
 }
 
+/** Labor in der Stadt: verbraucht Nachschub und legt LSD ins eigene Lager, sonst nach Hause. Mit Arbeitern geht es schneller. */
+const LABOR_TAG = 24, JE_ZUTAT = 8;
+function laborSekunde(s, id, b, wirkung) {
+  const { konto } = s, leute = s.listen.eigene.filter((f) => f.art === 'arbeiter' && lebt(f) && f.auftrag.platz === id && f.karte === 'stadt' && abstand(f, vorPlatz(id)) < 200).length;
+  if (!(b.vorrat > 0)) { if (!(konto.zutat >= 1)) return; konto.zutat--; b.vorrat = JE_ZUTAT; }
+  const n = Math.min(b.vorrat, ((LABOR_TAG * wirkung) / s.tagDauer) * (1 + 0.5 * Math.min(3, leute)));
+  b.vorrat = rund(b.vorrat - n, 4); b.fertig = rund((b.fertig ?? 0) + n, 4);
+  const ganze = Math.floor(b.fertig + 1e-6);
+  if (ganze < 1) return;
+  b.fertig = rund(Math.max(0, b.fertig - ganze), 4);
+  const rein = Math.min(ganze, zahl(s.logistik.einlagern?.(id, ganze, 'lsd'), 0, ganze, 0));
+  if (rein < ganze) geben(konto, { lsd: ganze - rein }, 'lagerWare');
+  s.hitzePlus(PLAETZE.get(id).viertel, 0.05 * ganze);
+}
+
 /** Einmal pro Sekunde: bauen, Einnahmen, automatisch waschen, Ansehen, auffälliges Bargeld. */
 export function bautenSekunde(s) {
   const { konto } = s;
@@ -127,6 +144,7 @@ export function bautenSekunde(s) {
     if (b.besitzer !== 'ich') continue;
     const a = BAUTEN[b.art], wirkung = STUFE_WIRKUNG[b.stufe - 1];
     if (b.schaden >= 0.25) continue;
+    if (b.art === 'labor') laborSekunde(s, id, b, wirkung);
     ansehen += a.ansehen * wirkung;
     const h = s.hitze.get(PLAETZE.get(id).viertel) ?? 0;
     einnahme += (a.einnahme * lage(id) * wirkung * (1 - h / 400)) / s.tagDauer;
@@ -147,7 +165,7 @@ export function bautenSekunde(s) {
 export function moeglichBau(s, id, dazu) {
   const b = s.bauten.get(id);
   if (!b) {
-    for (const [art, a] of Object.entries(BAUTEN)) if ((art === 'landebahn') === (id === PLATZ_FLUG)) dazu('bauen', { platz: id, art }, `${a.name} bauen`);
+    for (const [art, a] of Object.entries(BAUTEN)) if ((art === 'landebahn') === (id === PLATZ_FLUG) && (art !== 'labor' || s.dreiWaren)) dazu('bauen', { platz: id, art }, `${a.name} bauen`);
     return;
   }
   if (b.besitzer !== 'ich') return;

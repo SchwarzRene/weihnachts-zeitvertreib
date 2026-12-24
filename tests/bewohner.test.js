@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KARTEN, blockiert } from '../spiel/stadt/welt.js';
-import { ALLE_AUSSEHEN } from '../spiel/regeln/figuren.js';
+import { KARTEN, blockiert, weg } from '../spiel/stadt/welt.js';
+import { ZEBRA, aufStrasse, querungen } from '../spiel/stadt/fussweg.js';
+import { ALLE_AUSSEHEN, neuerKopf } from '../spiel/regeln/figuren.js';
 import { LOKALE, stadtlokale } from '../spiel/stadt/wirte.js';
 import { ANZAHL, Bewohner, TAGLAENGE, gueltigesAussehen, stadtuhr } from '../spiel/stadt/bewohner.js';
 
@@ -156,6 +157,122 @@ test('Schüsse: Entfernung, Dämpfer, Klub, Furcht, ein Anruf je Vorfall', () =>
   assert.deepEqual(s.bewohner.hoeren(NaN, 0, 1).zeugen, []);
 });
 
+test('Schüsse in der großen Stadt: Anrufe je Gegend, höchstens 12 Zeugen, unter 2 ms', () => {
+  const { orte, tueren, viertel } = KARTEN.stadt, haeuser = (v) => tueren.filter((t) => t.viertel === v && t.wohnungen), ort = (...n) => n.map((id) => orte[id]), dauer = [];
+  const quote = (wo, stunde, schuesse = 0, laut = 1, mehr = {}) => {
+    const N = 60;
+    let n = 0;
+    for (let k = 0; k < N; k++) {
+      const s = welt({ saat: `q${k % 30}`, stunde }), o = wo[k % wo.length], zahl = schuesse || 3 + (k % 3);
+      Object.assign(s, { zufall: zufall(k * 77 + 5), gebiete: new Map(viertel.map((v) => [v.id, { besitzer: v.rivale }])) }, mehr);
+      Object.assign(s.ich, { x: o.x + 30, y: o.y + 60 });
+      s.weiter(0.5);
+      let zeugen = 0, anrufe = 0;
+      for (let i = 0; i < zahl; i++) {
+        const t0 = performance.now(), r = s.bewohner.hoeren(s.ich.x, s.ich.y, laut);
+        dauer.push(performance.now() - t0);
+        zeugen += r.zeugen.length;
+        if (r.anruf) { anrufe++; const nach = i * 1.2 + r.anruf.in; assert.ok(nach >= 4 && nach <= 12, `Anruf nach ${nach} s`); assert.ok(s.bewohner.nummer(r.anruf.wer) >= 0); }
+        s.weiter(1.2, 0.1);
+      }
+      assert.ok(zeugen <= 12 && anrufe <= 1);
+      n += anrufe;
+    }
+    return n / N;
+  };
+  const mitte = ort('rathaus', 'boerse', 'waffen'), zwischen = (name, x, von, bis) => assert.ok(x >= von && x <= bis, `${name}: ${Math.round(x * 100)} %`);
+  const tag = quote(mitte, 12);
+  zwischen('Innenstadt am Tag', tag, 0.9, 1);
+  zwischen('Siedlung bei Nacht', quote(haeuser('siedlung'), 22.5), 0.65, 0.9);
+  zwischen('Altstadt bei Nacht', quote(haeuser('altstadt'), 22.5), 0.65, 0.9);
+  zwischen('Armes Bandenviertel', (quote(haeuser('barrio'), 14) + quote(haeuser('torres'), 23)) / 2, 0.3, 0.55);
+  zwischen('Wald, Sumpf und Klippen', quote(ort('wald', 'sumpf', 'klippen'), 14), 0, 0.1);
+  zwischen('Ein einzelner Schuss', quote(mitte, 12, 1), 0.3, tag - 0.15);
+  zwischen('Schalldämpfer', quote(mitte, 12, 0, 0.2), 0, 0.35);
+  zwischen('Wer gefürchtet ist', quote(mitte, 12, 0, 1, { kreise: { leumund: { furcht: 95 } }, konto: { ansehen: 90 } }), 0.1, 0.7);
+  dauer.sort((a, b) => a - b);
+  assert.ok(dauer[Math.floor(dauer.length * 0.95)] < 2, `${dauer[Math.floor(dauer.length * 0.95)].toFixed(2)} ms je Schuss`);
+});
+
+test('Nach Schüssen reagieren alle Sichtbaren, die Straße ist eine Minute leer und füllt sich dann wieder', () => {
+  const s = welt({ stunde: 12, wochentag: 2 }).zu('waffen').weiter(3), b = s.bewohner, { x, y } = s.ich, im = (r) => [...s.figuren.values()].filter((f) => f.art === 'passant' && Math.hypot(f.x - x, f.y - y) < r);
+  // Auch eine Figur, die kein Bewohner ist, erschrickt
+  s.figuren.set('n1', { id: 'n1', art: 'passant', karte: 'stadt', x: x + 200, y, animation: 'gehen', besitzer: null, werte: {}, k: { pfad: [], ziel: { x, y } } });
+  const nahe = im(700), vorher = im(500).length, r = b.hoeren(x, y, 1);
+  assert.ok(nahe.length > 10 && r.panik === nahe.length, `${r.panik} von ${nahe.length}`);
+  assert.ok(nahe.every((f) => f.k.angstBis > s.zeit + 40));
+  const art = (n) => nahe.filter((f) => f.k.panik === n).length;
+  assert.ok(art('rennt') > nahe.length / 2 && art('rennt') < nahe.length, 'die meisten rennen, nicht alle');
+  s.figuren.delete('n1');
+  for (let i = 0; i < 3; i++) { s.weiter(1.2); b.hoeren(x, y, 1); }
+  s.weiter(12);
+  assert.ok(im(500).length <= vorher * 0.2, `${im(500).length} von ${vorher} noch da`);
+  s.weiter(25);
+  assert.ok(im(500).length <= vorher * 0.2, `${im(500).length} zu früh zurück`);
+  s.weiter(60);
+  assert.ok(im(500).length > vorher * 0.25, `${im(500).length} von ${vorher} wieder da`);
+});
+
+test('Über die Straße: kurz oder am Zebrastreifen, am Bordstein warten, nicht durch Autos', () => {
+  const { tueren, linien } = KARTEN.stadt, w = zufall(4), laengen = [];
+  assert.ok(ZEBRA.length > 100);
+  for (let n = 0; n < 500;) {
+    const a = tueren[Math.floor(w() * tueren.length)], b = tueren[Math.floor(w() * tueren.length)], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (d < 150 || d > 900) continue;
+    n++;
+    let v = a, l = 0;
+    for (const p of querungen(a, weg('stadt', a, b))) {
+      const m = Math.ceil(Math.hypot(p.x - v.x, p.y - v.y) / 6) || 1;
+      for (let i = 0; i < m; i++) if (aufStrasse({ x: v.x + ((p.x - v.x) * i) / m, y: v.y + ((p.y - v.y) * i) / m })) l += Math.hypot(p.x - v.x, p.y - v.y) / m; else if (l) { laengen.push(l); l = 0; }
+      v = p;
+    }
+  }
+  laengen.sort((a, b) => a - b);
+  assert.ok(laengen[Math.floor(laengen.length * 0.8)] < 175, `80 % der Querungen unter ${Math.round(laengen[Math.floor(laengen.length * 0.8)])} px`);
+
+  // Ein Zebrastreifen, ein Wagen: warten, dann hinüber
+  const s = welt({ stunde: 12, wochentag: 2 }), b = s.bewohner, z = ZEBRA.find((q) => linien.some((l) => l.strasse === 'haupt' && l.punkte.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < 5))), l = Math.hypot(z.b.x - z.a.x, z.b.y - z.a.y), ux = (z.b.x - z.a.x) / l, uy = (z.b.y - z.a.y) / l;
+  const wagen = { art: 'personenwagen', x: z.x - uy * 400, y: z.y + ux * 400, hx: uy, hy: -ux, tempo: 200 }, f = { id: 'n1', art: 'passant', karte: 'stadt', x: z.a.x - ux * 2, y: z.a.y - uy * 2, animation: 'stehen', werte: {}, k: neuerKopf(s) };
+  const lauf = (sek, ziel) => { let quert = false, da = false, naechste = Infinity; for (let t = 0; t < sek && !da; t += 0.05) { s.zeit += 0.05; s.wegBudget = 1; wagen.x += wagen.hx * wagen.tempo * 0.05; wagen.y += wagen.hy * wagen.tempo * 0.05; b.verkehr.auffrischen(s); da = b.laufen(f, 0.05, ziel, 66); quert ||= f.k.quert; naechste = Math.min(naechste, Math.hypot(wagen.x - f.x, wagen.y - f.y)); assert.ok(!b.verkehr.auto(f.x, f.y), 'im Auto'); } return { quert, da, naechste }; };
+  s.logistik = { fahrzeuge: new Map([['f1', wagen]]) };
+  lauf(1.5, z.b);
+  assert.ok(!aufStrasse(f) && f.k.quert === true, 'wartet am Bordstein und will hinüber');
+  const r = lauf(20, z.b);
+  assert.ok(r.da && r.naechste > 25, `kommt hinüber, Wagen ${Math.round(r.naechste)} px entfernt`);
+  // Hält er, geht man gleich los und um ihn herum
+  Object.assign(wagen, { x: z.x, y: z.y, tempo: 0 });
+  assert.ok(lauf(12, { ...z.a }).da, 'um das stehende Auto herum');
+  // In Panik wird nicht gewartet
+  Object.assign(wagen, { x: z.x - uy * 700, y: z.y + ux * 700, tempo: 200 });
+  f.k.panikBis = s.zeit + 9; f.k.pfad.length = 0;
+  lauf(1, z.b);
+  assert.ok(aufStrasse(f), 'rennt sofort los');
+});
+
+test('Angesprochene bleiben stehen und gehen dann weiter, Gesten bleiben erhalten', () => {
+  const s = welt({ stunde: 12, wochentag: 2 }).weiter(3), da = () => [...s.figuren.values()].filter((f) => f.nr !== undefined && !f.drinnen && !f.verletzt), alle = da().filter((f) => f.animation === 'gehen' && !aufStrasse(f)).slice(0, 8);
+  assert.ok(alle.length > 3);
+  const orte = alle.map((f) => { f.k.gespraechBis = s.zeit + 20; return { x: f.x, y: f.y }; });
+  let nickt = 0;
+  for (let i = 0; i < 18; i++) { s.weiter(1); if (alle.some((f) => f.k.geste?.art === 'ja' && f.k.geste.bis > s.zeit)) nickt++; }
+  alle.forEach((f, i) => { assert.ok(s.figuren.get(f.id) === f, 'bleibt in der Stadt'); assert.ok(Math.hypot(f.x - orte[i].x, f.y - orte[i].y) < 1 && f.animation === 'stehen'); });
+  assert.ok(nickt > 0, 'eine kleine Geste zwischendurch');
+  const nein = alle[0], geste = { art: 'nein', bis: s.zeit + 2 };
+  for (const f of alle) f.k.gespraechBis = 0;
+  nein.k.geste = geste;
+  s.weiter(1.5);
+  assert.equal(nein.k.geste, geste); assert.equal(nein.animation, 'stehen');
+  s.weiter(25);
+  assert.ok(alle.every((f, i) => s.figuren.get(f.id) !== f || Math.hypot(f.x - orte[i].x, f.y - orte[i].y) > 20), 'danach geht es weiter');
+  // Ein Schuss geht vor
+  const g = da().find((f) => Math.hypot(f.x - s.ich.x, f.y - s.ich.y) < 600);
+  g.k.gespraechBis = s.zeit + 30;
+  s.bewohner.hoeren(s.ich.x, s.ich.y, 1);
+  const vor = { x: g.x, y: g.y };
+  s.weiter(9);
+  assert.ok(Math.hypot(g.x - vor.x, g.y - vor.y) > 100, 'in Panik hört das Gespräch auf');
+});
+
 test('Anheuern: im ganzen Raum weg, bei Streit gewinnt der Schnellere, später zieht jemand Neues ein', () => {
   const a = welt({ name: 'Anna' }), b = welt({ name: 'Bert' }), i = 77;
   const fa = eigen(a, a.bewohner, i);
@@ -282,6 +399,55 @@ test('Leute und Laster liefern: Ware hin, Geld zurück, in ihren eigenen Taschen
   assert.equal(w.geld, 40);
   assert.ok(l.bestand <= l.ort.platz && w.menge > 0);
   assert.deepEqual(b.wirte.anliefern('klub', 5), { menge: 0, geld: 0 }, 'ohne Absprache nichts');
+});
+
+test('Drei Waren: jedes Lokal will seine Sorte, alte Absprachen bleiben bei Schnee', () => {
+  const eine = welt().bewohner.wirte;
+  assert.ok(LOKALE.every((l) => eine.wunsch(l.id) === 'schnee'), 'ohne drei Waren immer Schnee');
+  const s = welt({ stunde: 13, wochentag: 4 });
+  s.dreiWaren = true;
+  const b = s.bewohner = new Bewohner(s), w = b.wirte, wunsch = LOKALE.map((l) => w.wunsch(l.id));
+  assert.equal(new Set(wunsch).size, 3);
+  assert.ok(LOKALE.every((l) => l.klasse !== 'nobel' || w.wunsch(l.id) === 'schnee'));
+  assert.deepEqual(new Bewohner(s).wirte.lokale.size && LOKALE.map((l) => new Bewohner(s).wirte.wunsch(l.id)).slice(0, 5), wunsch.slice(0, 5), 'überall gleich');
+  const l = [...w.lokale.values()].find((x) => x.sorte === 'gras' && x.will);
+  Object.assign(l, { wer: 'ich', vertrag: { menge: 3, preis: 10, holt: false, tag: b.uhr.tag } });
+  assert.deepEqual(w.anliefern(l.id, 9, { schnee: 7, gras: 2, lsd: 0 }), { menge: 2, geld: 0, mix: { gras: 2 } });
+  assert.equal(w.anliefern(l.id, 9, { schnee: 9 }).menge, 0);
+  s.zu(l.id); s.nahe = () => true;
+  Object.assign(s.konto, { ware: 5, sorten: undefined });
+  assert.match(b.befehl('beliefern', { ort: l.id, menge: 1 }).text, /Gras/);
+  Object.assign(s.konto, { ware: 5, sorten: { gras: 1 } });
+  assert.equal(b.befehl('beliefern', { ort: l.id, menge: 3 }).menge, 1);
+  assert.equal(s.konto.ware, 4);
+  const stand = JSON.parse(JSON.stringify(b.stand()));
+  assert.equal(new Bewohner(s, stand).wirte.wunsch(l.id), 'gras');
+  JSON.stringify(stand, (k, v) => { if (k === l.id) v.length = 21; return v; });
+  assert.equal(new Bewohner(s, stand).wirte.wunsch(l.id), 'schnee', 'Absprache aus einem alten Spielstand');
+  assert.ok(b.befehl('wirtKuendigen', { ort: l.id }).ok);
+  assert.equal(s.konto.lagerSorten.gras, 3);
+});
+
+test('Wer stirbt, bleibt weg: für alle, nach dem Laden, auch wenn er schon am Boden lag', () => {
+  const s = welt({ stunde: 12, wochentag: 2 }).weiter(3), b = s.bewohner, f = [...s.figuren.values()].find((q) => q.nr !== undefined && b.angehoerige(q.id).length);
+  const familie = b.angehoerige(f.id), { haushalt } = b.person(f.id);
+  assert.ok(familie.length <= 4 && familie.every((x) => x.id !== f.id && x.name && b.person(x.id).haushalt === haushalt));
+  Object.assign(f, { verletzt: true }); f.k.abholung = 0;
+  assert.equal(b.tot(f.id), true);
+  assert.equal(s.figuren.has(f.id), false);
+  s.weiter(5);
+  assert.equal(b.vergeben(f.id), '');
+  assert.deepEqual(b.angehoerige(f.id), familie);
+  assert.equal(b.tot(familie[0].id), true);
+  assert.ok(!b.angehoerige(f.id).some((x) => x.id === familie[0].id));
+  const neu = new Bewohner(s, JSON.parse(JSON.stringify(b.stand())));
+  assert.equal(neu.vergeben(f.id), '', 'nach dem Laden');
+  s.ms += 1.5 * TAGLAENGE * 1000; s.weiter(3);
+  assert.equal(b.vergeben(f.id), '', 'nicht nach einem Tag wieder da wie Verletzte');
+  s.ms += 2 * TAGLAENGE * 1000; s.weiter(3);
+  assert.equal(b.tot(f.id), false, 'dort wohnt jetzt jemand anderes');
+  assert.notEqual(b.person(f.nr).id, f.id);
+  for (const id of ['n5', '', null, undefined, 3, {}]) { assert.equal(b.tot(id), false); assert.deepEqual(b.angehoerige(id), []); }
 });
 
 test('Publikum: nobel will Güte und Ruhe, einfach will es billig, Imbisse kaufen kaum', () => {

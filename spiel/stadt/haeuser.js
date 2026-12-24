@@ -4,6 +4,7 @@ import { KARTEN } from './welt.js';
 import { LAGE, TAG, VERSTECK, abstand, dollar, ganz, istObjekt, lebt, nah, rund, zahl } from '../regeln/werte.js';
 import { freierPunkt, imWagen, viertelDaten } from '../regeln/figuren.js';
 import { auftragSetzen } from '../regeln/handlungen.js';
+import { davon, istSorte, mischung, passen, sortenLaden, umladen } from '../handel/waren.js';
 
 const ja = (text = '', mehr) => ({ ok: true, text, ...mehr });
 const nein = (text, mehr) => ({ ok: false, text, ...mehr });
@@ -42,6 +43,7 @@ export class Haeuser {
         nutzung: typeof z.nutzung === 'string' && Object.hasOwn(NUTZUNG, z.nutzung) ? z.nutzung : null, stufe: ganz(z.stufe, 0, VERSTECK.length - 1, klasse(z.id).stufe), ware: ganz(z.ware, 0, 1e6, 0), geld: zahl(z.geld, 0, 1e9, 0),
         seit: zahl(z.seit, 0, jetzt, jetzt), ...(gemietet && { gemietet: true }), ...(gemietet && z.gekuendigt === true && { gekuendigt: true }),
       }));
+      sortenLaden(this.liste.get(z.id), z.sorten);
     }
     if (typeof g.wohnt === 'string' && this.liste.has(g.wohnt)) this.#einziehen(g.wohnt);
     this.adresse = g.adresse;
@@ -139,7 +141,7 @@ export class Haeuser {
   #verloren(id, h) {
     const { imp } = this;
     if (!h.gemietet) { imp.gutschreiben(h.bezahlt ?? h.preis, 'bank'); imp.melden('Jemand war beim Hauskauf schneller. Dein Geld ist zurück.', 'info'); }
-    imp.konto.lagerWare += h.ware; imp.konto.lagerGeld = rund(imp.konto.lagerGeld + h.geld, 2);
+    umladen(h, imp.konto, h.ware, { nachFeld: 'lagerWare' }); imp.konto.lagerGeld = rund(imp.konto.lagerGeld + h.geld, 2);
     if (id !== this.wohnt) return;
     this.#ausweichen();
     if (this.fest) this.#melden(this.wohnt);
@@ -153,6 +155,8 @@ export class Haeuser {
     return Math.round((klasse(id).preis * (LAGE[viertelDaten(v)?.wohlstand] ?? 1) * (0.9 + (streu(id) % 21) / 100) * (1 - zahl(this.imp.hitze?.get(v), 0, 100, 0) / 250)) / 100) * 100;
   }
   frei(id) { const h = this.liste.get(id), k = klasse(id); return { ware: k.ware - h.ware, geld: k.geld - h.geld }; }
+  /** Wie viele Pakete einer Sorte oder Mischung noch hineingehen. */
+  passt(id, was) { return passen(this.liste.get(id), klasse(id).ware, was); }
   #mit(nutzung) { return this.eigene().filter(([, h]) => h.nutzung === nutzung); }
   get betten() { return this.#mit('leute').reduce((n, [id]) => n + klasse(id).leute, 0); }
   get wert() { return this.eigene().reduce((n, [, h]) => n + (h.gemietet ? 0 : h.preis) + h.geld, 0); }
@@ -237,10 +241,11 @@ export class Haeuser {
     if (!h || h.zuhause) return nein('Hier lagert nichts von dir.');
     if (!this.#da(d.haus)) return nein('Dafür musst du hingehen.');
     const grenze = (n, tasche, frei, da) => { n = Math.trunc(zahl(n, -1e9, 1e9, 0)); return n > 0 ? Math.max(0, Math.min(n, Math.floor(tasche), h.nutzung === 'versteck' ? Math.floor(frei) : 0)) : -Math.max(0, Math.min(-n, Math.floor(da))); };
-    const ware = grenze(d.ware, konto.ware, k.ware - h.ware, Math.min(h.ware, Math.max(0, maxWare - konto.ware))), geld = grenze(d.geld, konto.geld, k.geld - h.geld, h.geld);
+    const sorte = istSorte(d.sorte) ? d.sorte : null, ware = grenze(d.ware, davon(konto, sorte), this.passt(d.haus, sorte ?? mischung(konto)), Math.min(davon(h, sorte), passen(konto, maxWare, sorte ?? mischung(h)))), geld = grenze(d.geld, konto.geld, k.geld - h.geld, h.geld);
     if (!ware && !geld) return nein(d.ware > 0 || d.geld > 0 ? 'Mehr passt hier nicht rein.' : 'Nichts, was du mitnehmen kannst.');
     if (test) return ja();
-    konto.ware -= ware; h.ware += ware; konto.geld = rund(konto.geld - geld, 2); h.geld = rund(h.geld + geld, 2);
+    if (ware > 0) umladen(konto, h, ware, { sorte }); else umladen(h, konto, -ware, { sorte });
+    konto.geld = rund(konto.geld - geld, 2); h.geld = rund(h.geld + geld, 2);
     return ja([geld && dollar(Math.abs(geld)), ware && `${Math.abs(ware)} Pakete`].filter(Boolean).join(' und ') + (ware > 0 || geld > 0 ? ' eingelagert.' : ' mitgenommen.'));
   }
 
@@ -255,14 +260,15 @@ export class Haeuser {
     if (art === 'leute' && !traeger.length) return nein('Gerade ist niemand frei, der tragen kann.');
     if (test) return ja();
     // Alles liegt erst einmal am alten Ort, die Kasse zu Hause fängt neu an.
-    Object.assign(alt, { zuhause: false, name: 'Dein Haus', stufe: imp.versteck, ware: alt.ware + Math.floor(konto.lagerWare), geld: rund(alt.geld + konto.lagerGeld, 2), nutzung: alt.gemietet ? null : 'versteck', ...(alt.gemietet && { gekuendigt: true }) });
-    konto.lagerWare = h.ware; konto.lagerGeld = h.geld;
-    h.ware = h.geld = 0;
+    Object.assign(alt, { zuhause: false, name: 'Dein Haus', stufe: imp.versteck, geld: rund(alt.geld + konto.lagerGeld, 2), nutzung: alt.gemietet ? null : 'versteck', ...(alt.gemietet && { gekuendigt: true }) });
+    umladen(konto, alt, Math.floor(konto.lagerWare), { feld: 'lagerWare' });
+    umladen(h, konto, h.ware, { nachFeld: 'lagerWare' }); konto.lagerGeld = h.geld;
+    h.geld = 0;
     this.#einziehen(d.haus);
     imp.versteck = h.stufe;
     if (auto) {
-      const r = auto.kofferraum, n = Math.max(0, Math.min(alt.ware, imp.fahren.stauraum(auto) - r.ware)), geld = Math.floor(alt.geld);
-      r.ware += n; alt.ware -= n; r.geld += geld; alt.geld = 0;
+      const r = auto.kofferraum, n = Math.min(alt.ware, passen(r, imp.fahren.stauraum(auto), mischung(alt))), geld = Math.floor(alt.geld);
+      umladen(alt, r, n); r.geld += geld; alt.geld = 0;
     }
     if (traeger.length) this.#tragen(traeger, altId, alt);
     this.#melden(altId); this.#melden(d.haus);
@@ -293,7 +299,7 @@ export class Haeuser {
     }
     const lagere = (q, text) => dazu('hausLagern', q, text, this.lagern({ haus: id, ...q }, true));
     if (h.nutzung === 'versteck' && (konto.ware >= 1 || konto.geld >= 1)) lagere({ ware: Math.floor(konto.ware), geld: Math.floor(konto.geld) }, 'Alles hier einlagern');
-    if (h.ware >= 1 || h.geld >= 1) lagere({ ware: -Math.max(0, Math.min(Math.floor(h.ware), Math.floor(maxWare - konto.ware))), geld: -Math.floor(h.geld) }, `Mitnehmen (${dollar(Math.floor(h.geld))}, ${Math.floor(h.ware)} Pakete da)`);
+    if (h.ware >= 1 || h.geld >= 1) lagere({ ware: -Math.max(0, Math.min(Math.floor(h.ware), passen(konto, maxWare, mischung(h)))), geld: -Math.floor(h.geld) }, `Mitnehmen (${dollar(Math.floor(h.geld))}, ${Math.floor(h.ware)} Pakete da)`);
     if (h.gemietet) return l;
     for (const [nutzung, name] of Object.entries(NUTZUNG)) if (nutzung !== h.nutzung) dazu('hausNutzen', { nutzung }, name, this.nutzen({ haus: id, nutzung }, true));
     for (const [mitnahme, name] of [['selbst', 'Umziehen, alles ins Auto'], ['leute', 'Umziehen, Leute tragen alles'], ['bleibt', 'Umziehen, alles dort lassen']]) dazu('umziehen', { mitnahme }, name, this.umziehen({ haus: id, mitnahme }, true));
@@ -304,7 +310,7 @@ export class Haeuser {
   stand() {
     return {
       wohnt: this.wohnt, adresse: this.adresse, adresseAb: Math.max(0, Math.round(this.adresseAb - this.imp.zeit)),
-      liste: this.eigene().map(([id, h]) => ({ id, nutzung: h.nutzung, stufe: h.zuhause ? this.imp.versteck : h.stufe, ware: Math.floor(h.ware), geld: rund(h.geld, 2), seit: Math.round(h.seit), ...(h.gemietet && { gemietet: true }), ...(h.gekuendigt && { gekuendigt: true }) })),
+      liste: this.eigene().map(([id, h]) => ({ id, nutzung: h.nutzung, stufe: h.zuhause ? this.imp.versteck : h.stufe, ware: Math.floor(h.ware), ...(h.sorten && { sorten: h.sorten }), geld: rund(h.geld, 2), seit: Math.round(h.seit), ...(h.gemietet && { gemietet: true }), ...(h.gekuendigt && { gekuendigt: true }) })),
     };
   }
 }

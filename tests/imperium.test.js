@@ -1,4 +1,6 @@
 import { einzahl } from '../spiel/regeln/werte.js';
+import { geben, mischung } from '../spiel/handel/waren.js';
+import { bautenSekunde } from '../spiel/regeln/bauten.js';
 import { sichtungenSekunde } from '../spiel/regeln/sichtungen.js';
 import { ortFuer } from '../spiel/regeln/orte.js';
 import { rennenSekunde } from '../spiel/regeln/rennen.js';
@@ -37,7 +39,7 @@ const gut = (r) => { assert.equal(r.ok, true, r.text); return r; };
 
 function gesund(s) {
   const { konto } = s;
-  for (const [n, x] of Object.entries(konto)) assert.ok(Number.isFinite(x) && x >= 0, `konto.${n} = ${x}`);
+  for (const [n, x] of Object.entries(konto)) if (!n.endsWith('orten')) assert.ok(Number.isFinite(x) && x >= 0, `konto.${n} = ${x}`);
   assert.ok(konto.fahndung <= 100 && konto.ansehen <= 100 && Number.isFinite(s.vermoegen));
   for (const [w, n] of Object.entries(s.waffen)) assert.ok(Number.isInteger(n) && n >= 0, `${w} ${n}`);
   for (const [id, h] of s.hitze) assert.ok(h >= 0 && h <= 100, `hitze ${id} ${h}`);
@@ -139,7 +141,7 @@ test('Runde und Vorarbeiter halten den Handel am Laufen', () => {
 
 test('Zahlrunde: der Geldbote zahlt mit dem, was er trägt', () => {
   const s = ruhig(neu(5)), a = jemand(s, 'kaempfer'), b = jemand(s, 'laeufer', { werte: { verkauf: 1, kampf: 1, tempo: 4, loyalitaet: 5 } });
-  s.konto.lagerGeld = 500; a.stimmung = 40; a.auftrag = { typ: 'warten' };
+  s.konto.lagerGeld = 500; s.konto.geld = 0; a.stimmung = 40; a.auftrag = { typ: 'warten' };
   gut(s.befehl('auftrag', { figur: b.id, auftrag: { typ: 'zahlrunde', stationen: [{ figur: a.id, betrag: 120 }], ausKasse: true } }));
   s.weiter(60);
   assert.ok(a.stimmung > 45, `${a.stimmung}`);
@@ -980,6 +982,78 @@ test('Partie: ältere Räume und Spielstände behalten ihre Uhr', () => {
   assert.ok(d.gebietRaus().some((e) => e.id === 'partie'));
 });
 
+test('Ein Dealer mit leeren Taschen bringt das Geld nach Hause und holt sich Ware', () => {
+  const s = ruhig(neu());
+  const v = s.heimviertel, f = jemand(s, 'dealer');
+  Object.assign(f, { x: s.heim.x + 300, y: s.heim.y, ware: 0, geld: 240, auftrag: { typ: 'verkaufen', viertel: v } });
+  s.konto.lagerGeld = 0; s.konto.lagerWare = 60;
+  let da = false;
+  for (let i = 0; i < 20 * 120 && !da; i++) { s.tick(0.05, { dx: 0, dy: 0 }); da = f.ware > 0; }
+  assert.ok(da);
+  assert.equal(s.konto.lagerGeld, 240);
+  assert.equal(f.ware + s.konto.lagerWare, 60);
+});
+
+const drei = (saat = 1) => ruhig(new Imperium({ name: 'Lisa', saat: `drei${saat}`, zufall: zufall(saat), jetzt: () => 1.8e12, dreiWaren: true }));
+
+test('Drei Waren: kaufen, lagern, mitgeben und verkaufen mit Sorte, nichts geht verloren', () => {
+  const s = drei(), je = (x, feld) => { const m = mischung(x, feld); return [m.gras, m.schnee, m.lsd]; };
+  s.konto.geld = 5000; s.konto.ware = 0;
+  zu(s, 'kontakt');
+  gut(s.befehl('wareKaufen', { menge: 6, sorte: 'gras' }));
+  gut(s.befehl('wareKaufen', { menge: 4 }));
+  assert.deepEqual(je(s.konto), [6, 4, 0]);
+  assert.equal(s.befehl('wareKaufen', { menge: 1, sorte: 'lsd' }).ok, false);
+  const p = jemand(s, 'dealer', { ware: 0 });
+  gut(s.befehl('wareGeben', { figur: p.id, menge: 5, sorte: 'gras' }));
+  assert.deepEqual([...je(p), ...je(s.konto)], [5, 0, 0, 1, 4, 0]);
+  Object.assign(s.ich, { x: s.heim.x, y: s.heim.y });
+  gut(s.befehl('lagern', { ware: 3, sorte: 'schnee' }));
+  gut(s.befehl('lagern', { ware: 2 }));
+  assert.deepEqual([...je(s.konto), ...je(s.konto, 'lagerWare')], [0, 0, 0, 1, 4, 0]);
+  gut(s.befehl('entnehmen', { ware: 9, sorte: 'gras' }));
+  assert.deepEqual(je(s.konto), [1, 0, 0]);
+  const b = new Imperium({ name: 'Lisa', stand: JSON.parse(JSON.stringify(s.stand())), saat: 'drei1', jetzt: () => 1.8e12 });
+  assert.equal(b.dreiWaren, true);
+  assert.deepEqual([...je(b.konto), ...je(b.konto, 'lagerWare'), ...je([...b.figuren.values()].find((f) => f.id === p.id))], [1, 0, 0, 0, 4, 0, 5, 0, 0]);
+});
+
+test('Drei Waren: Dealer verkauft, was er hat, jede Sorte hat eigene Kunden und Preise', () => {
+  const s = drei(2), v = s.heimviertel, f = jemand(s, 'dealer', { ware: 0 });
+  Object.assign(f, { x: s.heim.x, y: s.heim.y, auftrag: { typ: 'verkaufen', viertel: v } });
+  geben(f, { gras: 12, schnee: 6 });
+  gut(s.befehl('preisSetzen', { viertel: v, preis: 12, sorte: 'gras' }));
+  assert.notEqual(s.markt.preise.get(v), 12);
+  for (let i = 0; i < 20 * 400; i++) { gesund(s); s.tick(0.05, { dx: 0, dy: 0 }); }
+  const m = mischung(f);
+  assert.ok(m.gras < 12 && m.schnee < 6, JSON.stringify(m));
+  assert.ok(s.markt.sorten.gras.kunden.get(v).ich > 0 && f.geld + s.konto.lagerGeld > 0);
+});
+
+test('Drei Waren: Labor macht aus Nachschub LSD, ohne Nachschub steht es', () => {
+  const s = drei(3), da = () => mischung(s.konto, 'lagerWare').lsd + (s.logistik.vorrat?.('b1', 'lsd') ?? 0);
+  s.bauten.set('b1', { art: 'labor', stufe: 1, besitzer: 'ich', schaden: 0, fertigIn: 0 });
+  for (let i = 0; i < 300; i++) bautenSekunde(s);
+  assert.equal(da(), 0);
+  s.konto.zutat = 1;
+  for (let i = 0; i < s.tagDauer; i++) bautenSekunde(s);
+  assert.equal(da(), 8);
+  assert.equal(s.konto.zutat, 0);
+});
+
+test('Ohne drei Waren ist davon nichts zu sehen', () => {
+  const s = ruhig(neu()), alles = [];
+  s.konto.geld = s.konto.bank = 1e6;
+  for (const o of ['kontakt', 'bahnhof', 'bootssteg', 'versteck']) { zu(s, o); alles.push(...s.moeglich(o)); }
+  alles.push(...s.moeglich('b1'), ...s.moeglich(s.heimviertel));
+  assert.ok(alles.length > 10);
+  for (const m of alles) { assert.doesNotMatch(m.text, /Gras|LSD|Labor/, m.text); assert.notEqual(m.daten.art, 'labor'); }
+  assert.equal(s.markt.lieferanten.has('garten'), false);
+  assert.equal(s.befehl('wareKaufen', { menge: 1, sorte: 'gras' }).ok, false);
+  assert.equal(s.befehl('zutatKaufen', { menge: 1 }).ok, false);
+  assert.ok([...s.markt.felder.values()].every((f) => f.sorte === 'schnee'));
+});
+
 test('Schießen ohne Zielen trifft Banden vorne, nie von selbst die Polizei', async () => {
   const { zielVoraus } = await import('../spiel/regeln/kampf.js');
   const { neueFigur } = await import('../spiel/regeln/figuren.js');
@@ -992,6 +1066,57 @@ test('Schießen ohne Zielen trifft Banden vorne, nie von selbst die Polizei', as
   assert.equal(zielVoraus(s), r);
   ich.richtung = 'links';
   assert.equal(zielVoraus(s), null);
+});
+
+/** Läuft, bis `fertig()` stimmt, höchstens `sek` Sekunden. Liefert, ob jemand dabei dem Zuhause nahe kam. */
+function verfolgen(s, f, fertig, sek = 400) {
+  let daheim = false;
+  for (let i = 0; i < sek * 20 && !fertig(); i++) { gesund(s); s.weiter(0.05); daheim ||= Math.hypot(f.x - s.heim.x, f.y - s.heim.y) < 120; }
+  return daheim;
+}
+
+test('Läufer: mit genug in der Tasche direkt ans Ziel, gekaufte Ware kommt von selbst nach Hause', () => {
+  const s = ruhig(neu(41)), f = jemand(s, 'laeufer', { geld: 0, ware: 0 });
+  Object.assign(f, { x: s.heim.x + 900, y: s.heim.y }); Object.assign(s.ich, { x: f.x + 40, y: f.y });
+  s.konto.geld = 200; s.konto.lagerGeld = 500; s.konto.lagerWare = 0;
+  const r = gut(s.befehl('ausfuehren', { figur: f.id, schritt: { handlung: 'kaufen', was: 'ware', menge: 4, ziel: { ort: 'kontakt' } } }));
+  assert.match(r.text, /von dir und geht direkt los/);
+  assert.ok(f.geld > 0 && s.konto.geld < 200 && Math.abs(f.geld + s.konto.geld - 200) < 0.01);
+  verfolgen(s, f, () => f.ware >= 4);
+  assert.equal(Math.floor(f.ware), 4);
+  assert.equal(s.konto.lagerGeld, 500, 'zu Hause war er nicht');
+  verfolgen(s, f, () => s.konto.lagerWare >= 4);
+  assert.equal(s.konto.lagerWare, 4);
+  assert.ok(f.ware < 1);
+});
+
+test('Läufer: fehlt etwas und niemand steht daneben, holt er es zu Hause und sagt das vorher', () => {
+  const s = ruhig(neu(42)), f = jemand(s, 'laeufer', { geld: 0, ware: 0 });
+  Object.assign(f, { x: s.heim.x + 700, y: s.heim.y }); Object.assign(s.ich, { x: s.heim.x, y: s.heim.y });
+  s.konto.geld = 300; s.konto.lagerGeld = 400;
+  const r = gut(s.befehl('ausfuehren', { figur: f.id, schritt: { handlung: 'kaufen', was: 'ware', menge: 3, ziel: { ort: 'kontakt' } } }));
+  assert.match(r.text, /erst zu Hause/);
+  assert.equal(s.konto.geld, 300);
+  verfolgen(s, f, () => f.ware >= 3);
+  assert.equal(Math.floor(f.ware), 3);
+});
+
+test('Regler: Mengen und Beträge haben Grenze, Vorgabe und Grund, die Liste einer Person wächst nicht', () => {
+  const s = ruhig(neu(43)), f = jemand(s, 'laeufer', { ware: 6 });
+  Object.assign(s.konto, { geld: 180, lagerGeld: 900, ware: 3, lagerWare: 50 });
+  Object.assign(s.ich, { x: s.heim.x, y: s.heim.y });
+  const alle = [...s.moeglich('versteck'), ...s.moeglich('kontakt'), ...s.moeglich(f.id)], mit = alle.filter((m) => m.regler);
+  for (const b of ['entnehmen', 'wareKaufen', 'wareGeben', 'wareNehmen', 'praemie']) assert.ok(mit.some((m) => m.befehl === b), b);
+  for (const { befehl, regler: r } of mit) {
+    assert.ok(r.min <= r.vorgabe && r.vorgabe <= r.max && r.schritt === 1 && ['g', '$'].includes(r.einheit) && r.grund, `${befehl} ${JSON.stringify(r)}`);
+  }
+  const kauf = mit.find((m) => m.befehl === 'wareKaufen').regler;
+  assert.ok(kauf.max <= 20 && kauf.stueckpreis > 0 && kauf.max * kauf.stueckpreis <= 181);
+  assert.equal(s.moeglich(f.id).filter((m) => m.befehl === 'praemie').length, 1);
+  const vorher = s.moeglich(f.id).length;
+  for (let i = 0; i < 5; i++) { s.befehl('praemie', { figur: f.id, betrag: 10 }); s.moeglich(f.id); }
+  assert.ok(s.moeglich(f.id).length <= vorher);
+  assert.ok(alle.length && s.moeglich([...s.figuren.values()].find((g) => g.art === 'passant')?.id).every((m) => m.befehl !== 'verkaufenAn' || !m.schickbar));
 });
 
 test('Zielen: genau trifft oft, daneben nie, Rennen macht ungenau', async () => {

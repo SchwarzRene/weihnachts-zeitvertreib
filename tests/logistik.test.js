@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Logistik, FAHRZEUGE, SICHT, kontrollChance, unfallChance, bahnstrecke, zugLage } from '../spiel/handel/logistik.js';
 import { KARTEN, strassenpunkt } from '../spiel/stadt/welt.js';
+import { ALLE_SORTEN, leer, menge as summe, mischung, raumVon } from '../spiel/handel/waren.js';
 
 const { orte, haltestellen, bruecken, breite, hoehe } = KARTEN.stadt;
 const BEI = { x: orte.versteck.x - 1976, y: orte.versteck.y + 180 };      // eine Straßenecke westlich vom Versteck
@@ -1142,4 +1143,465 @@ test('langer Lauf mit allem: Ware bleibt erhalten, nichts bricht', () => {
   imp.bauten.delete('b8');
   lauf(l, 5);
   erhalten(l);
+});
+
+// ---------- Drei Sorten ----------
+
+const BUNT = { gras: 20, schnee: 12, lsd: 8 };
+const rundeMix = (mix) => Object.fromEntries(ALLE_SORTEN.map((a) => [a, Math.round(mix[a] * 1e3) / 1e3]));
+// Alles, was es im Spiel an Ware gibt, nach Sorten
+function alleSorten(l, ...taschen) {
+  const alles = leer();
+  const dazu = (x, feld) => { const m = mischung(x, feld); for (const a of ALLE_SORTEN) alles[a] += m[a]; };
+  for (const ort of new Set([...l.bestand.keys(), ...l.wartend.keys()])) { const m = l.mischungVon(ort); for (const a of ALLE_SORTEN) alles[a] += m[a]; }
+  for (const f of l.fahrzeuge.values()) if (!f.reise) dazu(f, 'ladung');
+  for (const v of l.verstecke.values()) dazu(v);
+  for (const f of l.fracht) dazu(f, 'menge');
+  for (const t of taschen) dazu(t);
+  return rundeMix(alles);
+}
+// Ohne Zugang darf keine Sorte mehr werden, sonst hätte sich etwas verwandelt.
+function nieMehr(l, ...taschen) {
+  let vorher = alleSorten(l, ...taschen);
+  return () => {
+    const jetzt = alleSorten(l, ...taschen);
+    for (const a of ALLE_SORTEN) assert.ok(jetzt[a] <= vorher[a] + 1e-3, `${a}: ${vorher[a]} -> ${jetzt[a]}`);
+    vorher = jetzt;
+  };
+}
+const ruhig = (l, f) => () => { leereStrassen(l); Object.assign(f, { wagenzustand: 100, muede: 0, ruheBis: Infinity }); };
+
+test('Sorten: Platz zählt nach Raum, entnehmen und einlagern buchen die richtige Mischung', () => {
+  const { imp, l } = mitLaster(101);
+  const platz = l.kapazitaet('b8');
+  assert.equal(l.einlagern('b8', 1000, 'gras'), platz / 2);
+  assert.equal(l.frei('b8'), 0);
+  assert.equal(l.entnehmen('b8', 10, 'gras'), 10);
+  assert.deepEqual([l.frei('b8'), l.frei('b8', 'gras'), l.frei('b8', 'lsd')], [20, 10, 80]);
+  assert.equal(l.anliefern('b8', 1000, 'lsd'), 80);
+  assert.equal(l.entnehmen('b8', 5, 'schnee'), 0);
+  assert.equal(l.bestand.get('b8'), platz / 2 - 10 + 80);
+  assert.deepEqual(l.sorten.get('b8'), { gras: platz / 2 - 10, lsd: 80 });
+  assert.equal(l.vorrat('b8', 'lsd'), 80);
+  const p = { ware: 3 };
+  assert.equal(l.entnehmen('b8', 29, null, p), 29);
+  assert.equal(p.ware, 32);
+  assert.ok(p.sorten.gras > 0 && p.sorten.lsd > 0);
+  assert.equal(l.entnehmen('b8', 4, { gras: 1, lsd: 3 }, p), 4);
+  assert.equal(l.einlagern('b8', 2, 'lsd', p), 2);
+  const vorher = rundeMix(mischung(p));
+  assert.equal(l.einlagern('b8', 5, 'schnee', imp.konto), 0);
+  assert.equal(l.einlagern('b8', 1e6, null, p) + p.ware, summe(vorher));
+  assert.ok(raumVon(l.mischungVon('b8')) <= platz);
+  erhalten(l);
+  assert.equal(l.einlagern('b8', 1, '__proto__'), l.frei('b8') || 0);
+});
+
+test('Sorten: Ankunft, gemischter Laster, nur eine Sorte holen und abladen', () => {
+  const { imp, l, f } = mitLaster(102);
+  imp.bauten.set('b5', bau('lager'));
+  l.ankunft('bootssteg', 40, BUNT);
+  assert.deepEqual(rundeMix(l.mischungVon('bootssteg')), BUNT);
+  l.ankunft('bootssteg_2', 10, { gras: 4 });
+  assert.deepEqual(rundeMix(l.mischungVon('bootssteg_2')), { gras: 4, schnee: 6, lsd: 0 });
+  const ganz = alleSorten(l);
+  const still = ruhig(l, f);
+  lauf(l, 160, 0.1, () => { still(); return f.zustand === 'wartet'; });
+  assert.ok(l.moeglich(f.id).some((m) => m.befehl === 'fahren' && m.daten.sorte === 'lsd'));
+  assert.ok(l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8' }).ok);
+  lauf(l, 120, 0.1, () => { still(); return f.ladung > 0; });
+  assert.ok(raumVon(mischung(f, 'ladung')) <= 40 && raumVon(mischung(f, 'ladung')) > 38);
+  assert.ok(ALLE_SORTEN.every((a) => mischung(f, 'ladung')[a] > 0));
+  // Erst nur das Gras nach b5, der Rest bleibt im Wagen
+  const gras = mischung(f, 'ladung').gras;
+  assert.ok(l.befehl('umleiten', { fahrzeug: f.id, nach: 'b5', sorte: 'gras' }).ok);
+  lauf(l, 200, 0.1, () => { still(); return !f.auftrag || f.unfall; });
+  assert.ok(!f.unfall);
+  assert.deepEqual(rundeMix(l.mischungVon('b5')), { gras, schnee: 0, lsd: 0 });
+  assert.ok(f.ladung > 0 && mischung(f, 'ladung').gras === 0);
+  assert.equal(l.befehl('fahren', { fahrzeug: f.id, nach: 'b8', sorte: 'gras' }).ok, false);
+  const b8 = l.befehl('fahren', { fahrzeug: f.id, nach: 'b8' });
+  assert.ok(b8.ok, b8.text);
+  lauf(l, 200, 0.1, () => { still(); return !f.auftrag || f.unfall; });
+  assert.ok(!f.unfall && f.ladung === 0 && f.ladungSorten === undefined);
+  assert.deepEqual(alleSorten(l), ganz);
+  erhalten(l);
+});
+
+test('Sorten: Fahrplan holt nur seine Sorte, Umleiten vor dem Laden wechselt sie', () => {
+  const { l, f } = mitLaster(103);
+  l.ankunft('bootssteg', 60, { gras: 30, lsd: 30 });
+  assert.ok(l.befehl('fahrplan', { von: 'bootssteg', nach: ['b8'], abstand: 20, sorte: 'lsd' }).ok);
+  const still = ruhig(l, f);
+  lauf(l, 300, 0.1, () => { still(); return l.vorrat('b8') === 30 || f.unfall; });
+  assert.deepEqual(rundeMix(l.mischungVon('b8')), { gras: 0, schnee: 0, lsd: 30 });
+  lauf(l, 60, 0.1, () => { still(); });
+  assert.deepEqual([f.auftrag, l.vorrat('bootssteg', 'gras')], [null, 30]);
+  assert.ok(l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8', sorte: 'schnee' }).ok);
+  assert.ok(l.befehl('umleiten', { fahrzeug: f.id, sorte: 'gras' }).ok);
+  lauf(l, 200, 0.1, () => { still(); return f.ladung > 0; });
+  assert.deepEqual(rundeMix(mischung(f, 'ladung')), { gras: 20, schnee: 0, lsd: 0 });
+  assert.equal(l.befehl('fahrplan', { von: 'bootssteg', nach: 'b8', sorte: 'constructor' }).ok, true);
+  assert.equal(l.fahrplaene.at(-1).sorte, null);
+  erhalten(l);
+});
+
+test('Sorten: Spieler trägt nach Raum, moeglich() nennt sie nur, wenn mehrere da sind', () => {
+  const { imp, l } = mitLaster(104);
+  imp.maxWare = 20;
+  l.einlagern('b8', 40);
+  Object.assign(imp.ich, KARTEN.stadt.bauplaetze.find((b) => b.id === 'b8'));
+  assert.ok(l.moeglich('b8').every((m) => !m.daten.sorte));
+  l.einlagern('b8', 30, 'gras');
+  l.einlagern('b8', 30, 'lsd');
+  const ganz = alleSorten(l, imp.konto);
+  assert.deepEqual(l.moeglich('b8').filter((m) => m.befehl === 'lagerHolen').map((m) => m.daten.sorte), [undefined, 'gras', 'schnee', 'lsd']);
+  assert.ok(l.befehl('lagerHolen', { platz: 'b8', sorte: 'gras' }).ok);
+  assert.deepEqual([imp.konto.ware, imp.konto.sorten.gras], [10, 10]);
+  assert.equal(l.befehl('lagerHolen', { platz: 'b8', sorte: 'lsd' }).ok, false);
+  assert.ok(l.befehl('lagerBringen', { platz: 'b8', menge: 6, sorte: 'gras' }).ok);
+  assert.ok(l.befehl('lagerHolen', { platz: 'b8' }).ok);
+  assert.ok(raumVon(mischung(imp.konto)) <= 20);
+  assert.ok(l.moeglich('b8').some((m) => m.befehl === 'lagerBringen' && m.daten.sorte));
+  assert.deepEqual(alleSorten(l, imp.konto), ganz);
+  erhalten(l);
+});
+
+test('Sorten bei Kontrollen: Gras fällt auf, LSD kaum, Schnee wie bisher', () => {
+  const quote = (was) => {
+    let erwischt = 0;
+    for (let saat = 1; saat <= 60; saat++) {
+      const { imp, l, f } = mitLaster(saat);
+      leereStrassen(l);
+      Object.assign(f, { ladung: 10, ladungSorten: was, zustand: 'faehrt', gefahr: 'kontrolle' });
+      l.bilanz.rein += 10;
+      const s = { ...f, ladung: 0, id: 's1', art: 'streife', jagt: f.id, phase: 'kontrolle', geduld: 8, zustand: 'kontrolle', timer: 0, gesehen: new Map(), dran: 0, dauer: 0 };
+      f.zustand = 'kontrolle';
+      l.fahrzeuge.set('s1', s);
+      lauf(l, 12, 0.1, () => l.bilanz.erwischt || !f.gefahr);
+      erwischt += l.bilanz.erwischt;
+      assert.ok(imp && (l.bilanz.erwischt ? f.ladung === 0 : true));
+      erhalten(l);
+    }
+    return erwischt / 60;
+  };
+  const [gras, schnee, lsd, beides] = [quote({ gras: 10 }), quote(undefined), quote({ lsd: 10 }), quote({ gras: 1, lsd: 9 })];
+  assert.ok(gras > schnee && schnee > lsd + 0.3, `${gras} ${schnee} ${lsd}`);
+  assert.ok(Math.abs(schnee - FAHRZEUGE.lieferwagen.fund) < 0.15 && lsd < 0.25);
+  assert.equal(beides, gras);
+});
+
+test('Sorten: Durchsuchung und Landebahn verlieren anteilig, Zugfracht behält die Mischung', () => {
+  const { imp, l } = mitLaster(105);
+  imp.bauten.set('b_flug', bau('landebahn'));
+  l.ankunft('landebahn', 80, { gras: 40, schnee: 20, lsd: 20 });
+  assert.deepEqual(rundeMix(l.mischungVon('b_flug')), { gras: 20, schnee: 10, lsd: 10 });
+  l.ankunft('bootssteg', 400, { gras: 100, schnee: 100, lsd: 200 });
+  const ganz = alleSorten(l);
+  assert.ok(l.moeglich('bootssteg').some((m) => m.befehl === 'zugFracht' && m.daten.sorte === 'gras'));
+  assert.ok(l.befehl('zugFracht', { von: 'bootssteg', nach: 'gueterbahnhof' }).ok);
+  assert.ok(raumVon(mischung(l.fracht[0], 'menge')) <= 300);
+  l.befehl('lademeisterSchmieren');
+  assert.deepEqual(alleSorten(l), ganz);
+  lauf(l, 500, 0.1, () => !l.fracht.length);
+  assert.ok(ALLE_SORTEN.every((a) => l.mischungVon('gueterbahnhof')[a] > 0));
+  assert.deepEqual(alleSorten(l), ganz);
+  l.ankunft('zug', 12, 'gras');
+  assert.deepEqual(rundeMix(mischung(l.fracht[0], 'menge')), { gras: 12, schnee: 0, lsd: 0 });
+  erhalten(l);
+
+  const { l: d } = mitLaster(106);
+  d.einlagern('b8', 90, { gras: 30, schnee: 30, lsd: 30 });
+  d.verdacht.set('b8', 100);
+  lauf(d, 400, 0.1, () => d.bilanz.durchsuchungen);
+  assert.ok(d.bilanz.durchsuchungen);
+  const rest = rundeMix(d.mischungVon('b8'));
+  assert.equal(summe(rest), 27);
+  assert.ok(ALLE_SORTEN.every((a) => Math.abs(rest[a] - 9) <= 1), JSON.stringify(rest));
+  erhalten(d);
+});
+
+test('Sorten beim Unfall: verstecken, wegtragen, liegen lassen, auch auf der Reise', () => {
+  const treu = (imp, f) => { f.fahrer = { koennen: 3, loyal: 5, mut: 4 }; };
+  for (const art of ['verstecken', 'fliehen']) {
+    const { imp, l, f } = krach(31, treu);
+    f.ladungSorten = { gras: 10, lsd: 20 };
+    const ganz = alleSorten(l);
+    l.befehl('unfallAnweisung', { fahrzeug: f.id, art });
+    lauf(l, 9);
+    const [id, v] = [...l.verstecke][0];
+    if (art === 'fliehen') assert.ok(raumVon(mischung(v)) <= 20);
+    else assert.equal(l.moeglich(id).length, 4);
+    assert.deepEqual(alleSorten(l), ganz);
+    const neu = new Logistik(imp, JSON.parse(JSON.stringify(l.stand())));
+    assert.deepEqual(alleSorten(neu), ganz);
+    if (art === 'verstecken') {
+      Object.assign(imp.ich, { x: v.x, y: v.y });
+      assert.ok(l.befehl('lagerHolen', { platz: id, sorte: 'lsd' }).ok);
+      assert.deepEqual([imp.konto.ware, imp.konto.sorten.lsd], [20, 20]);
+      assert.deepEqual(alleSorten(l, imp.konto), ganz);
+    }
+    erhalten(l);
+  }
+  for (const art of ['fliehen', 'verstecken', 'liegenlassen']) {
+    const { imp, p, l } = reisender(50, { sorten: { gras: 3, lsd: 5 } });
+    l.reise(p, { ...ZIEL }, 'auto');
+    const f = l.fahrzeuge.get(p.imFahrzeug);
+    lauf(l, 5);
+    const zufall = imp.zufall;
+    imp.zufall = () => 0;
+    for (let i = 0; i < 40 && !f.unfall; i++) { for (const s of l.fahrzeuge.values()) if (s.art === 'streife') s.gesehen.set(f.id, l.zeit); l.tick(0.1); }
+    imp.zufall = zufall;
+    assert.deepEqual(f.ladungSorten, { gras: 3, lsd: 5 });
+    l.befehl('unfallAnweisung', { fahrzeug: f.id, art });
+    lauf(l, 9);
+    assert.deepEqual(alleSorten(l, p), { gras: 3, schnee: 2, lsd: 5 }, art);
+    erhalten(l);
+  }
+});
+
+test('Sorten: Wirte bekommen, was sie wollen', () => {
+  const { imp, l, f } = mitLaster(107);
+  l.einlagern('b8', 90, { gras: 30, schnee: 30, lsd: 30 });
+  const w = wirte({ bar: 10, klub: 12 });
+  const will = { bar: 'gras', klub: 'lsd' };
+  const geliefert = [];
+  const alt = w.anliefern.bind(w);
+  w.wunsch = (ort) => will[ort];
+  w.anliefern = (ort, n, mix) => { assert.equal(summe(mix), n); geliefert.push([ort, mix]); return alt(ort, n); };
+  imp.bewohner = { wirte: w };
+  assert.equal(l.befehl('fahren', { fahrzeug: f.id, von: 'b8', nach: 'bar', sorte: 'lsd' }).ok, false);
+  assert.ok(l.befehl('fahrplan', { von: 'b8', nach: ['bar', 'klub'], abstand: 20 }).ok);
+  const still = ruhig(l, f);
+  lauf(l, 600, 0.1, () => { still(); return (w.lokale.get('klub').bestand === 12 && w.lokale.get('bar').bestand === 10) || f.unfall; });
+  assert.ok(!f.unfall);
+  assert.deepEqual(rundeMix(l.mischungVon('b8')), { gras: 20, schnee: 30, lsd: 18 });
+  for (const [ort, mix] of geliefert) assert.equal(mix[will[ort]], summe(mix));
+  erhalten(l);
+});
+
+test('Sorten: langer Lauf, keine Sorte wird mehr; Speichern behält sie, alte Stände sind Schnee', () => {
+  const { imp, l } = belebt(111);
+  for (const b of imp.bauten.values()) b.produktion = false;
+  imp.stufen = { zentrum: 3, markt: 4 };
+  const z = wuerfel(4);
+  let pruefen = nieMehr(l, imp.konto);
+  for (let i = 0; i < 40; i++) {
+    if (i % 4 === 0) { l.ankunft(i % 8 ? 'landebahn' : 'bootssteg', 120, { gras: 40, schnee: 40, lsd: 40 }); pruefen = nieMehr(l, imp.konto); }
+    for (const f of l.fahrzeuge.values()) {
+      const m = l.moeglich(f.id);
+      if (m.length && z() < 0.4) { const a = m[Math.floor(z() * m.length)]; if (a.befehl !== 'lasterVerkaufen') { l.befehl(a.befehl, a.daten); pruefen(); } }
+      if (FAHRZEUGE[f.art]) assert.ok(raumVon(mischung(f, 'ladung')) <= FAHRZEUGE[f.art].platz + 1e-3);
+    }
+    lauf(l, 10, 0.2, () => { pruefen(); });
+    for (const p of ['b8', 'b5', 'b11']) { assert.ok(raumVon(l.mischungVon(p)) <= l.kapazitaet(p) + 1e-3); l.entnehmen(p, 9, i % 3 ? null : 'lsd'); }
+    pruefen();
+    erhalten(l);
+    gueltig(l);
+  }
+  const text = JSON.stringify(l.stand());
+  assert.ok(text.length < 15000, `${text.length}`);
+  const neu = new Logistik(imp, JSON.parse(text));
+  assert.deepEqual(alleSorten(neu), alleSorten(l));
+  const alt = JSON.parse(text);
+  delete alt.sorten;
+  for (const x of [...alt.laster, ...alt.verstecke, ...alt.fracht]) for (const k of ['ladungSorten', 'sorten', 'mengeSorten']) delete x[k];
+  const a = alleSorten(new Logistik(imp, alt));
+  assert.deepEqual([a.gras, a.lsd], [0, 0]);
+  for (const m of [null, 5, [null], [['b8', 5]], [['b8', { gras: 1e99, lsd: -3 }]], [['__proto__', { gras: 1 }]], [['b8', { gras: NaN, lsd: 'x' }]]]) {
+    const k = new Logistik(imp, { ...JSON.parse(text), sorten: m });
+    assert.equal(inhalt(k), inhalt(l));
+    assert.ok(ALLE_SORTEN.every((s) => k.mischungVon('b8')[s] >= 0));
+    k.tick(0.1);
+    erhalten(k);
+  }
+});
+
+// ---------- Rücksicht auf Leute ----------
+
+// Ein Laster in voller Fahrt auf leerer Straße, dazu der Punkt `weit` Pixel weiter auf seinem Weg
+function unterwegs(saat = 1) {
+  const { imp, l, f } = mitLaster(saat);
+  Object.assign(imp.ich, { x: 200, y: 200 });
+  leereStrassen(l);
+  l.ankunft('bootssteg', 20);
+  l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8' });
+  const vorn = (weit, rechts = 0) => ({ x: f.mx + f.zx * weit - f.zy * rechts, y: f.my + f.zy * weit + f.zx * rechts });
+  // Bis zu einem geraden Stück ohne Zebrastreifen und Ampel
+  const gerade = () => {
+    for (const p of f.route) {
+      const dx = p.x - f.mx, dy = p.y - f.my, v = dx * f.zx + dy * f.zy;
+      if (Math.abs(dy * f.zx - dx * f.zy) > 7) return false;
+      if (v > 400) return true;
+    }
+    return false;
+  };
+  const frei = () => f.tempo > 90 && gerade() && ![...l.zebras, ...KARTEN.stadt.ampeln].some((z) => Math.hypot(z.x - vorn(200).x, z.y - vorn(200).y) < 250);
+  lauf(l, 200, 0.05, () => { leereStrassen(l); return f.zustand === 'faehrt' && f.route.length && frei(); });
+  assert.ok(frei(), 'kein gerades Stück gefunden');
+  return { imp, l, f, vorn };
+}
+const trifft = (f, p, lang = 42, breit = 20) => Math.abs((p.x - f.x) * f.hx + (p.y - f.y) * f.hy) < lang && Math.abs((p.y - f.y) * f.hx - (p.x - f.x) * f.hy) < breit;
+
+test('Rücksicht: sanft bremsen vor Leuten, hupen, langsam vorbei, niemanden umfahren', () => {
+  const { imp, l, f, vorn } = unterwegs();
+  const huper = [];
+  imp.effekt = (e) => huper.push(e.typ);
+  const p = figur('p1', { art: 'passant', besitzer: null, ...vorn(260) });
+  imp.figuren.set('p1', p);
+  let vorher = f.tempo;
+  let steht = null;
+  let vorbei = null;
+  const zx = f.zx, zy = f.zy;
+  lauf(l, 40, 0.05, (t) => {
+    leereStrassen(l);
+    assert.ok(vorher - f.tempo <= 320 * 0.05 + 1e-6, 'ruckartig gebremst');
+    vorher = f.tempo;
+    assert.ok(!trifft(f, p), `überfahren nach ${t} s`);
+    if (f.tempo < 1) steht ??= t;
+    if ((f.x - p.x) * zx + (f.y - p.y) * zy > 60) vorbei ??= t;
+    return vorbei;
+  });
+  assert.ok(steht !== null && vorbei !== null && vorbei - steht > 5 && vorbei - steht < 20, `${steht} ${vorbei}`);
+  assert.deepEqual(huper, ['hupe']);
+  lauf(l, 6, 0.05, () => { leereStrassen(l); });
+  assert.ok(Math.abs(f.aus ?? 0) < 1);
+});
+
+test('Rücksicht: Spieler, abgestellte Wagen und Unfallwagen; am Rand stört niemand', () => {
+  for (const art of ['ich', 'auto', 'unfall', 'rand']) {
+    const { imp, l, f, vorn } = unterwegs();
+    let ding = vorn(260);
+    if (art === 'ich') Object.assign(imp.ich, ding);
+    else if (art === 'auto') imp.fahren = { auto: null, autos: new Map([['a', { id: 'a', ...ding, verliehen: null }]]) };
+    else if (art === 'rand') imp.figuren.set('p', figur('p', { besitzer: null, art: 'passant', ...(ding = vorn(260, 58)) }));
+    let langsamst = Infinity;
+    if (art === 'unfall') {
+      const { fahrzeug } = l.befehl('lasterKaufen', { stufe: 1 });
+      ding = l.fahrzeuge.get(fahrzeug);
+      Object.assign(ding, { mx: vorn(260).x, my: vorn(260).y, unfall: true, zustand: 'unfall', route: [], tempo: 0 });
+      Object.assign(ding, { x: ding.mx, y: ding.my });
+    }
+    const masse = art === 'auto' || art === 'unfall' ? [70, 28] : [42, 20];
+    const vorbei = lauf(l, 40, 0.05, () => {
+      for (const o of [...l.fahrzeuge.values()]) if (!FAHRZEUGE[o.art]) l.fahrzeuge.delete(o.id);
+      if (Math.hypot(f.mx - ding.x, f.my - ding.y) < 150) langsamst = Math.min(langsamst, f.tempo);
+      assert.ok(!trifft(f, ding, ...masse), `${art}: mit ${f.tempo} getroffen`);
+      return Math.hypot(f.mx - ding.x, f.my - ding.y) > 300;
+    });
+    assert.ok(vorbei < 35, `${art}: ${vorbei}`);
+    assert.ok(art === 'rand' ? langsamst > 60 : langsamst < 6, `${art}: ${langsamst}`);
+  }
+});
+
+test('Rücksicht: am Zebrastreifen wartet der Laster nur auf Leute, die hinüberwollen', () => {
+  const { l: leer } = mitLaster(1);
+  assert.ok(leer.zebras.length > 100 && leer.zebras.every((z) => [z.x, z.y, z.w].every(Number.isFinite) && z.halb >= 40 && z.halb <= 100));
+  for (const art of ['quert', 'bummelt', 'bleibt']) {
+    const { imp, l, f } = mitLaster(1);
+    Object.assign(imp.ich, { x: 200, y: 200 });
+    l.ankunft('bootssteg', 20);
+    l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8' });
+    const vor = () => l.zebras.find((z) => { const dx = z.x - f.mx, dy = z.y - f.my, v = dx * f.zx + dy * f.zy; return v > 200 && v < 260 && Math.abs(dy * f.zx - dx * f.zy) < 50 && f.tempo > 80 && Math.abs(Math.cos(z.w) * f.zx + Math.sin(z.w) * f.zy) > 0.95 && !KARTEN.stadt.ampeln.some((a) => Math.hypot(a.x - z.x, a.y - z.y) < 200) && f.route.some((p, i) => Math.hypot(p.x - z.x, p.y - z.y) < 55 && f.route[i + 1]); });
+    let z = null;
+    lauf(l, 300, 0.05, () => { leereStrassen(l); return f.zustand === 'faehrt' && (z = vor()); });
+    assert.ok(z, 'kein Zebrastreifen auf dem Weg');
+    const quer = { x: -Math.sin(z.w), y: Math.cos(z.w) };
+    const p = figur('p', { besitzer: null, art: 'passant', x: z.x + quer.x * (z.halb + 20), y: z.y + quer.y * (z.halb + 20), k: { quert: art !== 'bummelt' } });
+    imp.figuren.set('p', p);
+    let weg = 0;
+    let steht = 0;
+    lauf(l, 25, 0.05, () => {
+      leereStrassen(l);
+      if (f.tempo < 1) steht += 0.05;
+      if (art === 'quert' && f.tempo < 1 && weg < 2 * z.halb + 40) { weg += 3; p.x -= quer.x * 3; p.y -= quer.y * 3; }
+      if (weg >= 2 * z.halb + 40) p.k.quert = false;
+      assert.ok(!trifft(f, p), 'überfahren');
+      return (f.mx - z.x) * f.zx + (f.my - z.y) * f.zy > 60 && Math.hypot(f.mx - z.x, f.my - z.y) < 200;
+    });
+    if (art === 'bummelt') assert.equal(steht, 0);
+    if (art === 'quert') assert.ok(steht > 1 && steht < 6, `${steht}`);
+    if (art === 'bleibt') assert.ok(steht > 5.5 && steht < 9, `${steht}`);
+  }
+});
+
+test('faehrtHier: Lücke erkennen, Müll vertragen', () => {
+  const { imp, l, f, vorn } = unterwegs();
+  const p = vorn(250);
+  assert.equal(l.faehrtHier(p.x, p.y, 0.5), false);
+  assert.equal(l.faehrtHier(p.x, p.y, 4), true);
+  const neben = vorn(100, 80);
+  assert.equal(l.faehrtHier(neben.x, neben.y, 2), false);
+  const hinten = vorn(-120);
+  assert.equal(l.faehrtHier(hinten.x, hinten.y, 5), false);
+  l.befehl('anhalten', { fahrzeug: f.id });
+  assert.equal(l.faehrtHier(p.x, p.y, 4), false);
+  for (const m of [undefined, null, NaN, 'x', {}, -5, Infinity]) assert.equal(typeof l.faehrtHier(m, m, m), 'boolean');
+  const auto = { id: 'a', x: 5000, y: 5000, karte: 'stadt' };
+  imp.fahren = { auto, autos: new Map([['a', auto]]) };
+  lauf(l, 1, 0.1, () => { auto.x += 20; });
+  assert.equal(l.faehrtHier(auto.x + 300, auto.y, 3), true);
+  assert.equal(l.faehrtHier(auto.x + 300, auto.y + 90, 3), false);
+  assert.equal(l.faehrtHier(auto.x - 200, auto.y, 3), false);
+});
+
+test('Rücksicht im Gewühl: kein Dauerstau, wenig Rechenzeit', () => {
+  const { imp, l } = belebt(66);
+  Object.assign(imp.ich, { x: orte.versteck.x, y: orte.versteck.y + 100 });
+  // 80 Leute laufen an Zebrastreifen in der Nähe hin und her
+  const nah = l.zebras.filter((z) => Math.hypot(z.x - imp.ich.x, z.y - imp.ich.y) < 2400);
+  const leute = Array.from({ length: 80 }, (_, i) => {
+    const z = nah[(i * 7) % nah.length];
+    const p = figur(`g${i}`, { besitzer: null, art: 'passant', k: { quert: false } });
+    imp.figuren.set(p.id, p);
+    return { p, z, s: i % 2 ? 1 : -1, ab: i % 40 };
+  });
+  const steht = new Map();
+  let laengster = 0;
+  let getroffen = 0;
+  let begegnungen = 0;
+  const start = process.cpuUsage().user;
+  let takte = 0;
+  for (let t = 0; t < 300; t += 0.05, takte++) {
+    for (const e of leute) {
+      const { p, z } = e;
+      e.q ??= z.halb + 20;
+      const geht = t > e.ab;
+      const gleich = { x: z.x - Math.sin(z.w) * (z.halb - 36) * e.s, y: z.y + Math.cos(z.w) * (z.halb - 36) * e.s };
+      p.k.quert = geht;
+      if (geht && (e.q < z.halb + 20 || !l.faehrtHier(gleich.x, gleich.y, 1.5))) e.q -= 3;
+      if (e.q < -z.halb - 20) { e.q = z.halb + 20; e.s *= -1; e.ab = t + 25; p.k.quert = false; }
+      p.x = z.x - Math.sin(z.w) * e.q * e.s;
+      p.y = z.y + Math.cos(z.w) * e.q * e.s;
+    }
+    l.tick(0.05);
+    if (takte % 5) continue;
+    for (const f of l.fahrzeuge.values()) {
+      const s = steht.get(f.id);
+      if (f.zustand !== 'faehrt' || !s || Math.hypot(s.x - f.x, s.y - f.y) > 5) steht.set(f.id, { x: f.x, y: f.y, seit: t });
+      else laengster = Math.max(laengster, t - s.seit);
+      for (const { p, z, q } of leute) {
+        if (Math.abs(q) > z.halb || Math.hypot(p.x - f.x, p.y - f.y) > 160) continue;
+        begegnungen++;
+        if (f.tempo > 35 && trifft(f, p)) getroffen++;
+      }
+    }
+  }
+  const ms = (process.cpuUsage().user - start) / 1000 / takte;
+  if (process.env.SAATEN) console.log({ laengster, getroffen, begegnungen, ms });
+  assert.ok(laengster < 40, `ein Wagen stand ${laengster} s`);
+  assert.ok(begegnungen > 100 && getroffen / begegnungen < 0.01, `${getroffen} von ${begegnungen}`);
+  assert.ok(ms < 0.5, `${ms} ms je Takt`);
+});
+
+test('Höchstens 30 s ohne Fortschritt, selbst wenn die Ampel nie umschaltet', () => {
+  let uhr = 0;
+  const { imp, l, f } = mitLaster(1, 1, 'b8', { jetzt: () => uhr });
+  Object.assign(imp.ich, { x: 200, y: 200 });
+  for (uhr = 0; uhr < 16000; uhr += 4000) {       // Uhr steht: jede Ampel bleibt, wie sie ist
+    l.wartend.set('bootssteg', 40);
+    if (!f.auftrag) l.befehl('fahren', { fahrzeug: f.id, von: 'bootssteg', nach: 'b8' });
+    let steht = 0;
+    lauf(l, 150, 0.05, () => { leereStrassen(l); steht = f.zustand === 'faehrt' && f.tempo < 1 ? steht + 0.05 : 0; assert.ok(steht < 30, `steht ${steht} s bei ${f.mx},${f.my}`); });
+  }
 });

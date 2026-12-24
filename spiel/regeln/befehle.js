@@ -2,13 +2,14 @@
 import { heim, ortsart } from './orte.js';
 import { zustaendig } from './zustaendig.js';
 import { KARTEN } from '../stadt/welt.js';
-import { LIEFERANTEN } from '../handel/markt.js';
+import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
+import { SORTEN, ALLE_SORTEN, davon, istSorte, mischung, nehmen, passen, umladen } from '../handel/waren.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert, zahl } from './werte.js';
 import { entfernen, freierPunkt, istEigen, ort, sprich, viertelName, viertelVon } from './figuren.js';
 import { abdruecken, aufstehen, schiessen } from './kampf.js';
 import { hitzePlus, stufe } from './polizei.js';
-import { filialPreis, lohnFuer, stadtName } from './handel.js';
-import { HANDLUNGEN, MITTEL, auftragSetzen, ausfuehren, rundeAlsListe, schrittPruefen, waffeAnlegen } from './handlungen.js';
+import { filialPreis, lohnFuer, stadtName, traglast } from './handel.js';
+import { HANDLUNGEN, MITTEL, angebot, auftragSetzen, mitgeben, ausfuehren, rundeAlsListe, schrittPruefen, waffeAnlegen } from './handlungen.js';
 import { aktieKaufen, aktieVerkaufen, arbeiten, bieten, kryptoKaufen, kryptoVerkaufen, schichtLohn, trinkgeld, wetten } from './geld.js';
 import { ausbauen, bauen, moeglichBau, platzDaten, reparieren, verkaufen, waschen, waschgrenze } from './bauten.js';
 
@@ -100,7 +101,7 @@ const AUFTRAG = {
     }
     if (f.art !== 'arbeiter') return 'Das können nur Arbeiter.';
     const b = s.bauten.get(a.platz);
-    return b?.besitzer === 'ich' && ['lager', 'hotel'].includes(b.art) && b.fertigIn <= 0 ? { typ: 'produzieren', platz: a.platz } : 'Dort kann man nicht arbeiten.';
+    return b?.besitzer === 'ich' && ['lager', 'hotel', 'labor'].includes(b.art) && b.fertigIn <= 0 ? { typ: 'produzieren', platz: a.platz } : 'Dort kann man nicht arbeiten.';
   },
   runde(s, a, f) {
     if (f.art !== 'laeufer') return 'Runden laufen nur Läufer.';
@@ -157,9 +158,9 @@ export const BEFEHLE = {
   },
   anheuern: selbst((d) => ({ handlung: 'reden', was: 'anheuern', als: d.als, ziel: { figur: d.figur } })),
   einsammeln: selbst((d) => ({ handlung: 'holen', was: 'geld', ziel: { figur: d.figur } })),
-  wareGeben: selbst((d) => ({ handlung: 'bringen', was: 'ware', menge: d.menge, ziel: { figur: d.figur } })),
-  wareNehmen: selbst((d) => ({ handlung: 'holen', was: 'ware', menge: d.menge, ziel: { figur: d.figur } })),
-  wareKaufen: selbst((d) => ({ handlung: 'kaufen', was: 'ware', menge: d.menge, ziel: { ort: 'kontakt' } })),
+  wareGeben: selbst((d) => ({ handlung: 'bringen', was: 'ware', sorte: d.sorte, menge: d.menge, ziel: { figur: d.figur } })),
+  wareNehmen: selbst((d) => ({ handlung: 'holen', was: 'ware', sorte: d.sorte, menge: d.menge, ziel: { figur: d.figur } })),
+  wareKaufen: selbst((d) => ({ handlung: 'kaufen', was: 'ware', sorte: d.sorte, menge: d.menge, ziel: { ort: 'kontakt' } })),
   waffeKaufen: selbst((d) => ({ handlung: 'kaufen', was: d.waffe, menge: d.menge, ziel: { ort: 'waffen' } })),
   bestechen(s, d, test) {
     const a = wert(BESTECHUNG, d.ziel);
@@ -168,13 +169,13 @@ export const BEFEHLE = {
   revierSchmieren: selbst((d) => ({ handlung: 'bezahlen', was: 'revier', viertel: d.viertel, ziel: { ort: 'polizei' } })),
   ueberfallen: selbst((d) => ({ handlung: 'angreifen', ziel: { ort: d.ort } })),
   praemie: selbst((d) => ({ handlung: 'bezahlen', betrag: d.betrag ?? 50, ziel: { figur: d.figur } })),
-  verkaufenAn: selbst((d) => ({ handlung: 'verkaufen', ziel: { figur: d.figur } })),
-  plantageHolen: selbst(() => ({ handlung: 'holen', was: 'ware', ziel: { ort: 'labor' } })),
+  verkaufenAn: selbst((d) => ({ handlung: 'verkaufen', sorte: d.sorte, ziel: { figur: d.figur } })),
+  plantageHolen: selbst((d) => ({ handlung: 'holen', was: 'ware', sorte: d.sorte, ziel: { ort: 'labor' } })),
   klubKasse: selbst(() => ({ handlung: 'holen', was: 'geld', ziel: { ort: 'klub' } })),
   uebergeben(s, d, test) {
     const ziel = { figur: `${d.an}:ich` };
     const g = d.geld ? ausfuehren(s, s.ich, { handlung: 'bringen', was: 'geld', menge: ganz(d.geld, 1, 1e9, 1), ziel }, test) : null;
-    const w = d.ware ? ausfuehren(s, s.ich, { handlung: 'bringen', was: 'ware', menge: ganz(d.ware, 1, 1e6, 1), ziel }, test) : null;
+    const w = d.ware ? ausfuehren(s, s.ich, { handlung: 'bringen', was: 'ware', ...(istSorte(d.sorte) && { sorte: d.sorte }), menge: ganz(d.ware, 1, 1e6, 1), ziel }, test) : null;
     return g && !g.ok ? g : w ?? g ?? nein('Was denn?');
   },
   drohen(s, d, test) {
@@ -205,7 +206,7 @@ export const BEFEHLE = {
     const f = eigen(s, d.figur);
     if (!f) return nein('Das ist keiner von deinen Leuten.');
     if (test) return ja();
-    if (nah(f, s.ich, 200)) { s.konto.geld += Math.floor(f.geld); s.konto.ware += Math.floor(f.ware); f.geld = f.ware = 0; }
+    if (nah(f, s.ich, 200)) { s.konto.geld += Math.floor(f.geld); umladen(f, s.konto, Math.floor(f.ware)); nehmen(f, f.ware); f.geld = 0; }
     if (f.waffe !== 'keine' && nah(f, s.ich, 200)) s.waffen[f.waffe]++;
     sprich(s, f, 'entlassen');
     entfernen(s, f);
@@ -220,7 +221,7 @@ export const BEFEHLE = {
     if (test) return ja();
     if (a.typ === 'produzieren' && a.feld && s.markt.felder.get(a.feld).verwalter !== f.id && auftragSetzen(s, f, { typ: 'warten' })) return s.markt.befehl('feldArbeiter', { feld: a.feld, figur: f.id });
     if (!auftragSetzen(s, f, f.vorarbeiter && a.typ === 'warten' ? { typ: 'liste', art: 'vorarbeiter', schritte: [], wiederholen: true } : a)) return nein(`${f.name} sitzt gerade fest und kann nicht umkehren.`);
-    return ja(`${f.name}: verstanden.`);
+    return ja(mitgeben(s, f) || `${f.name}: verstanden.`);
   },
   lohn(s, d, test) {
     const f = eigen(s, d.figur);
@@ -378,21 +379,22 @@ export const BEFEHLE = {
 };
 
 /** Zu Hause oder im Unterschlupf: Ware liegt da, wo man sie hingelegt hat. */
-export const warenlager = (s, karte) => (karte === 'stadt' ? s.konto.lagerWare : s.markt.auslandsware[karte]);
+export const lagerBei = (s, karte) => (karte === 'stadt' ? [s.konto, 'lagerWare'] : [s.markt.auslandsware, karte]);
 function umlagern(s, d, richtung, test) {
   const { konto } = s;
   if (!nah(s.ich, { ...heim(s, s.ich.karte), karte: s.ich.karte }, ORT_NAH) || s.schicht) return nein(s.ich.karte === 'stadt' ? 'Dafür musst du nach Hause.' : 'Dafür musst du in den Unterschlupf.');
   const grenze = (x, da) => (x === undefined ? 0 : ganz(x, 0, Math.floor(da), 0));
   const geld = grenze(d.geld, richtung > 0 ? konto.geld : konto.lagerGeld);
-  const ware = grenze(d.ware, richtung > 0 ? konto.ware : Math.min(warenlager(s, s.ich.karte), Math.max(0, s.maxWare - konto.ware)));
+  const [lager, feld] = lagerBei(s, s.ich.karte), sorte = istSorte(d.sorte) ? d.sorte : null;
+  const ware = grenze(d.ware, richtung > 0 ? davon(konto, sorte) : Math.min(davon(lager, sorte, feld), passen(konto, s.maxWare, sorte ?? mischung(lager, feld))));
   if (!geld && !ware) return nein(richtung > 0 ? 'Nichts zum Einlagern.' : 'Nichts zum Mitnehmen.');
   if (test) return ja();
-  if (s.ich.karte !== 'stadt') s.markt.auslandsware[s.ich.karte] += ware * richtung;
+  if (richtung > 0) umladen(konto, lager, ware, { sorte, nachFeld: feld }); else umladen(lager, konto, ware, { sorte, feld });
   konto.geld = rund(konto.geld - geld * richtung, 2); konto.lagerGeld = rund(konto.lagerGeld + geld * richtung, 2);
-  konto.ware -= ware * richtung; if (s.ich.karte === 'stadt') konto.lagerWare += ware * richtung;
-  return ja([geld && dollar(geld), ware && `${ware} Pakete`].filter(Boolean).join(' und ') + (richtung > 0 ? ' eingelagert.' : ' mitgenommen.'));
+  return ja([geld && dollar(geld), ware && `${ware} Pakete${sorte && sorte !== 'schnee' ? ` ${SORTEN[sorte].name}` : ''}`].filter(Boolean).join(' und ') + (richtung > 0 ? ' eingelagert.' : ' mitgenommen.'));
 }
 
+const mitSorte = (d) => (istSorte(d.sorte) ? { sorte: d.sorte } : {});
 export function befehl(s, typ, daten) {
   if (typeof typ !== 'string') return nein('Das geht nicht.');
   const d = istObjekt(daten) ? daten : {};
@@ -412,7 +414,7 @@ export function befehl(s, typ, daten) {
 const HANDLUNG_ZU = {
   anheuern: 'reden', fragen: 'reden', botschaft: 'reden', drohen: 'reden', einsammeln: 'holen', wareNehmen: 'holen', entnehmen: 'holen', lagerHolen: 'holen', plantageHolen: 'holen', klubKasse: 'holen',
   wareGeben: 'bringen', waffeGeben: 'bringen', lagern: 'bringen', lagerBringen: 'bringen', wareKaufen: 'kaufen', waffeKaufen: 'kaufen', praemie: 'bezahlen', lohn: 'bezahlen', bestechen: 'bezahlen', revierSchmieren: 'bezahlen',
-  informant: 'bezahlen', dienst: 'bezahlen', senderBieten: 'bezahlen', ueberfallen: 'angreifen', verkaufenAn: 'verkaufen',
+  informant: 'bezahlen', dienst: 'bezahlen', senderBieten: 'bezahlen', ueberfallen: 'angreifen',
 };
 
 /** Derselbe Knopf als Schritt für eine Liste, oder null, wenn man es selbst tun muss. */
@@ -422,9 +424,9 @@ export function alsSchritt(befehl, d) {
     case 'anheuern': return { handlung: 'reden', was: 'anheuern', als: d.als, ziel: z };
     case 'fragen': return z && ({ handlung: 'reden', was: 'fragen', thema: d.thema, betrag: d.betrag, ziel: z });
     case 'einsammeln': return { handlung: 'holen', was: 'geld', ziel: z };
-    case 'wareNehmen': return { handlung: 'holen', was: 'ware', ziel: z };
-    case 'wareGeben': return { handlung: 'bringen', was: 'ware', ...(d.menge && { menge: d.menge }), ziel: z };
-    case 'wareKaufen': return { handlung: 'kaufen', was: 'ware', ziel: { ort: 'kontakt' } };
+    case 'wareNehmen': return { handlung: 'holen', was: 'ware', ...mitSorte(d), ziel: z };
+    case 'wareGeben': return { handlung: 'bringen', was: 'ware', ...mitSorte(d), ...(d.menge && { menge: d.menge }), ziel: z };
+    case 'wareKaufen': return { handlung: 'kaufen', was: 'ware', ...mitSorte(d), ziel: { ort: 'kontakt' } };
     case 'waffeKaufen': return { handlung: 'kaufen', was: d.waffe, menge: 1, ziel: { ort: 'waffen' } };
     case 'praemie': return { handlung: 'bezahlen', betrag: d.betrag, ziel: z };
     case 'informant': return z && { handlung: 'bezahlen', zweck: 'informant', betrag: d.lohnProTag, ziel: z };
@@ -436,8 +438,7 @@ export function alsSchritt(befehl, d) {
     case 'klubKasse': return { handlung: 'holen', was: 'geld', ziel: { ort: 'klub' } };
     case 'lagerHolen': return { handlung: 'holen', was: 'ware', ziel: { platz: d.platz } };
     case 'lagerBringen': return { handlung: 'bringen', was: 'ware', ziel: { platz: d.platz } };
-    case 'verkaufenAn': return { handlung: 'verkaufen', ziel: z };
-    case 'einkaufen': { const l = LIEFERANTEN[d.lieferant]; return l && !d.lager ? { handlung: 'kaufen', was: 'ware', ziel: { ort: l.ort, karte: l.karte } } : null; }
+    case 'einkaufen': { const l = LIEFERANTEN[d.lieferant]; return l && !d.lager ? { handlung: 'kaufen', was: 'ware', sorte: l.sorte, ziel: { ort: l.ort, karte: l.karte } } : null; }
     default: return null;
   }
 }
@@ -479,6 +480,13 @@ export function moeglich(s, id) {
   return liste;
 }
 
+const OHNE_GELD = 'Mehr Geld hast du nicht dabei.', OHNE_WARE = 'Mehr hast du nicht dabei.', ZU_VIEL = 'Mehr kannst du nicht tragen.', NICHT_DA = 'Mehr ist nicht da.';
+/** Schieberegler für einen Eintrag: die kleinste Grenze gilt, `grund` sagt, warum dort Schluss ist. Ware in Paketen, gezeigt in Gramm. */
+function regler(feld, einheit, vorgabe, ...grenzen) {
+  const [max, grund] = grenzen.reduce((a, b) => (b[0] < a[0] ? b : a)), m = Math.max(0, Math.floor(max)), min = Math.min(m, einheit === '$' && m >= 10 ? 10 : 1);
+  return { regler: { feld, min, max: m, schritt: 1, vorgabe: Math.max(min, Math.min(m, Math.floor(vorgabe))), einheit, grund } };
+}
+
 function moeglichIch(s, dazu) {
   for (const w of Object.keys(WAFFEN)) if (w !== s.ich.waffe && (w === 'keine' || s.waffen[w] > 0)) dazu('waffeGeben', { figur: 'ich', waffe: w }, w === 'keine' ? 'Waffe wegstecken' : `${WAFFEN[w].name} anlegen`);
 }
@@ -488,16 +496,16 @@ function moeglichEigen(s, f, dazu) {
   if (!lebt(f) || f.leben < f.maxLeben * 0.95) dazu('versorgen', { figur }, 'Verarzten');
   if (f.forderung) { const wieviel = f.art === 'dealer' ? `${f.forderung} %` : `${f.forderung} $ am Tag`; dazu('lohn', { figur, annehmen: true }, `Forderung annehmen (${wieviel})`); dazu('lohn', { figur, annehmen: false }, 'Forderung ablehnen'); }
   dazu('einsammeln', { figur }, `Kassieren (${dollar(Math.floor(f.geld))})`);
-  dazu('wareGeben', { figur }, 'Ware geben');
-  if (f.ware >= 1) dazu('wareNehmen', { figur }, `Ware nehmen (${Math.floor(f.ware)})`);
-  for (const betrag of [50, 200]) dazu('praemie', { figur, betrag }, 'Prämie geben');
+  dazu('wareGeben', { figur }, 'Ware geben', regler('menge', 'g', 5, [s.konto.ware, OHNE_WARE], [passen(f, traglast(f), mischung(s.konto)), `Mehr kann ${f.name} nicht tragen.`]));
+  if (f.ware >= 1) dazu('wareNehmen', { figur }, `Ware nehmen (${Math.floor(f.ware)})`, regler('menge', 'g', f.ware, [f.ware, NICHT_DA], [passen(s.konto, s.maxWare, mischung(f)), ZU_VIEL]));
+  dazu('praemie', { figur, betrag: 50 }, 'Prämie geben', regler('betrag', '$', 50, [1000, 'Mehr wäre zu auffällig.'], [s.konto.geld, OHNE_GELD]));
   for (const w of Object.keys(WAFFEN)) if (w !== f.waffe && (w === 'keine' ? f.waffe !== 'keine' : s.waffen[w] > 0)) dazu('waffeGeben', { figur, waffe: w }, w === 'keine' ? 'Waffe abnehmen' : `${WAFFEN[w].name} geben`);
   if (f.art === 'laeufer' && !f.vorarbeiter) dazu('befoerdern', { figur }, 'Zum Vorarbeiter machen, plant selbst');
   dazu('auftrag', { figur, auftrag: { typ: 'folgen' } }, 'Folge mir');
   dazu('auftrag', { figur, auftrag: { typ: 'warten' } }, f.vorarbeiter ? 'Selbst planen lassen' : 'Warte hier');
   if (f.art === 'arbeiter') {
     dazu('auftrag', { figur, auftrag: { typ: 'produzieren' } }, 'Auf dem Feld arbeiten');
-    for (const [platz, b] of s.bauten) if (b.besitzer === 'ich' && ['lager', 'hotel'].includes(b.art)) dazu('auftrag', { figur, auftrag: { typ: 'produzieren', platz } }, `Arbeiten: ${s.bauname(platz)}`);
+    for (const [platz, b] of s.bauten) if (b.besitzer === 'ich' && ['lager', 'hotel', 'labor'].includes(b.art)) dazu('auftrag', { figur, auftrag: { typ: 'produzieren', platz } }, `Arbeiten: ${s.bauname(platz)}`);
   }
   for (const [platz, b] of s.bauten) if (b.besitzer === 'ich' && !s.zustaendig.has(platz) && !f.vorarbeiter && f.karte === 'stadt' && nah(platzDaten(platz), s.ich, 400)) dazu('zustaendig', { ziel: platz, figur }, `Kümmert sich: ${s.bauname(platz)}`);
   dazu('entlassen', { figur }, 'Entlassen');
@@ -507,27 +515,33 @@ function moeglichFremd(s, f, dazu) {
   const an = f.netz;
   if (f.art !== 'spieler') return;
   dazu('drohen', { an, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
-  if (s.konto.geld >= 1) dazu('uebergeben', { an, geld: Math.min(100, Math.floor(s.konto.geld)) }, 'Geld geben');
-  if (s.konto.ware >= 1) dazu('uebergeben', { an, ware: Math.floor(s.konto.ware) }, 'Ware geben');
+  if (s.konto.geld >= 1) dazu('uebergeben', { an, geld: Math.min(100, Math.floor(s.konto.geld)) }, 'Geld geben', regler('geld', '$', 100, [s.konto.geld, OHNE_GELD]));
+  if (s.konto.ware >= 1) dazu('uebergeben', { an, ware: Math.floor(s.konto.ware) }, 'Ware geben', regler('ware', 'g', 1, [s.konto.ware, OHNE_WARE]));
 }
 
 function moeglichOrt(s, id, dazu) {
   const { konto } = s;
   if (id === 'versteck') {
     dazu('lagern', { geld: Math.floor(konto.geld), ware: Math.floor(konto.ware) }, 'Alles einlagern');
-    const da = Math.floor(warenlager(s, s.ich.karte));
-    if (da >= 1) dazu('entnehmen', { ware: da }, `Ware mitnehmen (${da} da)`);
-    if (konto.lagerGeld >= 1) dazu('entnehmen', { geld: Math.floor(konto.lagerGeld) }, `Geld mitnehmen (${dollar(Math.floor(konto.lagerGeld))} da)`);
+    const [lager, feld] = lagerBei(s, s.ich.karte), da = Math.floor(lager[feld]), mix = mischung(lager, feld), arten = ALLE_SORTEN.filter((a) => mix[a] >= 1);
+    if (da >= 1) dazu('entnehmen', { ware: da }, `Ware mitnehmen (${da} da)`, regler('ware', 'g', da, [da, NICHT_DA], [passen(konto, s.maxWare, mix), ZU_VIEL]));
+    if (arten.length > 1) for (const a of arten) dazu('entnehmen', { ware: Math.floor(mix[a]), sorte: a }, `Nur ${SORTEN[a].name} mitnehmen (${Math.floor(mix[a])} da)`);
+    if (konto.lagerGeld >= 1) dazu('entnehmen', { geld: Math.floor(konto.lagerGeld) }, `Geld mitnehmen (${dollar(Math.floor(konto.lagerGeld))} da)`, regler('geld', '$', konto.lagerGeld, [konto.lagerGeld, NICHT_DA]));
     if (s.ich.karte === 'stadt') {
       if (s.versteck < VERSTECK.length - 1) dazu('versteckAusbauen', {}, `Zuhause ausbauen (Platz für ${VERSTECK[s.versteck + 1].leute} Leute)`);
       if (!s.versteck) dazu('versteckAusbauen', { zahlart: 'bar' }, `Den Nachbarn bar ausbauen lassen (Platz für ${VERSTECK[1].leute} Leute)`);
       const offen = Math.max(0, waschgrenze(s) - s.gewaschenHeute), b = Math.floor(konto.geld + konto.lagerGeld);
-      if (waschgrenze(s)) dazu('waschen', { betrag: Math.min(offen, b) }, `Unauffällig waschen (heute noch ${dollar(offen)})`);
-      if (b >= 100) dazu('waschen', { betrag: Math.min(b, 5000), eilig: true }, 'Eilig waschen (35 % weg, fällt auf)');
+      if (waschgrenze(s)) dazu('waschen', { betrag: Math.min(offen, b) }, `Unauffällig waschen (heute noch ${dollar(offen)})`, regler('betrag', '$', Math.min(offen, b), [offen, 'Mehr geht heute nicht.'], [b, 'Mehr Bargeld hast du nicht.']));
+      if (b >= 100) dazu('waschen', { betrag: Math.min(b, 5000), eilig: true }, 'Eilig waschen (35 % weg, fällt auf)', regler('betrag', '$', Math.min(b, 1000), [5000, 'Mehr geht nicht auf einmal.'], [b, 'Mehr Bargeld hast du nicht.']));
     }
   } else if (id === 'kontakt') {
-    const n = Math.min(Math.floor(konto.geld / s.einkaufspreis), s.maxWare - Math.floor(konto.ware));
-    for (const m of new Set([1, 5, Math.max(1, n)])) dazu('wareKaufen', { menge: m }, `${m} ${m === 1 ? 'Paket' : 'Pakete'} Schnee kaufen`);
+    for (const [lid, sorte] of [['hafen', 'schnee'], ['garten', 'gras']]) {
+      if (!s.markt.gibtEs(lid)) continue;
+      const q = angebot(s, lid, AUF_EINMAL, konto.geld), da = angebot(s, lid, AUF_EINMAL, Infinity), preis = da.menge ? da.summe / da.menge : s.einkaufspreis;
+      const r = regler('menge', 'g', 5, [AUF_EINMAL, 'Mehr als 2 kg gibt es nicht auf einmal.'], [q.summe > konto.geld ? 0 : q.menge, OHNE_GELD], [da.menge, 'Mehr hat er heute nicht.'], [passen(konto, s.maxWare, sorte), ZU_VIEL]);
+      r.regler.stueckpreis = rund(preis, 2);
+      dazu('wareKaufen', { menge: Math.max(1, r.regler.vorgabe), ...(sorte !== 'schnee' && { sorte }) }, `${SORTEN[sorte].name} kaufen`, r);
+    }
   } else if (id === 'waffen') for (const w of ['messer', 'pistole', 'mp']) dazu('waffeKaufen', { waffe: w }, `${WAFFEN[w].name} kaufen`);
   else if (id === 'laden') dazu('arbeiten', {}, `Eine Schicht arbeiten (${schichtLohn(s)} $ aufs Konto)`);
   else if (id === 'klub') {
@@ -564,7 +578,7 @@ export function handlungenFuer(s, figurId) {
   const viertel = [...s.gebiete].map(([id, g]) => ({ id, art: 'viertel', text: viertelName(id), besitzer: g.besitzer }));
   const o = (id, extra) => ({ id, art: 'ort', text: ort(f.karte, id)?.name ?? id, ...extra });
   const ziele = {
-    kaufen: stadt ? [...Object.values(LIEFERANTEN).filter((l) => l.karte === 'stadt' || (l.karte && s.kannAusland)).map((l) => ({ id: l.ort, art: 'ort', text: l.name, schritt: { handlung: 'kaufen', ziel: { ort: l.ort, karte: l.karte }, was: 'ware' } })), ...['messer', 'pistole', 'mp'].map((w) => o('waffen', { text: WAFFEN[w].name, schritt: { handlung: 'kaufen', ziel: { ort: 'waffen' }, was: w, menge: 1 } }))] : [],
+    kaufen: stadt ? [...Object.entries(LIEFERANTEN).filter(([id, l]) => l.sorte && s.markt.gibtEs(id) && (l.karte === 'stadt' || (l.karte && s.kannAusland))).map(([, l]) => ({ id: l.ort, art: 'ort', text: s.dreiWaren ? `${l.name}: ${SORTEN[l.sorte].name}` : l.name, schritt: { handlung: 'kaufen', ziel: { ort: l.ort, karte: l.karte }, was: 'ware', sorte: l.sorte } })), ...['messer', 'pistole', 'mp'].map((w) => o('waffen', { text: WAFFEN[w].name, schritt: { handlung: 'kaufen', ziel: { ort: 'waffen' }, was: w, menge: 1 } }))] : [],
     bringen: [...sortiert(dealer.filter((g) => g.ware < 8)).map((g) => figur(g, { schritt: { handlung: 'bringen', ziel: { figur: g.id }, was: 'ware' } })), o('versteck', { schritt: { handlung: 'bringen', ziel: { ort: 'versteck' }, was: f.geld >= 1 ? 'geld' : 'ware' } })],
     holen: [...dealer.filter((g) => g.geld >= 1).sort((a, b) => b.geld - a.geld).slice(0, 6).map((g) => figur(g, { text: `${g.name} (${dollar(Math.floor(g.geld))})`, schritt: { handlung: 'holen', ziel: { figur: g.id }, was: 'geld' } })), ...(s.klub.stufe && stadt ? [o('klub', { schritt: { handlung: 'holen', ziel: { ort: 'klub' }, was: 'geld' } })] : []), o('versteck', { schritt: { handlung: 'holen', ziel: { ort: 'versteck' }, was: 'ware' } })],
     bezahlen: stadt ? [...(s.spitzel.informanten ? [...s.spitzel.informanten].slice(0, 4).filter(([id]) => s.figuren.has(id)).map(([id, i]) => ({ id, text: i.name, schritt: { handlung: 'bezahlen', ziel: { figur: id }, zweck: 'informant', betrag: i.lohnProTag } })) : []), ...['polizei', 'kaserne', 'rathaus'].map((id) => o(id, { schritt: { handlung: 'bezahlen', ziel: { ort: id } } }))] : [],

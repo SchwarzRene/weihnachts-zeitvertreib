@@ -1,11 +1,13 @@
 // Name eingeben, Spielart wählen, Spiel starten.
 import { Netz } from './netz.js';
 import { Spiel } from './spiel.js';
+import { anleitungZeigen } from './anleitung.js';
 
 const $ = (id) => document.getElementById(id);
 const adresse = new URL(location.href);
 let raum = (adresse.searchParams.get('raum') ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30);
 // ?relay=ws://localhost:8787 benutzt ein Relay auf dem eigenen Computer
+let spiel = null;
 const relay = adresse.searchParams.get('relay') ?? undefined;
 
 $('name').value = localStorage.name ?? '';
@@ -32,8 +34,47 @@ $('start').addEventListener('submit', (e) => {
 
   const netz = new Netz(name, alleine ? undefined : raum, relay);
   netz.beiStatus = (text) => { $('status').textContent = text; };
-  new Spiel(netz, alleine ? null : raum);
+  spiel = new Spiel(netz, alleine ? null : raum);
 });
+
+$('anleitung').onclick = anleitungZeigen;
+
+// ----- Neue Version: GitHub Pages ändert die Kennung von index.html bei jeder Veröffentlichung -----
+
+async function kennung() {
+  try {
+    const a = await fetch(new URL('index.html', document.baseURI), { method: 'HEAD', cache: 'no-store' });
+    return a.ok ? a.headers.get('etag') ?? a.headers.get('last-modified') : null;
+  } catch { return null; }
+}
+
+const geladen = kennung();
+async function versionPruefen() {
+  const alt = await geladen, neu = alt && await kennung();
+  if (neu && neu !== alt) $('neuversion').hidden = false;
+}
+setInterval(versionPruefen, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) versionPruefen(); });
+
+$('neuversion').firstElementChild.onclick = async (e) => {
+  const knopf = e.currentTarget;
+  if (spiel?.imperium) {
+    // Erst speichern. Ohne Verbindung ginge der Stand verloren, dann lieber noch warten.
+    if (!spiel.netz.bereit) { knopf.textContent = 'Keine Verbindung, gleich nochmal'; return; }
+    knopf.disabled = true;
+    knopf.textContent = 'Speichert …';
+    spiel.speichern();
+    // Der Stand ist sicher, sobald das Relay danach noch antwortet
+    await Promise.race([spiel.netz.holen(spiel.platz).catch(() => {}), new Promise((ok) => setTimeout(ok, 4000))]);
+    sessionStorage.weiter = spiel.raum ? 'freunde' : 'alleine';
+  }
+  location.reload();
+};
+
+// Nach dem Neuladen geht es ohne Startseite weiter
+const weiter = sessionStorage.weiter;
+delete sessionStorage.weiter;
+if (['freunde', 'alleine'].includes(weiter) && $('name').value) $('start').requestSubmit($(weiter));
 
 $('einladen').addEventListener('click', async () => {
   try {

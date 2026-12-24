@@ -375,8 +375,8 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .vorfall .klein { flex: 0 1 auto; }
 
 /* ---------- Karte ---------- */
-.blatt-karte .inhalt { padding: 0; gap: 0; flex: 1 1 auto; overflow: hidden; }
-.kartenrahmen { position: relative; flex: 1 1 auto !important; min-width: 0; min-height: 0; border-bottom: 2px solid var(--tinte); display: flex; flex-direction: column; }
+.blatt-karte .inhalt { position: relative; padding: 0; gap: 0; flex: 1 1 auto; overflow: hidden; }
+.kartenrahmen { position: relative; flex: 1 1 auto !important; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .kartenlauf { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; background: #8fc0bd; }
 .kartenlauf::-webkit-scrollbar { display: none; }
 .kartenfilter { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; background: var(--papier2); border-bottom: 1.5px solid var(--tinte); }
@@ -396,21 +396,25 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .viertelname { position: absolute; z-index: 7; transform: translate(-50%, -50%); pointer-events: none; display: grid; justify-items: center; gap: 2px; font-family: var(--schild); font-weight: 700; line-height: 1.12; color: var(--tinte); text-align: center; text-shadow: 0 0 3px #fff3d6, 0 0 3px #fff3d6, 0 0 5px #fff3d6; }
 .hitze { padding: 1px 7px; font: 700 13px/1.35 var(--text); border-radius: 3px; text-shadow: none; background: #d5e0b0; color: #24471f; }
 .hitze.h1 { background: #f6dc9b; color: #4b3208; } .hitze.h2 { background: #ef9a5c; color: #3a1404; } .hitze.h3 { background: #a8230f; color: #fff3df; }
-.marke-karte { position: absolute; z-index: 2; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; display: grid; place-items: center; border: 2px solid var(--tinte); border-radius: 50%; background: var(--papier); color: var(--tinte); }
-.marke-karte .ic { width: 16px; height: 16px; }
+.marke-karte { position: absolute; z-index: 2; width: 36px; height: 36px; margin: -18px 0 0 -18px; padding: 0; display: grid; place-items: center; border: 2px solid var(--tinte); border-radius: 50%; background: var(--papier); color: var(--tinte); }
+.marke-karte .ic { width: 22px; height: 22px; }
 .marke-karte.gewaehlt { background: var(--senf); transform: scale(1.3); z-index: 5; }
-.marke-karte.platz { width: 19px; height: 19px; margin: -10px 0 0 -10px; border-radius: 3px; background: var(--f); color: #fff6e0; }
-.marke-karte.platz .ic { width: 13px; height: 13px; --loch: var(--f); }
+.marke-karte.platz { width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 4px; background: var(--f); color: #fff6e0; }
+.marke-karte.platz .ic { width: 18px; height: 18px; --loch: var(--f); }
 .marke-karte.platz.kauf { background: var(--senf); color: var(--tinte); }
 .marke-karte.platz.kauf .ic { --loch: var(--senf); }
-.marke-karte.heim { background: var(--senf); z-index: 4; }
-.marke-karte.haufen { width: 30px; height: 30px; margin: -15px 0 0 -15px; background: var(--blech); color: var(--hell); border-color: var(--hell); box-shadow: 0 0 0 1.5px var(--tinte); }
-.marke-karte.haufen b { font: 700 14px/1 var(--text); }
-.marke-karte.haufen .ic + b { position: absolute; right: -7px; top: -7px; min-width: 17px; padding: 2px 3px; border-radius: 9px; background: var(--tinte); font-size: 12px; }
+.marke-karte.heim { width: 44px; height: 44px; margin: -22px 0 0 -22px; background: var(--senf); border-width: 3px; box-shadow: 0 0 0 3px #fff6e0, 0 0 0 5px var(--tinte); z-index: 5; }
+.marke-karte.heim .ic { width: 28px; height: 28px; --loch: var(--senf); }
+.marke-karte.haufen { width: 38px; height: 38px; margin: -19px 0 0 -19px; background: var(--blech); color: var(--hell); border-color: var(--hell); box-shadow: 0 0 0 1.5px var(--tinte); }
+.marke-karte.haufen b { font: 700 16px/1 var(--text); }
+.marke-karte.haufen .ic + b, .marke-karte.haufen .kopf-rund + b { position: absolute; right: -7px; top: -7px; min-width: 17px; padding: 2px 3px; border-radius: 9px; background: var(--tinte); font-size: 12px; }
 .marke-karte.haufen .ic { --loch: var(--blech); }
-.marke-karte.figuren { width: 22px; height: 22px; margin: -11px 0 0 -11px; background: #c8391f; z-index: 3; }
+.marke-karte.figuren { background: var(--papier); border-color: var(--tinte); z-index: 3; }
 .marke-karte.platz.leer { background: rgba(255, 250, 235, .85); border-style: dashed; }
-.marke-karte.figur { width: 13px; height: 13px; margin: -7px 0 0 -7px; background: #c8391f; border-color: #fff6e0; z-index: 3; }
+.marke-karte.figur { border: 3px solid var(--rolle, #6b5138); box-shadow: 0 0 0 1.5px #fff6e0; z-index: 3; }
+.kopf-rund { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #f0dcae; }
+.kopf-rund img { position: absolute; left: 50%; top: -9px; width: 64px; height: 64px; margin-left: -32px; }
+.art-dealer { --rolle: #2f8a55; } .art-laeufer { --rolle: #2a6fb0; } .art-kaempfer { --rolle: #c8391f; } .art-arbeiter { --rolle: #c98a14; }
 .marke-karte.laster { background: var(--bank); color: #fff; border-color: #fff6e0; z-index: 4; }
 .marke-karte.laster .ic { --loch: var(--bank); }
 .marke-karte.not { background: #ffb52e; color: var(--tinte); z-index: 4; }
@@ -418,9 +422,10 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .marke-karte.streife .ic { --loch: #26324c; }
 .marke-karte.blitzer, .marke-karte.gehoert { background: #f3cf6d; pointer-events: none; }
 .marke-karte.auto { background: #fff6e0; }
-.marke-karte.ich { width: 18px; height: 18px; margin: -9px 0 0 -9px; background: #c8391f; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--tinte); z-index: 6; pointer-events: none; }
-.zoom { position: absolute; right: 10px; bottom: 10px; z-index: 7; display: grid; background: var(--papier); border: 2px solid var(--tinte); border-radius: 6px; }
-.kartendetail { padding: 12px 14px; max-height: 44%; overflow-y: auto; background: var(--korn), var(--papier); }
+.marke-karte.ich { width: 40px; height: 40px; margin: -20px 0 0 -20px; background: #fff; border: 3px solid #fff; box-shadow: 0 0 0 3px #c8391f, 0 0 0 5px var(--tinte); z-index: 6; pointer-events: none; }
+.zoom { position: absolute; right: 10px; top: 58px; z-index: 7; display: grid; background: var(--papier); border: 2px solid var(--tinte); border-radius: 6px; }
+.kartendetail { position: absolute; z-index: 8; left: 14px; bottom: 14px; width: 390px; max-height: min(62%, 560px); padding: 12px 14px; overflow-y: auto; background: var(--korn), var(--papier); border: 2px solid var(--tinte); border-radius: 6px; box-shadow: 0 8px 26px rgba(20, 8, 0, .45); animation: auf .16s ease-out; }
+.kartendetail > .rund { float: right; margin: -8px -10px 0 0; }
 .kartendetail > div { display: grid; gap: 9px; }
 .kartendetail h3 { margin: 0; display: flex; gap: 7px; }
 .hitzezeile { display: flex; gap: 9px; align-items: flex-start; }
@@ -441,7 +446,8 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .kontrolle { grid-template-columns: minmax(0, 1fr); }
 .mehr { font-size: 14px; }
 
-@media (min-width: 761px) and (min-height: 481px) { .blatt-karte { height: calc(100% - var(--oben) - 62px - var(--unten)); } }
+/* Die Karte füllt auf jedem Gerät den ganzen Schirm */
+.blatt.breit.blatt-karte { inset: 0; width: auto; height: 100%; max-height: none; border: 0; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 
 @media (max-width: 760px), (max-height: 480px) {
   .radio { width: 46px; padding: 0; justify-content: center; }
@@ -455,19 +461,21 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
   :root { --rand: max(6px, env(safe-area-inset-left)); --unten: max(6px, env(safe-area-inset-bottom)); --oben: max(6px, env(safe-area-inset-top)); }
   .kopf { gap: 0; background: linear-gradient(#17616a, var(--blech2)); border: 2px solid #06262b; border-radius: 6px; box-shadow: 0 3px 9px rgba(20, 8, 0, .4); align-items: center; }
   .kopf > .blech { border: 0; background: none; box-shadow: none; }
-  .topf { padding: 0 8px; display: flex; align-items: center; gap: 4px; }
-  .lage:has(.fahndung) .zeit, .lage .fahndung .striche i:not(.an) { display: none; }
-  .topf .name { font-size: 0; gap: 0; color: #ffd27a; }
-  .topf b { font-size: 18px; }
-  .topf.vermoegen, .lage .ansehen, .lage .rund, .lage .zeit .ic, .lage .tag { display: none; }
-  .lage { min-height: 38px; padding: 0 9px 0 0; gap: 9px; font-size: 14px; }
+  .topf { padding: 4px 8px 3px; }
+  .lage:has(.fahndung) .zeit { display: none; }
+  .topf .name { font-size: 12px; }
+  .topf .name .ic { display: none; }
+  .topf b, .topf.vermoegen b { font-size: 16px; line-height: 1.2; }
+  .lage .ansehen, .lage .rund, .lage .zeit .ic, .lage .tag { display: none; }
+  .lage { min-height: 44px; padding: 2px 8px 2px 0; gap: 1px 8px; font-size: 14px; flex-wrap: wrap; justify-content: flex-end; max-width: 116px; }
+  .lage .ware { font-size: 16px; }
   .lage .ic { width: 17px; height: 17px; }
   .lage .striche { gap: 2px; }
   .lage .striche i { width: 4px; }
   .blatt > footer { gap: 6px; }
   .blatt > footer .knopf { padding: 6px 8px; gap: 5px; }
   .lieferung { display: none; }
-  .zettelwand { top: calc(var(--oben) + 48px); left: 0; right: 0; width: auto; display: flex; gap: 7px; padding: 0 var(--rand) 6px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; align-items: flex-start; }
+  .zettelwand { top: calc(var(--oben) + 56px); left: 0; right: 0; width: auto; display: flex; gap: 7px; padding: 0 var(--rand) 6px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; align-items: flex-start; }
   .zettel { flex: 1 0 auto; width: auto; max-width: 88%; padding: 5px 10px; font-size: 15px; }
   .zettel.schritte { max-width: 100%; flex: 1 0 100%; }
   .wahlen { grid-template-columns: 1fr 1fr; }
@@ -486,12 +494,11 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
   .blatt > footer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .blatt.niedrig { max-height: 50%; }
   .blatt.blatt-los, .blatt.blatt-platz, .blatt.blatt-gehoert, .blatt.blatt-besitz, .blatt.blatt-leute { max-height: 76%; }
-  .blatt.blatt-karte { top: 0; height: 100%; max-height: none; border-radius: 0; padding-top: env(safe-area-inset-top); }
-  .kartendetail { max-height: 46%; }
+  .kartendetail { left: 0; right: 0; bottom: 0; width: auto; max-height: 52%; border-width: 2px 0 0; border-radius: 10px 10px 0 0; }
   .handlung { min-height: 68px; }
   .portrait:not(.klein) { width: 64px; height: 64px; }
   .inhalt { padding: 11px 12px; gap: 10px; }
-  .blatt.blatt-figur { max-height: 72%; }
+  .blatt.blatt-figur, .blatt.blatt-schicken, .blatt.blatt-ziel { max-height: 76%; }
   .kontrolle { top: auto; bottom: calc(var(--unten) + 66px); }
   .armaturen { left: var(--rand); right: var(--rand); transform: none; justify-content: space-between; gap: 5px; padding: 6px; }
   .armaturen .klein { flex-direction: column; gap: 0; font-size: 12.5px; padding: 3px 4px; }
@@ -542,9 +549,8 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
   .blatt.breit { width: 100%; }
   .blatt > header { min-height: 46px; }
   .inhalt { flex: 1 1 auto; padding: 10px 12px; gap: 9px; }
-  .blatt-karte .inhalt { flex-direction: row; }
-  .blatt-karte .kartenrahmen { border: 0; border-right: 2px solid var(--tinte); }
-  .kartendetail { width: 270px; max-height: none; flex: none; }
+  .kartendetail { left: 8px; bottom: 8px; width: 290px; max-height: calc(100% - 60px); }
+  .zoom { display: flex; }
   .handlung { min-height: 62px; }
   .kontrolle { top: auto; bottom: calc(var(--unten) + 4px); }
   .armaturen { right: var(--rand); left: auto; transform: none; padding: 4px 8px; }
@@ -591,14 +597,14 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
   .mit-dialog .minikarte { right: calc(var(--rand) + 424px); }
   .mit-dialog #leiste { right: calc(var(--rand) + 616px); }
 }
-@media (max-width: 760px) and (min-height: 481px) { .minikarte { width: 84px; bottom: auto; top: calc(var(--oben) + 108px); } }
+@media (max-width: 760px) and (min-height: 481px) { .minikarte { width: 84px; bottom: auto; top: calc(var(--oben) + 116px); } }
 @media (max-height: 480px) { .minikarte { width: 84px; bottom: calc(var(--unten) + 58px); } #leiste { right: calc(var(--rand) + 94px); } }
 .oberflaeche:has(.blatt-karte) .minikarte { visibility: hidden; }
 #spielbereich:has(.blatt.breit) #leiste { visibility: hidden; }
 @media (max-width: 760px) and (orientation: portrait) { .kartenfilter .ic { display: none; } .kartenfilter button { padding: 4px 6px; } }
 @media (max-width: 760px) and (min-height: 481px) {
-  .oberflaeche:has(.schritte) .minikarte { top: calc(var(--oben) + 124px); }
-  .oberflaeche:has(.schritte .wahlen) .minikarte { top: calc(var(--oben) + 216px); }
+  .oberflaeche:has(.schritte) .minikarte { top: calc(var(--oben) + 132px); }
+  .oberflaeche:has(.schritte .wahlen) .minikarte { top: calc(var(--oben) + 224px); }
 }
 @media (max-height: 480px) { .faehrt .minikarte { bottom: calc(var(--unten) + 68px); } }
 
@@ -615,6 +621,66 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 
 .zeile small.warn { color: #8a2213; font-weight: 700; }
 
+/* Schieberegler: oben der Wert, unten die Grenze */
+.schieber { display: grid; gap: 2px; }
+.schieber .oben { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 700; }
+.schieber .oben b { font: 700 25px/1.2 var(--schild); font-variant-numeric: tabular-nums; }
+.schieber .oben small { font: 700 16px var(--text); color: #24471f; }
+.schieber .zug { display: flex; align-items: center; gap: 8px; }
+.schieber .rund { border: 2px solid var(--tinte); background: #fffaf0; }
+.schieber .grenze { font-size: 14px; color: #5c4029; }
+.regler { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; background: none; cursor: pointer; }
+.regler::-webkit-slider-runnable-track { height: 12px; border: 2px solid var(--tinte); border-radius: 8px; background: #e2c78d; }
+.regler::-moz-range-track { height: 8px; border: 2px solid var(--tinte); border-radius: 8px; background: #e2c78d; }
+.regler::-webkit-slider-thumb { -webkit-appearance: none; width: 32px; height: 32px; margin-top: -12px; border: 2px solid var(--tinte); border-radius: 50%; background: var(--rot); box-shadow: 0 2px 0 var(--tinte); }
+.regler::-moz-range-thumb { width: 28px; height: 28px; border: 2px solid var(--tinte); border-radius: 50%; background: var(--rot); }
+
+/* Kästchen für Geld, Ware, Waffen und Leute */
+.kaesten { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.kaesten > div { min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center; padding: 7px 10px; background: rgba(255, 252, 240, .75); border: 1.5px solid var(--linie); border-radius: 4px; line-height: 1.2; }
+.kaesten .ic { grid-row: 1 / 3; width: 26px; height: 26px; color: var(--blech); }
+.kaesten small { color: #5c4029; font-size: 14px; }
+.kaesten b { font-size: 18px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.kartenknopf { width: 100%; min-height: 76px; display: flex; align-items: center; justify-content: center; gap: 14px; border: 2px solid var(--tinte); border-radius: 6px; background: linear-gradient(#1a6871, var(--blech)); color: var(--hell); font: 700 23px var(--schild); box-shadow: 0 3px 0 var(--tinte); }
+.kartenknopf .ic { width: 36px; height: 36px; color: #ffd27a; --loch: var(--blech); }
+.kartenknopf:active { transform: translateY(3px); box-shadow: none; }
+
+.portrait[class*=art-] { border-color: var(--rolle, var(--tinte)); }
+.rolle h3 { display: flex; align-items: center; gap: 8px; }
+.rolle h3 i { width: 14px; height: 14px; border-radius: 50%; background: var(--rolle, #6b5138); }
+.rolle .portrait { border-width: 3px; width: 46px; height: 46px; }
+.traegt { flex: none; display: grid; justify-items: end; gap: 2px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.traegt span { display: inline-flex; align-items: center; gap: 5px; }
+.traegt .ic { width: 17px; height: 17px; color: var(--blech); }
+.tat small.bis { color: #5c4029; }
+.zettel.faellig { min-height: 44px; padding: 4px 11px; border-left: 5px solid var(--senf); }
+.zettel.faellig > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; }
+.zettel.faellig small { font-weight: 700; color: var(--tinte); }
+.zettel.faellig.eilig { border-left-color: var(--rot); }
+@media (max-width: 760px) and (min-height: 481px) { .zettel.faellig { flex: 0 0 auto; } }
+
+/* „So geht’s“ und der Hinweis auf eine neue Version */
+.einlass button.still { min-height: 46px; background: transparent; color: var(--tinte); box-shadow: none; }
+.einlass button.still:active { transform: none; }
+@media (max-height: 480px) and (orientation: landscape) { .einlass { padding-block: 9px; gap: 6px; } .einlass button.still { height: 44px; min-height: 44px; } .einlass > p { display: none; } }
+.anleitung { width: min(560px, calc(100% - 20px)); max-width: none; max-height: calc(100% - 16px); margin: auto; padding: 0; border: 2px solid var(--tinte); border-radius: 6px; background: var(--papier); color: var(--tinte); overflow: hidden; }
+.anleitung::backdrop { background: rgba(20, 8, 0, .6); }
+.anleitung-lauf { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; outline: none; }
+.anleitung-lauf::-webkit-scrollbar { display: none; }
+.anleitung figure { flex: 0 0 100%; margin: 0; scroll-snap-align: center; scroll-snap-stop: always; }
+.anleitung img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; background: #a9b795; border-bottom: 2px solid var(--tinte); }
+.anleitung figcaption { min-height: 104px; padding: 12px 18px 4px; display: grid; align-content: start; gap: 4px; font-size: 18px; line-height: 1.35; }
+.anleitung figcaption b { font: 700 23px/1.2 var(--schild); color: var(--rot); }
+.anleitung-fuss { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px 14px 18px; }
+.anleitung-punkte { display: flex; gap: 8px; }
+.anleitung-punkte i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--tinte); }
+.anleitung-punkte i.an { background: var(--rot); }
+.anleitung-weiter { min-height: 48px; padding: 6px 26px; border: 2px solid var(--tinte); border-radius: 5px; background: var(--rot); color: #fff6e0; font: 700 18px var(--schild); }
+.anleitung-zu { position: absolute; top: 8px; right: 8px; width: 46px; height: 46px; padding: 0; border: 2px solid var(--tinte); border-radius: 50%; background: var(--papier); color: var(--tinte); font: 700 28px/1 var(--text); }
+@media (max-height: 480px) { .anleitung { width: min(700px, calc(100% - 20px)); } .anleitung figure { display: grid; grid-template-columns: 1.25fr 1fr; } .anleitung img { height: 100%; max-height: 250px; border-bottom: 0; } .anleitung figcaption { padding-top: 56px; } }
+#neuversion { position: fixed; z-index: 90; left: 50%; bottom: max(90px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
+#neuversion button { min-height: 50px; padding: 8px 20px; border: 2px solid var(--tinte); border-radius: 6px; background: var(--senf); color: var(--tinte); font-weight: 700; box-shadow: 0 5px 16px rgba(20, 8, 0, .5); white-space: nowrap; }
 /* Schießen auf dem Handy: roter Knopf gegenüber vom Steuerkreis, nur mit Waffe */
 .schiessknopf { display: none; position: fixed; right: 22px; bottom: 218px; width: 76px; height: 76px; padding: 0; place-items: center; border: 3px solid var(--tinte); border-radius: 50%; background: #c8391f; box-shadow: 0 4px 0 var(--tinte); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .schiessknopf svg { width: 42px; height: 42px; fill: none; stroke: #fff2d2; stroke-width: 2.4; stroke-linecap: round; pointer-events: none; }
@@ -622,3 +688,14 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 @media (pointer: coarse) { .schiessknopf:not([hidden]) { display: grid; } }
 @media (pointer: coarse) and (max-height: 480px) { .schiessknopf { right: 150px; bottom: 74px; } }
 #oberflaeche:has(.blatt, .kontrolle, .vorspann) + .schiessknopf:not(#x) { display: none; }
+/* Mit Waffe gehört der Platz überm Menü rechts dem Knopf: Meldungen rücken darunter, eingeladen wird über „Mehr“ */
+@media (pointer: coarse) { #spielbereich:has(.schiessknopf:not([hidden])) #einladen { display: none; } }
+@media (pointer: coarse) and (max-width: 760px) and (min-height: 481px) { #oberflaeche:has(+ .schiessknopf:not([hidden])) .meldungen { bottom: calc(var(--unten) + 70px); max-height: 136px; overflow: hidden; } }
+
+/* Tankanzeige */
+.tank { display: grid; justify-items: center; gap: 4px; width: 46px; }
+.tank .ic { width: 20px; height: 20px; }
+.tank .balken { width: 100%; }
+.tank.leer { color: #ff9a78; }
+.tank.leer .balken i { background: #c8391f; }
+@media (max-width: 760px) and (min-height: 481px) { .tank { width: 30px; } }

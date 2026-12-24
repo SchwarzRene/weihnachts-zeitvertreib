@@ -6,8 +6,11 @@ import { ORT_NAH, abstand, dollar, ganz, klemme, lebt, nah, rund } from './werte
 import { entfernen, gehen, imWagen, neueFigur, ort, punktIn, sieht, sprich, stadtviertel, viertelVon, waehle } from './figuren.js';
 import { neuerPassant } from './passanten.js';
 import { kaempfen, naechsterVonMir } from './kampf.js';
-import { heimdruck } from './gefahr.js';
+import { abziehen, heimdruck } from './gefahr.js';
+import { mischung, raumVon } from '../handel/waren.js';
 
+const VIEL = 10;                   // ab so viel Platz in den Taschen (1 kg Schnee) wird die Polizei neugierig
+const HITZE_VORFALL = 12;          // mehr Hitze bringt eine einzelne Schießerei nicht
 const AB = [0, 30, 55, 75, 92], RUNTER = [0, 20, 45, 65, 60];
 
 export function hitzePlus(s, id, n) {
@@ -23,17 +26,21 @@ export const geschmiert = (s, id) => (s.reviere.get(id)?.bis ?? 0) > s.zeit;
 /** Jeder Schuss, egal von wem, macht das Viertel heiß und kann einen Notruf auslösen. */
 export function laerm(s, x, y, staerke, vonMir = false) {
   if (!(staerke > 0) || !Number.isFinite(x + y)) return;
-  const id = viertelVon({ karte: 'stadt', x, y }), l = s.laermpegel.get(id) ?? { pegel: 0, ruhe: 0 };
-  l.pegel = Math.min(60, l.pegel + Math.min(3, staerke));
+  const id = viertelVon({ karte: 'stadt', x, y }), l = s.laermpegel.get(id) ?? { pegel: 0, ruhe: 0 }, stark = Math.min(3, staerke);
+  l.pegel = Math.min(60, l.pegel + stark);
   s.laermpegel.set(id, l);
-  hitzePlus(s, id, 0.08 * Math.min(3, staerke));
   const h = s.bewohner.hoeren(x, y, staerke, { vonMir });
-  if (vonMir) tatMerken(s, x, y, h.gehoert > 0);
+  if (!(s.zeit - l.zuletzt < 60)) l.heiss = 0;
+  l.zuletzt = s.zeit;
+  const heiss = Math.min(stark * (0.08 + 1.1 * h.aufsehen) + (h.anruf ? 3 : 0), HITZE_VORFALL - l.heiss);
+  l.heiss += heiss;
+  hitzePlus(s, id, heiss);
+  if (vonMir) tatMerken(s, x, y, h.ohren > 0);
   if (!h.anruf || s.zeit < l.ruhe) return;
   l.ruhe = s.zeit + 60;
   const anzahl = ganz(1 + l.pegel / 15, 1, 4), dauer = Math.round(h.anruf.in + 4 + s.zufall() * 8 + (s.gunst.polizei > 0 || geschmiert(s, id) ? 15 : 0));
   const wagen = s.logistik.einsatz?.(x, y, anzahl, dauer) || 0;
-  s.einsaetze.push({ x, y, karte: 'stadt', viertel: id, ab: s.zeit + dauer + (wagen ? 60 : 8), anzahl, wagen, gehoert: false });
+  s.einsaetze.push({ x, y, karte: 'stadt', viertel: id, ab: s.zeit + dauer + (wagen ? 25 : 8), anzahl, wagen, gehoert: false });
 }
 
 /** Die Polizei ist am Ort: Wer mit Waffe oder neben einem Bündel dort steht, ist verdächtig. */
@@ -233,8 +240,30 @@ export function zivilTick(s, f, dt) {
   return true;
 }
 
+/** Jemand greift den Spieler an: Beamte in der Nähe gehen dazwischen, manche Täter rennen sofort. */
+export function eingreifen(s, taeter) {
+  if (!['raeuber', 'rivale'].includes(taeter.art) || s.polizeiAlarm > s.zeit) return;
+  const helfer = [...s.figuren.values()].filter((p) => (p.art === 'polizist' || p.art === 'soldat') && lebt(p) && nah(p, s.ich, 400));
+  if (!helfer.length) return;
+  for (const p of helfer) if (!p.k.hilft) { p.k.hilft = { id: taeter.id, bis: s.zeit + 25 }; p.k.jagd = 0; p.spruch = 'Polizei! Waffe weg!'; p.k.spruchBis = s.zeit + 3; }
+  if (taeter.k.gestellt) return;
+  taeter.k.gestellt = true;
+  s.melden('Die Polizei geht dazwischen.', 'gut');
+  if (s.zufall() < 0.5) abziehen(s, taeter);
+}
+
+function helfen(s, f, dt) {
+  const { k } = f, t = s.figuren.get(k.hilft.id), flieht = t?.auftrag.typ === 'abzug';
+  if (!t || !lebt(t) || s.zeit > k.hilft.bis || s.polizeiAlarm > s.zeit || t.karte !== f.karte || !nah(f, t, flieht ? 350 : 600)) { k.hilft = null; return false; }
+  if (!flieht) { kaempfen(s, f, dt, t); return true; }
+  // Auf Fliehende wird nicht geschossen
+  if (gehen(s, f, dt, t, rennen(f, 130, dt), 34)) { s.melden('Die Polizei nimmt einen der Angreifer fest.', 'gut'); entfernen(s, t); k.hilft = null; }
+  return true;
+}
+
 export function polizistTick(s, f, dt) {
   const { k, auftrag: a } = f, { ich, konto } = s, soldat = f.art === 'soldat';
+  if (k.hilft && helfen(s, f, dt)) return;
   if (s.polizeiAlarm > s.zeit && f.karte === ich.karte) {
     if (s.zeit >= k.denken) { k.denken = s.zeit + 0.4 + s.zufall() * 0.2; k.gegner = naechsterVonMir(s, f, a.typ === 'verteidigen' ? 420 : 340)?.id ?? null; }
     const g = k.gegner ? s.figur(k.gegner) : null;
@@ -277,7 +306,11 @@ export function polizistTick(s, f, dt) {
     k.denken = s.zeit + 0.5;
     const eile = auffaellig(s), verdaechtig = eile > 0 || konto.ware > 0 || (besetzt && (ich.waffe !== 'keine' || s.nacht));
     if (verdaechtig && s.angreifbar && s.zeit > s.kontrolleAb && sieht(f, ich, 210) && !(soldat ? s.gunst.militaer > 0 : s.gunst.polizei > 0 || geschmiert(s, viertelVon(f)))) {
-      const chance = besetzt || f.karte !== 'stadt' ? 0.5 : 0.01 + konto.fahndung / 500 + hitzeBei(s, f) / 400 - konto.ansehen / 1500 + eile;
+      // Volle Taschen fallen auf. Erst kommt nur ein Blick, dann ist noch Zeit zu gehen.
+      const viel = f.karte === 'stadt' && nah(f, ich, 140) && raumVon(mischung(konto)) >= VIEL;
+      if (viel && !(s.zeit - k.gemustert < 30)) { k.gemustert = s.zeit; f.spruch = 'Schwere Tasche?'; k.spruchBis = s.zeit + 3; s.melden('Ein Beamter mustert deine Tasche. Geh lieber weiter.', 'schlecht'); }
+      const neugier = viel && s.zeit - k.gemustert > 4 ? Math.min(0.3, 0.08 + (raumVon(mischung(konto)) - VIEL) / 300) : 0;
+      const chance = besetzt || f.karte !== 'stadt' ? 0.5 : neugier + 0.01 + konto.fahndung / 500 + hitzeBei(s, f) / 400 - konto.ansehen / 1500 + eile;
       if (s.zufall() < chance) {
         // Erst jetzt würde kontrolliert: Eine Absprache wird eingelöst, ob sie hält oder nicht.
         const dienst = s.spitzel.dienstAktiv?.('wegschauen', { viertel: viertelVon(f) });

@@ -42,7 +42,17 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 
 ## Runde 2: Größeres
 
-- [ ] **Treffer mit Folgen:** keine Herzen. Ein Treffer wirft um. Dann kommt es auf Hilfe an: Krankenwagen oder eigene Leute rechtzeitig = Krankenhaus (Zeit, Rechnung, Fragen der Polizei, Tascheninhalt weg). Kommt niemand oder war es ein schlimmer Treffer, stirbt die Figur, und jemand aus der Familie macht weiter: Häuser und Bank bleiben zum Teil, Leute zweifeln, Ruf sinkt. Für alle anderen Figuren gilt dasselbe, sie bleiben tot. Schießereien sind selten, vorher gibt es Drohung und Auswege. Keine Darstellung von Wunden.
+- **Treffer mit Folgen: gestrichen.** Der Nutzer will Herzen und Kampf so lassen, wie sie sind (24.12.).
+- [x] **Schießen mit der Leertaste** statt Rechtsklick: man zielt selbst mit der Maus, Schüsse streuen. Auf dem Handy roter Knopf zum Ziehen, sichtbar sobald man eine Waffe trägt.
+- [ ] **Taten an beliebigen Leuten und ihre Folgen** (tat.js, fahren.js):
+  - Man kann jede erwachsene Person angreifen, mit Schuss oder Messer. Nie von selbst: nur, wer wirklich im Ziel ist. Auch danebengegangene Kugeln treffen, wer dahintersteht.
+  - **Schuss:** laut. Alle hören es, die Straße leert sich, fast immer ruft jemand an, die Polizei kommt.
+  - **Messer:** leise. Gerufen wird nur, wenn jemand es **sieht** (Blickrichtung, Entfernung, Wände, Nacht, Laternen, Fenster). Ohne Zeugen passiert erst einmal nichts.
+  - Zeugen erkennen einen je nach Nähe, Licht und Bekanntheit. Sie brauchen ein paar Sekunden bis zum Anruf. Man kann weglaufen, ihnen Geld geben oder drohen.
+  - Die Leiche bleibt als eingewickeltes Bündel liegen. Man kann sie **tragen** (langsam, auffällig, ohne Waffe in der Hand), in den Kofferraum legen und an **jeder** erreichbaren Stelle ablegen, vergraben oder ins Wasser werfen.
+  - Ob sie gefunden wird, hängt vom Ort ab: wie viele Leute vorbeikommen, wie gut versteckt, Hitze im Viertel. Im Park meldet es bald jemand, im Wald vielleicht nie. Liegt sie bei einem Mitspieler, fällt der Verdacht zuerst auf ihn.
+  - Wer fehlt, wird vermisst: Familie sucht, fragt herum, geht zur Polizei. Die Person bleibt tot, für alle im Raum und nach dem Laden.
+  - Keine Wunden, kein Blut, keine Belohnung für die Tat. Kinder gibt es im Spiel nicht.
 - [ ] **Abläufe bauen:** Auf der bildschirmfüllenden Karte Orte antippen, je Ort eine Handlung wählen, das ergibt eine Kette, die man wiederholen kann (Haus: Geld holen, Kontakt: kaufen, Dealer: 500 g bringen, von vorn). Frühere Abläufe stehen zum Wiederverwenden bereit.
 - [ ] **Warteschlange:** Bei jeder Person sieht man, was sie tut und als Nächstes tun wird, kann streichen und anhängen.
 - [ ] **Auto:** weicher fahren, Zusammenstöße mit Gewicht, wer jemanden überfährt, hat einen Toten und Zeugen. Tank, der Geld kostet, und Tankstellen.
