@@ -728,7 +728,7 @@ class Boden {
       if (n < 0.45) for (let b = -4; b <= 4; b++) for (let a = -5; a <= 5; a++) { const d = (a / 5.3) ** 2 + (b / 4.3) ** 2; if (d <= 1) setze(x + a, y + b, d > 0.62 ? A[0] : (a + 8) % 3 === 0 ? A[0] : A[2]); }
       else if (st < 2) { const w = 5 + Math.floor(m * 6); for (let b = -4; b <= 4; b++) for (let a = -w; a <= w; a++) if (lies(x + a, y + b) === A_ASPHALT) setze(x + a, y + b, Math.abs(a) === w || Math.abs(b) === 4 ? A[1] : A[2]); }
     });
-    if (da.has('r')) this.landebahn(setze);
+    if (da.has('r') || da.has('b')) this.landebahn(setze);
     // Kleines: Büschel am Wegrand, Blumen, Kiesel, Müll am Bordstein
     streue(9, 400, (x, y, n, m) => {
       const a = lies(x, y);
@@ -758,12 +758,29 @@ class Boden {
   }
 
   landebahn(setze) {
-    const b = this.karte.boden, y0 = b.findIndex((z) => z.includes('r')), x0 = b[y0].indexOf('r'), x1 = b[y0].lastIndexOf('r') + 1;
-    const h = b.filter((z) => z.includes('r')).length * 24, x = x0 * 24, y = y0 * 24, l = (x1 - x0) * 24, weiss = F.beton[3];
+    const b = this.karte.boden;
+    for (let y = 0; y < b.length; y++) if (b[y].includes('r') && !b[y - 1]?.includes('r')) this.eineBahn(setze, y);
+  }
+
+  eineBahn(setze, y0) {
+    const b = this.karte.boden, x0 = b[y0].indexOf('r'), x1 = b[y0].lastIndexOf('r') + 1;
+    let zeilen = 1;
+    while (b[y0 + zeilen]?.includes('r')) zeilen++;
+    const h = zeilen * 24, x = x0 * 24, y = y0 * 24, l = (x1 - x0) * 24, weiss = F.beton[3];
     const flaeche = (px, py, bb, hh) => { for (let v = 0; v < hh; v++) for (let u = 0; u < bb; u++) if (korn[((py + v) & M) * T + ((px + u) & M)] > 25) setze(px + u, py + v, weiss); };
     flaeche(x + 4, y + 3, l - 8, 2); flaeche(x + 4, y + h - 5, l - 8, 2);
     for (let i = 95; i < l - 95; i += 44) flaeche(x + i, y + (h >> 1) - 1, 24, 3);
     for (const s of [0, 1]) for (let i = 0; i < 6; i++) flaeche(x + (s ? l - 50 : 14), y + 11 + Math.round(i * ((h - 26) / 5)), 36, 4);
+    // Vorfeld: Rollgasse und je Flugzeug eine Standlinie
+    const gelb = F.licht[1], strich = (px, py, bb, hh) => { for (let v = 0; v < hh; v++) for (let u = 0; u < bb; u++) if (korn[((py + v) & M) * T + ((px + u) & M)] > 40) setze(px + u, py + v, gelb); };
+    for (const o of this.karte.objekte) {
+      if (o.bild !== 'flugzeug' || b[Math.floor(o.y / FELD) - 1]?.[Math.floor(o.x / FELD)] !== 'b') continue;
+      const px = o.x >> 1, py = o.y >> 1, gasse = y + h + 14;
+      if (py < gasse || py > gasse + 400) continue;
+      strich(px - 1, gasse, 2, py - gasse + 14); strich(px - 74, py + 14, 149, 2);
+      for (const s of [-74, 73]) for (let i = 0; i < 5; i++) strich(px + s, py + 12 - i * 14, 2, 8);
+      for (let i = -120; i < 120; i += 16) strich(px + i, gasse, 10, 2);
+    }
     // Zahlen liegen quer zur Bahn
     for (const [px, text, s] of [[x + 66, '09', 1], [x + l - 66, '27', -1]]) for (let v = 0; v < 28; v++) for (let u = 0; u < 20; u++) if (schriftpunkt(text, v / 4, u / 4)) setze(px - s * (u - 10), y + (h >> 1) + s * (v - 14), weiss);
   }
@@ -903,9 +920,10 @@ const ZEICHEN = {
 };
 const ORTSZEICHEN = { eckladen: 'geld', wache: 'polizei', terminal: 'flugplatz', hotel: 'stern', werkstatt: 'auto', tankstelle: 'auto', huegel: 'funk', universitaet: 'stern', schule: 'stern', restaurant: 'essen', diner: 'essen', bar: 'glas', kirche: 'kreuz', kino: 'film', strand: 'natur', bahnhof: 'zug', gueterbahnhof: 'zug', pirat: 'funk', rathaus: 'stern', kaserne: 'stern', bank: 'geld', laden: 'geld', autohaus: 'auto', maut: 'auto', bootssteg: 'boot', wald: 'natur', sumpf: 'natur', klippen: 'natur', radio: 'funk', dorf: 'versteck' };
 
+const ERSATZBILD = { hochhaus_c: 'hochhaus_a', hochhaus_d: 'hochhaus_b', hochhaus_e: 'hochhaus_b', hochhaus_f: 'hochhaus_a', hochhaus_g: 'hochhaus_b', buero_b: 'buero_a', parkhaus: 'lagerhalle' };
 const BAUBILDER = { wohnhaus: ['haus_a', 'haus_b'], laden: ['laden_a', 'laden_b'], lager: ['lagerhalle'] };
 const NEON = { klub: [PALETTE.licht[4], PALETTE.licht[5]], kasino: [PALETTE.licht[2], PALETTE.licht[3]], hotel: [PALETTE.licht[1], PALETTE.licht[5]] };
-const WOHNHAUS = /^(haus_|reihenhaus|hochhaus|wohnblock|villa|versteck|huette|wohnhaus)/;
+const WOHNHAUS = /^(haus_|reihenhaus|hochhaus(?!_[cdeg])|wohnblock|villa|versteck|huette|wohnhaus)/;
 const werteListe = (m) => (!m ? [] : Array.isArray(m) ? m : m.values ? [...m.values()] : Object.values(m));
 
 export class Buehne {
@@ -975,7 +993,7 @@ export class Buehne {
   uebersicht(id) { return this.boden(id).uebersicht; }
 
   // Spielarten der Lokale (klub_b …) zeigen das Grundbild, solange ihr eigenes fehlt
-  bildname(name) { return this.sprites.has(name) ? name : name.replace(/^(klub|bar|restaurant|diner)_\w$/, '$1'); }
+  bildname(name) { return this.sprites.has(name) ? name : ERSATZBILD[name] ?? name.replace(/^(klub|bar|restaurant|diner)_\w$/, '$1'); }
 
   sprite(name) {
     const s = this.sprites.get(name) ?? this.sprites.get(this.bildname(name));
@@ -1362,13 +1380,18 @@ export class Buehne {
     for (const d of beweglich) if (d.bau?.art) this.haeuser.push({ s: d.s, d: { sicht: 1 }, y: d.y, x0: kunst(d.x) - d.s.ax, x1: kunst(d.x) - d.s.ax + d.s.w, y0: kunst(d.y) - d.s.ay, y1: kunst(d.y) });
 
     const ich = szene.auto ?? this.leute.find((l) => l.f.id === szene.ich), ix = ich && kunst(ich.x), iy = ich && kunst(ich.y);
+    // Hohe Häuser werden auch durchsichtig, wenn eigene Leute, das Ziel oder der Weg des Spielers dahinter liegen
+    const wichtig = this.leute.filter((l) => l.f.besitzer === 'ich' || l.f.id === szene.ich).map((l) => [kunst(l.x), kunst(l.y), l.f.id === szene.ich ? 40 : 0]);
+    if (szene.auto) wichtig.push([ix, iy, 60]);
+    if (szene.ziel) wichtig.push([kunst(szene.ziel.x), kunst(szene.ziel.y), 0]);
+    const hinter = (d) => wichtig.some(([x, y, rand]) => x > d.x0 - rand && x < d.x0 + d.b + rand && y > d.y0 + 6 && y - rand < d.y0 + d.h - 100 && y * 2 < d.y - 40);
     let k = 0;
     for (const d of liste) {
       while (k < beweglich.length && beweglich[k].y < d.y) this.malBeweglich(g, beweglich[k++]);
       const { s } = d;
       if (d.h > 33) {
         const schmal = d.b < 42 && !d.baum, halb = d.haus ? d.haus[0] * 12 : schmal ? 17 : d.b * 0.36, verdeckt = ich && d.y > ich.y + 2 && Math.abs(ix - (d.haus || schmal ? kunst(d.x) : d.x0 + d.b * 0.46)) < halb && iy - 17 > d.y0 - (d.haus ? 0 : 5) && iy > d.y0 + 6;
-        const ziel = verdeckt ? 0.36 : 1;
+        const ziel = verdeckt ? 0.36 : d.haus && d.h > 170 && hinter(d) ? 0.45 : 1;
         if (d.sicht !== ziel) { d.sicht += (ziel - d.sicht) * (1 - Math.exp(-this.dt * 10)); if (Math.abs(d.sicht - ziel) < 0.02) d.sicht = ziel; }
         g.globalAlpha = d.sicht;
       }
@@ -1681,16 +1704,29 @@ export class Buehne {
     }
     g.setTransform(1, 0, 0, 1, -this.ox, -this.oy);
     if (nacht > 0.3) {
-      for (const [bild, x, y] of this.lampen) g.drawImage(bild, x, y);
+      for (const e of this.lampen) this.malLampe(g, e);
+      g.globalAlpha = 1;
       for (const d of this.wagenliste) { const s = d.lichtname && this.sprites.get(d.lichtname); if (s) this.malWagen(g, { ...d, s, nurLicht: true }); }
     }
   }
 
   // Leuchtende Pixel liegen als zweites Bild `<name>_licht` bereit; `anteil` sagt, wie viele Fenster hell sind
-  leuchten(name, x, y, anteil = 1, saat = 0) {
+  // Erleuchtete Fenster; ein höheres Haus davor deckt sie ab
+  malLampe(g, [bild, x, y, tief, sicht]) {
+    const davor = this.haeuser.filter((h) => h.y > tief + 4 && x < h.x1 && x + bild.width > h.x0 && y < h.y1 && y + bild.height > h.y0 && !h.s.ersatz && h.d.sicht > 0.5);
+    g.globalAlpha = sicht;
+    if (!davor.length) { g.drawImage(bild, x, y); return; }
+    const c = (this.lampenbild ??= leinwand(16, 16)), l = c.getContext('2d');
+    if (c.width < bild.width || c.height < bild.height) { c.width = Math.max(c.width, bild.width); c.height = Math.max(c.height, bild.height); }
+    l.globalCompositeOperation = 'copy'; l.drawImage(bild, 0, 0); l.globalCompositeOperation = 'destination-out';
+    for (const { s, x0, y0 } of davor) l.drawImage(s.bild, s.x, s.y, s.w, s.h, x0 - x, y0 - y, s.w, s.h);
+    g.drawImage(c, 0, 0, bild.width, bild.height, x, y, bild.width, bild.height);
+  }
+
+  leuchten(name, x, y, anteil = 1, saat = 0, sicht = 1) {
     name = this.bildname(name);
     const s = this.sprites.get(`${name}_licht`);
-    if (s && anteil > 0) this.lampen.push([this.fensterbild(name, s, anteil, saat), kunst(x) - s.ax, kunst(y) - s.ay]);
+    if (s && anteil > 0) this.lampen.push([this.fensterbild(name, s, anteil, saat), kunst(x) - s.ax, kunst(y) - s.ay, y, sicht]);
   }
 
   // Dächer und obere Stockwerke bleiben dunkel, auch wenn eine Laterne dahinter steht
@@ -1726,14 +1762,14 @@ export class Buehne {
 
   hauslicht(szene, schein) {
     const L = PALETTE.licht, an = Math.floor(this.zeit * 1.5) & 1;
-    const haus = (name, x, y, breit, saat, id) => {
+    const haus = (name, x, y, breit, saat, id, sicht = 1) => {
       const betrieb = !WOHNHAUS.test(name), an_ = szene.fenster?.get?.(id), anteil = klemme(an_ === undefined ? (betrieb ? 1 : this.nacht > 0.95 ? 0.35 : 0.7) : Number(an_), 0, 1);
       if (!anteil) return;
       const n = NEON[name.replace(/^klub_\w$/, 'klub')];
       if (n) { schein(n[an], x - breit * 0.3, y + 10, 130, 0.8); schein(n[1 - an], x + breit * 0.3, y + 10, 130, 0.8); if (!this.sparsam) schein(L[1], x, y + 20, 80, 0.7); } else { schein(L[1], x, y + 10, 84, 0.9); if (!this.sparsam && anteil > 0.3 && streuwert(3, saat * 1e4) > 0.4) schein(L[1], x + (saat - 0.5) * breit * 0.6, y - 44, 60, 0.7, 0.9); }
-      this.leuchten(name, x, y, anteil, saat);
+      this.leuchten(name, x, y, anteil, saat, sicht);
     };
-    for (const d of this.sichtdinge) if (d.haus && d.bild !== 'mautstelle') haus(d.bild, d.x, d.y, d.haus[0] * FELD, d.saat, d.tuer);
+    for (const d of this.sichtdinge) if (d.haus && d.bild !== 'mautstelle') haus(d.bild, d.x, d.y, d.haus[0] * FELD, d.saat, d.tuer, d.sicht);
     for (const p of KARTEN[szene.karte].bauplaetze) {
       const b = szene.bauten?.get?.(p.id);
       if (b?.art && !(b.fertigIn > 0) && !(b.schaden > 0.6) && this.sichtbar(p.x, p.y, 300)) { const wahl = BAUBILDER[b.art] ?? [b.art]; haus(wahl[(Number(p.id.slice(1)) || 0) % wahl.length], p.x, p.y, 210, streuwert(p.x, p.y), p.id); }

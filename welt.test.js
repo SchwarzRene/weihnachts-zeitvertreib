@@ -35,6 +35,13 @@ for (const [id, karte] of Object.entries(KARTEN)) {
     }
   });
 
+  test(`${id}: alle Türen sind frei und vom Versteck aus erreichbar`, () => {
+    for (const t of karte.tueren) {
+      assert.ok(!blockiert(id, t.x, t.y), `${t.id} ${t.bild} blockiert bei ${t.x},${t.y}`);
+      assert.deepEqual(weg(id, karte.orte.versteck, t).at(-1), { x: t.x, y: t.y }, `${t.id} ${t.bild} unerreichbar`);
+    }
+  });
+
   test(`${id}: Bauplätze sind Hindernisse, ringsum erreichbar und nahe einer Straße`, () => {
     for (const p of karte.bauplaetze) {
       const [b, h] = p.felder.map((f) => f * FELD);
@@ -120,7 +127,8 @@ for (const [id, karte] of Object.entries(KARTEN)) {
 
 test('Umleiten: Wird die Mitte der kürzesten Route gesperrt, gibt es eine andere', () => {
   const { orte, bauplaetze } = KARTEN.stadt;
-  assert.equal(bauplaetze.length, KARTEN.stadt.bauplaetze.length);
+  assert.ok(bauplaetze.length >= 50, `${bauplaetze.length} Bauplätze`);
+  assert.equal(new Set(bauplaetze.map((b) => b.id)).size, bauplaetze.length);
   for (const start of [orte.bootssteg, orte.flugplatz, orte.polizei, orte.versteck]) {
     for (const p of bauplaetze) {
       const kurz = strassenweg('stadt', start, p);
@@ -211,5 +219,50 @@ test('stadt: Lokale mit Eingang und Gästeplätzen, Wohnungen für tausend Einwo
     assert.ok(plaetze.length >= 6, `${ort}: ${plaetze.length}`);
     const p = plaetze.at(-1);
     assert.ok(weg('stadt', k.orte.versteck, p).length, ort);
+  }
+});
+
+test('stadt: Plan vollständig umgesetzt, Viertel, Innenstadt und Brücken', () => {
+  const k = KARTEN.stadt;
+  assert.equal(k.mangel, undefined, `kein Platz: ${k.mangel}`);
+  assert.ok(k.viertel.length >= 19);
+  assert.ok(k.bruecken.length >= 3 && k.bruecken.length <= 6);
+  const mitte = k.orte.rathaus, hoch = k.tueren.filter((t) => /^hochhaus/.test(t.bild));
+  assert.ok(hoch.length >= 12, `${hoch.length} Hochhäuser`);
+  assert.ok(hoch.filter((t) => Math.hypot(t.x - mitte.x, t.y - mitte.y) < 36 * FELD).length >= 9, 'Hochhäuser ballen sich in der Innenstadt');
+});
+
+test('stadt: Zuhause mit Parkplatz, Eckladen und Kontakt in der Nähe', () => {
+  const { zuhause, orte, tueren } = KARTEN.stadt;
+  assert.ok(zuhause.length >= 20);
+  assert.ok(new Set(zuhause.map((z) => z.viertel)).size >= 8);
+  for (const z of zuhause) {
+    assert.ok(tueren.some((t) => t.id === z.tuer && t.zuhause === z.id), z.id);
+    assert.ok(!blockiert('stadt', z.x, z.y) && z.parkplatz && strassenpunkt('stadt', z.parkplatz.x, z.parkplatz.y).d < 4 * FELD, z.id);
+    for (const art of [/^(laden|eckladen)/, /^kontakt/]) {
+      const nah = Math.min(...Object.entries(orte).filter(([n]) => art.test(n)).map(([, o]) => [Math.hypot(o.x - z.x, o.y - z.y), o]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, o]) => laenge(z, weg('stadt', z, o))));
+      assert.ok(nah < 60 * 150, `${z.id} ${art} ${Math.round(nah)}`);
+    }
+  }
+});
+
+test('stadt: käufliche Häuser in jedem Viertel, mit Klasse und Parkplatz an der Straße', () => {
+  const { tueren, viertel } = KARTEN.stadt, frei = tueren.filter((t) => t.kaeuflich);
+  assert.ok(frei.length >= 40, `${frei.length}`);
+  for (const v of viertel) assert.ok(frei.some((t) => t.viertel === v.id), v.id);
+  for (const t of frei) {
+    assert.ok(['huette', 'haus', 'stadthaus', 'villa'].includes(t.klasse) && !t.zuhause, t.id);
+    assert.ok(strassenpunkt('stadt', t.parkplatz.x, t.parkplatz.y).d < 4 * FELD, `${t.id} Parkplatz`);
+    assert.ok(Math.hypot(t.parkplatz.x - t.x, t.parkplatz.y - t.y) < 20 * FELD, `${t.id} Parkplatz zu weit`);
+  }
+});
+
+test('stadt: Haltestellen sind erreichbar und liegen an der Fahrbahn', () => {
+  const { haltestellen, viertel, orte } = KARTEN.stadt;
+  assert.ok(haltestellen.length >= 25);
+  assert.ok(new Set(haltestellen.map((h) => h.viertel)).size >= viertel.length - 5);
+  for (const h of haltestellen) {
+    assert.ok(!blockiert('stadt', h.x, h.y) && weg('stadt', orte.versteck, h).length, h.id);
+    assert.ok(strassenpunkt('stadt', h.spur.x, h.spur.y).d < 2 * FELD, h.id);
   }
 });

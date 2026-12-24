@@ -33,7 +33,7 @@ export const GEBAEUDE = {
   radio: [4, 3], piratensender: [3, 2], lagerhalle: [6, 4], fabrik: [6, 4], hangar: [6, 4], labor: [5, 3], huette_a: [3, 2], huette_b: [3, 2], kirche: [4, 4],
   restaurant: [5, 3], diner: [5, 3], bar: [4, 3], kino: [6, 4],
   haus_d: [4, 3], haus_e: [4, 3], haus_f: [4, 3], haus_g: [4, 3], haus_h: [4, 3], haus_i: [4, 3], reihenhaus_a: [3, 3], reihenhaus_b: [3, 3], wohnblock_c: [5, 4], wohnblock_d: [5, 4],
-  hochhaus_a: [4, 4], hochhaus_b: [4, 4], villa_b: [6, 4], villa_c: [6, 4], eckladen_b: [4, 3], eckladen_c: [4, 3], polizeiposten: [3, 3], buero_a: [4, 3], werkstatt: [5, 3], tankstelle: [5, 3],
+  hochhaus_a: [4, 4], hochhaus_b: [4, 4], hochhaus_c: [4, 4], hochhaus_d: [4, 4], hochhaus_e: [4, 4], hochhaus_f: [5, 4], hochhaus_g: [4, 4], buero_b: [4, 3], parkhaus: [5, 3], villa_b: [6, 4], villa_c: [6, 4], eckladen_b: [4, 3], eckladen_c: [4, 3], polizeiposten: [3, 3], buero_a: [4, 3], werkstatt: [5, 3], tankstelle: [5, 3],
   leuchtturm: [3, 3], riesenrad: [6, 3], wasserturm: [3, 3], denkmal: [3, 3], stadion: [8, 6],
   klub_b: [5, 4], klub_c: [5, 4], bar_b: [4, 3], bar_c: [4, 3], restaurant_b: [5, 3], restaurant_c: [5, 3], diner_b: [5, 3],
 };
@@ -53,11 +53,13 @@ const FEST = {
   schild: [-8, -8, 16, 8], liegestuhl: [-16, -40, 32, 38], telefonzelle: [-20, -34, 40, 34],
   zeitungskasten: [-12, -14, 24, 14], haltestelle: [-44, -30, 88, 12], basketballkorb: [-8, -10, 16, 10], graffitiwand: [-70, -10, 140, 10], zaun_spiel: [-24, -8, 48, 8], zaun_spiel_v: [-5, -48, 10, 48],
   container_a: [-70, -48, 140, 48], container_b: [-70, -48, 140, 48], kran: [-60, -72, 120, 72],
-  auto_a: WAGEN, auto_b: WAGEN, auto_c: WAGEN, polizeiauto: WAGEN, auto_v: [-22, -84, 44, 82], flugzeug: [-90, -60, 180, 56],
+  auto_a: WAGEN, auto_b: WAGEN, auto_c: WAGEN, polizeiauto: WAGEN, laster_s: [-74, -44, 148, 42], lieferwagen_s: [-58, -42, 116, 40], auto_v: [-22, -84, 44, 82], flugzeug: [-90, -60, 180, 56],
 };
 // Türen, die nicht in der Mitte liegen: Abstand vom Anker in Weltpixeln
 const TUERLAGE = { bar_b: -22, bar_c: 52, restaurant_c: -82, diner_b: 20 };
-const WOHNHAUS = /^(haus|reihenhaus|villa|huette|wohnblock|hochhaus|versteck)/;
+const WOHNHAUS = /^(haus|reihenhaus|villa|huette|wohnblock|hochhaus(?!_[cdeg])|versteck)/;
+const WOHNUNGEN = { haus_d: 4, haus_e: 4, haus_f: 4, haus_g: 4, haus_h: 4, haus_i: 4, reihenhaus_a: 3, reihenhaus_b: 3, villa_b: 3, villa_c: 3, wohnblock_c: 60, wohnblock_d: 60, hochhaus_a: 96, hochhaus_b: 96, hochhaus_c: 0, hochhaus_d: 0, hochhaus_e: 0, hochhaus_f: 60, hochhaus_g: 0,
+  haus_a: 4, haus_b: 4, haus_c: 4, villa: 3, wohnblock_a: 84, wohnblock_b: 84, hotel: 24, huette_a: 2, huette_b: 2 };
 const GASTHAUS = /^(klub|restaurant|bar|diner|kino|kirche)(_|$)/;
 const NIEDRIG = new Set(['zeitungskasten', 'basketballkorb', 'zaun_spiel', 'zaun_spiel_v', 'strommast', 'palme_hoch', 'briefkasten', 'muelltonne', 'einkaufswagen', 'gartenstuhl', 'sofa', 'hantelbank', 'zaun_brett', 'zaun_draht', 'zaun_stein', 'baum_gross', 'yucca', 'agave', 'bank', 'busch_a', 'busch_b', 'liegestuhl', 'hydrant', 'zaun_h', 'zaun_v', 'muell', 'schild', 'laterne', 'ampel',
   'kiste', 'fass', 'brunnen', 'kaktus', 'baum_a', 'baum_b', 'palme_a', 'palme_b', 'bauplatz']);
@@ -125,7 +127,7 @@ class Bauplatz {
     this.unter = Array.from({ length: hoehe }, () => Array(breite).fill(null));
     this.zufall = wuerfel(saat);
     this.gebaeude = [];
-    this.raster = new Map(); this.gitter = { haus: new Map(), ort: new Map() };
+    this.raster = new Map(); this.dran = {}; this.gitter = { haus: new Map(), ort: new Map() };
     this.ox = ox; this.oy = oy;
   }
 
@@ -297,7 +299,7 @@ class Bauplatz {
       }
     }
     return !this.nahe('ort', x, y).some((o) => Math.hypot(o.x - x, o.y - y) < 66)
-      && !this.nahe('haus', x, y).some((g) => Math.abs(g.t - x) < 44 && y > g.y - 4 && y < g.y + 90);
+      && !this.nahe('haus', x, y).some((g) => (Math.abs(g.t - x) < 44 && y > g.y - 4 && y < g.y + 90) || (a[0] < g.t + 16 && a[2] > g.t - 16 && a[1] < g.y + 44 && a[3] > g.y + 2));
   }
 
   // Hohes direkt vor einer Fassade würde sie verdecken
@@ -477,7 +479,7 @@ class Bauplatz {
         const bild = regel(fx - this.ox, fy - this.oy, this.art(px, py), this.zufall());
         if (!bild) continue;
         const hoch = /^(baum|palme)/.test(bild);
-        if (w && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => 'kpaehwtq'.includes(this.art(px + i * w, py + j * w)))) continue;
+        if (w && ('kpaehwtq'.includes(this.art(px + w, py)) || 'kpaehwtq'.includes(this.art(px - w, py)) || 'kpaehwtq'.includes(this.art(px, py + w)) || 'kpaehwtq'.includes(this.art(px, py - w)))) continue;
         if (hoch && (this.vorFassade(px, py) || this.verdecktOrt(px, py))) continue;
         if (this.platzFrei(bild, px, py, hoch ? 26 : stellflaeche(bild) ? 18 : 5)) this.setze(bild, px, py);
       }
@@ -569,14 +571,21 @@ class Bauplatz {
     }
   }
 
+  // Liefert reihum die Häuser, die ein Viertel prägen; r bleibt ein Reihenhaus
+  hausart(x, y) {
+    const id = this.karte.viertel.find((v) => drinnen(v, this.px(x), this.py(y)))?.id, wahl = this.plan.charakter[id] ?? 'acgi';
+    return () => wahl[(this.dran[id] = (this.dran[id] ?? -1) + 1) % wahl.length];
+  }
+
   // Häuserzeile "y x0 x1 vorgarten | bild bild=ort #platz _": verteilt die Häuser zwischen x0 und x1 und rückt sie an die Straße oder den Weg davor.
-  // a bis i Häuser, r Reihenhaus, V W X Villen, A B C D Wohnblöcke, T U Hochhäuser, x y Hütten, # Bauplatz, _ Lücke
+  // a bis i Häuser, r Reihenhaus oder das Haus, das zum Viertel passt, V W X Villen, A B C D Wohnblöcke, T U Hochhäuser, x y Hütten, # Bauplatz, _ Lücke
   reihen(text) {
     const { karte } = this, weg = (x, y) => 'pkta'.includes(this.art(this.px(x), this.py(y)));
     for (const z of zeilen(text)) {
       const [masse, inhalt] = z.split('|'), [y0, x0, x1, vor] = masse.trim().split(/\s+/).map(Number);
+      const art = this.hausart((x0 + x1) / 2, y0 - 1);
       const liste = inhalt.trim().split(/\s+/).map((w, i) => {
-        const [kurz, name] = w.split('='), bild = KURZ[kurz] ?? (/^[a-i]$/.test(kurz) ? `haus_${kurz}` : kurz === 'r' ? (i % 2 ? 'reihenhaus_a' : 'reihenhaus_b') : kurz);
+        const [roh, name] = w.split('='), kurz = roh === 'r' ? art() : roh, bild = KURZ[kurz] ?? (/^[a-i]$/.test(kurz) ? `haus_${kurz}` : kurz === 'r' ? (i % 2 ? 'reihenhaus_a' : 'reihenhaus_b') : kurz);
         const platz = bild[0] === '#', groesse = platz ? [5, 4] : kurz === '_' ? [2.5, 0] : GEBAEUDE[bild];
         if (!groesse) throw new Error(`Unbekanntes Haus ${kurz} in ${z}`);
         return { bild, name, platz, luecke: kurz === '_', b: groesse[0], h: groesse[1], dicht: kurz === 'r' };
@@ -632,12 +641,13 @@ class Bauplatz {
       const [y0, x0, x1, vor] = z.split('|')[0].trim().split(/\s+/).map(Number);
       const hier = this.karte.viertel.find((v) => drinnen(v, this.px((x0 + x1) / 2), this.py(y0 - 1)));
       if (!viertel.includes(hier.id)) continue;
-      const arten = ['haus', 'reihenhaus_a', 'huette_b'].map((b) => [b, ...(GEBAEUDE[b] ?? [4, 3])]);
+      const wahl = this.plan.charakter[hier.id] ?? 'acgi', haeuser = wahl.match(/[a-i]/g) ?? ['a'];
+      const arten = ['haus', ...(wahl.includes('r') ? ['reihenhaus_a'] : []), 'huette_b'].map((b) => [b, ...(GEBAEUDE[b] ?? [4, 3])]);
       for (let x = x0; x < x1; x += 0.5) for (const [art, b, h] of arten) {
         if (x + b > x1 || this.zufall() < 0.3) continue;
         const y = this.baugrund(x + b / 2, y0, { b: b + 0.5, h, platz: false }, vor, (i, j) => 'pkta'.includes(this.art(this.px(i), this.py(j))));
         if (y === null || !'gd'.includes(this.art(this.px(x + b / 2), this.py(y - 1))) || !drinnen(hier, this.px(x + b / 2), this.py(y - h))) continue;
-        this.setze(art === 'haus' ? `haus_${'abcdefghi'[Math.floor(this.zufall() * 9)]}` : art, this.px(Math.round((x + b / 2) * 24) / 24), this.py(Math.round(y * 24) / 24));
+        this.setze(art === 'haus' ? `haus_${haeuser[Math.floor(this.zufall() * haeuser.length)]}` : art, this.px(Math.round((x + b / 2) * 24) / 24), this.py(Math.round(y * 24) / 24));
         x += b;
         break;
       }
@@ -690,19 +700,21 @@ class Bauplatz {
 
   // Zuhause der Spieler und Häuser, die man kaufen kann, je Viertel verteilt
   wohnungsmarkt() {
-    const { karte } = this, je = new Map();
+    const { karte } = this, je = new Map(), hoch = [];
     for (const g of this.gebaeude) {
       if (g.bild === 'bauplatz' || !WOHNHAUS.test(g.bild)) continue;
       const v = karte.viertel.find((q) => drinnen(q, g.x, g.y - 30))?.id;
-      if (g.zuhause) { g.o.zuhause = g.zuhause; g.o.parkplatz = this.parkplatz(g); } else if (!/^(wohnblock|hochhaus|versteck)/.test(g.bild)) { if (!je.has(v)) je.set(v, []); je.get(v).push(g); }
+      if (g.zuhause) { g.o.zuhause = g.zuhause; g.o.parkplatz = this.parkplatz(g); } else if (!/^(wohnblock|hochhaus|versteck)/.test(g.bild)) { if (!je.has(v)) je.set(v, []); je.get(v).push(g); } else if (WOHNUNGEN[g.bild]) hoch.push([v, g]);
     }
+    // Wo keine kleinen Häuser stehen, gibt es eine Wohnung im Hochhaus
+    for (const [v, g] of hoch) if (!je.has(v)) je.set(v, [g]);
     for (const [v, liste] of je) {
       const n = Math.min(liste.length, Math.max(1, Math.min(5, Math.round(liste.length * 0.42))));
       for (let i = 0, da = 0; i < liste.length && da < n; i++) {
         const g = liste[(i * 3 + Math.floor(i / Math.ceil(liste.length / 3))) % liste.length], p = !g.o.kaeuflich && this.parkplatz(g);
         if (!p) continue;
         da++;
-        const klasse = /^villa/.test(g.bild) ? 'villa' : /^huette/.test(g.bild) ? 'huette' : /^reihen/.test(g.bild) || this.plan.innen.includes(v) ? 'stadthaus' : 'haus';
+        const klasse = /^villa/.test(g.bild) ? 'villa' : /^huette/.test(g.bild) ? 'huette' : /^(reihen|wohn|hoch)/.test(g.bild) || this.plan.innen.includes(v) ? 'stadthaus' : 'haus';
         Object.assign(g.o, { kaeuflich: true, klasse, parkplatz: p });
       }
     }
@@ -721,7 +733,8 @@ class Bauplatz {
         const nah = this.nahe('ort', x, y).filter((o) => abstand(o, { x, y }) < 420).sort((a, b) => abstand(a, { x, y }) - abstand(b, { x, y }))[0];
         liste.push({ id: `halt_${liste.length + 1}`, name: nah ? nah.name : `${v.name} ${liste.filter((h) => h.viertel === v.id).length + 1}`, viertel: v.id, x, y, w, spur: { x: Math.round(p.x - Math.sin(w) * 48), y: Math.round(p.y + Math.cos(w) * 48) } });
         const quer = Math.abs(Math.sin(w)) < 0.3 ? 1 : 0, hx = x, hy = y + (Math.cos(w) > 0 ? 24 : -10);
-        if (quer && this.platzFrei('haltestelle', hx + 66, hy, 2) && !this.vorEingang(hx + 66, hy, 90, 50)) this.setze('haltestelle', hx + 66, hy); else this.merke(x, y, [-20, -20, 40, 40]);
+        if (quer && this.platzFrei('haltestelle', hx + 66, hy, 2) && !this.vorEingang(hx + 66, hy, 90, 50)) this.setze('haltestelle', hx + 66, hy);
+        this.merke(x, y, [-20, -20, 40, 40]);
       }
     }
   }
@@ -762,37 +775,39 @@ class Bauplatz {
   }
 }
 
-const KURZ = { V: 'villa', W: 'villa_b', X: 'villa_c', A: 'wohnblock_a', B: 'wohnblock_b', C: 'wohnblock_c', D: 'wohnblock_d', T: 'hochhaus_a', U: 'hochhaus_b', x: 'huette_a', y: 'huette_b', p: 'polizeiposten', G: 'buero_a' };
+const KURZ = { V: 'villa', W: 'villa_b', X: 'villa_c', A: 'wohnblock_a', B: 'wohnblock_b', C: 'wohnblock_c', D: 'wohnblock_d', T: 'hochhaus_a', U: 'hochhaus_b', E: 'hochhaus_e', F: 'hochhaus_f', x: 'huette_a', y: 'huette_b', p: 'polizeiposten', G: 'buero_a', H: 'buero_b' };
 
 // Eine Stadt als reine Daten. Alle Maße in Feldern, (0,0) ist die Ecke der Altstadtseite, das Meer liegt im Süden.
 const PUERTO_BLANCO = {
   id: 'stadt', name: 'Puerto Blanco', breite: 232, hoehe: 190, ox: 72, oy: 104, saat: 1984,
   // id|Name|x|y|Breite|Höhe|Wohlstand|Bande. Die Grenzen liegen neben den Straßen, damit jede Straße ganz zu einem Viertel gehört
   viertel: `villen|Villenhügel|0|0|44.5|23.2|3|krone
-    siedlung|Siedlung|44.5|0|49|23.2|1|
+    siedlung|Siedlung|44.5|0|48.9|23.2|1|
     altstadt|Altstadt|0|23.2|31.2|27.8|2|
     zentrum|Zentrum|31.2|23.2|31|27.8|3|
-    markt|Marktviertel|62.2|23.2|31.3|21|2|vipern
+    markt|Marktviertel|62.2|23.2|31.2|21|2|vipern
     strand|Strand|0|51|31.2|35|3|krone
     hafen|Hafen|31.2|51|31|35|1|
-    industrie|Industrie|62.2|44.2|31.3|41.8|1|vipern
+    industrie|Industrie|62.2|44.2|31.2|41.8|1|vipern
     palmengrund|Palmengrund|-58|0|58|39|2|
     bucht|Yachtbucht|-58|39|58|47|3|krone
     golf|Golfhügel|-58|-44|51|44|3|krone
     park|Parkviertel|-7|-33|47|33|2|
-    torres|Las Torres|40|-33|53.5|33|1|vipern
+    torres|Las Torres|40|-33|53.4|33|1|vipern
     campus|Universität|-7|-77|67|44|2|
     nordend|Nordend|-58|-93|51|49|1|vipern
     flughafen|Flughafen|92|-88|58|44|1|
-    ostend|Ostend|93.5|-44|56.5|30|2|
-    barrio|Barrio Esperanza|93.5|-14|56.5|37|1|vipern
-    ostufer|Ostufer|93.5|23|56.5|29|2|krone
-    ostkai|Ostkai|93.5|52|56.5|34|1|
+    ostend|Ostend|93.4|-44|56.6|30|2|
+    barrio|Barrio Esperanza|93.4|-14|56.6|37|1|vipern
+    ostufer|Ostufer|93.4|23|56.6|29|2|krone
+    ostkai|Ostkai|93.4|52|56.6|34|1|
     umland|Umland|-72|-104|232|190|1|`,
+  // Welche Häuser ein Viertel prägen: Reihenhäuser stehen nur im Nordend, am Campus und am Ostufer
+  charakter: { siedlung: 'dahi', altstadt: 'ecbg', palmengrund: 'aigch', bucht: 'hed', golf: 'dh', park: 'cegi', torres: 'BgAc', campus: 'rrbrrr', nordend: 'rrrfrr', ostend: 'bdhfi', barrio: 'xyxyg', ostufer: 'rrrerr', ostkai: 'xy' },
   innen: ['zentrum', 'altstadt', 'markt', 'ostufer', 'park', 'campus', 'hafen'],
   // Ort: Name und bei Lokalen die Klasse
   namen: {
-    klub: ['', 'mittel'], klub_2: ['', 'mittel'], klub_3: ['', 'einfach'], klub_4: ['', 'nobel'], bar: ['', 'einfach'], bar_2: ['', 'mittel'], bar_3: ['', 'mittel'], bar_4: ['', 'einfach'], bar_5: ['', 'einfach'],
+    klub: ['', 'mittel'], klub_2: ['', 'mittel'], klub_3: ['', 'einfach'], klub_4: ['', 'nobel'], bar: ['', 'einfach'], bar_2: ['', 'mittel'], bar_3: ['Tres Reyes', 'mittel'], bar_4: ['', 'einfach'], bar_5: ['', 'einfach'],
     restaurant: ['', 'mittel'], restaurant_2: ['', 'nobel'], restaurant_3: ['', 'mittel'], restaurant_4: ['', 'einfach'], diner: ['', 'einfach'], diner_2: ['', 'einfach'], diner_3: ['', 'einfach'],
     restaurant_5: ['El Pescador', 'mittel'], restaurant_6: ['Club Náutico', 'nobel'], restaurant_7: ['Trattoria Vesuvio', 'mittel'], restaurant_8: ['Zum Goldenen Drachen', 'mittel'], restaurant_9: ['La Cocina', 'einfach'],
     klub_5: ['Studio Azul', 'nobel'], klub_6: ['Las Luces', 'mittel'], klub_7: ['Velvet Room', 'nobel'], klub_8: ['Purple Haze', 'einfach'],
@@ -820,7 +835,7 @@ const PUERTO_BLANCO = {
     polizei|Polizeiwache|35|28.4
     rathaus|Rathaus|43.2|28.2
     boerse|Börse|52.6|28.3
-    bank|Banco del Sol|53.4|39.15
+    bank|Banco del Sol|55|39.15
     radio|Radio Puerto Blanco|40.1|39.1
     pirat|Piratensender|41.2|54.65
     kasino|Kasino Miramar|23.8|56.75
@@ -840,7 +855,6 @@ const PUERTO_BLANCO = {
     klub_3|Kellerklub Ankerkette|50.6|56.9
     klub_4|Club Oro|2.6|5.1
     bar_2|Bar Central|43.94|39.2
-    bar_3|Tres Reyes|48.7|39.2
     bar_4|Zum Feierabend|74.14|17.6
     bar_5|Tiki Kahuna|65.08|39.3
     restaurant_2|Villa Real|33.69|17.6
@@ -854,13 +868,13 @@ const PUERTO_BLANCO = {
     riesenrad|Riesenrad|-6.4|66.7
     maut|Mautstelle|-64|2
     wald|Tiefer Wald|20.8|-82.4
-    sumpf|Sumpf|51.4|-75.6
+    sumpf|Sumpf|50.4|-83
     klippen|Klippen|-64.7|71
     huegel|Funkhügel|80|-66`,
   // Küste: x0,x1,y,Welle
   kueste: '-80,-57,79,1.2 -57,-47,68.6,1 -47,-12,64.6,0 -12,0,68.6,.9 0,31,68.6,1 31,60,65,0 60,87,74.3,0 87,102,76,.7 102,148,74.4,0 148,170,79,1.3',
   fluss: [[7, '61,-107 60,-98 60.4,-90 58,-78 64,-62 76,-50 88,-40 94,-28 95.4,-16 94.8,-4 94,8 94.4,20 95.6,34 95,46 94.4,58 95,68 97,80'], [9, '94.4,58 94.8,66 96,74 98,86']],
-  boden: `m e 47,-75 9,7
+  boden: `m e 46.6,-84.6 8.6,6.4
     s r 0,62.4 31.5,80
     s r -58,63 -47,80
     s r -12,62.6 0,80
@@ -874,9 +888,9 @@ const PUERTO_BLANCO = {
     b r 98,-82 150,-60`,
   wasser: `w e 13,-15.6 8,4.6
     w e 8,-88 8,3.4
-    w e 43,-79 1.4,1
-    w e 49,-79.6 1.6,1.1
-    w e 53,-73 1.3,1
+    w e 43,-86 1.6,1.1
+    w e 47.4,-88 1.8,1.1
+    w e 44.6,-81.4 1.4,.9
     w e -46,-14 3,1.6
     w e -38,-7.6 2.2,1.3
     s e -50,-9.4 1.8,1
@@ -940,6 +954,11 @@ const PUERTO_BLANCO = {
     t r 50,34 57,35 g
     t e -44,31.4 4.4,2.6 g
     t r -47,62.4 -12,64.6 b
+    b r 31,22 58.4,49 g
+    b r 54.4,10 63,19.4 g
+    b r 61,22 79,28 g
+    b r 21.8,33.6 27.4,40 g
+    b r 57,0 62,7 g
     t e 3,-24.4 3.4,2 g
     t r 6,-41.6 29,-37 g
     b r 115.4,8 121.4,12 g
@@ -970,12 +989,6 @@ const PUERTO_BLANCO = {
     k 1.5 | 20,32 22.4,29.4 26.2,28.8
     k 1.5 | 10,32 6.5,29.4 5,29.2
     k 1.5 | 14.9,34 14.8,37 14.8,40
-    k 1.5 | 39.2,22.6 39,25 39.2,28.6
-    k 1.5 | 48.2,22.6 48.1,25 48.2,28.6
-    k 1.5 | 37.4,32 37.4,36 37.3,39.8
-    k 1.5 | 42.4,32 42.4,36 42.4,39.6
-    k 1.5 | 32.8,30.4 30.6,30.4
-    k 1.5 | 55.6,30.4 57.4,30
     k 1.5 | 61.6,30.6 63,30.8
     k 1.5 | 66.1,22.6 66.1,25 66,29
     k 1.5 | 65.9,33 65.9,36 65.9,39.6
@@ -1012,30 +1025,30 @@ const PUERTO_BLANCO = {
     k 1 | 126.4,48.5 136,48.5 145,48.5
     k 1.5 | 134,-23 133.6,-17 134,-11
     e 1.6 | 19,-80 21,-83 20,-85.4
-    e 1.3 | 53,-75 50.6,-75.6
+    e 1.3 | 52.4,-82.6 49.6,-83.2
     e 1.6 | -64.6,70 -65,73
     e 1.6 | 76,-67 79,-66 82,-64.6
     e 1.3 | 2,-82 2.4,-84`,
   // Die gewachsene Mitte ist von Hand gesetzt
-  bauplaetze: `b1,18,5 b2,26.6,17.3 b3,59.4,5.2 b4,57.6,17.2 b5,21.6,27.6 b6,23.9,38.4 b7,34.4,38.4 b8,63.55,48
-    b9,75.2,27.6 b10,69.4,38.4 b11,16.6,56.2 b12,27.6,66.8 b13,37.2,56.2 b14,21.6,66.6 b15,69.6,56.2 b16,76.4,56.2 b_flug,76.4,5,14,5`,
-  haeuser: `villa 9,3.4 25,3.4 33.4,3.4 10,15.6 18.4,15.6; klub_b 2.6,4.4; restaurant_c 35.4,16.9;
-    schule 47.6,4.2; bar_b 74.6,16.9; diner 65.6,4.6; haus_a 7.9,27.4; haus_b 63.4,15.3; haus_g 7.8,38.4; haus_c 7.8,34 33.5,47.5 77.6,47.6; haus_e 23.6,33.1; bar_c 64,38.6; bar_b 44.4,38.5; bar 48.7,38.5; klub 50.8,48; klub_c 50.6,56.2; restaurant_b 75.2,38.4; diner_b 86.4,64.4; wohnblock_a 53.4,3.6 80.4,15.8; diner 80.2,38.6; wohnblock_b 69.8,15.8;
-    versteck 47,15.3; eckladen 52.3,17.2; kirche 14.5,27.5; laden_a 12.4,38.8 64.2,27.5; radio 40.1,38.4; piratensender 41.2,54; restaurant 17.6,38.8; haus_h 68.9,27.5;
-    rathaus 43.2,27.5; polizei 35,27.7; boerse 52.6,27.6; bankhaus 53.4,38.5; waffenladen 80.4,27.5; klub 10.4,55.6; kasino 23.8,56.1;
+  bauplaetze: `b1,18,5 b2,26.6,17.3 b4,67,17.4 b5,21.6,27.6 b8,63.55,48
+    b11,16.6,56.2 b12,27.6,66.8 b13,37.2,56.2 b14,21.6,66.6 b15,69.6,56.2 b16,76.4,56.2 b_flug,76.4,5,14,5`,
+  haeuser: `villa 9,3.4 25,3.4 33.4,3.4 10,15.6 18.4,15.6; klub_b 2.6,4.4; restaurant_c 35.4,16.9; hochhaus_c 33.6,38.6; hochhaus_b 49.7,38.6; hochhaus_d 33.4,47.7 75.2,27.6; hochhaus_e 23.9,38.6; hochhaus_g 56.7,17.5; hochhaus_a 60.9,17.5; hochhaus_f 69.1,27.6; parkhaus 69.4,38.5;
+    schule 47.6,4.2; bar_b 74.6,16.9; diner 65.6,4.6; haus_a 7.9,27.4; haus_g 7.8,38.4; haus_c 7.8,34 77.6,47.6; bar_c 64,38.6; bar_b 44.4,38.5;  klub 50.8,48; klub_c 50.6,56.2; restaurant_b 75.2,38.4; diner_b 86.4,64.4; wohnblock_a 53.4,3.6; wohnblock_c 80.4,16.2; diner 80.2,38.6; 
+    versteck 47,15.3; eckladen 52.3,17.2; kirche 14.5,27.5; laden_a 12.4,38.8; hochhaus_c 64.1,27.6; hochhaus_b 59.4,5.2; radio 40.1,38.4; piratensender 41.2,54; restaurant 17.6,38.8;
+    rathaus 43.2,27.5; polizei 35,27.7; boerse 52.6,27.6; bankhaus 55,38.5; waffenladen 80.4,27.5; klub 10.4,55.6; kasino 23.8,56.1;
     huette_a 55.2,55.8; huette_b 58.8,56; fabrik 63.4,56.2; kaserne 62.9,66; hangar 74.6,65.9;
     bahnhof 39.4,48; kino 57.2,48; gueterbahnhof 69.9,48;
-    haus_a 7.8,47.9; wohnblock_b 13.6,47.9; restaurant 19.7,47.9; bar 25,47.9; hotel 4.6,67; huette_b 15.6,66;
+    haus_a 7.8,47.9; wohnblock_b 13.6,47.9; restaurant 19.7,47.9; bar 25,47.9; hotel 4.6,67; huette_b 15.6,66; huette_a 9.2,66.4;
     huette_a -55.4,60.8 -5.6,60.6 8,-82.4 37,-70; huette_b -1.4,61.2 -51.4,61.2 -9.6,61; leuchtturm -52,66; riesenrad -6.4,66`,
   zuhause: 'zuhause_1 47,15.3 zuhause_2 7.9,27.4 zuhause_3 13.6,47.9 zuhause_4 53.4,3.6 zuhause_5 55.2,55.8 zuhause_6 15.6,66',
   // Die übrigen Viertel in Zeilen: y x0 x1 Vorgarten | Häuser
   zeilen: `2.6 -54 -34 1.6 | d V #b17 f
     2.6 -31 1 1.6 | g #b18 c h i=zuhause_7 e a
-    15 -53 -34 1.4 | c schule=schule_2 r r r
+    15 -53 -34 1.4 | c schule=schule_2 #b3 r
     15 -31 1 1.4 | tankstelle=tankstelle f #b19 b d=zuhause_8 g
     28.6 -54 -33 .7 | e r r wasserturm=wasserturm b r
     27.8 -30 -14 .6 | #b20 r r r
-    28.4 -13 1 .7 | r r r r
+    28.4 -13 1 .7 | r #b7 r
     38 -54 -33 1 | h eckladen_b=eckladen_3 _ d a
     38 -30 -14 1.2 | p=wache_2 b #b21
     38 -13 1 1.2 | r r i r
@@ -1053,22 +1066,22 @@ const PUERTO_BLANCO = {
     -50.4 40 54 1.4 | f #b46 h
     -57 38 56 .3 | r r r r r
     -62 -8 34 1 | r r r #b35 a h r r r d r r
-    -72 -8 31 1 | #b44 r r r b r r #b51 x f
+    -72 -8 31 1 | #b44 r r #b6 b r r #b51 r
     -8.6 -4 2 1.2 | g
     -9.2 28 41 1.2 | eckladen=eckladen_5 r r
-    -18 28 41 .6 | denkmal=denkmal i r
-    -25 28 40 .8 | r r r
+    -18 28 41 .6 | denkmal=denkmal D
+    -25 28 41 .8 | r r r
     -25.4 -4 1 1 | c
-    -20.6 42 61 .8 | T #b31 U
-    -18 63 83 .8 | autohaus=autohaus C T=zuhause_12
-    -8.6 42 60 .8 | B eckladen_b=eckladen_6 D
+    -20.6 42 61 .8 | E #b31 bar=bar_3 
+    -18 63 83 .8 | autohaus=autohaus F T=zuhause_12
+    -8.6 42 60 .8 | H eckladen_b=eckladen_6 T
     -7 71 82 .7 | p=wache_3 A
     -30.4 61 89 1 | stadion=stadion #b32 diner=diner_5 D=zuhause_13 U
     -50.4 -55 -34 .6 | f #b33 r r g
     -50.4 -32 -12 .6 | a #b34 r r r
     -61 -56 -34 1 | r r r eckladen=eckladen_7 y x
     -61 -31 -10 1 | b r r x r
-    -70 -56 -34 1 | y=zuhause_14 werkstatt=werkstatt r r r r
+    -70 -56 -34 1 | y=zuhause_14 werkstatt=werkstatt #b10 r r
     -70 -32 -10 1 | p=wache_4 bar=bar_7 r r r y
     -80.6 -56 -34 .5 | wasserturm=wasserturm_2 r r r #b36
     -80 -32 -10 1 | i=zuhause_15 r r #b37 x
@@ -1082,27 +1095,27 @@ const PUERTO_BLANCO = {
     -42 122 144 1.4 | huette_a=zuhause_16 lagerhalle #b39 r r
     -30 103 119 1.3 | tankstelle=tankstelle_2 b=zuhause_17 r r
     -29.6 122 144 1.3 | h #b40 schule=schule_3 e
-    -14.4 103 121 1.3 | g i eckladen_c=eckladen_8 r
+    -14.4 103 121 1.3 | g #b41 eckladen_c=eckladen_8 r
     -19.4 103 122 .3 | r r r r r
     -19.4 125 145 .3 | r r x r r
     -14.4 124 144 1.3 | a=zuhause_18 r r r
     -4.4 104 123 .3 | x y x y x
-    1.6 104 124 .8 | werkstatt=werkstatt_2 y=zuhause_19 r r r
+    1.6 104 124 .8 | werkstatt=werkstatt_2 y=zuhause_19 r #b9
     1.4 127 145 1 | #b42 kirche=kirche_2 r x
     -5.2 126 145 .3 | r y r x r
     11.8 104 115 .3 | eckladen=eckladen_9 r
     11.8 127 145 .3 | r r r x y
     17 104 122 .7 | bar=bar_9 #b43 D=zuhause_20 y
     17 126 145 .4 | f waffenladen=waffen_2 r r r
-    27.6 104 122 .5 | klub_b=klub_6 restaurant_c=restaurant_7 G r r
+    27.6 104 122 .5 | klub_b=klub_6 restaurant_c=restaurant_7 G r
     27.6 126 145 .5 | bar_b=bar_8 #b45 klub=klub_7 r
     38 104 122 .4 | eckladen_b=eckladen_10 restaurant=restaurant_8 h=zuhause_21 r
-    38 126 145 .4 | r r p=wache_5 r r r
+    38 126 145 .4 | r r p=wache_5 r r
     47.4 104 122 .3 | bahnhof=bahnhof_2 r #b47 r
     47.4 126 146 .3 | restaurant_b=restaurant_9 #b48 r r
     52.4 103 122 .3 | x y x y x y
     52.4 126 146 .3 | y x y x y
-    63.6 106 122 1 | x=zuhause_22 #b49 #b41 y
+    63.6 106 122 1 | x=zuhause_22 #b49 y
     63.6 126 145 1 | #b50 bar=bar_10 eckladen_c=eckladen_11 x x`,
   // Hier werden Baulücken mit Häusern gefüllt, ebenso in den Zeilen der dichten Viertel
   dicht: ['nordend', 'palmengrund', 'ostend', 'barrio', 'torres', 'park', 'campus', 'siedlung', 'altstadt', 'ostufer'],
@@ -1113,7 +1126,7 @@ const PUERTO_BLANCO = {
     27.6 4 28 .7
     33 4 28 .7`,
   // Bilder an festen Stellen, wenn dort noch frei ist
-  dinge: `brunnen 15.4,32.8 44.6,32.2 3,-24; frachter 45,71.8 26.5,77.4 47,77.6 117,79.4 131,80; boot 34.4,70 39.6,68 50.4,70 14.6,72 27,73.6 -39,67 -35,68.4 -27,69 -26,74 -21.4,67.6 -14.6,68 -45.4,69 -34,71.6 15,-14; flugzeug 84,70.6 112,-69 128,-68 141,-69.4;
+  dinge: `brunnen 15.4,32.8 44.6,32.2 3,-24; frachter 45,71.8 26.5,77.4 47,77.6 117,79.4 131,80; boot 34.4,70 39.6,68 50.4,70 14.6,72 27,73.6 -39,67 -35,68.4 -27,69 -26,74 -21.4,67.6 -14.6,68 -45.4,69 -34,71.6 15,-14; flugzeug 84,70.6 109,-68 122,-68 135,-68; laster_s 102,-61.6 115.6,-68.4; lieferwagen_s 128.4,-68.4 141.6,-68.4; container_a 145,-66 145,-64.4; container_b 145,-62.8;
     kran 42.4,64 57.6,64.2 113.6,72.6 129,72.6; container_a 34.2,64.7 47.2,64.7 59.4,64.6 81.6,46 81.6,47.6 63.9,47.8 79.2,63.6 105.6,72 105.6,73.6 118.6,72.4 133.4,71.4 133.4,73 143,72.6; container_b 40.6,64.7 44,64.7 56.2,64.7 81.6,53.4 81.6,54.8 73,63.6 119,70.6 133.6,69.9 141,71 108.6,59.8 131,59.6;
     polizeiauto 33.4,29.7 36.8,29.7; telefonzelle 26.2,26 56.6,28 62.1,34.8 45,18 7.4,62 -40,33.4 110,34.4; schild 32.4,52 62.2,52 9,62.4 62.6,35.6 -62,16;
     bank 12.4,34 18.6,34 11.4,30.4 19,30.6 39.8,32.2 39.6,30 49.4,32.2 47,30 54.4,32.2 34,32.2 9.4,63 17.6,63.4 22,13.2 35,13 -46.6,32.4 -41.4,32.4 -38,64 -34,64 -24,64 -15.6,64 0.4,-23.4 6,-23.6 15,-21 22,-20 8,-39 13,-38 22,-38 27,-39;
@@ -1128,8 +1141,8 @@ const PUERTO_BLANCO = {
     palme_b 19,66.8 22,68.6 28.6,66 3,65.6 6.4,66.6 14.6,67.4 1,64 29,63.6 27.9,63 -44,64 -36,64 -26,64 -21,64;
     fels -70,68 -61,66 -60,70 -69,75 -62,76 -58,77.4 150,70 158,70 154,77 149,77`,
   laternen: '33,64.9 43.6,64.9 51.6,64.9 11.2,69 36.2,68 52.2,68 11.6,34.5 13,30.2 41.2,32.4 36,32.4 65,31.4 77,31.6 13,65 21,56.9 7.8,56.2 61,67.4 77.6,66.4 55.4,18.2 -61.6,4 -40,31 -30.4,66 -30.4,71 -40,63 -28,63 -20,63 6,-25.6 2,-20 21,-24 24,-13 9,-7.4 9,-40.4 19,-37.4 26,-40.4 110.6,76 124.6,76 138.4,76 113,70.6 129,70.6 67.4,-8.6 119.4,12',
-  // Rechtecke ohne Bäume: Golfplatz und Flugfeld
-  baumfrei: [[-57, -25, -34.6, -3.4], [95, -86, 150, -60]],
+  // Rechtecke ohne Bäume und Gerümpel: Innenstadt, Golfplatz und Flugfeld
+  baumfrei: [[31, 22, 79, 34], [31, 34, 58.4, 49], [54, 10, 63, 19.4], [21.8, 33.6, 27.4, 40], [-57, -25, -34.6, -3.4], [95, -86, 150, -60]],
   gesperrt: `Militärgelände|59.9|62|65.9|68
     Polizeihof|32|23.6|38|30
     Fußgängerzone|38|28|56|33
@@ -1337,8 +1350,6 @@ function baueHochland() {
 export const KARTEN = { stadt: baueStadt(PUERTO_BLANCO), plantage: bauePlantage(), hochland: baueHochland() };
 
 // Wohnungen je Haus, zusammen genug für tausend Einwohner
-const WOHNUNGEN = { haus_d: 4, haus_e: 4, haus_f: 4, haus_g: 4, haus_h: 4, haus_i: 4, reihenhaus_a: 3, reihenhaus_b: 3, villa_b: 3, villa_c: 3, wohnblock_c: 60, wohnblock_d: 60, hochhaus_a: 96, hochhaus_b: 96,
-  haus_a: 4, haus_b: 4, haus_c: 4, villa: 3, wohnblock_a: 84, wohnblock_b: 84, hotel: 24, huette_a: 2, huette_b: 2 };
 
 // ---------- Kollision ----------
 
@@ -1747,26 +1758,26 @@ function teilstrecke(s, von, nach, zonen) {
     }
     return f;
   };
-  const kosten = new Float64Array(s.knoten.length).fill(Infinity), vor = [], offen = new Set();
-  for (const i of [von.a, von.b]) {
-    const f = faktor(von, s.knoten[i]);
-    if (f < Infinity) { kosten[i] = dauer(abstand(von, s.knoten[i]), von.art) * f; offen.add(i); }
-  }
-  while (offen.size) {
-    let i = -1;
-    for (const k of offen) if (i < 0 || kosten[k] < kosten[i]) i = k;
-    offen.delete(i);
-    for (const { zu, l, art } of s.nachbarn[i]) {
-      const c = kosten[i] + dauer(l, art) * faktor(s.knoten[i], s.knoten[zu]);
-      if (c < kosten[zu]) { kosten[zu] = c; vor[zu] = { i, art }; offen.add(zu); }
-    }
-  }
+  const kosten = new Float64Array(s.knoten.length).fill(Infinity), vor = [], ziele = [nach.a, nach.b];
   const direkt = von.a === nach.a && von.b === nach.b;
   let ende = -1, beste = direkt ? dauer(abstand(von, nach), von.art) * faktor(von, nach) : Infinity;
-  for (const i of [nach.a, nach.b]) {
-    const c = kosten[i] + dauer(abstand(s.knoten[i], nach), nach.art) * faktor(s.knoten[i], nach);
-    if (c < beste) { beste = c; ende = i; }
+  const schluss = ziele.map((i) => dauer(abstand(s.knoten[i], nach), nach.art) * faktor(s.knoten[i], nach));
+  haufen.n = 0;
+  for (const i of [von.a, von.b]) {
+    const f = faktor(von, s.knoten[i]);
+    if (f < Infinity) { kosten[i] = dauer(abstand(von, s.knoten[i]), von.art) * f; hinein(kosten[i], i); }
   }
+  // Fertig, sobald alles Offene schon weiter weg ist als der beste Weg zum Ziel
+  while (haufen.n) {
+    const k = haufen.k[0], i = heraus();
+    if (k > Math.fround(kosten[i])) continue;
+    if (k * 0.999999 > Math.min(beste, kosten[ziele[0]] + schluss[0], kosten[ziele[1]] + schluss[1])) break;
+    for (const { zu, l, art } of s.nachbarn[i]) {
+      const c = kosten[i] + dauer(l, art) * (zonen.length ? faktor(s.knoten[i], s.knoten[zu]) : 1);
+      if (c < kosten[zu]) { kosten[zu] = c; vor[zu] = { i, art }; hinein(c, zu); }
+    }
+  }
+  ziele.forEach((i, j) => { const c = kosten[i] + schluss[j]; if (c < beste) { beste = c; ende = i; } });
   if (beste === Infinity) return null;
   // art gehört jeweils zum Stück, das zu diesem Punkt hinführt
   const weg = [{ x: nach.x, y: nach.y, art: nach.art }];
@@ -1817,7 +1828,7 @@ for (const [id, karte] of Object.entries(KARTEN)) {
     if (!GEBAEUDE[o.bild]) continue;
     const x = o.x + (TUERLAGE[o.bild] ?? 0);
     let y = o.y + 16;
-    while (y < o.y + 70 && !frei(x, y)) y += 6;
+    while (y < o.y + 70 && blockiert(id, x, y, 13)) y += 6;
     o.tuer = `t${karte.tueren.length + 1}`;
     const t = { id: o.tuer, x, y, bild: o.bild, viertel: viertelBei(id, o.x, o.y - 20)?.id ?? null, wohnungen: WOHNUNGEN[o.bild] ?? 0 };
     if (o.kaeuflich) Object.assign(t, { kaeuflich: true, klasse: o.klasse, parkplatz: o.parkplatz });
