@@ -1,7 +1,7 @@
 // Banden mit eigener Kasse und festen Regeln. Ohne DOM, ohne KI-Dienst, gehört zu einem Imperium.
 //
 // Vom Imperium gebraucht (fehlt etwas davon, läuft es ohne weiter):
-//   lesen:   name, saat, jetzt(), konto { geld }, vermoegen, gebiete, bauten, figuren, wut, geschaeft, finanzen, logistik
+//   lesen:   name, saat, jetzt(), heimviertel (sonst zählt die Lage des Ortes versteck), konto { geld }, vermoegen, gebiete, bauten, figuren, wut, geschaeft, finanzen, logistik
 //   rufen:   zahlen(betrag, 'bar'), melden(text, art), fahndungPlus(n), hitzePlus(viertel, n), zaehlen('buendnis'), nahe('klub'), bauwert(platz), teilen(id, wert),
 //            truppe(gruppe, { viertel } | { bau } | { fahrzeug }, n, { kampf, waffe }), gebietSetzen(id, gruppe, einfluss),
 //            bauSetzen(platz, { art, stufe, besitzer }), bandeBietet(gruppe, betrag), gebietAbtreten(viertel, gruppe)
@@ -11,7 +11,7 @@
 // Mehrspieler: Die Zeit ist in Züge zu 10 s geteilt (aus jetzt()). schritt() rechnet den nächsten Stand nur aus dem alten Stand,
 // der Saat und geteilten Daten, deshalb kommen alle zum selben Ergebnis. Abweichungen (Verzögerung im Netz) heilen alle 2 Minuten:
 // Unter 'bande:stand' liegt der gemeinsame Stand, bei zwei Fassungen desselben Zuges gilt die mit dem kleineren Text.
-// Jeder Spieler schreibt dazu nur 'bande:s:<Name>': Vermögen, Leute, Wut und seine letzten Abmachungen mit den Banden.
+// Jeder Spieler schreibt dazu nur 'bande:s:<Name>': Vermögen, Leute, Wohnviertel, Wut und seine letzten Abmachungen mit den Banden.
 // Nur lokal: Friedensangebote an ihn, die Kämpfer auf seiner Straße, Gebote bei Versteigerungen
 // (Banden bieten nur, wenn man allein spielt).
 
