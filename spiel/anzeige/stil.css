@@ -790,3 +790,17 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
   .kartendetail .reihe { flex-wrap: nowrap; }
   .kartendetail .reihe .knopf { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
 }
+
+/* Warteschlange und Manager */
+.kette.schlange .satz { flex: 1; min-width: 0; }
+.kette.schlange .satz small { display: block; font-weight: 400; font-size: 13px; color: #5c4029; }
+.ablauf .kette.schlange { width: 100%; }
+.manager { display: grid; gap: 10px; }
+.manager h3 { margin: 6px 0 0; }
+.heute { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.heute > div { min-width: 0; padding: 7px 8px; background: rgba(255, 252, 240, .75); border: 1.5px solid var(--linie); border-radius: 4px; line-height: 1.2; }
+.heute small, .heute b { display: block; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.heute small { color: #5c4029; font-size: 13px; }
+.heute b { font-size: 17px; }
+.zeile.waehlbar { cursor: pointer; }
+.zeile.waehlbar input { width: 24px; height: 24px; flex: none; accent-color: var(--blech); }

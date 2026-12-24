@@ -7,6 +7,7 @@ import * as welt from '../stadt/welt.js';
 import { ARTEN as TRUPPS, GROESSE } from '../leute/mannschaften.js';
 import { FIGUREN } from '../leute/geschichten.js';
 import { gerede } from '../leute/leumund.js';
+import { TEAM } from '../regeln/manager.js';
 import { BAUTEN, LAGE, STUFE_WIRKUNG, TAG } from '../regeln/werte.js';
 
 const { KARTEN, FELD } = welt;
@@ -63,8 +64,9 @@ function eigenschaft(el, n, wert) {
 
 function angleichen(el, neu) {
   const mitKey = new Map();
-  const frei = [];
-  for (const k of el.childNodes) if (k._v?.key != null) mitKey.set(k._v.key, k); else frei.push(k);
+  const frei = [], doppelt = [];
+  // Gibt es einen Schlüssel zweimal, zählt der erste Knoten. Der andere muss weg, sonst bliebe er für immer stehen.
+  for (const k of el.childNodes) if (k._v?.key == null) frei.push(k); else if (mitKey.has(k._v.key)) doppelt.push(k); else mitKey.set(k._v.key, k);
   const knoten = neu.map((v) => {
     const marke = typeof v === 'string' ? '#text' : v.marke;
     const passt = (k) => (k.nodeType === 3 ? '#text' : k._v?.marke) === marke;
@@ -78,7 +80,7 @@ function angleichen(el, neu) {
     return i < 0 ? null : frei.splice(i, 1)[0];
   });
   // Zuerst entfernen, sonst wandern bleibende Knoten im Baum und verlieren den Fokus
-  for (const k of [...frei, ...mitKey.values()]) k.remove();
+  for (const k of [...frei, ...doppelt, ...mitKey.values()]) k.remove();
   let stelle = el.firstChild;
   neu.forEach((v, i) => {
     const k = knoten[i];
@@ -366,6 +368,7 @@ const SCHRITTE = { ...HANDLUNGEN, warten: { zeichen: 'uhr', name: 'Warten' } };
 const UNTERWEGS = new Set(['los', 'ziel', 'wer', 'handlung', 'schicken', 'dort', 'personen']);
 // Diese Befehle haben eigene Knöpfe und stehen nicht noch einmal in der Liste
 const MIT_KNOPF = new Set(['mannschaftPlus', 'mannschaftMinus', 'mannschaftRufen', 'mannschaftHeim', 'mannschaftQuelle', 'mannschaftWaffe', 'umbenennen']);
+const SUMMEN = [0, 100, 200, 500, 1000, 2000, 3000, 5000, 10000, 20000, 50000, 100000];
 const WARTEZEITEN = [0.5, 1, 2, 3, 4, 6, 8, 12, 24];
 const ABSTAENDE = [1, 2, 3, 4, 6, 8, 12, 24, 48];
 const ZWECKE = { lohn: 'Lohn', schmiergeld: 'Schmiergeld', informant: 'Informant', sender: 'Radio' };
@@ -852,7 +855,7 @@ export class Oberflaeche {
       case 'kaufen': return `kauft ${was} (${ziel})`;
       case 'bezahlen': return `zahlt ${wen === 'dich' ? 'dir' : wen}${s.betrag ? ` ${dollar(s.betrag)}` : ''}`;
       case 'reden': return s.was === 'anheuern' ? `heuert ${wen} an` : s.was === 'drohen' ? `droht ${ziel}` : s.was === 'botschaft' ? `überbringt ${ziel} eine Nachricht` : `fragt ${wen} aus`;
-      case 'verkaufen': return `verkauft in: ${ziel}`;
+      case 'verkaufen': return person ? `verkauft an ${ziel}` : `verkauft in: ${ziel}`;
       case 'beschuetzen': if (s.ziel?.ort === 'versteck') return this.heim('bewacht dein Zuhause', 'bewacht den Unterschlupf'); return `beschützt ${wen}`;
       case 'angreifen': return `greift an: ${ziel}`;
       case 'beobachten': return `beobachtet ${wen}`;
@@ -929,7 +932,10 @@ export class Oberflaeche {
       case 'umleiten': if (d.nach || d.ueber || d.meiden) break; return this.punktWaehlen('Wohin soll der Laster? Tippe auf ein Lager.', (z) => { if (z.platz) fertig({ nach: z.platz }); }, ['platz']);
       default:
     }
-    return this.tun(a.befehl, d);
+    const e = this.tun(a.befehl, d);
+    // „Selbst machen“ ist erledigt, die Frage danach auch
+    if (e.ok !== false && this.blatt?.art === 'wer') this.zurueckMitAntwort();
+    return e;
   }
 
   // ----- Jemanden schicken: Handlung, Ziel, Los -----
@@ -994,6 +1000,11 @@ export class Oberflaeche {
   }
 
   losschicken(plan) {
+    if (plan.anhaengen) {
+      // Einer nach dem anderen, damit bei einer Absage stehen bleibt, was noch fehlt
+      while (plan.schritte.length) { if (this.tun('anhaengen', { figur: plan.figur, schritt: this.auftragAus(plan).schritte[0] }).ok === false) return; plan.schritte.shift(); }
+      return this.zurueckMitAntwort();
+    }
     const auftrag = this.auftragAus(plan);
     if (this.tun('auftrag', { figur: plan.figur, auftrag }).ok === false) return;
     this.zuletztMerken(plan.figur, auftrag.schritte, plan);
@@ -1041,13 +1052,13 @@ export class Oberflaeche {
   alsSchritt(a, id) { return a.schritt ?? { handlung: a.handlung, ziel: this.zielAus(id) ?? { ort: id } }; }
 
   waehlen(a, id) {
-    if (a.befehl !== 'verkaufenAn' && a.schickbar && a.handlung && HANDLUNGEN[a.handlung] && this.leute().length) return this.oeffnen({ art: 'wer', a, id });
+    if (a.schickbar && a.handlung && HANDLUNGEN[a.handlung] && this.leute().length) return this.oeffnen({ art: 'wer', a, id });
     this.ausfuehren(a);
   }
 
   eignung(f, handlung) {
     const passt = { verkaufen: ['dealer', 'verkauf'], angreifen: ['kaempfer', 'kampf'], beschuetzen: ['kaempfer', 'kampf'], beobachten: ['laeufer', 'tempo'], bringen: ['laeufer', 'tempo'], holen: ['laeufer', 'tempo'], bezahlen: ['laeufer', 'loyalitaet'], kaufen: ['laeufer', 'loyalitaet'], reden: ['laeufer', 'loyalitaet'] }[handlung] ?? [];
-    return (this.frei(f) ? 20 : 0) + (f.art === passt[0] ? 8 : 0) + (f.werte?.[passt[1]] ?? 0) - (f.animation === 'liegen' ? 50 : 0);
+    return (this.frei(f) ? 20 : 0) + (f.art === passt[0] ? 8 : 0) + (f.werte?.[passt[1]] ?? 0) - (f.animation === 'liegen' ? 50 : 0) - (handlung === 'verkaufen' && f.ware < 1 ? 30 : 0);
   }
 
   /** Ziele zum Antippen, das Naheliegende zuerst. */
@@ -1525,20 +1536,65 @@ export class Oberflaeche {
 
   // ----- Person -----
 
-  /** Die Schritte des laufenden Auftrags, der jetzige hervorgehoben. */
-  ablaufTeil(f) {
-    const a = f.auftrag, l = a?.typ === 'liste' && !f.vorarbeiter && a.art !== 'vorarbeiter' ? a.schritte ?? [] : [];
-    if (!l.length || !l.every((s) => SCHRITTE[s.handlung])) return null;
-    return h('section.ablauf', { key: 'ablauf' }, (l.length > 1 || a.wiederholen) && h('ol.kette', { klasse: a.wiederholen ? 'kreis' : '' }, l.map((s, i) => h('li', { key: i, klasse: i === (a.i ?? 0) ? 'jetzt' : i < a.i ? 'fertig' : '' }, h('div.satz', null, h('span.ortzeichen', null, ic(SCHRITTE[s.handlung].zeichen)), h('span', null, gross(this.schrittText(s)))))),
-      a.wiederholen && h('li.ende', { key: 'ende' }, h('span.ortzeichen', null, ic('runde')), h('span', null, a.alle > 0 ? `Alle ${stunden(a.alle)} von vorn` : 'Von vorn'))),
-      this.knopf('auftrag', 'Auftrag ändern', () => this.oeffnen({ art: 'los', plan: { ...this.neuerPlan(f.id, a), stelle: -1 } }), { klasse: 'klein' }));
+  /** Quellen und Ziele, aus denen ein Manager wählen kann: { id: Name } */
+  managerQuellen() {
+    return { egal: 'Wo es gerade am besten geht', kontakt: 'Kauft beim Händler', versteck: 'Von dir zu Hause', ...Object.fromEntries([...(this.imp.logistik?.hallen?.keys() ?? []), ...this.lagerplaetze()].map((id) => [id, this.ortName(id)])) };
+  }
+  managerZiele() { return { versteck: 'Zu dir nach Hause', ...Object.fromEntries([...(this.imp.haeuser ?? [])].filter(([, x]) => x.besitzer === 'ich' && x.nutzung === 'versteck').map(([id]) => [id, this.ortName(id)])) }; }
+
+  /** Manager: was läuft, was hakt, heute in Zahlen, darunter seine wenigen Regeln. */
+  managerTeil(f, { regeln, leute, gerade, heute, problem }) {
+    const b = this.blatt, b0 = (b.regeln ??= {}), wert = (n) => b0[n] ?? regeln[n];
+    const setzen = (d) => this.tun('managerRegeln', { figur: f.id, ...d });
+    // Beim Ziehen am Regler erst schicken, wenn die Hand ruht
+    const spaeter = (n) => (w) => { b0[n] = w; clearTimeout(this.regelUhr?.[n]); (this.regelUhr ??= {})[n] = setTimeout(() => { const e = this.r.befehl?.('managerRegeln', { figur: f.id, [n]: w }); if (b0[n] === w) delete b0[n]; if (e?.ok === false) this.meldung({ text: e.text, art: 'schlecht' }); this.malen(); }, 500); };
+    const auswahl = (n, name, l) => h('label.feldzeile', { key: n }, h('span', null, name), h('select', { value: Object.hasOwn(l, regeln[n]) ? regeln[n] : Object.keys(l)[0], onchange: (e) => setzen({ [n]: e.target.value }) }, Object.entries(l).map(([id, t]) => h('option', { key: id, value: id }, t))));
+    const drin = leute.map((x) => x.id), selbst = b.selbst ?? regeln.leute !== null, gewaehlt = regeln.leute ? drin : [];
+    const moeglich = this.leute().filter((g) => g !== f && !g.vorarbeiter && (g.art === 'laeufer' || (g.art === 'dealer' && !this.fuehrt(g)))).sort((x, y) => x.art.localeCompare(y.art) || x.name.localeCompare(y.name, 'de'));
+    const tippen = (g) => {
+      const an = gewaehlt.includes(g.id), neu = an ? gewaehlt.filter((id) => id !== g.id) : [...gewaehlt, g.id];
+      if (neu.length > TEAM) return this.meldung({ text: `Mehr als ${TEAM} Leute gehen nicht. Nimm erst jemanden heraus.`, art: 'schlecht' });
+      if (!neu.length) return this.meldung({ text: 'Mindestens eine Person muss bleiben.', art: 'schlecht' });
+      setzen({ leute: neu });
+    };
+    const wer = (g) => [this.portrait(g, 'klein'), h('span.text', null, h('b', null, this.gruppenpunkt(g), text(g.name, 24)), h('small', null, `${ROLLEN[g.art]}, ${this.wort(g).toLowerCase()}`))];
+    const ziele = this.managerZiele(), eigenerAuftrag = f.auftrag?.art !== 'vorarbeiter';
+    return h('div.manager', { key: 'manager' },
+      h('div.tutgerade', { key: 'satz' }, h('p', null, text(gerade, 120))),
+      problem && h('p.warnzeile', { key: 'problem' }, ic('warnung'), text(problem, 120)),
+      eigenerAuftrag && this.knopf('runde', 'Wieder selbst planen lassen', () => this.tun('auftrag', { figur: f.id, auftrag: { typ: 'warten' } }), { klasse: 'breit' }),
+      h('h3', { key: 'h1' }, 'Heute'),
+      h('div.heute', { key: 'heute' }, [['Eingekauft', heute.einkauf], ['Eingenommen', heute.umsatz], ['Lohn', heute.lohn]].map(([n, w]) => h('div', { key: n }, h('small', null, n), h('b', null, dollar(w))))),
+      h('h3', { key: 'h2' }, `Seine Leute (${leute.length} von ${TEAM})`),
+      this.wahl('Seine Leute', { auto: 'Automatisch', selbst: 'Ich bestimme' }, selbst ? 'selbst' : 'auto', (w) => { if (w === 'auto') { b.selbst = false; if (regeln.leute) setzen({ leute: null }); } else { b.selbst = true; if (!regeln.leute && drin.length) setzen({ leute: drin }); } }),
+      selbst ? h('div.liste', { key: 'wahl' }, moeglich.map((g) => h('label.zeile.waehlbar', { key: g.id }, h('input', { type: 'checkbox', checked: gewaehlt.includes(g.id), onchange: (e) => { e.target.checked = gewaehlt.includes(g.id); tippen(g); this.malen(); } }), wer(g))))
+        : h('div.liste', { key: 'da' }, leute.map((x) => this.figur(x.id)).filter(Boolean).map((g) => h('button.zeile', { key: g.id, type: 'button', onclick: () => this.oeffnen({ art: 'figur', id: g.id }) }, wer(g)))),
+      !(selbst ? moeglich : leute).length && h('p.leise', { key: 'leer' }, 'Heuere erst Dealer und Läufer an.'),
+      h('h3', { key: 'h3' }, 'Seine Regeln'),
+      auswahl('quelle', 'Woher kommt die Ware?', this.managerQuellen()),
+      this.schieber('Darf am Tag ausgeben', wert('ausgeben'), { stufen: SUMMEN, einheit: '$' }, spaeter('ausgeben')),
+      this.schieber('Bleibt zu Hause liegen', wert('reserve'), { stufen: SUMMEN, einheit: '$' }, spaeter('reserve')),
+      Object.keys(ziele).length > 1 ? auswahl('ziel', 'Wohin geht das Geld?', ziele) : h('p.leise', { key: 'ziel' }, 'Das eingenommene Geld kommt zu dir nach Hause.'));
+  }
+
+  /** Was jemand gerade tut und danach vorhat. Jeder Eintrag lässt sich streichen, hinten kommt Neues dazu. */
+  schlangeTeil(f) {
+    const a = f.auftrag, l = this.istBote(f) ? [] : this.imp.warteschlange?.(f.id) ?? [];
+    const satz = (e) => { const s = a.typ === 'liste' && a.schritte?.[e.nr]; return gross(s && SCHRITTE[s.handlung] ? this.schrittText(s) : text(e.text, 90)); };
+    const zeichen = (e) => (a.typ === 'liste' && SCHRITTE[a.schritte?.[e.nr]?.handlung]?.zeichen) || (e.nr === null ? 'uhr' : 'folgen');
+    return h('section.ablauf', { key: 'ablauf' },
+      l.length > 0 && h('ol.kette.schlange', { key: 'k', klasse: a.wiederholen && !f.vorarbeiter ? 'kreis' : '' }, l.map((e, i) => h('li', { key: `${i}-${e.nr}`, klasse: e.laeuft ? 'jetzt' : '' }, h('div.schritt', null, h('div.satz', null, h('span.ortzeichen', null, ic(zeichen(e))), h('span', null, h('small', null, e.laeuft ? 'Jetzt' : 'Danach'), satz(e))),
+        e.nr !== null && a.typ !== 'fuehren' && h('button.rund', { key: 'weg', type: 'button', 'aria-label': `Streichen: ${satz(e)}`, title: 'Streichen', onclick: () => this.tun('streichen', { figur: f.id, nr: e.nr }) }, ic('zu'))))),
+        a.wiederholen && !f.vorarbeiter && h('li.ende', { key: 'ende' }, h('span.ortzeichen', null, ic('runde')), h('span', null, a.alle > 0 ? `Alle ${stunden(a.alle)} von vorn` : 'Von vorn'))),
+      !this.istBote(f) && h('div.reihe', { key: 'r' }, this.knopf('plus', l.length ? 'Danach noch etwas' : 'Etwas auftragen', () => this.oeffnen({ art: 'handlung', plan: { ...this.neuerPlan(f.id), anhaengen: true } }), { klasse: 'klein' }),
+        a.typ === 'liste' && !a.art && l.length > 0 && a.schritte.every((s) => SCHRITTE[s.handlung]) && this.knopf('auftrag', 'Alles ändern', () => this.oeffnen({ art: 'los', plan: { ...this.neuerPlan(f.id, a), stelle: -1 } }), { klasse: 'klein' })));
   }
 
   figurAnsicht(b) {
     const f = this.figur(b.id);
     if (!f) return { titel: 'Weitergegangen', zeichen: 'folgen', inhalt: h('p', null, 'Die Person ist nicht mehr hier.') };
     // Wer zu einer Mannschaft gehört, steht für die ganze Gruppe
-    if (!this.eigene(f) && f.mannschaft && this.trupps().some((m) => m.id === f.mannschaft)) return this.mannschaftAnsicht({ id: f.mannschaft });
+    if (!this.eigene(f) && f.mannschaft && this.trupps().some((m) => m.id === f.mannschaft)) return this.mannschaftAnsicht({ id: f.mannschaft, mitglied: f });
     return this.eigene(f) ? this.eigeneAnsicht(f) : this.fremdeAnsicht(f);
   }
 
@@ -1546,7 +1602,7 @@ export class Oberflaeche {
   gruppenpunkt(f) { return f?.ring && !f.feind && h('i.gruppenpunkt', { key: 'gp', style: `background:${f.ring}` }); }
 
   personKopf(f, unten) {
-    const rolle = f.vorarbeiter ? 'Manager' : this.eigene(f) && this.fuehrt(f) ? 'Führt Mannschaft' : f.art === 'rivale' ? `Gehört zu: ${this.besitzerName(f.besitzer)}` : f.art === 'spieler' ? (f.klan ? `Klan ${text(f.klan, 16)}` : 'Mitspieler') : eigen(ROLLEN, f.art) ?? '';
+    const rolle = f.vorarbeiter ? 'Manager' : !this.eigene(f) && this.eigene(this.figur(f.chef)) ? 'Mitglied' : this.eigene(f) && this.fuehrt(f) ? 'Führt Mannschaft' : f.art === 'rivale' ? `Gehört zu: ${this.besitzerName(f.besitzer)}` : f.art === 'spieler' ? (f.klan ? `Klan ${text(f.klan, 16)}` : 'Mitspieler') : eigen(ROLLEN, f.art) ?? '';
     return h('div.person', { key: 'person' }, this.portrait(f), h('div', null, h('strong', null, this.gruppenpunkt(f), text(f.name, 28)), h('small', null, rolle, f.chef && this.figur(f.chef) ? `, gehört zu ${text(this.figur(f.chef).name, 20)}` : ''), unten));
   }
 
@@ -1559,6 +1615,7 @@ export class Oberflaeche {
     const geht = (b, wenn = true) => (wenn ? alle.find((a) => a.befehl === b && !a.gesperrt) : null), arbeitet = !this.frei(f);
     const eilig = [geht('verzeihen'), geht('umdrehen'), geht('lohn'), geht('versorgen'), geht('einsammeln', f.geld >= 1), geht('wareGeben', f.art === 'dealer' && this.imp.konto.ware >= 1), alle.find((a) => a.befehl === 'waffeGeben' && a.daten.waffe !== 'keine' && !a.gesperrt && f.waffe === 'keine')].filter(Boolean).slice(0, 2);
     const koennen = f.vorarbeiter || this.fuehrt(f) ? null : { dealer: ['verkaufen', 'Verkaufen lassen'] }[f.art], kann = eilig.length < 2 && !arbeitet && koennen && handlungen.find((m) => m.handlung === koennen[0] && !m.gesperrt);
+    const bericht = f.vorarbeiter ? this.imp.managerBericht?.(f.id) : null, schlange = !f.vorarbeiter && this.imp.warteschlange?.(f.id)?.length > 0;
     const trupp = this.trupps().find((m) => m.fuehrer === f.id);
     const rest = alle.filter((a) => a.befehl !== 'entlassen' && !eilig.includes(a) && !(trupp && a.befehl.startsWith('mannschaft')) && (a.befehl !== 'auftrag' || a.daten.auftrag.typ === 'produzieren'));
     const kurz = (typ, zeichen, n) => this.knopf(zeichen, n, () => this.tun('auftrag', { figur: f.id, auftrag: { typ } }), { 'aria-pressed': String(f.auftrag?.typ === typ) });
@@ -1567,15 +1624,15 @@ export class Oberflaeche {
       this.personKopf(f, [f.vermerk && h('small.vermerk', { key: 'v' }, text(f.vermerk, 30)), h('div.reihe', { key: 'kn' }, roh.some((a) => a.befehl === 'umbenennen') && this.knopf(null, 'Umbenennen', () => this.oeffnen({ art: 'name', figur: f.id }), { klasse: 'klein' }),
         roh.some((a) => a.befehl === 'entlassen' && !a.gesperrt) && this.knopf(null, this.sicher === `weg${f.id}` ? 'Wirklich?' : 'Entlassen', () => { if (this.sicher !== `weg${f.id}`) { this.sicher = `weg${f.id}`; return this.malen(); } this.sicher = null; if (this.tun('entlassen', { figur: f.id }).ok !== false) this.zurueckMitAntwort(); }, { klasse: 'klein' })), this.bedarf([['Gesundheit', f.leben / (f.maxLeben || 1)], ['Stimmung', (f.stimmung ?? 100) / 100]]), p && p[0] >= 70 && h('span.plakette.schlecht', { key: 'p' }, p[1])]),
       this.kasten([['bar', 'Geld dabei', dollar(f.geld)], ['ware', 'Ware dabei', gewicht(f.ware)], f.waffe && f.waffe !== 'keine' && [f.waffe, 'Waffe', WAFFEN[f.waffe]]]),
-      h('div.tutgerade', { key: 'satz' }, h('p', null, this.auftragSatz(f)), arbeitet && f.auftrag && h('button.klein.stopp', { type: 'button', onclick: () => this.tun('auftrag', { figur: f.id, auftrag: { typ: 'warten' } }) }, ic('halt'), 'Stopp')),
-      this.ablaufTeil(f),
+      bericht ? this.managerTeil(f, bericht) : (!schlange || this.istBote(f)) && h('div.tutgerade', { key: 'satz' }, h('p', null, this.auftragSatz(f)), arbeitet && f.auftrag && h('button.klein.stopp', { type: 'button', onclick: () => this.tun('auftrag', { figur: f.id, auftrag: { typ: 'warten' } }) }, ic('halt'), 'Stopp')),
+      !bericht && this.schlangeTeil(f),
       h('div.taten', { key: 'jetzt' }, eilig.map((a) => this.tat(a, f.id)), kann && this.knopf(HANDLUNGEN[kann.handlung].zeichen, koennen[1], () => this.planen({ figur: f.id, handlung: kann.handlung }), { klasse: 'breit' }),
         !f.vorarbeiter && this.knopf('folgen', 'Losschicken', () => this.oeffnen({ art: 'schicken', figur: f.id }), { klasse: 'haupt breit', 'aria-label': `${name} losschicken` })),
       trupp && this.truppZeile(trupp),
       f.art === 'kaempfer' && !trupp && h('div.waechter', { key: 'wache' }, h('p', null, ic('wache'), h('b', null, schutz || 'Passt gerade auf niemanden auf')),
         h('div.reihe', null, this.knopf('wache', 'Aufpassen auf …', () => this.planen({ figur: f.id, handlung: 'beschuetzen' })), streife && this.knopf('runde', 'Streife', () => this.punktWaehlen(`Wo soll ${name} Streife gehen? Tippe auf ein Viertel.`, (z) => { if (z.viertel && this.tun('auftrag', { figur: f.id, auftrag: { typ: 'streife', viertel: z.viertel } }).ok !== false) this.zurueckMitAntwort(); }, ['viertel'])))),
-      h('details', { key: 'mehr' }, h('summary', null, 'Mehr'),
-        h('div.reihe', { key: 'kurz' }, kurz('folgen', 'folgen', 'Mitkommen'), kurz('warten', 'warten', 'Warten')), h('div.handlungen', { key: 'h2' }, handlungen.map(feld)),
+      h('details', { key: 'mehr' }, h('summary', null, 'Mehr'), bericht && [h('h3', { key: 'weg' }, 'Sein eigener Weg'), this.schlangeTeil(f)],
+        h('div.reihe', { key: 'kurz' }, kurz('folgen', 'folgen', 'Mitkommen'), !f.vorarbeiter && kurz('warten', 'warten', 'Warten')), h('div.handlungen', { key: 'h2' }, handlungen.map(feld)),
         this.werte(f), h('p.leise', { key: 'pl' }, [f.lohn > 0 && `Lohn ${dollar(f.lohn)} am Tag`, kreis && `Kreis: ${this.imp.kreise.kreisName?.(f.id) ?? KREISE[kreis]}`, eindruck && text(eindruck, 160).replace(/[.]$/, ''), typeof bande === 'string' && text(bande, 160).replace(/[.]$/, '')].filter(Boolean).map((x) => `${x}. `)), this.themen(rest, f.id)),
     ] };
   }
@@ -1699,7 +1756,9 @@ export class Oberflaeche {
     const f = this.figur(m.fuehrer), da = this.eigene(f), z = this.imp.bewohner.zustand(m.id), verkauf = m.art === 'verkauf', quelle = this.quelleVon(m);
     const posten = (key, name, wert) => h('p.kassenzettel', { key }, h('span', null, name), h('b', null, wert));
     const stufen = da && this.truppStufen(m, f), eigene = da ? ['mannschaftRufen', 'mannschaftHeim'].map((x) => this.truppBefehl(f, x)).filter(Boolean) : [], quellen = da ? this.moeglich(f.id).filter((a) => a.befehl === 'mannschaftQuelle') : [], waffen = da ? this.moeglich(f.id).filter((a) => a.befehl === 'mannschaftWaffe') : [];
+    const wer = b.mitglied;
     return { titel: `${TRUPPS[m.art].name}, ${this.truppOrt(m.ort)}`, zeichen: 'runde', inhalt: [
+      wer && this.personKopf(wer, this.moeglich(wer.id).some((a) => a.befehl === 'umbenennen') && this.knopf(null, 'Umbenennen', () => this.oeffnen({ art: 'name', figur: wer.id }), { klasse: 'klein' })),
       da ? h('button.zeile', { key: 'chef', type: 'button', onclick: () => this.oeffnen({ art: 'figur', id: f.id }) }, this.portrait(f, 'klein'), h('span.text', null, h('b', null, this.gruppenpunkt(f), text(f.name, 24)), f.vermerk && h('small.vermerk', { key: 'v' }, text(f.vermerk, 30)), h('small', null, 'Führt die Mannschaft. Alle haben diese Ringfarbe.')), this.bestand(f))
         : h('p.warnzeile', { key: 'chef' }, ic('warnung'), 'Niemand führt sie. Lange bleiben sie so nicht.'),
       stufen,
@@ -1717,11 +1776,12 @@ export class Oberflaeche {
 
   nameAnsicht(b) {
     const f = this.figur(b.figur);
-    if (!this.eigene(f)) return { titel: 'Nicht mehr da', zeichen: 'leute', inhalt: h('p', null, 'Die Person arbeitet nicht mehr für dich.') };
+    if (!f || !this.moeglich(f.id).some((a) => a.befehl === 'umbenennen')) return { titel: 'Nicht mehr da', zeichen: 'leute', inhalt: h('p', null, 'Die Person arbeitet nicht mehr für dich.') };
+    const mitglied = !this.eigene(f), lang = mitglied ? 16 : 24; // Leute einer Mannschaft haben einen kurzen Namen und keinen Vermerk
     b.name ??= text(f.name, 24); b.vermerk ??= text(f.vermerk ?? '', 30);
     const feld = (n, titel, max, platz) => h('label.feldzeile', { key: n }, h('span', null, titel), h('input', { type: 'text', maxlength: String(max), placeholder: platz, value: b[n], oninput: (e) => { b[n] = e.target.value; } }));
-    const los = () => { if (this.tun('umbenennen', { figur: f.id, name: text(b.name.trim(), 24), vermerk: text(b.vermerk.trim(), 30) }).ok !== false) this.zurueckMitAntwort(); };
-    return { titel: 'Name und Vermerk', zeichen: 'leute', klasse: 'niedrig', inhalt: [feld('name', 'Name', 24, ''), feld('vermerk', 'Vermerk', 30, 'Zum Beispiel: beliefert den Hafen')], fuss: [this.knopf('ok', 'Speichern', los, { klasse: 'haupt' })] };
+    const los = () => { if (this.tun('umbenennen', { figur: f.id, name: text(b.name.trim(), lang), ...(!mitglied && { vermerk: text(b.vermerk.trim(), 30) }) }).ok !== false) this.zurueckMitAntwort(); };
+    return { titel: mitglied ? 'Umbenennen' : 'Name und Vermerk', zeichen: 'leute', klasse: 'niedrig', inhalt: [feld('name', 'Name', lang, ''), !mitglied && feld('vermerk', 'Vermerk', 30, 'Zum Beispiel: beliefert den Hafen')], fuss: [this.knopf('ok', 'Speichern', los, { klasse: 'haupt' })] };
   }
 
   gruendenAnsicht(b) {
@@ -1851,7 +1911,7 @@ export class Oberflaeche {
     return { titel: b.a ? text(b.a.text, 60) : `${HANDLUNGEN[handlung].name}: ${this.zielText(ziel)}`, zeichen: HANDLUNGEN[handlung].zeichen, inhalt: [
       b.a && this.tat({ ...b.a, schickbar: false, handlung: null, zeichen: 'folgen', text: 'Selbst machen' }, b.id, true),
       h('h3', { key: 'h', title: grund }, b.a ? 'Oder jemanden schicken' : 'Wen schickst du?'),
-      h('div.liste', { key: 'l' }, b.reihe.map((id) => this.figur(id)).filter(Boolean).map((f, i) => this.personZeile(f, () => this.planen({ figur: f.id, handlung, ziel, ...mehr }), i === 0 && this.frei(f) ? 'Passt am besten' : null))),
+      h('div.liste', { key: 'l' }, b.reihe.map((id) => this.figur(id)).filter(Boolean).map((f, i) => this.personZeile(f, () => this.planen({ figur: f.id, handlung, ziel, ...mehr }), i === 0 && this.frei(f) && !(handlung === 'verkaufen' && f.ware < 1) ? 'Passt am besten' : null))),
     ] };
   }
 
@@ -1860,7 +1920,7 @@ export class Oberflaeche {
     const p = this.problem(f)?.[0] ?? 0, a = f.auftrag;
     if (p >= 70) return { 100: 'Angegriffen', 95: 'Verletzt', 80: 'Unzufrieden', 70: 'Angeschlagen' }[p];
     if (this.istBote(f)) return 'Unterwegs';
-    if (f.vorarbeiter) return 'Manager';
+    if (f.vorarbeiter) { const n = this.imp.managerBericht?.(f.id)?.leute.length; return n ? `Führt ${n === 1 ? 'eine Person' : `${n} Leute`}` : 'Führt noch niemanden'; }
     if (p === 45) return 'Ausverkauft';
     if (this.frei(f)) return a?.typ === 'folgen' ? 'Begleitet' : 'Frei';
     return eigen(TUT, a.typ === 'liste' ? a.schritte?.[a.i ?? 0]?.handlung : a.typ) ?? 'Unterwegs';
@@ -1929,19 +1989,19 @@ export class Oberflaeche {
     plan.stelle = klemmen(plan.stelle, -1, l.length - 1);
     const schieben = (i, n) => { [l[i], l[i + n]] = [l[i + n], l[i]]; plan.stelle = i + n; this.malen(); };
     const oft = !plan.wiederholen ? 'einmal' : plan.alle > 0 ? 'alle' : 'immer', ohneText = l.findIndex((s) => s.was === 'botschaft' && !s.text?.trim());
-    return { titel: `Auftrag für ${text(f.name, 18)}`, zeichen: 'auftrag', inhalt: [
+    return { titel: plan.anhaengen ? `Danach für ${text(f.name, 18)}` : `Auftrag für ${text(f.name, 18)}`, zeichen: 'auftrag', inhalt: [
       h('ol.kette', { key: 'kette', klasse: plan.wiederholen ? 'kreis' : '' }, l.map((s, i) => { const offen = i === plan.stelle; return h('li', { key: i, klasse: offen ? 'dran' : '' },
         h('div.schritt', null, h('button.satz', { type: 'button', 'aria-expanded': String(offen), onclick: () => { plan.stelle = offen && mehrere ? -1 : i; this.malen(); } }, h('span.ortzeichen', null, ic(SCHRITTE[s.handlung].zeichen)), h('span', null, gross(this.schrittText(s)))),
           mehrere && h('button.rund', { key: 'weg', type: 'button', 'aria-label': 'Schritt entfernen', onclick: () => { l.splice(i, 1); plan.stelle = -1; this.malen(); } }, ic('zu'))),
         offen && h('div.einzelheiten', { key: 'e' }, this.schrittTeil(plan, s, f),
           mehrere && h('div.reihe', { key: 'r' }, this.knopf('hoch', 'Früher', () => schieben(i, -1), { disabled: i === 0 }), this.knopf('runter', 'Später', () => schieben(i, 1), { disabled: i === l.length - 1 })))); }),
         l.length < 12 && h('li.dazu', { key: 'dazu' }, h('button.satz', { type: 'button', onclick: () => this.oeffnen({ art: 'handlung', plan }) }, h('span.ortzeichen', null, ic('plus')), h('span', null, 'Und dann?'))),
-        h('li.ende', { key: 'ende' }, h('span.ortzeichen', null, ic(plan.wiederholen ? 'runde' : 'versteck')), h('span', null, plan.wiederholen ? (plan.alle > 0 ? `Alle ${stunden(plan.alle)} von vorn` : 'Gleich wieder von vorn') : gross(DANACH[plan.danach])))),
-      this.wahl('Wie oft', { einmal: 'Einmal', immer: 'Immer wieder', ...(this.mitWarten() && { alle: 'Alle … Stunden' }) }, oft, (w) => { plan.wiederholen = w !== 'einmal'; plan.alle = w === 'alle' ? plan.alle || 6 : 0; }),
+        !plan.anhaengen && h('li.ende', { key: 'ende' }, h('span.ortzeichen', null, ic(plan.wiederholen ? 'runde' : 'versteck')), h('span', null, plan.wiederholen ? (plan.alle > 0 ? `Alle ${stunden(plan.alle)} von vorn` : 'Gleich wieder von vorn') : gross(DANACH[plan.danach])))),
+      !plan.anhaengen && this.wahl('Wie oft', { einmal: 'Einmal', immer: 'Immer wieder', ...(this.mitWarten() && { alle: 'Alle … Stunden' }) }, oft, (w) => { plan.wiederholen = w !== 'einmal'; plan.alle = w === 'alle' ? plan.alle || 6 : 0; }),
       oft === 'alle' && this.schieber('Neuer Start alle', plan.alle, { stufen: ABSTAENDE, einheit: 'h' }, (w) => { plan.alle = w; }),
-      h('details', { key: 'mehr' }, h('summary', null, 'Mehr'), !plan.wiederholen && [h('p.leise', { key: 'd' }, 'Danach'), this.wahl('Danach', DANACH, plan.danach, (w) => { plan.danach = w; })], h('p.leise', { key: 'u' }, 'Unterwegs'), this.wahl('Unterwegs', MITTEL, plan.mittel, (w) => { plan.mittel = w; }), this.haken(this.heim('Fehlendes von zu Hause holen', 'Fehlendes aus dem Unterschlupf holen'), plan.ausKasse, (w) => { plan.ausKasse = w; }), this.haken('Jedes Mal einen anderen Weg nehmen', !!plan.verteilt, (w) => { plan.verteilt = w; })),
+      !plan.anhaengen && h('details', { key: 'mehr' }, h('summary', null, 'Mehr'), !plan.wiederholen && [h('p.leise', { key: 'd' }, 'Danach'), this.wahl('Danach', DANACH, plan.danach, (w) => { plan.danach = w; })], h('p.leise', { key: 'u' }, 'Unterwegs'), this.wahl('Unterwegs', MITTEL, plan.mittel, (w) => { plan.mittel = w; }), this.haken(this.heim('Fehlendes von zu Hause holen', 'Fehlendes aus dem Unterschlupf holen'), plan.ausKasse, (w) => { plan.ausKasse = w; }), this.haken('Jedes Mal einen anderen Weg nehmen', !!plan.verteilt, (w) => { plan.verteilt = w; })),
       this.kostenTeil(plan, f),
-    ], fuss: [this.knopf('weiter', 'Losschicken', () => { if (ohneText >= 0) { plan.stelle = ohneText; this.antworten('Schreib zuerst, was ausgerichtet werden soll.'); return this.malen(); } this.losschicken(plan); }, { klasse: 'haupt' })] };
+    ], fuss: [this.knopf(plan.anhaengen ? 'plus' : 'weiter', plan.anhaengen ? 'Anhängen' : 'Losschicken', () => { if (ohneText >= 0) { plan.stelle = ohneText; this.antworten('Schreib zuerst, was ausgerichtet werden soll.'); return this.malen(); } this.losschicken(plan); }, { klasse: 'haupt' })] };
   }
 
   /** Was sich an einem Schritt einstellen lässt. */
@@ -1963,7 +2023,7 @@ export class Oberflaeche {
       (s.betrag != null) && this.schieber(s.was === 'drohen' ? 'Forderung' : s.handlung === 'bezahlen' ? eigen(ZWECKE, s.zweck) ?? 'Betrag' : 'Betrag', s.betrag, s.was === 'drohen' ? { stufen: FORDERUNGEN } : { min: 10, max: Math.max(s.betrag, 1000, kasse), einheit: '$' }, setzen('betrag')),
       s.was === 'fragen' && h('label.feldzeile', { key: 'thema' }, h('span', null, 'Frage'), h('select', { value: s.thema, onchange: (e) => { s.thema = e.target.value; this.malen(); } }, Object.entries(THEMEN).map(([id, t]) => h('option', { key: id, value: id }, t[1])))),
       s.was === 'botschaft' && h('label.feldzeile', { key: 'text' }, h('span', null, 'Nachricht'), h('textarea', { rows: '2', maxlength: '160', placeholder: 'Zum Beispiel: Heute Abend am Hafen?', value: s.text ?? '', oninput: (e) => { s.text = e.target.value; } })),
-      s.handlung === 'verkaufen' && h('p.hinweis', { key: 'v' }, this.verkaufHinweis(s.ziel.viertel)),
+      s.handlung === 'verkaufen' && s.ziel.viertel && h('p.hinweis', { key: 'v' }, this.verkaufHinweis(s.ziel.viertel)),
     ];
   }
 
