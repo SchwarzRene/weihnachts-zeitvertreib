@@ -516,21 +516,23 @@ test('Geschäft im Ganzen: alle Lokale bringen gutes, aber begrenztes Geld; zu v
 
 test('Mannschaften: gründen, verkaufen, Lohn, Gesichter, Auflösen', () => {
   const s = welt({ stunde: 9, wochentag: 1 }), m = s.bewohner.mannschaften, f = eigen(s, s.bewohner, 5);
-  f.id = 'n12'; f.werte = { loyalitaet: 4 }; s.figuren.set('n12', f);
+  f.id = 'n12'; f.werte = { loyalitaet: 5, verkauf: 5 }; f.erfahrung = 200; s.figuren.set('n12', f);
   s.konto.lagerWare = 500;
   const r = s.bewohner.befehl('mannschaftGruenden', { figur: 'n12', art: 'verkauf', ort: 'siedlung' });
   assert.ok(r.ok, r.text);
   assert.equal(s.konto.geld, 1e5 - r.preis);
-  for (let i = 0; i < 6; i++) s.bewohner.befehl('mannschaftWerben', { mannschaft: r.mannschaft, menge: 5 });
+  assert.ok(s.bewohner.befehl('mannschaftQuelle', { figur: 'n12', ort: 'versteck' }).ok);
+  for (let i = 0; i < 30; i++) s.bewohner.befehl('mannschaftPlus', { figur: 'n12' });
   assert.equal(m.personen, 25);
   const p = s.bewohner.treffIn('siedlung', `${s.saat}|${s.name}|${r.mannschaft}`);
   s.ich.x = p.x; s.ich.y = p.y;
   s.weiter(3);
   const da = () => [...s.figuren.values()].filter((x) => x.mannschaft);
-  assert.ok(da().length >= 3 && da().length <= 6, `${da().length} Gesichter`);
-  const vorher = new Set(da().map((x) => x.aussehen + x.name));
-  s.weiter(200);
-  assert.ok(da().some((x) => !vorher.has(x.aussehen + x.name)), 'Gesichter wechseln');
+  assert.equal(da().length, 12, 'höchstens zwölf sichtbar');
+  const wer = () => da().map((x) => x.id + x.aussehen + x.name).sort();
+  const vorher = wer();
+  s.weiter(100);
+  assert.deepEqual(wer(), vorher, 'dieselben Leute bleiben');
   s.ich.karte = 'plantage';
   s.weiter(TAGLAENGE, 0.5);
   assert.ok(s.konto.lagerGeld > 300, `${s.konto.lagerGeld} $`);
@@ -544,7 +546,7 @@ test('Mannschaften: gründen, verkaufen, Lohn, Gesichter, Auflösen', () => {
 test('Mannschaften: Wachen schützen, vierhundert Leute kosten fast nichts', () => {
   const s = welt({ stunde: 12, wochentag: 1 });
   s.konto.lagerWare = 1e6; s.konto.geld = 1e7;
-  for (let i = 0; i < 16; i++) { s.figuren.set(`n${i + 1}`, { id: `n${i + 1}`, name: 'V', art: 'laeufer', besitzer: 'ich', leben: 100, animation: 'stehen', karte: 'stadt', x: 0, y: 0, werte: { loyalitaet: 3 } }); const r = s.bewohner.befehl('mannschaftGruenden', { figur: `n${i + 1}`, art: i ? 'verkauf' : 'wache', ort: i % 2 ? 'markt' : 'hafen' }); assert.ok(r.ok, r.text); s.bewohner.befehl('mannschaftWerben', { mannschaft: r.mannschaft, menge: 20 }); }
+  for (let i = 0; i < 16; i++) { s.figuren.set(`n${i + 1}`, { id: `n${i + 1}`, name: 'V', art: 'laeufer', besitzer: 'ich', leben: 100, animation: 'stehen', karte: 'stadt', x: 0, y: 0, erfahrung: 200, werte: { loyalitaet: 5, verkauf: 5, kampf: 5 } }); const r = s.bewohner.befehl('mannschaftGruenden', { figur: `n${i + 1}`, art: i ? 'verkauf' : 'wache', ort: i % 2 ? 'markt' : 'hafen' }); assert.ok(r.ok, r.text); s.bewohner.befehl('mannschaftWerben', { mannschaft: r.mannschaft, menge: 24 }); if (i) s.bewohner.befehl('mannschaftQuelle', { mannschaft: r.mannschaft, ort: 'versteck' }); }
   assert.equal(s.bewohner.mannschaften.personen, 400);
   assert.ok(s.bewohner.mannschaften.schutz('hafen') > 0.5);
   s.ich.karte = 'plantage';

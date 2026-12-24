@@ -1,4 +1,5 @@
 // Hitze je Viertel, Lärm und Notrufe, Streifen zu Fuß, Razzien, Militär. Nichts davon wird angekündigt.
+import { begleiterTick } from '../leute/schutz.js';
 import { heim, ortFuer } from './orte.js';
 import { auffaellig, beiTat, rennen, rennenSekunde, tatMerken } from './rennen.js';
 import { KARTEN } from '../stadt/welt.js';
@@ -158,7 +159,7 @@ function festnahmen(s) {
 
 export function verhaften(s, f, grund = '') {
   s.melden(`${f.name} wurde verhaftet${grund ? ` (${grund})` : ''}. Auf der Wache kannst du Kaution zahlen.`, 'schlecht');
-  if (s.haft.length < 12) s.haft.push({ id: f.id, name: f.name, art: f.art, aussehen: f.aussehen, werte: { ...f.werte }, merkmale: [...f.merkmale], erfahrung: f.erfahrung, lohn: f.lohn, kaution: Math.round(150 + f.erfahrung + 60 * Math.max(f.werte.verkauf, f.werte.kampf)) });
+  if (s.haft.length < 12) s.haft.push({ id: f.id, name: f.name, art: f.art, aussehen: f.aussehen, werte: { ...f.werte }, merkmale: [...f.merkmale], erfahrung: f.erfahrung, lohn: f.lohn, ...(f.vermerk && { vermerk: f.vermerk }), kaution: Math.round(150 + f.erfahrung + 60 * Math.max(f.werte.verkauf, f.werte.kampf)) });
   entfernen(s, f);
 }
 
@@ -264,6 +265,7 @@ function helfen(s, f, dt) {
 export function polizistTick(s, f, dt) {
   const { k, auftrag: a } = f, { ich, konto } = s, soldat = f.art === 'soldat';
   if (k.hilft && helfen(s, f, dt)) return;
+  if (a.typ === 'begleiter') return begleiterTick(s, f, dt);
   if (s.polizeiAlarm > s.zeit && f.karte === ich.karte) {
     if (s.zeit >= k.denken) { k.denken = s.zeit + 0.4 + s.zufall() * 0.2; k.gegner = naechsterVonMir(s, f, a.typ === 'verteidigen' ? 420 : 340)?.id ?? null; }
     const g = k.gegner ? s.figur(k.gegner) : null;
@@ -305,7 +307,7 @@ export function polizistTick(s, f, dt) {
   if (s.zeit >= k.denken) {
     k.denken = s.zeit + 0.5;
     const eile = auffaellig(s), verdaechtig = eile > 0 || konto.ware > 0 || (besetzt && (ich.waffe !== 'keine' || s.nacht));
-    if (verdaechtig && s.angreifbar && s.zeit > s.kontrolleAb && sieht(f, ich, 210) && !(soldat ? s.gunst.militaer > 0 : s.gunst.polizei > 0 || geschmiert(s, viertelVon(f)))) {
+    if (verdaechtig && s.angreifbar && s.zeit > s.kontrolleAb && sieht(f, ich, 210) && !(soldat ? s.gunst.militaer > 0 : s.gunst.polizei > 0 || geschmiert(s, viertelVon(f)) || s.schutz.deckt())) {
       // Volle Taschen fallen auf. Erst kommt nur ein Blick, dann ist noch Zeit zu gehen.
       const viel = f.karte === 'stadt' && nah(f, ich, 140) && raumVon(mischung(konto)) >= VIEL;
       if (viel && !(s.zeit - k.gemustert < 30)) { k.gemustert = s.zeit; f.spruch = 'Schwere Tasche?'; k.spruchBis = s.zeit + 3; s.melden('Ein Beamter mustert deine Tasche. Geh lieber weiter.', 'schlecht'); }

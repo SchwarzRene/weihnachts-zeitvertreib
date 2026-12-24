@@ -120,7 +120,7 @@ function beschatten(s, f, dt, z) {
   }
   if (s.zeit >= (k.schauen ?? 0)) {
     k.schauen = s.zeit + 0.5;
-    const bande = [...s.figuren.values()].filter((g) => g.art === 'raeuber' && g.auftrag.ziel === 'ich'), wachen = s.listen.eigene.filter((g) => g.waffe !== 'keine' && lebt(g) && nah(g, z, 260)).length;
+    const bande = [...s.figuren.values()].filter((g) => g.art === 'raeuber' && g.auftrag.ziel === 'ich'), wachen = s.listen.eigene.filter((g) => g.waffe !== 'keine' && lebt(g) && nah(g, z, 260)).length + (s.bewohner?.mannschaften.begleiter(z) ?? 0);
     const leute = [...s.figuren.values()].filter((p) => p.art === 'passant' && lebt(p) && nah(p, z, 220)).length;
     if (weit > 700 || s.nahe('laden') || leute >= 7 || wachen >= bande.length) {
       s.melden(weit > 700 ? 'Du hast sie abgehängt.' : wachen >= bande.length ? 'Sie sehen deine Wachen und gehen weiter.' : 'Zu viele Augen. Sie drehen ab.', 'gut');

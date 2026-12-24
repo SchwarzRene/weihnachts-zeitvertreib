@@ -80,7 +80,13 @@ const wegArt = (a) => ({ ...(MITTEL.includes(a.mittel) && a.mittel !== 'egal' &&
 const AUFTRAG = {
   folgen: () => ({ typ: 'folgen' }),
   warten: () => ({ typ: 'warten' }),
-  verkaufen: (s, a, f) => (f.art === 'dealer' && s.gebiete.has(a.viertel) ? { typ: 'verkaufen', viertel: a.viertel } : 'Verkaufen können nur Dealer, und nur in einem Viertel.'),
+  fuehren: () => ({ typ: 'fuehren' }),
+  streife(s, a, f) {
+    if (f.art !== 'kaempfer' && f.waffe === 'keine') return 'Streife geht nur, wer beschützt oder eine Waffe hat.';
+    const v = a.viertel === undefined ? viertelVon(f) || s.heimviertel : a.viertel;
+    return s.gebiete.has(v) ? { typ: 'streife', viertel: v } : 'Welches Viertel?';
+  },
+  verkaufen: (s, a, f) => (f.art === 'dealer' && f.rolle !== 'fuehrer' && s.gebiete.has(a.viertel) ? { typ: 'verkaufen', viertel: a.viertel } : 'Verkaufen können nur Dealer, und nur in einem Viertel.'),
   bewachen(s, a, f) {
     if (typeof a.figur === 'string') { const g = a.figur === 'ich' ? s.ich : eigen(s, a.figur); return g && g !== f ? (g === s.ich ? { typ: 'folgen' } : { typ: 'bewachen', figur: g.id }) : 'Nur eigene Leute.'; }
     if (s.bauten.has(a.platz)) { const p = platzDaten(a.platz); return { typ: 'bewachen', x: Math.round(p.x), y: Math.round(p.y + 30) }; }
@@ -145,6 +151,19 @@ const klanName = (x) => text(x, 16);
 
 export const BEFEHLE = {
   zustaendig,
+  polizeiSchutz: (s, d, test) => s.schutz.befehl(d, test),
+  umbenennen(s, d, test) {
+    const f = eigen(s, d.figur) ?? s.haft.find((h) => h.id === d.figur);
+    if (!f) return nein('Das ist keiner von deinen Leuten.');
+    const name = d.name === undefined ? f.name : text(d.name, 24), vermerk = d.vermerk === undefined ? f.vermerk ?? '' : text(d.vermerk, 30);
+    if (!name) return nein('Ein Name muss sein.');
+    if (test) return ja();
+    f.name = name;
+    if (vermerk) f.vermerk = vermerk; else delete f.vermerk;
+    const b = s.bekannte.get(f.id);
+    if (b) b.name = name;
+    return ja(`Gemerkt: ${name}${vermerk ? `, ${vermerk}` : ''}.`);
+  },
   hausKaufen: (s, d, test) => s.wohnen.kaufen(d, test), hausVerkaufen: (s, d, test) => s.wohnen.verkaufen(d, test), hausNutzen: (s, d, test) => s.wohnen.nutzen(d, test),
   hausLagern: (s, d, test) => s.wohnen.lagern(d, test), umziehen: (s, d, test) => s.wohnen.umziehen(d, test),
   // Grundhandlungen
@@ -460,11 +479,12 @@ export function moeglich(s, id) {
   else if (f?.netz) moeglichFremd(s, f, dazu);
   else if (f?.art === 'passant') {
     if (f.verletzt) dazu('helfen', { figur: id }, 'Helfen');
-    else {
+    else if (!f.mannschaft) {
       dazu('verkaufenAn', { figur: id }, 'Schnee anbieten');
       for (const [als, name] of Object.entries(BERUF)) dazu('anheuern', { figur: id, als }, `Als ${name} anheuern`);
     }
   } else if (f?.art === 'rivale' && f.auftrag.typ !== 'angriff') dazu('drohen', { figur: id, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
+  else if (f?.art === 'polizist' && !f.k.zivil) dazu('polizeiSchutz', { figur: id, tage: 1 }, 'Begleitschutz für einen Tag');
   else if (platzDaten(id)) { moeglichBau(s, id, dazu); if (s.zustaendig.has(id)) dazu('zustaendig', { ziel: id, figur: null }, 'Selbst darum kümmern'); }
   else if (ort(s.ich.karte, id)) moeglichOrt(s, id, dazu);
   for (const n of [s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.fahren, s.kreise, s.bewohner]) for (const e of n.moeglich?.(id) ?? []) liste.push(e);
@@ -493,6 +513,8 @@ function moeglichIch(s, dazu) {
 
 function moeglichEigen(s, f, dazu) {
   const figur = f.id;
+  dazu('umbenennen', { figur }, 'Umbenennen');
+  if (f.art === 'kaempfer' || f.waffe !== 'keine') dazu('auftrag', { figur, auftrag: { typ: 'streife' } }, 'Streife gehen');
   if (!lebt(f) || f.leben < f.maxLeben * 0.95) dazu('versorgen', { figur }, 'Verarzten');
   if (f.forderung) { const wieviel = f.art === 'dealer' ? `${f.forderung} %` : `${f.forderung} $ am Tag`; dazu('lohn', { figur, annehmen: true }, `Forderung annehmen (${wieviel})`); dazu('lohn', { figur, annehmen: false }, 'Forderung ablehnen'); }
   dazu('einsammeln', { figur }, `Kassieren (${dollar(Math.floor(f.geld))})`);
@@ -550,6 +572,7 @@ function moeglichOrt(s, id, dazu) {
   } else if (id === 'polizei') {
     dazu('bestechen', { ziel: 'polizei' }, 'Den Wachleiter bezahlen');
     for (const v of s.gebiete.keys()) if (s.listen.eigene.some((f) => f.art === 'dealer' && f.auftrag.viertel === v)) dazu('revierSchmieren', { viertel: v }, `Revier ${viertelName(v)} schmieren`);
+    dazu('polizeiSchutz', { figur: 'ich', tage: 1 }, 'Begleitschutz für einen Tag');
     for (const h of s.haft) dazu('freikaufen', { figur: h.id }, `Kaution für ${h.name}`);
   } else if (id === 'kaserne' && s.ich.karte === 'stadt') dazu('bestechen', { ziel: 'militaer' }, 'Den Kommandanten bezahlen');
   else if (id === 'rathaus') dazu('bestechen', { ziel: 'politik' }, `Einen Politiker kaufen (${s.gunst.politik} von ${POLITIK_MAX})`);
@@ -571,7 +594,7 @@ export function handlungenFuer(s, figurId) {
   const f = eigen(s, figurId);
   if (!f) return [];
   const stadt = f.karte === 'stadt', nahe = (g) => g.karte === f.karte && lebt(g), sortiert = (l) => l.sort((a, b) => abstand(a, f) - abstand(b, f)).slice(0, 6);
-  const dealer = s.listen.eigene.filter((g) => g.art === 'dealer' && g !== f && nahe(g)), figur = (g, extra) => ({ id: g.id, text: g.name, ...extra });
+  const dealer = s.listen.eigene.filter((g) => g.art === 'dealer' && g.rolle !== 'fuehrer' && g !== f && nahe(g)), figur = (g, extra) => ({ id: g.id, text: g.name, ...extra });
   const fremde = [...s.fremde.values()].flatMap((p) => (Array.isArray(p?.figuren) ? p.figuren : [])).filter((g) => g.art === 'spieler' && nahe(g));
   const passanten = sortiert([...s.figuren.values()].filter((g) => g.art === 'passant' && nahe(g) && nah(g, f, 900)));
   const gegner = sortiert([...s.figuren.values()].filter((g) => (g.art === 'rivale' || g.art === 'raeuber') && nahe(g) && nah(g, f, 900)));
@@ -583,12 +606,12 @@ export function handlungenFuer(s, figurId) {
     holen: [...dealer.filter((g) => g.geld >= 1).sort((a, b) => b.geld - a.geld).slice(0, 6).map((g) => figur(g, { text: `${g.name} (${dollar(Math.floor(g.geld))})`, schritt: { handlung: 'holen', ziel: { figur: g.id }, was: 'geld' } })), ...(s.klub.stufe && stadt ? [o('klub', { schritt: { handlung: 'holen', ziel: { ort: 'klub' }, was: 'geld' } })] : []), o('versteck', { schritt: { handlung: 'holen', ziel: { ort: 'versteck' }, was: 'ware' } })],
     bezahlen: stadt ? [...(s.spitzel.informanten ? [...s.spitzel.informanten].slice(0, 4).filter(([id]) => s.figuren.has(id)).map(([id, i]) => ({ id, text: i.name, schritt: { handlung: 'bezahlen', ziel: { figur: id }, zweck: 'informant', betrag: i.lohnProTag } })) : []), ...['polizei', 'kaserne', 'rathaus'].map((id) => o(id, { schritt: { handlung: 'bezahlen', ziel: { ort: id } } }))] : [],
     reden: [...fremde.map((g) => figur(g, { schritt: { handlung: 'reden', was: 'botschaft', ziel: { figur: g.id }, text: '' } })), ...passanten.map((g) => figur(g, { schritt: { handlung: 'reden', was: 'anheuern', als: 'dealer', ziel: { figur: g.id } } }))],
-    verkaufen: f.art === 'dealer' && stadt ? viertel.map((v) => ({ ...v, wert: s.markt.preisVon(v.id) * (s.listen.eigene.some((g) => g !== f && g.auftrag.viertel === v.id) ? 0.7 : 1) * (v.besitzer === 'ich' ? 1.3 : v.besitzer ? 0.6 : 1) })).sort((a, b) => b.wert - a.wert).map(({ wert: _, ...v }) => ({ ...v, schritt: { handlung: 'verkaufen', ziel: { viertel: v.id } } })) : [],
+    verkaufen: f.art === 'dealer' && f.rolle !== 'fuehrer' && stadt ? viertel.map((v) => ({ ...v, wert: s.markt.preisVon(v.id) * (s.listen.eigene.some((g) => g !== f && g.auftrag.viertel === v.id) ? 0.7 : 1) * (v.besitzer === 'ich' ? 1.3 : v.besitzer ? 0.6 : 1) })).sort((a, b) => b.wert - a.wert).map(({ wert: _, ...v }) => ({ ...v, schritt: { handlung: 'verkaufen', ziel: { viertel: v.id } } })) : [],
     beschuetzen: [figur(s.ich, { id: 'ich', text: 'Mich', schritt: { handlung: 'beschuetzen', ziel: { figur: 'ich' } } }), ...sortiert([...dealer]).map((g) => figur(g, { schritt: { handlung: 'beschuetzen', ziel: { figur: g.id } } })), ...(stadt ? [...s.bauten].filter(([, b]) => b.besitzer === 'ich').slice(0, 6).map(([id]) => ({ id, art: 'platz', text: s.bauname(id), schritt: { handlung: 'beschuetzen', ziel: { platz: id } } })) : [])],
     angreifen: [...gegner.map((g) => figur(g, { schritt: { handlung: 'angreifen', ziel: { figur: g.id } } })), ...(stadt ? viertel.filter((v) => v.besitzer && v.besitzer !== 'ich').map((v) => ({ ...v, schritt: { handlung: 'angreifen', ziel: { viertel: v.id } } })) : [])],
     beobachten: [...[...fremde, ...gegner].map((g) => figur(g, { schritt: { handlung: 'beobachten', ziel: { figur: g.id } } })), ...(stadt ? viertel.map((v) => ({ ...v, schritt: { handlung: 'beobachten', ziel: { viertel: v.id } } })) : [])],
   };
-  const grund = { verkaufen: f.art === 'dealer' ? null : `${f.name} ist kein Dealer.`, angreifen: f.waffe === 'keine' && f.art !== 'kaempfer' ? 'Dafür braucht es eine Waffe.' : null };
+  const grund = { verkaufen: f.art === 'dealer' && f.rolle !== 'fuehrer' ? null : `${f.name} ist kein Dealer.`, angreifen: f.waffe === 'keine' && f.art !== 'kaempfer' ? 'Dafür braucht es eine Waffe.' : null };
   return HANDLUNGEN.map((handlung) => {
     const l = ziele[handlung].map(({ besitzer: _, ...z }, i) => ({ art: 'figur', ...z, vorschlag: i === 0 })), gesperrt = !lebt(f) ? `${f.name} liegt am Boden.` : grund[handlung] ?? (l.length ? null : 'Gerade kein Ziel in der Nähe.');
     return { handlung, text: TEXTE[handlung], ziele: l, ...(gesperrt && { gesperrt }) };
@@ -610,5 +633,5 @@ export function taetigkeit(s, figurId) {
     const rest = a.schritte.length - (a.i ?? 0) - 1;
     return `${n} ${t}${rest > 0 ? `, dann noch ${rest} ${rest === 1 ? 'Schritt' : 'Schritte'}` : a.wiederholen ? ', dann von vorn' : a.danach === 'zurueck' ? ', dann zurück' : ''}.`;
   }
-  return `${n} ${{ folgen: 'begleitet dich', warten: 'wartet auf Anweisungen', verkaufen: `verkauft im Viertel ${viertelName(a.viertel)}`, bewachen: a.figur ? `passt auf ${s.figuren.get(a.figur)?.name ?? 'jemanden'} auf` : 'hält Wache', angreifen: `greift an: ${a.viertel ? viertelName(a.viertel) : s.figur(a.figur)?.name ?? ''}`, produzieren: a.platz ? `arbeitet: ${s.bauname(a.platz)}` : 'arbeitet auf der Plantage', verfolgen: `beschattet ${s.figur(a.figur)?.name ?? 'jemanden'}`, mitfahren: 'fährt im Laster mit' }[a.typ] ?? 'tut nichts'}.`;
+  return `${n} ${{ folgen: 'begleitet dich', warten: 'wartet auf Anweisungen', verkaufen: `verkauft im Viertel ${viertelName(a.viertel)}`, bewachen: a.figur ? `passt auf ${s.figuren.get(a.figur)?.name ?? 'jemanden'} auf` : 'hält Wache', angreifen: `greift an: ${a.viertel ? viertelName(a.viertel) : s.figur(a.figur)?.name ?? ''}`, produzieren: a.platz ? `arbeitet: ${s.bauname(a.platz)}` : 'arbeitet auf der Plantage', verfolgen: `beschattet ${s.figur(a.figur)?.name ?? 'jemanden'}`, mitfahren: 'fährt im Laster mit', fuehren: 'führt eine Mannschaft', streife: `geht Streife: ${viertelName(a.viertel)}` }[a.typ] ?? 'tut nichts'}.`;
 }

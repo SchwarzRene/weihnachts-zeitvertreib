@@ -23,7 +23,7 @@ const beruf = (art) => (s) => s.listen.eigene.filter((f) => f.art === art).lengt
 
 // Ziele, die einen Bestand messen. Alles andere zählt ab Auftragsbeginn über zaehlen().
 const BESTAND = {
-  vermoegen: (s) => s.vermoegen, leute: (s) => s.listen.eigene.length, dealer: beruf('dealer'), laeufer: beruf('laeufer'), kaempfer: beruf('kaempfer'),
+  vermoegen: (s) => s.vermoegen, leute: (s) => s.listen.eigene.length, dealer: (s) => s.listen.eigene.filter((f) => f.art === 'dealer' && f.rolle !== 'fuehrer').length, laeufer: beruf('laeufer'), kaempfer: beruf('kaempfer'),
   gebiete(s, z) {
     const meine = [...s.gebiete].filter(([, g]) => g.besitzer === 'ich').map(([id]) => id);
     return z.rivale ? meine.filter((id) => viertelDaten(id).rivale === z.rivale).length : meine.length;

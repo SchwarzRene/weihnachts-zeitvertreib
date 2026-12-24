@@ -1,5 +1,6 @@
 // Eine Handlung, zwei Wege: ausfuehren() gilt für den Spieler und für alle, die er schickt.
 // Bezahlt und getragen wird immer mit dem, was die handelnde Figur bei sich hat.
+import { beschuetztSetzen } from '../leute/schutz.js';
 import { heim, ortFuer, ortsart } from './orte.js';
 import { BERUF, NAH, ORT_NAH, UEBERFALL, WAFFEN, abstand, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text } from './werte.js';
 import { alsBeruf, entfernen, gehen, hat, hinkommen, imWagen, istEigen, kraft, mitBeruf, nachKarte, neueFigur, ort, sprich, tempoVon, viertelName, viertelVon, vorPlatz } from './figuren.js';
@@ -267,7 +268,7 @@ const VERBEN = {
     const b = beutel(s, f);
     if (st.ziel.viertel) {
       if (f === s.ich) return nein('Dafür hast du Dealer.');
-      if (f.art !== 'dealer') return nein(`${f.name} ist kein Dealer.`);
+      if (f.art !== 'dealer' || f.rolle === 'fuehrer') return nein(`${f.name} ist kein Dealer.`);
       if (!test) auftragSetzen(s, f, { typ: 'verkaufen', viertel: st.ziel.viertel });
       return ja(`${f.name} verkauft ab jetzt in ${z.name}.`);
     }
@@ -374,6 +375,7 @@ function anheuern(s, f, g, als, test) {
   if (test) return ja('', mehr);
   const weg = s.bewohner.vergeben(g.id);
   if (weg !== null) return nein(weg ? `${g.name} arbeitet schon für ${weg}.` : `${g.name} wohnt nicht mehr hier.`, mehr);
+  if (g.mannschaft) return nein(`${g.name} gehört schon zu einer Mannschaft.`, mehr);
   if (g.k.zivil) { s.fahndungPlus(12); g.k.zivil = false; g.k.kauftAb = Infinity; return nein('Eine Dienstmarke blitzt auf. Das war ein Fahnder!'); }
   b.geld = rund(b.geld - preis, 2);
   einstellen(s, g, als);
@@ -458,7 +460,7 @@ function ueberfallen(s, f, wo, test) {
 
 // --- Aufträge ---
 
-const STEHEND = ['folgen', 'warten', 'verkaufen', 'bewachen', 'angreifen', 'produzieren', 'verfolgen'];
+const STEHEND = ['folgen', 'warten', 'verkaufen', 'bewachen', 'angreifen', 'produzieren', 'verfolgen', 'streife', 'fuehren'];
 
 /** false: Polizei, Unfall oder Zugfahrt halten die Person fest, der alte Auftrag gilt weiter. */
 export function auftragSetzen(s, f, a) {
@@ -469,7 +471,8 @@ export function auftragSetzen(s, f, a) {
   if (a.typ === 'liste') a.vorher = STEHEND.includes(f.auftrag.typ) && f.auftrag.typ !== 'angreifen' ? f.auftrag : f.auftrag.vorher ?? null;
   if (a.vorher?.vorher) a.vorher = null;
   f.auftrag = a;
-  Object.assign(k, { ziel: null, gegner: null, ecke: null, lager: null, ruhe: 0, seit: undefined, versuch: undefined, kasse: false, kasseWar: false, amPlatz: false, platz: undefined });
+  beschuetztSetzen(s, f);
+  Object.assign(k, { ziel: null, gegner: null, runde: null, ecke: null, lager: null, ruhe: 0, seit: undefined, versuch: undefined, kasse: false, kasseWar: false, amPlatz: false, platz: undefined });
   k.pfad.length = 0; k.pfadZeit = 0;
   return true;
 }
@@ -630,6 +633,7 @@ function planen(s, f) {
   for (const l of mitBeruf(s, 'laeufer')) if (l !== f && l.auftrag.art === 'vorarbeiter') for (const x of offene(l)) if (x.ziel.figur) vergeben.add(x.ziel.figur); else if (x.ziel.ort === 'klub') vergeben.add('klub');
   const dringend = (d) => d.geld + Math.max(0, dealerMax(d) - d.ware) * 25 - abstand(d, f) * 0.05;
   const wahl = mitBeruf(s, 'dealer')
+    .filter((d) => d.rolle !== 'fuehrer')
     .filter((d) => d.karte === 'stadt' && lebt(d) && !imWagen(d) && d.auftrag.typ === 'verkaufen' && !vergeben.has(d.id) && (d.geld > 60 || d.ware < dealerMax(d) * 0.5))
     .sort((x, y) => dringend(y) - dringend(x)).slice(0, 5);
   const tuer = heim(s), klub = s.klub.kasse > 200 && !vergeben.has('klub');
