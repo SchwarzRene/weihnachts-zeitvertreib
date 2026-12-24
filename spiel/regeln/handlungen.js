@@ -301,9 +301,9 @@ const VERBEN = {
     }
     // Wer mehr verlangt als hier üblich, hört öfter Nein.
     const sorte = st.sorte ?? s.markt.gefragt(viertel, mischung(b)), teuer = klemme(s.markt.preisVon(viertel, sorte) / vorgabe(viertel, sorte) - 1, -0.3, 1);
-    const chance = 0.72 - teuer * 0.8 - hitzeBei(s, f) / 250 + (f.werte.verkauf - 1.5) * 0.06;
+    const chance = 0.62 - teuer * 0.8 - hitzeBei(s, f) / 250 + (f.werte.verkauf - 1.5) * 0.06;
     if (!erste && s.zufall() > chance) return nein(`${z.name} schüttelt den Kopf und geht weiter.`);
-    const n = Math.min(Math.floor(davon(b, sorte)), 1 + Math.floor(s.zufall() * 3)), summe = Math.round(n * s.markt.preisVon(viertel, sorte) * (0.95 + s.zufall() * 0.2));
+    const n = Math.min(Math.floor(davon(b, sorte)), s.zufall() < 0.75 ? 1 : 2), summe = Math.round(n * s.markt.preisVon(viertel, sorte) * (0.95 + s.zufall() * 0.2));
     nehmen(b, n, sorte); b.geld += summe;
     f.werte.verkauf = rund(Math.min(5, f.werte.verkauf + 0.01), 3);
     verkauft(s, n, summe, viertel);

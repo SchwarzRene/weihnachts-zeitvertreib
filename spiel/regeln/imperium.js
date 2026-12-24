@@ -19,7 +19,7 @@ import { Bewohner } from '../stadt/bewohner.js';
 import { geschlecht } from '../leute/baukasten.js';
 import { NAMEN } from '../leute/geschichten.js';
 import { AKTIEN, KRYPTO } from '../geld/boerse.js';
-import { BAUTEN, EIGENE, HEBEL, KLUB, ORT_NAH, PLATZ_FLUG, SCHUTZ, START, TAG, VERSTECK, WAFFEN, dollar, einzahl, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './werte.js';
+import { BAUTEN, EIGENE, HEBEL, KLUB, ORT_NAH, PLATZ_FLUG, SCHUTZ, START, TAG, VERSTECK, WAFFEN, ZEIT_FAKTOR, dollar, einzahl, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './werte.js';
 import { ALLE_AUSSEHEN, amBordstein, aussehenPruefen, MERKMALE, WERTE, entfernen, freierPunkt, ichBewegen, imWagen, istEigen, neuerKopf, ort, punktIn, stadtviertel, viertelName, viertelVon } from './figuren.js';
 import { passantTick, passantenPflegen } from './passanten.js';
 import { kaempferTick, liegenTick, listenBauen, notwehr, selbstverteidigung } from './kampf.js';
@@ -56,6 +56,7 @@ export class Imperium {
     this.dreiWaren = dreiWaren === true || g.dreiWaren === true;
     this.zufall = zufall;
     this.jetzt = jetzt;
+    this.zeitFaktor = ZEIT_FAKTOR;
     this.neu = !g.version;
     // Eine Uhr für alle im Raum: aus echter Zeit und Saat.
     this._partie = this.neu ? { start: this.jetzt(), offen: true } : partieRein(this, g.partie);

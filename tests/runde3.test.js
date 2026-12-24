@@ -7,6 +7,7 @@ import { einstellen } from '../spiel/regeln/handlungen.js';
 import { rivale } from '../spiel/regeln/gefahr.js';
 import { NAMEN } from '../spiel/leute/geschichten.js';
 import { TAG } from '../spiel/regeln/werte.js';
+import { AUF_EINMAL, LIEFERANTEN } from '../spiel/handel/markt.js';
 import { KARTEN } from '../spiel/stadt/welt.js';
 import { laerm, polizist } from '../spiel/regeln/polizei.js';
 import { Raumzeit, TAKT } from '../spiel/regeln/raumzeit.js';
@@ -351,4 +352,36 @@ test('Im Eckladen Esperanza kann man arbeiten', () => {
   const bank = s.konto.bank;
   s.weiter(45);
   assert.ok(s.konto.bank > bank);
+});
+
+// --- Langsamerer Anfang ---
+
+test('Am Kontakt gibt es wenig: höchstens 2 kg auf einmal und kaum 6 kg Nachschub am Tag', () => {
+  const s = welt();
+  assert.ok(LIEFERANTEN.hafen.max <= 40 && LIEFERANTEN.hafen.nach <= 60);
+  assert.ok(s.markt.einkauf('hafen', 500).moeglich <= LIEFERANTEN.hafen.max);
+  assert.equal(AUF_EINMAL, 20);
+});
+
+test('Von Hand verkauft man höchstens 200 g auf einmal', () => {
+  const s = welt('hv');
+  for (let i = 0; i < 30; i++) {
+    const p = neueFigur(s, 'passant', 'stadt', beiMir(s, 30));
+    p.k.zivil = false; s.konto.ware = 10;
+    s.befehl('verkaufenAn', { figur: p.id });
+    assert.ok(s.konto.ware >= 8, `${10 - s.konto.ware} Pakete`);
+    s.figuren.delete(p.id);
+  }
+});
+
+test('imperium.zeitFaktor ist der eine Regler für das Tempo der Dealer', () => {
+  const umsatz = (faktor) => {
+    const s = welt('zf'), d = jemand(s, 'dealer', { ware: 400 });
+    if (faktor) s.zeitFaktor = faktor;
+    s.befehl('auftrag', { figur: d.id, auftrag: { typ: 'verkaufen', viertel: 'markt' } });
+    s.weiter(400);
+    return s.umsatz;
+  };
+  const halb = umsatz(0.4), normal = umsatz(), doppelt = umsatz(2);
+  assert.ok(halb < normal && normal < doppelt, `${halb} ${normal} ${doppelt}`);
 });

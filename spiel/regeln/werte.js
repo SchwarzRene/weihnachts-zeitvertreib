@@ -5,6 +5,7 @@ export const ORT_NAH = 120;
 export const TEMPO_ICH = 150;
 export const START = { geld: 100, bank: 100 };
 export const STRASSE = 52;         // Grundpreis je Paket auf der Straße
+export const ZEIT_FAKTOR = 0.8;  // der eine Regler für das Tempo der Geschäfte (imperium.zeitFaktor)
 export const SCHUTZ = 10;          // Sekunden unverwundbar nach dem Aufwachen
 export const EIGENE = ['dealer', 'kaempfer', 'laeufer', 'arbeiter'];
 export const BERUF = { dealer: 'Dealer', kaempfer: 'Kämpfer', laeufer: 'Läufer', arbeiter: 'Arbeiter' };

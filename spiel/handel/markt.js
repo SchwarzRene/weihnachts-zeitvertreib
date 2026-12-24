@@ -25,8 +25,8 @@ const BEI_FELD = 200;                       // so nah muss man an der Parzelle s
 // nur: 'drei' gibt es erst in Partien mit drei Waren (imperium.dreiWaren), 'eine' nur in solchen ohne.
 // sorte: was er führt. Wer `zutat` hat, verkauft nur den Nachschub fürs Labor und ist längst nicht jeden Tag da.
 export const LIEFERANTEN = {
-  hafen: { name: 'Kontakt am Hafen', karte: 'stadt', ort: 'kontakt', sorte: 'schnee', max: 110, nach: 300, preis: 20, mindest: 1 },
-  garten: { name: 'Vetter vom Kontakt', nur: 'drei', karte: 'stadt', ort: 'kontakt', sorte: 'gras', max: 130, nach: 380, preis: 6, mindest: 1 },
+  hafen: { name: 'Kontakt am Hafen', karte: 'stadt', ort: 'kontakt', sorte: 'schnee', max: 40, nach: 60, preis: 20, mindest: 1 },
+  garten: { name: 'Vetter vom Kontakt', nur: 'drei', karte: 'stadt', ort: 'kontakt', sorte: 'gras', max: 60, nach: 90, preis: 6, mindest: 1 },
   gross: { name: 'Doña Ferrer, Großhandel', karte: 'stadt', ort: 'bootssteg', sorte: 'schnee', max: 280, nach: 600, preis: 17, mindest: 20 },
   bauern: { name: 'Bauern von San Verde', nur: 'eine', karte: 'plantage', ort: 'dorf', sorte: 'schnee', max: 240, nach: 400, preis: 8.5, mindest: 10 },
   gruen: { name: 'Bauern von San Verde', nur: 'drei', karte: 'plantage', ort: 'dorf', sorte: 'gras', max: 500, nach: 900, preis: 3, mindest: 10 },
@@ -434,13 +434,15 @@ export class Markt {
     const leute = this.#andrang(v, m, dt);
     let laufend = 0, summe = 0;
     if (dealer) { for (const x of liste) summe += x.reich * Math.exp(x.u); laufend = (LAUFKUNDEN * alle * ich.reich * Math.exp(ich.u)) / summe * Math.max(1, 4 - this.anzahlKunden); }   // am Anfang kommen die Neugierigen
-    const neu = (n.ich * (1 - LAUFKUNDEN) * (0.3 + 0.7 * leute) + laufend * leute) * (teil.proTag / TAKT) * dt * lust;
+    const neu = (n.ich * (1 - LAUFKUNDEN) * (0.3 + 0.7 * leute) + laufend * leute) * (teil.proTag / TAKT) * dt * lust * this.#tempo;
     m.wunsch += neu; m.neu = neu;
     // Niemand wartet ewig: Was über etwa 40 Sekunden liegen bleibt, geht enttäuscht nach Hause
     const geduld = Math.max(1.5, (neu / dt) * 40);
     if (m.wunsch > geduld) { m.verpasst = Math.min(neu, m.wunsch - geduld); m.wunsch = geduld; }
     this.#kundenAuf(v, n.ich);
   }
+
+  get #tempo() { return zahl(this.imperium.zeitFaktor, 0.1, 5, 1); }
 
   /** LSD geht nachts, am Wochenende erst recht; den Rest der Woche schläft das Geschäft. */
   #stunde(sorte) { return sorte !== 'lsd' ? 1 : (this.imperium.nacht ? 2 : 0.45) * (((this.tagnummer % 7) + 7) % 7 >= 5 ? 1.7 : 0.75); }
@@ -507,7 +509,7 @@ export class Markt {
     const n = Math.max(1, this.#dealer(v)), koennen = 0.135 * teil.tempo * (0.45 + 0.28 * zahl(dealer.werte?.verkauf, 1, 5, 2)) * (0.6 + zahl(dealer.stimmung, 0, 100, 60) / 160);
     // Teurer als die Kollegen nebenan verkauft weniger
     const eigen = eigener ? Math.exp(-3 * Math.max(-0.4, eigener / this.#preis(v) - 1)) : 1;
-    const x = Math.min(koennen * dt, (m.wunsch * 2 * Math.min(1.5, eigen)) / (n + 1), m.wunsch, ware / je);
+    const x = Math.min(koennen * dt * this.#tempo, (m.wunsch * 2 * Math.min(1.5, eigen)) / (n + 1), m.wunsch, ware / je);
     m.wunsch -= x;
     const angebrochen = this.#offen.get(dealer) ?? {}, offen = (angebrochen[sorte] ?? 0) + x, menge = Math.min(Math.floor(offen + 1e-9), Math.floor(ware / je + 1e-9));
     this.#offen.set(dealer, { ...angebrochen, [sorte]: Math.min(3, offen - menge) });
