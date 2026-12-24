@@ -9,22 +9,32 @@
 // Mehrspieler: Jeder schreibt nur seinen Eintrag 'anteile:<Name>'. Sind zusammen mehr als 100 % vergeben,
 // gibt der späteste Käufer den Überhang zum Kaufpreis zurück. Kredite bleiben auf dem eigenen Gerät.
 
-import { AKTIEN, grundkurs } from './boerse.js';
+import { AKTIEN, NEUSTART, firmenname, grundkurs, marktwert, pleiteSeit } from './boerse.js';
+import { TAG } from './regeln-werte.js';
+
+export { firmenname };      // (id, zeitMs, saat): Der Name wechselt nach einer Pleite
 
 export const FREI_EINZAHLEN = 500, HOECHSTENS_EINZAHLEN = 5000;
 const SCHWELLE = 22, PFAND = 0.5, GEBUEHR = 0.01, TAGE_MAX = 10, HAIZINS = 0.25;
-const VERKAUFSABSCHLAG = 0.08, KNAPPHEIT = 0.6, DIVIDENDE = 0.055;
+const VERKAUFSABSCHLAG = 0.08, AUFSCHLAG = 0.5, MEHRHEIT = 51, JE_TAG = 5;
+// Gewinnausschüttung je echter Stunde nach Klasse, Zockerpapiere zahlen nichts
+const AUSSCHUETTUNG = { riese: 0.03, solide: 0.08, wechselhaft: 0.15, zock: 0 };
+const RETTUNG_DAUER = 2 * 3600000, RETTUNG_CHANCE = 0.9;
+const BANKIER = { rahmen: 1.5, zins: 0.7, einzahlen: 4 };
 const VERFALL = 3 * 86400000;      // Anteile von Leuten, die so lange weg sind, werden wieder frei
 
 export const FIRMEN = {
-  reederei: { stuecke: 700, boni: { boot: 0.75 }, bonusText: 'Bootslieferungen 25 % billiger' },
-  brauerei: { stuecke: 900, boni: { klub: 1.25 }, bonusText: '25 % mehr Kundschaft im Klub' },
-  baufirma: { stuecke: 1900, boni: { bau: 0.85 }, bonusText: 'Bauen und Straßen 15 % billiger' },
-  spedition: { stuecke: 700, boni: { laster: 0.7 }, bonusText: 'Laster fallen 30 % weniger auf' },
-  fluglinie: { stuecke: 3500, boni: { flug: 0.75 }, bonusText: 'Flüge 25 % billiger' },
-  zeitung: { stuecke: 9000, boni: { ansehen: 1 }, bonusText: 'Freundliche Schlagzeilen: jeden Tag 1 Ansehen' },
+  bank: { stuecke: 500000, boni: { bank: BANKIER.rahmen }, bonusText: 'Kredite 50 % höher und 30 % billiger, viermal so viel unauffällig einzahlen' },
+  strom: { stuecke: 600000, boni: { bau: 0.9 }, bonusText: 'Bauen und Straßen 10 % billiger' },
+  reederei: { stuecke: 95000, boni: { boot: 0.75 }, bonusText: 'Bootslieferungen 25 % billiger' },
+  brauerei: { stuecke: 75000, boni: { klub: 1.25 }, bonusText: '25 % mehr Kundschaft im Klub' },
+  spedition: { stuecke: 40000, boni: { laster: 0.7 }, bonusText: 'Laster fallen 30 % weniger auf' },
+  baufirma: { stuecke: 25000, boni: { bau: 0.85 }, bonusText: 'Bauen und Straßen 15 % billiger' },
+  fluglinie: { stuecke: 40000, boni: { flug: 0.75 }, bonusText: 'Flüge 25 % billiger' },
+  zeitung: { stuecke: 110000, boni: { ansehen: 1 }, bonusText: 'Freundliche Schlagzeilen: jeden Tag 1 Ansehen' },
+  mine: { stuecke: 120000, boni: { bau: 0.95 }, bonusText: 'Eigener Kies: Bauen und Straßen 5 % billiger' },
+  funk: { stuecke: 30000, boni: { ansehen: 1 }, bonusText: 'Gute Musik für alle: jeden Tag 1 Ansehen' },
 };
-export const firmenname = id => AKTIEN.find(a => a.id === id).name;
 
 export const dollar = n => `${Math.round(n).toLocaleString('de-DE')} $`;
 const grenze = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -46,10 +56,10 @@ export function wuerfel(text) {
 function lageSaeubern(lage) {
   const l = lage ?? {}, n = name => Math.max(0, zahl(l[name]));
   return { bank: n('bank'), einnahmen: n('einnahmen'), gebaeude: n('gebaeude'), ansehen: grenze(n('ansehen'), 0, 100),
-    fahndung: grenze(n('fahndung'), 0, 100), puenktlich: n('puenktlich'), verpasst: n('verpasst'), schulden: n('schulden'), rueckstand: !!l.rueckstand };
+    fahndung: grenze(n('fahndung'), 0, 100), puenktlich: n('puenktlich'), verpasst: n('verpasst'), schulden: n('schulden'), rueckstand: !!l.rueckstand, bankier: !!l.bankier };
 }
 
-/** lage: { bank, einnahmen (sauber je Tag), gebaeude ($), ansehen, fahndung, puenktlich, verpasst, schulden, rueckstand } */
+/** lage: { bank, einnahmen (sauber je Tag), gebaeude ($), ansehen, fahndung, puenktlich, verpasst, schulden, rueckstand, bankier (die Bank gehört dir) } */
 export function bonitaet(lage) {
   const l = lageSaeubern(lage), eigen = l.bank - l.schulden;
   const kurve = (wert, halb, voll) => Math.round(voll * (1 - Math.exp(-wert / halb)));
@@ -73,7 +83,7 @@ export function bonitaet(lage) {
 export function kreditrahmen(lage) {
   const l = lageSaeubern(lage), wert = bonitaet(l).wert;
   const sicher = PFAND * l.gebaeude + 0.8 * l.einnahmen + 0.5 * Math.max(0, l.bank - l.schulden) + 5 * l.ansehen + (l.verpasst ? 0 : 250);
-  return Math.max(0, Math.floor((sicher * (0.6 + 0.5 * wert / 100) - l.schulden) / 10) * 10);
+  return Math.max(0, Math.floor((sicher * (0.6 + 0.5 * wert / 100) * (l.bankier ? BANKIER.rahmen : 1) - l.schulden) / 10) * 10);
 }
 
 export const tagesrate = (betrag, tage, zins) => Math.ceil(betrag * zins / (1 - (1 + zins) ** -tage));
@@ -86,7 +96,7 @@ export function kreditEntscheid(lage, wunsch, zufall = Math.random) {
   const betrag = Math.floor(zahl(wunsch?.betrag)), tage = grenze(Math.round(zahl(wunsch?.tage, TAGE_MAX)), 3, TAGE_MAX);
   const l = lageSaeubern(lage), { wert, gruende } = bonitaet(l), rahmen = kreditrahmen(l);
   const laune = (grenze(zahl(zufall(), 0.5), 0, 1) - 0.5) * 20, markt = grenze(zahl(zufall(), 0.5), 0, 1);
-  const zins = Math.round((0.06 + 0.08 * (1 - wert / 100) + 0.02 * markt) * 1000) / 1000;
+  const zins = Math.round((0.06 + 0.08 * (1 - wert / 100) + 0.02 * markt) * (l.bankier ? BANKIER.zins : 1) * 1000) / 1000;
   const nein = text => ({ zusage: false, zins, rate: 0, text });
   if (betrag < 50) return nein('Unter 50 $ macht die Bank keinen Vertrag auf.');
   if (l.rueckstand) return nein('Abgelehnt: Eine Rate ist offen. Was hilft: erst den Rückstand zahlen, dann neu fragen.');
@@ -111,20 +121,20 @@ export function kreditEntscheid(lage, wunsch, zufall = Math.random) {
 
 // --- Beteiligungen ---
 
-// Fester Grundwert statt Tageskurs: Der springt bei jedem Aktiensplit, und man könnte kurz davor kaufen.
-export const firmenwert = (id) => FIRMEN[id].stuecke * grundkurs(id);
+/** Preis der ganzen Firma: folgt dem Markt, Aktiensplits ändern ihn nicht. */
+export const firmenwert = (id, zeitMs, saat) => FIRMEN[id].stuecke * marktwert(id, zeitMs, saat);
 
-/** Je mehr Anteile schon vergeben sind, desto teurer wird der Rest. vergeben und anteil in Prozent. */
+/** Je mehr Anteile schon vergeben sind, desto teurer wird der Rest, ab der Mehrheit 50 % Aufschlag. vergeben und anteil in Prozent. */
 export function uebernahmepreis(wert, vergeben, anteil) {
-  const a = vergeben / 100, p = anteil / 100;
-  return Math.ceil(wert * (p + KNAPPHEIT / 2 * ((a + p) ** 2 - a ** 2)));
+  const bis = p => p + AUFSCHLAG * (p <= MEHRHEIT ? p * p / (2 * MEHRHEIT) : p - MEHRHEIT / 2);
+  return Math.ceil(wert / 100 * (bis(vergeben + anteil) - bis(vergeben)));
 }
 
 const anteileSaeubern = roh => {
   const sauber = {};
   if (roh && typeof roh === 'object') for (const id of Object.keys(FIRMEN)) {
     const e = Object.hasOwn(roh, id) ? roh[id] : null, anteil = grenze(Math.floor(zahl(e?.anteil ?? e?.[0])), 0, 100);
-    if (anteil > 0) sauber[id] = { anteil, bezahlt: Math.max(0, zahl(e.bezahlt)), seit: Math.max(0, zahl(e.seit ?? e[1])) };
+    if (anteil > 0) sauber[id] = { anteil, bezahlt: Math.max(0, zahl(e.bezahlt)), seit: Math.max(0, zahl(e.seit ?? e[1])), stand: Math.max(0, zahl(e.stand ?? e.seit ?? e[1])) };
   }
   return sauber;
 };
@@ -141,6 +151,13 @@ export class Finanzen {
       return { id: `a${i + 1}`, betrag: zahl(a.betrag), tage, zins: zahl(a.zins), rate: tagesrate(zahl(a.betrag), tage, zahl(a.zins)) };
     });
     this.beteiligungen = anteileSaeubern(s.beteiligungen);
+    this.gekauft = {};            // Prozent je Firma an diesem Spieltag
+    this.rettungen = {};          // id -> { betrag, bis }
+    for (const id of Object.keys(FIRMEN)) {
+      const n = grenze(Math.floor(zahl(s.gekauft?.[id])), 0, JE_TAG), h = s.rettungen?.[id];
+      if (n) this.gekauft[id] = n;
+      if (zahl(h?.betrag) > 0 && zahl(h.bis) > 0) this.rettungen[id] = { betrag: zahl(h.betrag), bis: zahl(h.bis) };
+    }
     this.puenktlich = Math.max(0, Math.floor(zahl(s.puenktlich)));
     this.verpasst = Math.max(0, Math.floor(zahl(s.verpasst)));
     this.eingezahlt = Math.max(0, zahl(s.eingezahlt));
@@ -158,8 +175,8 @@ export class Finanzen {
   stand() {
     let reserviert = 0;
     for (const k of this.kaeufe.values()) reserviert += k.betrag;
-    const { kredite, angebote, beteiligungen, puenktlich, verpasst, eingezahlt, anfragen, nummer } = this;
-    return JSON.parse(JSON.stringify({ kredite, angebote, beteiligungen, puenktlich, verpasst, eingezahlt, anfragen, nummer, reserviert }));
+    const { kredite, angebote, beteiligungen, puenktlich, verpasst, eingezahlt, anfragen, nummer, gekauft, rettungen } = this;
+    return JSON.parse(JSON.stringify({ kredite, angebote, beteiligungen, puenktlich, verpasst, eingezahlt, anfragen, nummer, gekauft, rettungen, reserviert }));
   }
 
   // --- Verbindung zum Imperium ---
@@ -187,8 +204,12 @@ export class Finanzen {
     const tage = (this.imperium.sauberVerdient ?? []).map(n => Math.max(0, zahl(n)));
     return { bank: zahl(this.konto.bank), einnahmen: tage.length ? tage.reduce((a, b) => a + b, 0) / Math.max(3, tage.length) : 0,
       gebaeude: this.eigeneBauten().reduce((s, b) => s + b.wert, 0), ansehen: zahl(this.konto.ansehen), fahndung: zahl(this.konto.fahndung),
-      puenktlich: this.puenktlich, verpasst: this.verpasst, schulden: this.schulden, rueckstand: this.kredite.some(k => k.verpasst > 0) };
+      puenktlich: this.puenktlich, verpasst: this.verpasst, schulden: this.schulden, rueckstand: this.kredite.some(k => k.verpasst > 0), bankier: this.bankier };
   }
+
+  get bankier() { return this.anteil('bank') >= MEHRHEIT; }
+  get freiEinzahlen() { return FREI_EINZAHLEN * (this.bankier ? BANKIER.einzahlen : 1); }
+  get hoechstensEinzahlen() { return HOECHSTENS_EINZAHLEN * (this.bankier ? BANKIER.einzahlen : 1); }
 
   /** Geliehenes Geld ohne Sicherheit bleibt auf der Bank: ausgeben ja, abheben nein. */
   get gesperrt() { return Math.max(0, Math.ceil(this.schulden - PFAND * this.eigeneBauten().reduce((s, b) => s + b.wert, 0))); }
@@ -201,10 +222,12 @@ export class Finanzen {
       this.gut(k.betrag);
       this.melden(`${k.von} hat nicht reagiert. ${dollar(k.betrag)} sind zurück auf der Bank.`);
     }
-    if ((this.pruefen -= zahl(dt)) <= 0) { this.pruefen = 2; this.ueberhang(); }
+    if ((this.pruefen -= zahl(dt)) <= 0) { this.pruefen = 2; this.pleiten(); this.ueberhang(); }
   }
 
   neuerTag() {
+    this.pleiten();
+    this.gekauft = {};
     this.eingezahlt = 0;
     this.anfragen = 0;
     this.angebote = [];
@@ -258,7 +281,7 @@ export class Finanzen {
       const rest = erloes - Math.ceil(k.rest);
       holen(erloes);
       if (rest > 0) this.gut(rest);
-      this.melden(`Der Gerichtsvollzieher versteigert deine Anteile an ${firmenname(id)}.`, 'schlecht');
+      this.melden(`Der Gerichtsvollzieher versteigert deine Anteile an ${this.name(id)}.`, 'schlecht');
       this.veroeffentlichen();
     }
     if (k.rest >= 1 && this.depotPfaenden(k)) this.melden('Der Gerichtsvollzieher löst dein Aktiendepot auf.', 'schlecht');
@@ -289,7 +312,7 @@ export class Finanzen {
     if (beute > 0) {
       this.konto.lagerGeld -= beute;
       this.eingetrieben(beute);
-      this.melden(`Der Kredithai hat dein Versteck besucht: ${dollar(beute)} weg.`, 'schlecht');
+      this.melden(`Der Kredithai war bei dir zu Hause: ${dollar(beute)} weg.`, 'schlecht');
     }
     if (k.verpasst < 5 || k.rest < 1) return;
     const konto = Math.min(Math.floor(zahl(this.konto.bank) * 0.4), Math.ceil(k.rest));
@@ -313,12 +336,44 @@ export class Finanzen {
   // --- Anteile ---
 
   wert(id) { return firmenwert(id, this.zeit, this.imperium.saat); }
+  name(id) { return firmenname(id, this.zeit, this.imperium.saat); }
+  heuteNoch(id) { return Math.max(0, JE_TAG - (this.gekauft[id] ?? 0)); }
+
+  // Pleite: Anteile sind weg, außer eine Rettung greift. Rettungsgeld, das nicht gebraucht wurde, kommt zur Hälfte zurück.
+  pleiten() {
+    const jetzt = this.zeit, saat = this.imperium.saat;
+    for (const [id, b] of Object.entries(this.beteiligungen)) {
+      const pleite = b.stand ? pleiteSeit(id, b.stand, jetzt, saat) : null, r = this.rettungen[id];
+      if (!pleite) { b.stand = jetzt; continue; }
+      const alt = firmenname(id, pleite - 1000, saat), hilft = r && pleite <= r.bis && !pleiteSeit(id, b.stand, pleite - 1000, saat)
+        && wuerfel(`${saat ?? ''}|rettung|${id}|${pleite}|${this.imperium.name}`) < this.rettungsChance(id, r.betrag);
+      delete this.rettungen[id];
+      if (hilft) { b.stand = jetzt; this.melden(`${alt} ist pleite, aber dein Geld hat gereicht: Deine ${b.anteil} % gelten jetzt für ${this.name(id)}.`, 'gut'); }
+      else { delete this.beteiligungen[id]; this.melden(`${alt} ist pleite. Deine ${b.anteil} % sind wertlos${r ? ', auch dein Rettungsgeld ist weg' : ''}.`, 'schlecht'); }
+      this.veroeffentlichen();
+    }
+    for (const [id, r] of Object.entries(this.rettungen)) if (jetzt > r.bis || !this.beteiligungen[id]) {
+      delete this.rettungen[id];
+      const zurueck = Math.floor(r.betrag / 2);
+      this.gut(zurueck);
+      this.melden(`${this.name(id)} steht noch. Vom Rettungsgeld kommen ${dollar(zurueck)} zurück.`);
+    }
+  }
+  /** So viel kostet eine Rettung mit der besten Chance: der Wert deiner Anteile an einer Nachfolgerin. */
+  rettungsBedarf(id) { return Math.ceil(FIRMEN[id].stuecke * grundkurs(id) * NEUSTART * this.anteil(id) / 100); }
+  rettungsChance(id, betrag) { return RETTUNG_CHANCE * Math.min(1, betrag / Math.max(1, this.rettungsBedarf(id))); }
+  /** Öffentlich sichtbar in Not: in den letzten 6 Stunden stark gefallen oder fast nichts mehr wert. */
+  wackelt(id) {
+    const z = this.zeit, saat = this.imperium.saat, k = marktwert(id, z, saat);
+    if (k < grundkurs(id) * 0.1) return true;
+    return !pleiteSeit(id, z - 6 * 3600000, z, saat) && [0.5, 1, 2, 4, 6].some(h => k < 0.7 * marktwert(id, z - h * 3600000, saat));
+  }
   verkaufswert(id, anteil) { return Math.floor(this.wert(id) * anteil / 100 * (1 - VERKAUFSABSCHLAG)); }
   anteil(id) { return this.beteiligungen[id]?.anteil ?? 0; }
   /** Alle bekannten Anteile außer den eigenen: [{ name, gruppe?, anteil, seit }] */
   teilhaber(id) {
     const liste = [], alt = this.zeit - VERFALL;
-    for (const [name, e] of this.andere) if (e.t > alt && e.anteile[id]) liste.push({ name, anteil: e.anteile[id].anteil, seit: e.anteile[id].seit });
+    for (const [name, e] of this.andere) if (e.t > alt && e.anteile[id] && !pleiteSeit(id, e.t, this.zeit, this.imperium.saat)) liste.push({ name, anteil: e.anteile[id].anteil, seit: e.anteile[id].seit });
     for (const [gruppe, anteil] of Object.entries(this.imperium.rivalen?.anteile?.(id) ?? {})) if (anteil > 0) liste.push({ name: gruppe, gruppe, anteil, seit: 0 });
     return liste;
   }
@@ -328,33 +383,38 @@ export class Finanzen {
   firma(id) {
     if (!Object.hasOwn(FIRMEN, id)) return null;
     const frei = this.frei(id), wert = this.wert(id), fuer = p => uebernahmepreis(wert, 100 - frei, Math.min(p, frei));
-    return { id, name: firmenname(id), wert, anteil: this.anteil(id), frei, teilhaber: this.teilhaber(id), bonusText: FIRMEN[id].bonusText,
-      preisEin: frei >= 1 ? fuer(1) : null, preisFuenf: frei >= 5 ? fuer(5) : null, erwartetAmTag: Math.round(wert * this.anteil(id) / 100 * DIVIDENDE) };
+    return { id, name: this.name(id), wert, anteil: this.anteil(id), frei, teilhaber: this.teilhaber(id), bonusText: FIRMEN[id].bonusText,
+      preisEin: frei >= 1 ? fuer(1) : null, preisFuenf: frei >= 5 ? fuer(5) : null, erwartetAmTag: Math.round(wert * this.anteil(id) / 100 * this.ausschuettung(id)),
+      heute: Math.min(frei, this.heuteNoch(id)), zahltAus: this.ausschuettung(id) > 0, wackelt: this.wackelt(id), rettung: this.rettungen[id] ?? null, rettungsBedarf: this.rettungsBedarf(id) };
   }
+
+  ausschuettung(id) { return AUSSCHUETTUNG[AKTIEN.find(a => a.id === id).klasse] * zahl(this.imperium.tagDauer, TAG) / 3600; }
 
   dividenden() {
     let summe = 0;
     for (const [id, b] of Object.entries(this.beteiligungen)) {
       if (b.anteil < 10) continue;
       const risiko = AKTIEN.find(a => a.id === id).risiko, glueck = wuerfel(`${this.imperium.saat ?? ''}|gewinn|${id}|${zahl(this.konto.tag)}`) * 2 - 1;
-      summe += this.wert(id) * b.anteil / 100 * DIVIDENDE * (1 + glueck * Math.min(1, 0.2 + risiko * 0.2));
+      summe += this.wert(id) * b.anteil / 100 * this.ausschuettung(id) * (1 + glueck * Math.min(1, 0.2 + risiko * 0.2));
     }
     summe = Math.floor(summe);
     if (summe > 0) { this.gut(summe); this.melden(`Gewinnausschüttung: ${dollar(summe)} auf die Bank.`, 'gut'); }
   }
 
   boni() {
-    const boni = { boot: 1, flug: 1, bau: 1, laster: 1, klub: 1, ansehen: 0 };
-    for (const id of Object.keys(this.beteiligungen)) if (this.anteil(id) >= 51) Object.assign(boni, FIRMEN[id].boni);
+    const boni = { boot: 1, flug: 1, bau: 1, laster: 1, klub: 1, bank: 1, ansehen: 0 };
+    for (const id of Object.keys(this.beteiligungen)) if (this.anteil(id) >= MEHRHEIT)
+      for (const [was, n] of Object.entries(FIRMEN[id].boni)) boni[was] = was === 'ansehen' ? boni.ansehen + n : boni[was] * n;
     return boni;
   }
 
   aendern(id, plus, bezahlt) {
     const alt = this.beteiligungen[id] ?? { anteil: 0, bezahlt: 0, seit: 0 }, neu = grenze(alt.anteil + plus, 0, 100);
     if (neu <= 0) delete this.beteiligungen[id];
-    else this.beteiligungen[id] = { anteil: neu, bezahlt: plus > 0 ? alt.bezahlt + bezahlt : cent(alt.bezahlt * neu / alt.anteil), seit: plus > 0 ? this.zeit : alt.seit };
-    if (alt.anteil < 51 && neu >= 51) this.melden(`${firmenname(id)} gehört jetzt dir: ${FIRMEN[id].bonusText}.`, 'gut');
-    if (alt.anteil >= 51 && neu < 51) this.melden(`Du hast die Mehrheit an ${firmenname(id)} verloren.`, 'schlecht');
+    else this.beteiligungen[id] = { anteil: neu, bezahlt: plus > 0 ? alt.bezahlt + bezahlt : cent(alt.bezahlt * neu / alt.anteil), seit: plus > 0 ? this.zeit : alt.seit, stand: this.zeit };
+    if (plus > 0) this.gekauft[id] = (this.gekauft[id] ?? 0) + plus;
+    if (alt.anteil < 51 && neu >= 51) this.melden(`${this.name(id)} gehört jetzt dir: ${FIRMEN[id].bonusText}.`, 'gut');
+    if (alt.anteil >= 51 && neu < 51) this.melden(`Du hast die Mehrheit an ${this.name(id)} verloren.`, 'schlecht');
     this.veroeffentlichen();
   }
 
@@ -379,7 +439,7 @@ export class Finanzen {
         const geld = Math.floor(this.beteiligungen[id].bezahlt * weg / ich.anteil);
         this.gut(geld);
         this.aendern(id, -weg);
-        this.melden(`Bei ${firmenname(id)} war jemand schneller: ${weg} % zurückgegeben, ${dollar(geld)} erstattet.`);
+        this.melden(`Bei ${this.name(id)} war jemand schneller: ${weg} % zurückgegeben, ${dollar(geld)} erstattet.`);
       }
     }
   }
@@ -405,7 +465,7 @@ export class Finanzen {
       this.kaeufe.delete(daten.nr);
       if (daten.ok === true) {
         this.aendern(k.id, k.anteil, k.betrag);
-        this.melden(`Übernommen: ${k.anteil} % von ${firmenname(k.id)} aus dem Besitz von ${k.von}.`, 'gut');
+        this.melden(`Übernommen: ${k.anteil} % von ${this.name(k.id)} aus dem Besitz von ${k.von}.`, 'gut');
       } else {
         this.gut(k.betrag);
         this.melden(`${k.von} musste nicht verkaufen. Dein Geld ist zurück.`);
@@ -422,7 +482,7 @@ export class Finanzen {
       this.zuletztVerkauft.set(id, this.zeit);
       this.gut(betrag);
       this.aendern(id, -anteil);
-      this.melden(`${absender} kauft dir ${anteil} % von ${firmenname(id)} ab und zahlt ${dollar(betrag)}. Wer mehr hält, ist sicher.`, 'schlecht');
+      this.melden(`${absender} kauft dir ${anteil} % von ${this.name(id)} ab und zahlt ${dollar(betrag)}. Wer mehr hält, ist sicher.`, 'schlecht');
     }
     this.imperium.rufen?.('abkaufAntwort', { an: absender, nr: daten.nr, ok });
     return true;
@@ -433,6 +493,7 @@ export class Finanzen {
   befehl(typ, daten) {
     const d = daten && typeof daten === 'object' ? daten : {};
     if (typeof typ !== 'string' || !Object.hasOwn(BEFEHLE, typ)) return null;
+    this.pleiten();
     const { ort, tun } = BEFEHLE[typ];
     if (ort && !this.nahe(ort)) return nein(`Dafür musst du ${ORTE[ort]}.`);
     return tun(this, d);
@@ -444,7 +505,7 @@ export class Finanzen {
     if (id === 'bank') {
       const ab = this.abhebbar;
       dazu('abheben', { betrag: ab }, `Abheben (höchstens ${dollar(ab)})`, { zahlart: 'bank', ...(ab < 1 && { gesperrt: this.gesperrt && bank ? 'Geliehenes Geld bleibt auf der Bank' : 'Konto leer' }) });
-      const frei = Math.max(0, FREI_EINZAHLEN - this.eingezahlt), ein = Math.min(bar, frei || HOECHSTENS_EINZAHLEN - this.eingezahlt);
+      const frei = Math.max(0, this.freiEinzahlen - this.eingezahlt), ein = Math.min(bar, frei || this.hoechstensEinzahlen - this.eingezahlt);
       dazu('einzahlen', { betrag: Math.max(0, ein) }, `Einzahlen (heute noch ${dollar(frei)} unauffällig)`, { zahlart: 'bar', ...(ein < 1 && { gesperrt: bar ? 'Heute nimmt der Schalter nichts mehr an' : 'Kein Bargeld dabei' }) });
       for (const a of this.angebote) dazu('kreditAnnehmen', { id: a.id }, `Vertrag unterschreiben: ${dollar(a.betrag)}, ${a.tage} Tage, Rate ${dollar(a.rate)}`);
       const rahmen = kreditrahmen(this.lage());
@@ -456,15 +517,16 @@ export class Finanzen {
     }
     if (id === 'klub' && !this.kredite.some(k => k.art === 'hai')) dazu('kredithai', { betrag: this.haiGrenze }, `Beim Kredithai leihen (bis ${dollar(this.haiGrenze)}, 25 % am Tag)`);
     if (id === 'boerse') for (const f of Object.keys(FIRMEN)) {
-      const frei = this.frei(f), menge = Math.min(5, frei);
+      const frei = this.frei(f), menge = Math.min(this.heuteNoch(f), frei);
       if (menge >= 1) {
         const preis = uebernahmepreis(this.wert(f), 100 - frei, menge);
-        dazu('anteilKaufen', { id: f, anteil: menge }, `${menge} % von ${firmenname(f)} (du hast ${this.anteil(f)} %, ab 51 %: ${FIRMEN[f].bonusText})`, { preis, zahlart: 'bank', ...(preis > bank && { gesperrt: 'Zu wenig Geld auf der Bank' }) });
+        dazu('anteilKaufen', { id: f, anteil: menge }, `${menge} % von ${this.name(f)} (du hast ${this.anteil(f)} %, ab 51 %: ${FIRMEN[f].bonusText})`, { preis, zahlart: 'bank', ...(preis > bank && { gesperrt: 'Zu wenig Geld auf der Bank' }) });
       }
-      if (this.anteil(f)) dazu('anteilVerkaufen', { id: f, anteil: this.anteil(f) }, `Alle Anteile an ${firmenname(f)} verkaufen (${dollar(this.verkaufswert(f, this.anteil(f)))})`);
-      if (this.anteil(f) >= 25) for (const t of this.teilhaber(f)) if (t.anteil < this.anteil(f)) {
-        const p = Math.min(10, t.anteil), preis = Math.ceil(this.wert(f) * p / 100 * this.aufschlag(f));
-        dazu('anteilAbkaufen', { id: f, von: t.name, anteil: p }, `${t.name} ${p} % von ${firmenname(f)} abnehmen`, { preis, zahlart: 'bank', ...(preis > bank && { gesperrt: 'Zu wenig Geld auf der Bank' }) });
+      if (this.anteil(f)) dazu('anteilVerkaufen', { id: f, anteil: this.anteil(f) }, `Alle Anteile an ${this.name(f)} verkaufen (${dollar(this.verkaufswert(f, this.anteil(f)))})`);
+      if (this.anteil(f) >= MEHRHEIT && !this.rettungen[f] && this.wackelt(f)) { const betrag = this.rettungsBedarf(f); dazu('firmaRetten', { id: f, betrag }, `${this.name(f)} retten (ohne Garantie)`, { preis: betrag, zahlart: 'bank', ...(betrag > bank && { gesperrt: 'Zu wenig Geld auf der Bank' }) }); }
+      if (this.anteil(f) >= 25) for (const t of this.teilhaber(f)) if (t.anteil < this.anteil(f) && this.heuteNoch(f)) {
+        const p = Math.min(this.heuteNoch(f), t.anteil), preis = Math.ceil(this.wert(f) * p / 100 * this.aufschlag(f));
+        dazu('anteilAbkaufen', { id: f, von: t.name, anteil: p }, `${t.name} ${p} % von ${this.name(f)} abnehmen`, { preis, zahlart: 'bank', ...(preis > bank && { gesperrt: 'Zu wenig Geld auf der Bank' }) });
       }
     }
     return liste;
@@ -488,12 +550,12 @@ const BEFEHLE = {
   einzahlen: { ort: 'bank', tun(f, d) {
     const betrag = Math.floor(zahl(d.betrag));
     if (betrag < 1) return nein('Wie viel denn?');
-    if (f.eingezahlt + betrag > HOECHSTENS_EINZAHLEN) return nein(`Mehr als ${dollar(HOECHSTENS_EINZAHLEN)} am Tag nimmt der Schalter nicht. Eigene Geschäfte waschen mehr.`);
+    if (f.eingezahlt + betrag > f.hoechstensEinzahlen) return nein(`Mehr als ${dollar(f.hoechstensEinzahlen)} am Tag nimmt der Schalter nicht. Eigene Geschäfte waschen mehr.`);
     if (!f.zahlen(betrag, 'bar')) return nein('So viel Bargeld hast du nicht dabei.');
-    const vorher = Math.max(0, f.eingezahlt - FREI_EINZAHLEN);
+    const vorher = Math.max(0, f.eingezahlt - f.freiEinzahlen);
     f.eingezahlt += betrag;
     f.gut(betrag, 'bank');
-    const auffaellig = Math.max(0, f.eingezahlt - FREI_EINZAHLEN) - vorher;
+    const auffaellig = Math.max(0, f.eingezahlt - f.freiEinzahlen) - vorher;
     if (!auffaellig) return ja(`${dollar(betrag)} eingezahlt.`);
     f.imperium.fahndungPlus?.(Math.ceil(auffaellig / 150), 'Einzahlung');
     return ja(`${dollar(betrag)} eingezahlt. Der Kassierer schreibt sich deinen Namen auf.`);
@@ -556,11 +618,12 @@ const BEFEHLE = {
     if (!Object.hasOwn(FIRMEN, d.id) || anteil < 1) return nein('Welche Firma, wie viel?');
     const frei = f.frei(d.id);
     if (anteil > frei) return nein(`Frei sind nur noch ${frei} %.`);
+    if (anteil > f.heuteNoch(d.id)) return nein(f.heuteNoch(d.id) ? `Heute gibt es höchstens noch ${f.heuteNoch(d.id)} % dieser Firma.` : `Mehr als ${JE_TAG} % einer Firma am Tag verkauft niemand. Morgen wieder.`);
     const preis = uebernahmepreis(f.wert(d.id), 100 - frei, anteil);
     if (!f.zahlen(preis, 'bank')) return nein(`Das kostet ${dollar(preis)} vom Bankkonto.`);
     if (!f.beteiligungen[d.id]) f.imperium.zaehlen?.('beteiligung');
     f.aendern(d.id, anteil, preis);
-    return ja(`${anteil} % von ${firmenname(d.id)} für ${dollar(preis)}. Du hältst jetzt ${f.anteil(d.id)} %.`);
+    return ja(`${anteil} % von ${f.name(d.id)} für ${dollar(preis)}. Du hältst jetzt ${f.anteil(d.id)} %.`);
   } },
   anteilVerkaufen: { ort: 'boerse', tun(f, d) {
     const anteil = Math.floor(zahl(d.anteil));
@@ -568,11 +631,12 @@ const BEFEHLE = {
     const erloes = f.verkaufswert(d.id, anteil);
     f.aendern(d.id, -anteil);
     f.gut(erloes);
-    return ja(`${anteil} % von ${firmenname(d.id)} für ${dollar(erloes)} verkauft.`);
+    return ja(`${anteil} % von ${f.name(d.id)} für ${dollar(erloes)} verkauft.`);
   } },
   anteilAbkaufen: { ort: 'boerse', tun(f, d) {
     const anteil = Math.floor(zahl(d.anteil));
-    if (!Object.hasOwn(FIRMEN, d.id) || anteil < 1 || anteil > 10) return nein('Zwischen 1 und 10 % auf einmal.');
+    if (!Object.hasOwn(FIRMEN, d.id) || anteil < 1 || anteil > JE_TAG) return nein(`Zwischen 1 und ${JE_TAG} % am Tag.`);
+    if (anteil > f.heuteNoch(d.id)) return nein('Für heute hast du genug von dieser Firma gekauft.');
     const gegner = f.teilhaber(d.id).find(t => t.name === d.von);
     if (!gegner || gegner.anteil < anteil) return nein('So viele Anteile hat dort niemand.');
     if (f.anteil(d.id) < 25 || f.anteil(d.id) <= gegner.anteil) return nein('Dafür brauchst du mindestens 25 % und mehr als der andere.');
@@ -588,5 +652,17 @@ const BEFEHLE = {
     f.kaeufe.set(nr, { id: d.id, anteil, betrag, von: gegner.name, rest: 20 });
     f.imperium.rufen?.('abkauf', { an: gegner.name, von: f.imperium.name, nr, id: d.id, anteil, betrag });
     return ja(`Angebot über ${dollar(betrag)} an ${gegner.name} ist raus.`);
+  } },
+  firmaRetten: { ort: 'boerse', tun(f, d) {
+    const betrag = Math.floor(zahl(d.betrag));
+    if (!Object.hasOwn(FIRMEN, d.id) || f.anteil(d.id) < MEHRHEIT) return nein('Retten kann nur, wem die Firma gehört.');
+    if (f.rettungen[d.id]) return nein('Dein Rettungsgeld liegt schon bereit.');
+    if (!f.wackelt(d.id)) return nein('Die Firma steht fest. Hier gibt es nichts zu retten.');
+    const bedarf = f.rettungsBedarf(d.id);
+    if (betrag < bedarf / 4) return nein(`Unter ${dollar(Math.ceil(bedarf / 4))} lohnt der Notar nicht.`);
+    const zahlt = Math.min(betrag, bedarf);
+    if (!f.zahlen(zahlt, 'bank')) return nein(`Das kostet ${dollar(zahlt)} vom Bankkonto.`);
+    f.rettungen[d.id] = { betrag: zahlt, bis: f.zeit + RETTUNG_DAUER };
+    return ja(`${dollar(zahlt)} liegen 2 Stunden bereit. Geht ${f.name(d.id)} pleite, behältst du deine Anteile mit ${Math.round(f.rettungsChance(d.id, zahlt) * 100)} % Chance.`);
   } },
 };

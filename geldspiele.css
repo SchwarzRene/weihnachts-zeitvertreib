@@ -107,12 +107,19 @@
 @keyframes gs-band { to { transform: translateX(-50%); } }
 .gs-boersenraster { min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr) 300px; }
 .gs-boerse button { font-weight: 700; }
-.gs-aktien { overflow: auto; border-right: 1px solid #5c4312; display: grid; grid-auto-rows: minmax(64px, 1fr); max-height: 100%; }
-.gs-funke { grid-column: 1 / -1; height: 100%; min-height: 0; max-height: 46px; color: #c4984a; opacity: .9; overflow: hidden; }
+.gs-aktien { overflow: auto; border-right: 1px solid #5c4312; display: flex; flex-direction: column; max-height: 100%; }
+.gs-gruppe { flex: 1 1 auto; display: flex; flex-direction: column; }
+.gs-boerse .gs-gruppe h3 { display: flex; align-items: center; gap: 7px; padding: 5px 12px 4px; font-size: 13px; color: #ffcf7a; background: #1a2010; }
+.gs-zeichen { width: 17px; height: 17px; flex: none; }
+.gs-gruppe-garage { flex: 0 0 auto; }
+.gs-klassen { display: none; }
+.gs-aktien .gs-garagentor { display: flex; justify-content: space-between; align-items: center; flex: none; border-top: 2px dashed #b98427; color: #a8e6c4; }
+.gs-aktien .gs-garagentor span { font-size: 13px; }
+.gs-funke { grid-column: 1 / -1; height: 100%; min-height: 0; max-height: 26px; color: #c4984a; opacity: .9; overflow: hidden; }
 .gs-eilig { padding: 5px 12px; border-top: 1px solid #5c4312; color: #fff0cc; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gs-aktien button { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr); gap: 1px 8px; width: 100%; min-height: 64px; padding: 9px 12px; border: 0; border-bottom: 1px solid #3a2d10; background: none; text-align: left; }
+.gs-aktien button { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr); gap: 1px 8px; width: 100%; min-height: 48px; flex: 1 1 48px; padding: 5px 12px; border: 0; border-bottom: 1px solid #3a2d10; background: none; text-align: left; }
 .gs-aktien b { font-size: 18px; }
-.gs-aktienname { grid-area: 2 / 1; font-size: 12.5px; line-height: 1.2; color: #d9a95a; }
+.gs-aktienname { grid-area: 2 / 1; font-size: 12.5px; line-height: 1.2; color: #d9a95a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.4px; }
 .gs-k { text-align: right; grid-area: 1 / 2; font-size: 16px; }
 .gs-w { text-align: right; grid-area: 2 / 2; font-size: 13px; }
 .gs-aktien [aria-pressed="true"], .gs-boerse .gs-reiter [aria-pressed="true"] { background: #ffb93d; color: #140d02; }
@@ -162,6 +169,41 @@
 .gs-anteilkauf button b, .gs-anteilkauf button span { display: block; }
 .gs-anteilrest { display: grid; gap: 6px; }
 .gs-teilhaber { display: flex; justify-content: space-between; align-items: center; min-height: 44px; font-size: 14px; }
+
+.gs-firmenpreis { font-size: 23px; line-height: 1.1; }
+.gs-urteil { font-size: 14px; }
+.gs-preisbild { height: 54px; border: 1px solid #5c4312; background: #060b07; }
+.gs-preisbild svg, .gs-muenzlinie svg { display: block; width: 100%; height: 100%; }
+.gs-preisbild path, .gs-muenzlinie path { fill: none; stroke: #ffb93d; stroke-width: 2; }
+.gs-preisbild .gs-mittel { stroke: #8fd3ff; stroke-width: 1; stroke-dasharray: 5 4; }
+.gs-spannweite { display: flex; justify-content: space-between; margin-top: -5px; font-size: 13px; color: #e2b566; }
+.gs-anteilkauf { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
+.gs-rettung { display: grid; gap: 6px; padding: 9px; border: 1px solid #ff8f63; font-size: 13.5px; color: #ffb393; }
+.gs-boerse .gs-eilmeldung { color: #ffe2a8; background: #6b1f12; }
+.gs-bandgross { padding: 0 8px; background: #a3281c; color: #fff; }
+
+.gs-extrablatt { position: absolute; z-index: 5; left: 50%; top: 50%; width: min(400px, calc(100% - 24px)); max-height: calc(100% - 12px); overflow: auto; padding: 14px 18px 16px; display: grid; gap: 7px; background: #f1e7cb repeating-linear-gradient(transparent 0 5px, rgba(90, 60, 20, .05) 5px 6px); color: #2a1a0c; font: 500 15px/1.35 Georgia, "Times New Roman", serif; text-align: center; box-shadow: 0 14px 34px rgba(0, 0, 0, .75); transform: translate(-50%, -50%) rotate(-1.5deg); animation: gs-extra .45s cubic-bezier(.2, 1.3, .5, 1); }
+@keyframes gs-extra { from { transform: translate(-50%, -50%) rotate(-24deg) scale(.2); opacity: 0; } }
+.gs-extrakopf { padding-bottom: 4px; border-bottom: 4px double #2a1a0c; font: 900 27px/1 Georgia, serif; letter-spacing: 2px; text-transform: uppercase; color: #a3281c; }
+.gs-jubel .gs-extrakopf { color: #2f6b38; }
+.gs-extrablatt h2 { font: 900 22px/1.12 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; }
+.gs-extrablatt small { font-size: 13px; }
+.gs-extrabild svg { display: block; width: 100%; height: 52px; }
+.gs-extrataten { display: flex; gap: 8px; justify-content: center; }
+.gs-extrablatt .gs-knopf { background: #2a1a0c; border-color: #2a1a0c; color: #f6ecd2; font: 700 15px/1 var(--gs-schrift); }
+
+.gs-garagenschild { display: grid; grid-template-columns: 84px 1fr; gap: 10px; align-items: center; color: #a8e6c4; }
+.gs-boerse .gs-garagenschild h3 { color: #a8e6c4; }
+.gs-topfwahl { flex: 1; }
+.gs-boerse .gs-topfwahl button { flex: 1; padding-inline: 4px; white-space: nowrap; }
+.gs-muenze { display: grid; gap: 5px; padding: 8px 10px; border: 2px dashed #4f8f6e; border-radius: 10px; background: #0b1d17; }
+.gs-muenze header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.gs-muenze p { font-size: 13.5px; color: #d3efdc; }
+.gs-muenzlinie { height: 40px; }
+.gs-boerse .gs-muenzlinie path { stroke: #a8e6c4; }
+.gs-muenztaten { display: flex; flex-wrap: wrap; gap: 6px; }
+.gs-muenztaten .gs-knopf { flex: 1 1 40%; padding-inline: 2px; font-size: 13px; letter-spacing: -.6px; white-space: nowrap; }
+.gs-muenztaten .gs-kauf { flex-basis: 100%; }
 
 /* ---------- Kasino ---------- */
 .gs-ort-kasino { background: #4e1218 radial-gradient(ellipse at 50% 0, #8f2a2a, #3b0c13 80%); }
@@ -346,8 +388,16 @@
   .gs-boersenraster { display: block; }
   .gs-pult { overflow: visible; }
   .gs-funke { display: none; }
-  .gs-aktien { display: flex; overflow-x: auto; border: 0; border-bottom: 1px solid #5c4312; scrollbar-width: none; }
-  .gs-aktien button { flex: 0 0 94px; min-height: 50px; padding: 5px 8px; grid-template-columns: 1fr; border: 0; border-right: 1px solid #3a2d10; }
+  .gs-klassen { display: flex; }
+  .gs-klassen button { flex: 1 1 auto; min-width: 44px; min-height: 48px; padding: 4px 1px; display: grid; justify-items: center; gap: 1px; border: 0; border-bottom: 2px solid #5c4312; background: #10180c; font-size: 12px; letter-spacing: -.5px; }
+  .gs-klassen [aria-pressed="true"] { background: #ffb93d; color: #140d02; }
+  .gs-klassen [data-id="garage"] { border-left: 2px dashed #b98427; }
+  .gs-aktien { display: block; border: 0; border-bottom: 1px solid #5c4312; }
+  .gs-gruppe { display: none; }
+  .gs-gruppe.gs-offen { display: flex; flex-direction: row; }
+  .gs-gruppe h3 { display: none !important; }
+  .gs-extrablatt { position: fixed; max-height: calc(100% - 90px); }
+  .gs-aktien button { flex: 1 1 0; min-height: 50px; padding: 5px 8px; grid-template-columns: 1fr; border: 0; border-right: 1px solid #3a2d10; }
   .gs-aktienname, .gs-k { display: none; }
   .gs-aktien b { font-size: 16px; }
   .gs-w { grid-area: 2 / 1; text-align: left; }
@@ -430,7 +480,11 @@
   .gs-schnell .gs-klein { padding-inline: 6px; font-size: 14px; }
   .gs-band { display: none; }
   .gs-roehre { grid-template-rows: minmax(0, 1fr); }
-  .gs-aktien { grid-auto-rows: minmax(44px, 1fr); }
+  .gs-boerse .gs-gruppe h3 { padding: 3px 5px; gap: 4px; font-size: 11px; letter-spacing: -.6px; }
+  .gs-gruppe .gs-zeichen { display: none; }
+  .gs-aktien .gs-garagentor { padding: 3px 6px; } .gs-garagentor span { display: none; }
+  .gs-extrablatt { width: min(560px, 90%); padding: 8px 14px; gap: 4px; }
+  .gs-extrakopf { font-size: 20px; } .gs-extrablatt h2 { font-size: 19px; } .gs-extrabild { display: none; }
   .gs-aktien button { grid-template-columns: 1fr; min-height: 44px; padding: 3px 8px; align-content: center; line-height: 1.15; }
   .gs-aktien b { font-size: 15px; }
   .gs-aktienname, .gs-k { display: none; }

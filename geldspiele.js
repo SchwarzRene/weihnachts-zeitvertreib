@@ -1,17 +1,18 @@
 // Bildschirme für Laden, Börse, Kasino, Versteigerung und Bank. Regeln stehen in imperium.js, hier wird nur gezeigt und gefragt.
-import { AKTIEN, HEBELZINS, kurs, kerzen, kerzenVorrat, nachrichten, spanne, teilung } from './boerse.js';
+import { AKTIEN, HEBELZINS, KLASSEN, KRYPTO, KRYPTO_REGELN, firmenname, hebelMax, klasseVon, kryptoKurs, kryptoLage, kryptoTausch, kurs, kerzen, kerzenVorrat, marktwert, nachrichten, pleiteSeit, spanne, teilung } from './boerse.js';
 import { KESSEL, farbeVon, STREIFEN, GEWINNE, automatQuote, karteVon, blackjackWert } from './kasino.js';
 import { ABSTAND, DAUER, geschaeftImFenster } from './geschaefte.js';
 import * as Bankregeln from './bank.js';
 import { tischlimit } from './regeln-geld.js';
-import { HEBEL } from './regeln-werte.js';
+import { HEBEL, TAG } from './regeln-werte.js';
 
 const ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const warte = ms => new Promise(r => setTimeout(r, ms));
 const zahl = n => Math.round(n).toLocaleString('de-DE');
 const geld = n => `${zahl(n)} $`;
 const kursText = k => k.toLocaleString('de-DE', k < 10 ? { minimumFractionDigits: 3, maximumFractionDigits: 3 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const prozent = (x, stellen = 1) => `${x > 0 ? '+' : ''}${(x * 100).toLocaleString('de-DE', { minimumFractionDigits: stellen, maximumFractionDigits: stellen })} %`;
+const prozent = (x, stellen = 1) => Math.abs(x) * 100 < 0.5 * 10 ** -stellen ? `${(0).toFixed(stellen).replace('.', ',')} %` : `${x > 0 ? '+' : ''}${(x * 100).toLocaleString('de-DE', { minimumFractionDigits: stellen, maximumFractionDigits: stellen })} %`;
+const geldKurz = n => n >= 1e6 ? `${(n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: n < 1e7 ? 2 : 1 })} Mio. $` : geld(n);
 const uhrzeit = ms => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const jetztVon = imp => typeof imp?.jetzt === 'function' ? imp.jetzt() : Date.now();
 
@@ -252,24 +253,37 @@ const LADENBILD = svg('0 0 800 400', `<g stroke-width="2.200"><path d="M0 0h800v
 // ---------- Börse ----------
 const RAHMEN = [[10000, '10 s'], [60000, '1 min'], [300000, '5 min'], [900000, '15 min']];
 const GRUEN = '#7dffa0', BERNSTEIN = '#ffb93d', ROT = '#ff7d4d', MATT = '#c4984a';
+const GROSS = new Set(['pleite', 'hoehenflug']);
+const ZEICHEN = {
+  riese: '<path d="M12 2 21 5v7c0 5-4 8-9 10-5-2-9-5-9-10V5Z"/>',
+  solide: '<path d="M12 7v14M5 13c0 5 3 8 7 8s7-3 7-8M8 10h8"/><circle cx="12" cy="5" r="2.500"/>',
+  wechselhaft: '<path d="M2 9c3-5 6-5 9 0s7 5 11 0M2 17c3-5 6-5 9 0s7 5 11 0"/>',
+  zock: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.500 8.500h.1M15.500 15.500h.1M12 12h.1M15.500 8.500h.1M8.500 15.500h.1" stroke-width="3"/>',
+  garage: '<path d="M3 21V9l9-6 9 6v12M7 21v-9h10v9M7 16h10"/>',
+};
+const zeichen = art => bild(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${ZEICHEN[art]}</svg>`, 'gs-zeichen');
+const GARAGE = '<svg viewBox="0 0 150 62" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M2 58h146M10 58V46h130v12"/><rect x="16" y="18" width="34" height="26" rx="3"/><rect x="58" y="12" width="34" height="32" rx="3"/><rect x="100" y="20" width="34" height="24" rx="3"/><path d="m21 37 7-7 5 4 11-11M63 35h6l4-14 5 18 4-9h6M105 27l8 4 6 6 10 1"/><path d="M52 6c3-4 6 2 9-2M112 14l4-8 4 8" /><path d="M24 50h18M66 50h18M108 50h18"/></svg>';
+
 class Boerse {
   constructor(rahmen, imp) {
     this.r = rahmen; this.aktie = AKTIEN[2].id; this.breite = 60000; this.hebel = 1; this.reiter = 'handel'; this.zeiger = null;
-    this.name = 'Börse von Puerto Blanco'; this.toepfe = ['bank']; this.hinweis = 'Aktien gibt es nur gegen Bankgeld.';
+    this.name = 'Börse Puerto Blanco'; this.toepfe = ['bar', 'bank']; this.hinweis = 'Aktien gibt es nur gegen Bankgeld.'; this.gesehen = new Set(); this.muenztopf = 'bank'; this.kleingeld = 100;
     this.band = el('div', { klasse: 'gs-band', 'aria-hidden': 'true' }, this.bandInhalt = el('div'));
-    this.liste = el('div', { klasse: 'gs-aktien', role: 'group', 'aria-label': 'Aktien' }, AKTIEN.map(a => {
-      const k = el('button', { type: 'button', 'data-id': a.id, 'aria-pressed': 'false', onclick: () => this.waehle(a.id) },
-        el('b', {}, a.kuerzel), el('span', { klasse: 'gs-aktienname' }, a.name), el('span', { klasse: 'gs-k' }), el('span', { klasse: 'gs-w' }), bild('<svg viewBox="0 0 100 30" preserveAspectRatio="none"><path fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>', 'gs-funke'));
-      return k;
-    }));
+    this.knoepfe = AKTIEN.map(a => el('button', { type: 'button', 'data-id': a.id, 'aria-pressed': 'false', onclick: () => this.waehle(a.id) },
+      el('b', {}, a.kuerzel), el('span', { klasse: 'gs-aktienname' }, a.name), el('span', { klasse: 'gs-k' }), el('span', { klasse: 'gs-w' }), bild('<svg viewBox="0 0 100 30" preserveAspectRatio="none"><path fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>', 'gs-funke')));
+    this.garage = el('button', { type: 'button', 'data-id': 'garage', klasse: 'gs-garagentor', 'aria-pressed': 'false', onclick: () => this.zurGarage() }, el('b', {}, 'Garage'), el('span', {}, 'Computergeld'));
+    this.klassen = el('div', { klasse: 'gs-klassen', role: 'group', 'aria-label': 'Arten von Aktien' }, [...Object.entries(KLASSEN).map(([k, x]) => [k, x.wort]), ['garage', 'Garage']].map(([k, wort]) =>
+      el('button', { type: 'button', 'data-id': k, 'aria-pressed': 'false', onclick: () => k === 'garage' ? this.zurGarage() : this.waehle(AKTIEN.find(a => a.klasse === k).id) }, zeichen(k), wort === 'Zockerpapier' ? 'Zocker' : wort)));
+    this.liste = el('div', { klasse: 'gs-aktien', role: 'group', 'aria-label': 'Aktien' }, Object.entries(KLASSEN).map(([k, x]) => el('div', { klasse: 'gs-gruppe', 'data-klasse': k },
+      el('h3', {}, zeichen(k), x.wort), this.knoepfe.filter((_, i) => AKTIEN[i].klasse === k))), el('div', { klasse: 'gs-gruppe gs-gruppe-garage' }, this.garage));
     this.kopf = el('div', { klasse: 'gs-kurskopf' }, el('div', {}, this.titel = el('h2', {}), this.unter = el('small', {})), el('div', { klasse: 'gs-kursgross' }, this.preis = el('b', {}), this.wandel = el('span', {})));
     this.canvas = el('canvas', { tabindex: '0', role: 'img', 'aria-label': 'Kerzenchart' });
     this.zeiten = tafel('gs-zeiten', RAHMEN, b => { this.breite = Number(b); this.zeiger = null; this.male(); markiere(this.zeiten, b); });
     this.lesung = el('output', { klasse: 'gs-lesung' });
     this.reiterleiste = tafel('gs-boersenreiter', [['handel', 'Handeln'], ['depot', 'Depot'], ['anteile', 'Anteile'], ['meldungen', 'Meldungen']], id => { this.reiter = id; this.baueTafel(); });
     this.pult = el('div', { klasse: 'gs-pult' });
-    this.wurzel = el('div', { klasse: 'gs-boerse' }, el('div', { klasse: 'gs-geraet' }, el('div', { klasse: 'gs-roehre' }, this.band,
-      el('div', { klasse: 'gs-boersenraster' }, this.liste,
+    this.wurzel = el('div', { klasse: 'gs-boerse' }, el('div', { klasse: 'gs-geraet' }, this.roehre = el('div', { klasse: 'gs-roehre' }, this.band,
+      el('div', { klasse: 'gs-boersenraster' }, this.klassen, this.liste,
         el('div', { klasse: 'gs-chart' }, this.kopf, el('div', { klasse: 'gs-chartleiste' }, this.zeiten, this.lesung), el('div', { klasse: 'gs-leinwand' }, this.canvas), this.eilig = el('div', { klasse: 'gs-eilig' })),
         el('div', { klasse: 'gs-order' }, this.reiterleiste, this.pult))),
     el('div', { klasse: 'gs-typenschild', 'aria-hidden': 'true' }, el('span', {}, 'TELEKURS 84'), el('i'), el('i'), el('i'))));
@@ -285,21 +299,34 @@ class Boerse {
   get zeit() { return jetztVon(this.imp); }
   get saat() { return this.r.saat; }
   // Früherer Kurs in heutigen Aktien
-  damals(id, vorMs) { const z = this.zeit; return kurs(id, z - vorMs, this.saat) * teilung(id, z - vorMs, z, this.saat); }
+  damals(id, vorMs) {
+    // Nach einer Pleite zählt erst der Börsengang der Nachfolgerin
+    const z = this.zeit, t = pleiteSeit(id, z - vorMs, z, this.saat) ?? z - vorMs;
+    return kurs(id, t, this.saat) * teilung(id, t, z, this.saat);
+  }
+  firma(id = this.aktie) { return firmenname(id, this.zeit, this.saat); }
   position(id = this.aktie) { const p = this.imp.depot?.[id]; return p && p.stueck > 0 ? p : null; }
   wert(id, p, k = kurs(id, this.zeit, this.saat)) {
     const hebel = p.hebel ?? 1, einsatz = p.stueck * p.einstand / hebel;
     const gewinn = p.stueck * (k - p.einstand);
     return { einsatz, gewinn, wert: Math.max(0, einsatz + gewinn), anteil: einsatz ? gewinn / einsatz : 0 };
   }
-  waehle(id) { this.aktie = id; this.zeiger = null; markiere(this.liste, id); this.baueTafel(); this.frisch(); this.male(); }
+  zurGarage() {
+    this.reiter = 'garage'; markiere(this.liste, 'garage'); markiere(this.klassen, 'garage'); this.baueTafel();
+    if (getComputedStyle(this.klassen).display !== 'none') this.pult.scrollIntoView({ block: 'start', behavior: ruhig() ? 'auto' : 'smooth' });
+  }
+  waehle(id) {
+    this.aktie = id; this.zeiger = null; this.hebel = Math.min(this.hebel, hebelMax(id)); if (this.reiter === 'garage') this.reiter = 'handel';
+    const klasse = AKTIEN.find(a => a.id === id).klasse; markiere(this.liste, id); markiere(this.klassen, klasse);
+    for (const g of this.liste.children) g.classList.toggle('gs-offen', g.dataset.klasse === klasse);
+    this.baueTafel(); this.frisch(); this.male(); }
   start() {
     this.waehle(this.aktie);
     const z = this.zeit;
     const stuecke = () => [...AKTIEN.map(a => {
       const k = kurs(a.id, z, this.saat), w = k / this.damals(a.id, 3600000) - 1;
       return el('span', {}, `${a.kuerzel} ${kursText(k)} `, el('em', { klasse: w < 0 ? 'gs-runter' : 'gs-rauf' }, `${w < 0 ? '▼' : '▲'} ${prozent(w)}`));
-    }), ...nachrichten(z, this.saat, 4).map(n => el('span', { klasse: 'gs-bandtext' }, n.text))];
+    }), ...nachrichten(z, this.saat, 4).map(n => el('span', { klasse: `gs-bandtext ${GROSS.has(n.art) ? 'gs-bandgross' : ''}` }, GROSS.has(n.art) ? `EXTRABLATT: ${n.text}` : n.text))];
     this.bandInhalt.replaceChildren(...stuecke(), ...stuecke());
   }
   takt(imp) {
@@ -309,9 +336,11 @@ class Boerse {
     this.sekunde = s;
     if (s % 60 === 0) this.start();
     this.frisch(); this.male();
+    // Erst nach dem Zeichnen merken: Bei einer Pleite ist die Position in der nächsten Sekunde weg
+    this.hielt = new Set(AKTIEN.filter(a => this.position(a.id) || imp.finanzen?.anteil?.(a.id)).map(a => a.id));
   }
   funken() {
-    for (const e of this.liste.children) {
+    for (const e of this.knoepfe) {
       const w = Array.from({ length: 41 }, (_, i) => this.damals(e.dataset.id, (40 - i) * 90000)), t = Math.min(...w), h = Math.max(...w);
       e.querySelector('path').setAttribute('d', w.map((k, i) => `${i ? 'L' : 'M'}${i * 2.5} ${(28 - (k - t) / (h - t || 1) * 26).toFixed(1)}`).join(''));
     }
@@ -319,20 +348,37 @@ class Boerse {
   frisch() {
     const z = this.zeit;
     if (Math.floor(z / 15000) !== this.funkenZeit) { this.funkenZeit = Math.floor(z / 15000); this.funken(); }
-    const m = nachrichten(z, this.saat, 1)[0];
+    const neueste = nachrichten(z, this.saat, 12), m = neueste.find(n => GROSS.has(n.art) && z - n.zeit < 300000) ?? neueste[0];
+    this.eilig.classList.toggle('gs-eilmeldung', GROSS.has(m?.art));
+    for (const n of neueste) if (GROSS.has(n.art) && !this.gesehen.has(n.aktie + n.zeit)) { this.gesehen.add(n.aktie + n.zeit); if (z - n.zeit < 60000) this.extrablatt(n); }
     setzeText(this.eilig, m ? `${uhrzeit(m.zeit)}  ${m.text}` : 'Keine Meldungen.');
-    for (const e of this.liste.children) {
+    for (const e of this.knoepfe) {
       const k = kurs(e.dataset.id, z, this.saat), w = k / this.damals(e.dataset.id, 3600000) - 1;
-      setzeText(e.children[2], kursText(k)); setzeText(e.children[3], prozent(w));
+      setzeText(e.children[1], this.firma(e.dataset.id)); setzeText(e.children[2], kursText(k)); setzeText(e.children[3], prozent(w));
       e.children[3].className = `gs-w ${w < 0 ? 'gs-runter' : 'gs-rauf'}`;
       e.classList.toggle('gs-besitzt', !!this.position(e.dataset.id));
     }
     const a = AKTIEN.find(x => x.id === this.aktie), k = kurs(a.id, z, this.saat), w = k / this.damals(a.id, 3600000) - 1;
-    setzeText(this.titel, a.name);
-    setzeText(this.unter, `${a.kuerzel} · ${a.branche} · Risiko ${a.risiko} von 5`);
+    const neu = pleiteSeit(a.id, z - 3600000, z, this.saat);
+    setzeText(this.titel, this.firma());
+    setzeText(this.unter, `${a.kuerzel} · ${a.branche} · ${klasseVon(a.id).wort}`);
     setzeText(this.preis, `${kursText(k)} $`);
-    setzeText(this.wandel, `${prozent(w)} in 1 h`); this.wandel.className = w < 0 ? 'gs-runter' : 'gs-rauf';
+    setzeText(this.wandel, `${prozent(w)} ${neu ? `seit ${uhrzeit(neu)}, neu` : 'in 1 h'}`); this.wandel.className = w < 0 ? 'gs-runter' : 'gs-rauf';
     this.frischePult?.(k);
+  }
+  // Pleite und Höhenflug kommen als Sonderausgabe der Zeitung
+  extrablatt(n) {
+    this.blatt?.remove(); clearTimeout(this.blattUhr);
+    const pleite = n.art === 'pleite', a = AKTIEN.find(x => x.id === n.aktie), weg = () => { clearTimeout(this.blattUhr); this.blatt?.remove(); this.blatt = null; };
+    const hatte = this.hielt?.has(n.aktie);
+    this.blatt = el('article', { klasse: `gs-extrablatt ${pleite ? '' : 'gs-jubel'}`, role: 'alert' },
+      el('p', { klasse: 'gs-extrakopf' }, 'Extrablatt'), el('small', {}, `${uhrzeit(n.zeit)} · ${a.branche} · 25 Centavos`), el('h2', {}, n.text),
+      bild(pleite ? '<svg viewBox="0 0 200 60"><path d="M4 12l22 8 18-7 22 14 20-3 24 20 20 2 24 10h42" fill="none" stroke="#a3281c" stroke-width="5" stroke-linejoin="round"/><path d="M4 57h192" stroke="#33200f" stroke-width="2"/></svg>'
+        : '<svg viewBox="0 0 200 60"><path d="M4 52l26-3 22 2 24-6 20 2 24-9 20-4 20-24 34-8" fill="none" stroke="#2f7a3e" stroke-width="5" stroke-linejoin="round"/><path d="M4 57h192" stroke="#33200f" stroke-width="2"/></svg>', 'gs-extrabild'),
+      el('p', {}, pleite ? `Die Aktien sind nichts mehr wert. ${hatte ? 'Auch deine.' : 'Du hattest keine.'} Eine Nachfolgerin geht billig an die Börse.` : `Das ${zahl(n.faktor)}-Fache in ${n.minuten} Minuten. ${hatte ? 'Und du hast welche.' : 'Leider ohne dich.'}`),
+      el('div', { klasse: 'gs-extrataten' }, knopf('Zum Chart', () => { weg(); this.waehle(n.aktie); }), knopf('Weglegen', weg)));
+    this.roehre.append(this.blatt);
+    this.blattUhr = setTimeout(weg, 14000);
   }
   baueTafel() {
     markiere(this.reiterleiste, this.reiter);
@@ -346,7 +392,7 @@ class Boerse {
     const schnell = el('div', { klasse: 'gs-schnell' }, [[0.1, '10 %'], [0.25, '25 %'], [0.5, '50 %'], [1, 'Alles']].map(([t, n]) => knopf(n, () => { feld.value = String(Math.floor(bank() * t)); this.frisch(); }, 'gs-klein')));
     const hebel = tafel('gs-hebel', Object.keys(HEBEL).map(h => [h, h === '1' ? 'ohne' : `${h}x`]), h => { this.hebel = Number(h); markiere(hebel, h); this.frisch(); });
     markiere(hebel, this.hebel);
-    const warnung = el('p', { klasse: 'gs-klein-text' });
+    const warnung = el('p', { klasse: 'gs-klein-text' }), hinweis = { riese: `Zahlt ${prozent(KLASSEN.riese.dividende * TAG / 3600, 2).slice(1)} Dividende je Spieltag. Reich wird man hier nicht.`, solide: 'Hebel bis 5x.', wechselhaft: 'Kann sich verdoppeln oder pleitegehen. Hebel bis 2x.', zock: 'Geht oft pleite, dann ist alles weg. Kein Hebel.' };
     const kaufen = knopf('Kaufen', () => { if (this.r.befehl('aktieKaufen', { id: this.aktie, betrag: Math.floor(Number(feld.value)), hebel: this.hebel }).ok) this.nachHandel(); }, 'gs-kauf');
     const lage = el('div', { klasse: 'gs-lage' });
     const verkauf = el('div', { klasse: 'gs-schnell' }, [[0.25, '25 %'], [0.5, '50 %'], [1, 'Alles']].map(([t, n]) => knopf(n, () => { if (this.r.befehl('aktieVerkaufen', { id: this.aktie, anteil: t }).ok) this.nachHandel(); }, 'gs-klein gs-verkauf', { 'aria-label': `${n} verkaufen` })));
@@ -354,10 +400,10 @@ class Boerse {
       const b = Math.floor(Number(feld.value)), p = this.position(), mindestens = Math.max(10, HEBEL[this.hebel]);
       // Nachkaufen geht nur mit demselben Hebel
       if (p && this.hebel !== p.hebel) { this.hebel = p.hebel; markiere(hebel, p.hebel); }
-      for (const h of hebel.children) h.disabled = !!p && Number(h.dataset.id) !== p.hebel;
+      for (const h of hebel.children) h.disabled = Number(h.dataset.id) > hebelMax(this.aktie) || !!p && Number(h.dataset.id) !== p.hebel;
       kaufen.disabled = !(b >= mindestens) || b > bank();
       setzeText(kaufen, b > bank() ? 'So viel liegt nicht auf der Bank' : b >= mindestens ? `Für ${geld(b)} kaufen` : `Mindestens ${geld(mindestens)}`);
-      setzeText(warnung, this.hebel === 1 ? `Gebühr ${prozent(spanne(this.aktie), 2).slice(1)} je Kauf und Verkauf.`
+      setzeText(warnung, this.hebel === 1 ? `Gebühr ${prozent(spanne(this.aktie), 2).slice(1)} je Kauf und Verkauf. ${hinweis[AKTIEN.find(a => a.id === this.aktie).klasse]}`
         : `Bewegt sich ${this.hebel}-mal so stark, kostet ${prozent((this.hebel - 1) * HEBELZINS).slice(1)} vom Einsatz je Spieltag. Fällt der Kurs auf etwa ${kursText(k * (1 - 0.9 / this.hebel))} $, wird verkauft und fast alles ist weg.`);
       warnung.classList.toggle('gs-warnt', this.hebel > 1);
       verkauf.hidden = !p;
@@ -396,29 +442,88 @@ class Boerse {
     if (!f()) return [el('h3', {}, 'Beteiligung'), el('p', { klasse: 'gs-klein-text' }, 'Der Notar hat heute geschlossen.')];
     const meiner = el('b'), balken = el('div', { klasse: 'gs-anteilbalken' }, el('i'), el('u', { stil: { left: '10%' } }), el('u', { stil: { left: '51%' } }));
     const marken = el('div', { klasse: 'gs-marken', 'aria-hidden': 'true' }, el('span', { stil: { left: '10%' } }, '10 %'), el('span', { stil: { left: '51%' } }, '51 %'));
-    const daten = el('dl'), text = el('p', { klasse: 'gs-klein-text' }), kaufen = el('div', { klasse: 'gs-anteilkauf' }), rest = el('div', { klasse: 'gs-anteilrest' });
+    const daten = el('dl'), text = el('p', { klasse: 'gs-klein-text' }), kaufen = el('div', { klasse: 'gs-anteilkauf' }), rest = el('div', { klasse: 'gs-anteilrest' }), grenze = el('p', { klasse: 'gs-klein-text' });
+    const preis = el('b', { klasse: 'gs-firmenpreis' }), urteil = el('p', { klasse: 'gs-urteil' }), bild3 = bild('<svg viewBox="0 0 200 54" preserveAspectRatio="none"><path class="gs-mittel" vector-effect="non-scaling-stroke"/><path class="gs-verlaufslinie" vector-effect="non-scaling-stroke"/></svg>', 'gs-preisbild'), spannweite = el('p', { klasse: 'gs-spannweite' }, el('span'), el('span'));
     const handle = (typ, d) => { if (this.r.befehl(typ, { id: this.aktie, ...d }).ok) { this.r.kontoZeigen(); this.frisch(); } };
+    // Preis der ganzen Firma in den letzten 3 Tagen, nach einer Pleite nur der Nachfolgerin
+    let verlauf = null;
+    const rueckblick = wert => {
+      const z = this.zeit, viertel = Math.floor(z / 900000), jetzt = marktwert(this.aktie, z, this.saat), je = wert / jetzt;
+      if (verlauf?.viertel !== viertel) {
+        const von = pleiteSeit(this.aktie, z - 3 * 86400000, z, this.saat) ?? z - 3 * 86400000;
+        verlauf = { viertel, neu: z - von < 3 * 86400000 - 1000 ? von : null, w: Array.from({ length: 72 }, (_, i) => marktwert(this.aktie, von + (z - von) * i / 72, this.saat)) };
+      }
+      const w = [...verlauf.w, jetzt], t = Math.min(...w), h = Math.max(...w), mittel = w.reduce((a, b) => a + b, 0) / w.length, y = k => (50 - (k - t) / (h - t || 1) * 46).toFixed(1), ab = jetzt / mittel - 1;
+      bild3.querySelector('.gs-verlaufslinie').setAttribute('d', w.map((k, i) => `${i ? 'L' : 'M'}${(i * 200 / 72).toFixed(1)} ${y(k)}`).join(''));
+      bild3.querySelector('.gs-mittel').setAttribute('d', `M0 ${y(mittel)}H200`);
+      setzeText(preis, geldKurz(wert));
+      const seit = verlauf.neu ? `im Mittel seit dem Börsengang (${new Date(verlauf.neu).toLocaleDateString('de-DE', { weekday: 'short' })} ${uhrzeit(verlauf.neu)})` : 'im Mittel der letzten 3 Tage';
+      setzeText(urteil, Math.abs(ab) < 0.02 ? `So teuer wie ${seit}.` : `${prozent(Math.abs(ab), 0).slice(1)} ${ab < 0 ? 'billiger' : 'teurer'} als ${seit}.`);
+      urteil.className = `gs-urteil ${Math.abs(ab) < 0.02 ? '' : ab < 0 ? 'gs-rauf' : 'gs-runter'}`;
+      setzeText(spannweite.children[0], `tief ${geldKurz(t * je)}`); setzeText(spannweite.children[1], `hoch ${geldKurz(h * je)}`);
+    };
     this.frischePult = () => {
-      const x = f(), bank = this.imp.konto?.bank ?? 0;
+      const x = f(), bank = this.imp.konto?.bank ?? 0, heute = x.heute ?? 5;
+      rueckblick(x.wert);
       setzeText(meiner, `${x.anteil} % gehören dir`);
       balken.firstChild.style.width = `${x.anteil}%`;
-      daten.replaceChildren(el('dt', {}, 'Firmenwert'), el('dd', {}, geld(x.wert)), el('dt', {}, 'Noch zu haben'), el('dd', {}, `${x.frei} %`), el('dt', {}, 'Ausschüttung'), el('dd', {}, x.anteil >= 10 ? `etwa ${geld(x.erwartetAmTag)} am Tag` : 'ab 10 %'));
-      setzeText(text, `${x.anteil >= 51 ? 'Die Firma gehört dir' : 'Ab 51 % gehört dir die Firma'}: ${x.bonusText}.`);
-      const angebote = [1, 5, 10, Math.max(0, 51 - x.anteil)].filter((m, i, l) => m >= 1 && m <= x.frei && l.indexOf(m) === i).sort((a, b) => a - b);
+      daten.replaceChildren(el('dt', {}, 'Noch zu haben'), el('dd', {}, `${x.frei} %`), el('dt', {}, 'Ausschüttung'), el('dd', {}, x.zahltAus === false ? 'keine' : x.anteil >= 10 ? `etwa ${geld(x.erwartetAmTag)} am Tag` : 'ab 10 %'));
+      setzeText(text, `${x.anteil >= 51 ? 'Die Firma gehört dir' : 'Ab 51 % gehört dir die Firma'}: ${x.bonusText}. Geht sie pleite, sind alle Anteile weg.`);
+      setzeText(grenze, heute ? `Heute noch höchstens ${heute} %. Je mehr vergeben ist, desto teurer.` : 'Für heute ausverkauft. Morgen gibt es wieder bis zu 5 %.');
+      const angebote = [...new Set([1, 2, heute])].filter(m => m >= 1 && m <= heute).sort((a, b) => a - b);
       const preise = angebote.map(m => [m, Bankregeln.uebernahmepreis?.(x.wert, 100 - x.frei, m)]);
-      const zeile = preise.map(([m, pr]) => `${m}:${pr > bank}`).join() + x.teilhaber.map(t => t.name + t.anteil).join() + x.anteil;
-      if (zeile !== this.anteilZeile || !kaufen.children.length) {
+      const retten = x.anteil >= 51 && (x.wackelt || x.rettung);
+      const zeile = `${preise.map(([m, pr]) => `${m}:${pr > bank}`).join()}|${x.teilhaber.map(t => t.name + t.anteil).join()}|${x.anteil}|${heute}|${retten && (x.rettung ? 'da' : bank >= x.rettungsBedarf)}`;
+      if (zeile !== this.anteilZeile) {
         this.anteilZeile = zeile;
         kaufen.replaceChildren(...preise.map(([m, pr]) => el('button', { type: 'button', klasse: 'gs-knopf gs-klein', disabled: pr > bank, onclick: () => handle('anteilKaufen', { anteil: m }) }, el('b', {}, `+${m} %`), el('span'))));
+        const viel = t => Math.min(5, heute, t.anteil);
         rest.replaceChildren(...x.teilhaber.map(t => el('div', { klasse: 'gs-teilhaber' }, el('span', {}, `${BANDENNAMEN[t.name] ?? String(t.name).slice(0, 24)}: ${t.anteil} %`),
-          x.anteil >= 25 && t.anteil < x.anteil ? knopf(`${Math.min(10, t.anteil)} % abnehmen`, () => handle('anteilAbkaufen', { von: t.name, anteil: Math.min(10, t.anteil) }), 'gs-klein') : null)),
+          x.anteil >= 25 && t.anteil < x.anteil && viel(t) ? knopf(`${viel(t)} % abnehmen`, () => handle('anteilAbkaufen', { von: t.name, anteil: viel(t) }), 'gs-klein') : null)),
+          retten ? el('div', { klasse: 'gs-rettung' }, el('b', {}, 'Die Firma wackelt'), el('p', {}, x.rettung ? `Dein Rettungsgeld von ${geld(x.rettung.betrag)} liegt bis ${uhrzeit(x.rettung.bis)} bereit.` : 'Mit Rettungsgeld behältst du bei einer Pleite deine Anteile, mit 90 % Chance. Bleibt sie 2 Stunden stehen, kommt die Hälfte zurück.'),
+            x.rettung ? null : knopf(`Für ${geld(x.rettungsBedarf)} retten`, () => handle('firmaRetten', { betrag: f().rettungsBedarf }), 'gs-klein', { disabled: bank < x.rettungsBedarf })) : '',
           x.anteil ? knopf('Alle Anteile verkaufen', () => handle('anteilVerkaufen', { anteil: f().anteil }), 'gs-klein gs-verkauf') : '');
       }
-      preise.forEach(([, pr], i) => setzeText(kaufen.children[i].lastChild, geld(pr)));
+      preise.forEach(([, pr], i) => setzeText(kaufen.children[i].lastChild, geldKurz(pr)));
     };
     this.anteilZeile = null;
-    return [el('h3', {}, 'Beteiligung'), meiner, balken, marken, daten, text, kaufen, rest];
+    return [el('h3', {}, 'Die ganze Firma kostet'), preis, urteil, bild3, spannweite, meiner, balken, marken, daten, text, kaufen, grenze, rest];
   }
+  // Die Ecke für den schnellen Zufall: klein, wild, mit offenen Grenzen
+  pult_garage() {
+    const R = KRYPTO_REGELN, lage = id => kryptoLage(this.imp.krypto, id, this.zeit, this.saat);
+    const rest = el('p', { klasse: 'gs-klein-text' });
+    const topf = tafel('gs-topfwahl', [['bar', 'bar'], ['bank', 'vom Konto']], t => { this.muenztopf = t; markiere(topf, t); this.frisch(); });
+    const menge = tafel('gs-topfwahl', [[25, '25 $'], [100, '100 $'], [500, '500 $'], [1000, '1.000 $']], n => { this.kleingeld = Number(n); markiere(menge, n); this.frisch(); });
+    markiere(topf, this.muenztopf); markiere(menge, this.kleingeld);
+    const handle = (typ, d) => { if (this.r.befehl(typ, d).ok) { this.r.kontoZeigen(); this.frisch(); } };
+    const karten = KRYPTO.map(({ id, name, kuerzel }) => {
+      const kursfeld = el('b'), haelt = el('p'), linie = bild('<svg viewBox="0 0 200 40" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke"/></svg>', 'gs-muenzlinie');
+      const kaufen = knopf('', () => handle('kryptoKaufen', { id, betrag: this.einsatz(lage(id)), zahlart: this.muenztopf }), 'gs-klein gs-kauf');
+      const halb = knopf('Halb verkaufen', () => handle('kryptoVerkaufen', { id, anteil: 0.5 }), 'gs-klein gs-verkauf'), alles = knopf('Ganz verkaufen', () => handle('kryptoVerkaufen', { id, anteil: 1 }), 'gs-klein gs-verkauf');
+      const e = el('section', { klasse: 'gs-muenze' }, el('header', {}, el('span', {}, `${name} `, el('small', {}, kuerzel)), kursfeld), linie, haelt, el('div', { klasse: 'gs-muenztaten' }, kaufen, halb, alles));
+      const frisch = () => {
+        const l = lage(id), z = this.zeit, w = Array.from({ length: 61 }, (_, i) => { const t = z - (60 - i) * 20000; return kryptoKurs(id, t, this.saat) * kryptoTausch(id, t, z, this.saat); });
+        const t = Math.min(...w), h = Math.max(...w), v = l.kurs / w[45] - 1, betrag = this.einsatz(l), geldDa = (this.muenztopf === 'bar' ? this.imp.konto?.geld : this.imp.konto?.bank) ?? 0;
+        linie.querySelector('path').setAttribute('d', w.map((k, i) => `${i ? 'L' : 'M'}${(i * 200 / 60).toFixed(1)} ${(37 - (k - t) / (h - t || 1) * 34).toFixed(1)}`).join(''));
+        setzeText(kursfeld, `${prozent(v, 0)} in 5 min`); kursfeld.className = v < 0 ? 'gs-runter' : 'gs-rauf';
+        setzeText(haelt, l.stueck ? `Eingesetzt ${geld(l.bezahlt)}, Verkauf bringt jetzt ${geld(l.wert)}.` : `Höchstens ${geld(l.einsatzMax)} Einsatz.`);
+        setzeText(kaufen, l.einsatzMax < 5 ? 'Einsatz voll' : geldDa < betrag ? 'Zu wenig Geld' : `Für ${geld(betrag)} kaufen`);
+        kaufen.disabled = l.einsatzMax < 5 || geldDa < betrag;
+        halb.hidden = alles.hidden = !l.stueck;
+      };
+      return { e, frisch };
+    });
+    this.frischePult = () => {
+      const l = lage(KRYPTO[0].id);
+      for (const k of karten) k.frisch();
+      setzeText(rest, l.satt ? `Der Bastler hat kein Geld mehr. Ab jetzt nur noch Kleingeld, höchstens ${geld(R.klein)} je Münze.` : `Höchstens ${geld(R.einsatz)} je Münze. Mehr als ${geld(R.gewinn)} Gewinn gibt die Garage dir insgesamt nicht her, ${l.gewinn < 0 ? `bisher ${geld(-l.gewinn)} verloren` : `bisher ${geld(l.gewinn)}`}.`);
+    };
+    return [el('div', { klasse: 'gs-garagenschild' }, bild(GARAGE), el('div', {}, el('h3', {}, 'Computergeld'), el('p', { klasse: 'gs-klein-text' }, 'Ein Mann, drei Heimcomputer. Die Stadt lacht darüber.'))),
+      rest, el('div', { klasse: 'gs-hebelzeile' }, menge), ...karten.map(k => k.e), el('div', { klasse: 'gs-hebelzeile' }, el('span', {}, 'Bezahlen'), topf),
+      el('p', { klasse: 'gs-klein-text' }, `Aus 100 $ werden in 10 Minuten meist 25 bis 115 $, einmal von zwanzig rund 300 $ oder mehr. Gebühr ${zahl(R.gebuehr * 100)} % je Kauf und Verkauf, große Verkäufe drücken den Kurs.`)];
+  }
+  einsatz(l) { return Math.max(5, Math.min(this.kleingeld, l.einsatzMax)); }
   pult_meldungen() {
     const liste = el('ol', { klasse: 'gs-meldungen' });
     let kopf = null;
@@ -426,10 +531,10 @@ class Boerse {
       const m = nachrichten(this.zeit, this.saat, 8);
       if (m[0]?.zeit === kopf) return;
       kopf = m[0]?.zeit;
-      liste.replaceChildren(...m.map(n => el('li', {}, el('time', {}, uhrzeit(n.zeit)), el('button', { type: 'button', onclick: () => this.waehle(n.aktie) },
+      liste.replaceChildren(...m.map(n => el('li', {}, el('time', {}, uhrzeit(n.zeit)), el('button', { type: 'button', klasse: GROSS.has(n.art) ? 'gs-eilmeldung' : '', onclick: () => this.waehle(n.aktie) },
         el('b', {}, AKTIEN.find(a => a.id === n.aktie).kuerzel), ` ${n.text} `, n.wandel === null ? null : el('em', { klasse: n.wandel < 0 ? 'gs-runter' : 'gs-rauf' }, prozent(n.wandel))))));
     };
-    return [el('h3', {}, 'Fernschreiber'), liste, el('p', { klasse: 'gs-klein-text' }, 'Nicht jede Meldung ist richtig gedeutet. Die Zahl dahinter schon.')];
+    return [el('h3', {}, 'Fernschreiber'), liste, el('p', { klasse: 'gs-klein-text' }, 'Nicht jede Meldung ist richtig gedeutet, und Gerüchte wissen nie mehr als der Kurs. Die Zahl dahinter stimmt.')];
   }
   male() {
     const kiste = this.canvas.parentElement, B = kiste.clientWidth, H = kiste.clientHeight;
@@ -454,7 +559,8 @@ class Boerse {
     c.font = '12px "Courier New", ui-monospace, monospace'; c.textBaseline = 'middle';
     const roh = (hoch - tief) / Math.max(3, h / 48), zehner = 10 ** Math.floor(Math.log10(roh)), stufe = [1, 2, 5, 10].map(f => f * zehner).find(s => s >= roh);
     c.lineWidth = 1; c.textAlign = 'left';
-    for (let k = Math.ceil(tief / stufe) * stufe; k < hoch; k += stufe) {
+    for (let i = Math.max(0, Math.ceil(tief / stufe)); i * stufe < hoch; i++) {
+      const k = i * stufe;
       c.strokeStyle = 'rgba(255,185,61,.13)'; c.beginPath(); c.moveTo(0, Math.round(Y(k)) + 0.5); c.lineTo(b, Math.round(Y(k)) + 0.5); c.stroke();
       if (Math.abs(Y(k) - Y(jetzt)) > 14) { c.fillStyle = MATT; c.fillText(kursText(k), b + 6, Y(k)); }
     }
@@ -475,10 +581,14 @@ class Boerse {
       // Steigende Kerzen sind hohl, damit die Richtung nicht nur an der Farbe hängt
       if (rauf && g > 4 && kb > 3) { c.fillStyle = '#0c1a12'; c.fillRect(x - kb / 2 + 1, o + 1, kb - 2, g - 2); }
     });
-    const erste = ks[0].zeit;
-    for (const n of nachrichten(z, this.saat, 60, z - erste).filter(n => n.aktie === this.aktie && n.wandel !== null)) {
+    const erste = ks[0].zeit, schilder = [];
+    for (const n of nachrichten(z, this.saat, 60, z - erste, this.aktie).filter(n => n.wandel !== null)) {
       const i = Math.floor((n.zeit - erste) / this.breite); if (!ks[i]) continue;
       const x = X(i), y = Math.max(8, Y(ks[i].hoch) - 13);
+      if (GROSS.has(n.art)) {
+        const pleite = n.art === 'pleite', wort = pleite ? 'PLEITE' : 'HÖHENFLUG', breit = c.measureText(wort).width + 10, l = Math.min(b - breit, Math.max(0, x - breit / 2));
+        c.fillStyle = pleite ? ROT : GRUEN; c.fillRect(Math.round(x) - 1, 0, 2, H - fuss); schilder.push([wort, l, breit, c.fillStyle]); continue;
+      }
       c.fillStyle = BERNSTEIN; c.beginPath(); c.moveTo(x, y + 9); c.lineTo(x - 5, y + 1); c.lineTo(x + 5, y + 1); c.fill();
     }
     const yJetzt = Math.min(h - 8, Math.max(8, Y(jetzt)));
@@ -494,6 +604,7 @@ class Boerse {
       c.fillStyle = '#8fd3ff'; c.fillText('Einstand', 6, Math.min(h - 16, Math.max(20, Y(p.einstand))) - 9);
     }
     linie(jetzt, BERNSTEIN, kursText(jetzt), [2, 3]);
+    for (const [wort, l, breit, farbe] of schilder) { c.fillStyle = farbe; c.fillRect(l, 2, breit, 18); c.fillStyle = '#0c1408'; c.textAlign = 'left'; c.fillText(wort, l + 5, 12); }
     let k = ks.at(-1);
     if (this.zeiger) {
       const i = Math.min(anzahl - 1, Math.max(0, Math.floor((this.zeiger.x - (b - anzahl * schritt)) / schritt))), y = Math.min(h, Math.max(0, this.zeiger.y));
@@ -517,7 +628,7 @@ class Boerse {
     const weiter = () => { if (this.warm === this.aktie && kerzenVorrat(this.aktie, this.zeit, platz, 900000, this.saat) < platz) this.waermen = setTimeout(weiter, 30); };
     clearTimeout(this.waermen); this.waermen = setTimeout(weiter, 200);
   }
-  schluss() { this.groesse.disconnect(); clearTimeout(this.rest); clearTimeout(this.waermen); }
+  schluss() { this.groesse.disconnect(); clearTimeout(this.blattUhr); clearTimeout(this.rest); clearTimeout(this.waermen); }
 }
 
 // ---------- Kasino ----------
@@ -907,8 +1018,8 @@ class Bank {
       el('div', { klasse: 'gs-schnell' }, [...new Set(stufen.filter(s => s >= 1 && s < hoechstens)), hoechstens].filter(s => s >= 1).slice(-4).map(s => knopf(s === hoechstens ? 'Alles' : geld(s), () => { feld.value = String(s); }, 'gs-klein'))));
   }
   blatt_konto(k, f) {
-    const frei = Math.max(0, (Bankregeln.FREI_EINZAHLEN ?? 500) - (f.eingezahlt ?? 0)), ab = f.abhebbar ?? Math.floor(k.bank), gesperrt = f.gesperrt ?? 0;
-    const ein = Math.max(0, Math.min(Math.floor(k.geld), (Bankregeln.HOECHSTENS_EINZAHLEN ?? Infinity) - (f.eingezahlt ?? 0)));
+    const frei = Math.max(0, (f.freiEinzahlen ?? 500) - (f.eingezahlt ?? 0)), ab = f.abhebbar ?? Math.floor(k.bank), gesperrt = f.gesperrt ?? 0;
+    const ein = Math.max(0, Math.min(Math.floor(k.geld), (f.hoechstensEinzahlen ?? Infinity) - (f.eingezahlt ?? 0)));
     return [el('h2', {}, 'Kontobuch'), el('dl', { klasse: 'gs-bon' }, el('dt', {}, 'Auf dem Konto'), el('dd', {}, geld(Math.floor(k.bank))), el('dt', {}, 'Bargeld dabei'), el('dd', {}, geld(Math.floor(k.geld)))),
       el('h3', {}, 'Abheben'), this.zahlfeld('ab', ab, [50, 200, 1000], b => this.tu('abheben', { betrag: b }), 'Abheben'), gesperrt > 0 ? el('p', { klasse: 'gs-fein' }, `${geld(Math.min(gesperrt, k.bank))} sind geliehen und ohne Sicherheit. Ausgeben geht, abheben nicht.`) : null,
       el('h3', {}, 'Einzahlen'), this.zahlfeld('ein', ein, [frei || 500, 100, 1000].sort((a, b) => a - b), b => this.tu('einzahlen', { betrag: b }), 'Einzahlen'),

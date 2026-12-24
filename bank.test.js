@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AKTIEN, kurs } from './boerse.js';
-import { FIRMEN, Finanzen, bonitaet, kreditEntscheid, kreditrahmen, tagesrate, uebernahmepreis, wuerfel } from './bank.js';
+import { AKTIEN, firmenname, grundkurs, marktwert, pleiteSeit, teilung } from './boerse.js';
+import { FIRMEN, Finanzen, firmenwert, bonitaet, kreditEntscheid, kreditrahmen, tagesrate, uebernahmepreis, wuerfel } from './bank.js';
 
 function welt({ name = 'Anna', saat = 's', bank = 1000, geld = 0, stand = null } = {}) {
   const w = {
@@ -26,13 +26,12 @@ function leihen(w, betrag, tage = 10) {
   return r.ok ? w.finanzen.befehl('kreditAnnehmen', { id: r.angebot.id }) : r;
 }
 
-test('Firmen und Aktien passen zusammen', () => {
+test('Firmen und Aktien passen zusammen, Größe nach Klasse', () => {
   assert.deepEqual(Object.keys(FIRMEN).sort(), AKTIEN.map(a => a.id).sort());
-  const boni = welt().finanzen.boni();
-  for (const [id, f] of Object.entries(FIRMEN)) {
-    for (const b of Object.keys(f.boni)) assert.ok(b in boni);
-    const wert = f.stuecke * kurs(id, 1.7e12, 's');
-    assert.ok(wert > 3000 && wert < 600000, `${id}: ${wert}`);
+  const groesse = { riese: [50e6, 100e6], solide: [2e6, 8.5e6], wechselhaft: [3e5, 1.5e6], zock: [4e4, 2e5] };
+  for (const a of AKTIEN) {
+    const w = FIRMEN[a.id].stuecke * grundkurs(a.id), [von, bis] = groesse[a.klasse];
+    assert.ok(w >= von && w <= bis, `${a.id}: ${w}`);
   }
 });
 
@@ -133,29 +132,106 @@ test('Einzahlen: bis 500 $ unauffällig, darüber Fahndung, mit Obergrenze', () 
   assert.equal(w.finanzen.befehl('einzahlen', { betrag: 4000 }).ok, false);
 });
 
-test('Anteile: Preis steigt mit der Knappheit, Hin und Her kostet, Mehrheit bringt Bonus', () => {
+// Kauft über mehrere Tage, ohne dass die Uhr am Markt weiterläuft
+function aufkaufen(w, id, anteil) {
+  for (let rest = anteil; rest > 0; rest -= 5) { w.finanzen.gekauft = {}; assert.ok(w.finanzen.befehl('anteilKaufen', { id, anteil: Math.min(5, rest) }).ok); }
+}
+const TAGMS = 86400000;
+function naechstePleite(id, saat, ab) {
+  let t = ab; while (!pleiteSeit(id, t, t + 3600000, saat)) t += 3600000;
+  return pleiteSeit(id, t, t + 3600000, saat);
+}
+
+test('Anteile: Preis steigt mit der Knappheit, höchstens 5 % am Tag, Hin und Her kostet, Mehrheit bringt Bonus', () => {
   assert.ok(uebernahmepreis(1000, 60, 10) > uebernahmepreis(1000, 0, 10));
-  const w = welt({ bank: 1e6 }), f = w.finanzen;
-  assert.ok(f.befehl('anteilKaufen', { id: 'reederei', anteil: 51 }).ok);
+  assert.ok(Math.abs(uebernahmepreis(1e6, 51, 1) / 1e4 - 1.5) < 0.01);
+  const w = welt({ bank: 1e8 }), f = w.finanzen;
+  assert.ok(f.befehl('anteilKaufen', { id: 'reederei', anteil: 4 }).ok);
+  assert.equal(f.befehl('anteilKaufen', { id: 'reederei', anteil: 2 }).ok, false);
+  assert.ok(f.befehl('anteilKaufen', { id: 'brauerei', anteil: 5 }).ok);
+  assert.equal(new Finanzen(w, f.stand()).heuteNoch('reederei'), 1);
+  aufkaufen(w, 'reederei', 47);
   assert.equal(f.boni().boot, 0.75);
   const vor = w.konto.bank;
-  w.tag();
+  f.neuerTag();
   assert.ok(w.konto.bank > vor);
-  assert.equal(f.befehl('anteilKaufen', { id: 'reederei', anteil: 50 }).ok, false);
   assert.ok(f.befehl('anteilVerkaufen', { id: 'reederei', anteil: 51 }).ok);
-  assert.ok(w.konto.bank < 1e6);
   assert.equal(f.boni().boot, 1);
 });
 
+test('Preis folgt dem Markt, Splits ändern den Firmenwert nicht', () => {
+  let splits = 0;
+  for (let i = 0; i < 4000 && splits < 5; i++) {
+    const t = 1.7e12 + i * 7200000;
+    if (teilung('mine', t, t + 7200000, 'm') === 1 || pleiteSeit('mine', t, t + 7200000, 'm')) continue;
+    let s = t; while (teilung('mine', s, s + 1000, 'm') === 1) s += 1000;
+    splits++;
+    assert.ok(Math.abs(firmenwert('mine', s + 1000, 'm') / firmenwert('mine', s, 'm') - 1) < 0.2);
+  }
+  assert.ok(splits > 0);
+  assert.ok(new Set(Array.from({ length: 9 }, (_, i) => Math.round(firmenwert('zeitung', 1.7e12 + i * TAGMS, 'm')))).size > 5);
+});
+
+test('Bank besitzen: bessere Kredite, mehr einzahlen', () => {
+  const w = welt({ bank: 2e8, geld: 9000 }), f = w.finanzen;
+  assert.ok(kreditrahmen({ ...reich, bankier: true }) > kreditrahmen(reich) * 1.3);
+  aufkaufen(w, 'bank', 51);
+  assert.equal(f.boni().bank, 1.5);
+  assert.ok(f.befehl('einzahlen', { betrag: 2000 }).ok);
+  assert.equal(w.konto.fahndung, 0);
+});
+
+test('Pleite: Anteile und Bonus weg, auch nach dem Laden; fremde alte Anteile zählen nicht mehr', () => {
+  const pleite = naechstePleite('zeitung', 'p', 1.7e12), w = welt({ saat: 'p', bank: 1e8 }), f = w.finanzen;
+  w.zeit = pleite - 60000;
+  aufkaufen(w, 'zeitung', 51);
+  f.gebietRein('anteile:Ben', { t: w.zeit, a: { zeitung: [30, w.zeit] } });
+  const spaet = welt({ saat: 'p', stand: f.stand() });
+  assert.equal(f.frei('zeitung'), 19);
+  for (const x of [w, spaet]) {
+    x.zeit = pleite + 5000;
+    x.finanzen.tick(3);
+    assert.equal(x.finanzen.anteil('zeitung'), 0);
+    assert.equal(x.finanzen.boni().ansehen, 0);
+    assert.ok(x.texte.some(t => t.includes('wertlos') && t.includes(firmenname('zeitung', pleite - 1000, 'p'))));
+  }
+  assert.equal(f.frei('zeitung'), 100);
+  assert.notEqual(firmenname('zeitung', pleite - 1000, 'p'), firmenname('zeitung', pleite, 'p'));
+});
+
+test('Firma retten: nur in Not, nur mit Mehrheit, wirkt meistens, sonst kommt die Hälfte zurück', () => {
+  let geklappt = 0, faelle = 0, abgelehnt = 0;
+  for (let i = 0; i < 60; i++) {
+    const saat = `r${i}`, pleite = naechstePleite('funk', saat, 1.7e12), w = welt({ saat, bank: 1e8 }), f = w.finanzen;
+    w.zeit = pleite - 5000;
+    aufkaufen(w, 'funk', 50);
+    assert.equal(f.befehl('firmaRetten', { id: 'funk', betrag: 1e6 }).ok, false);
+    aufkaufen(w, 'funk', 1);
+    const bank = w.konto.bank;
+    if (!f.befehl('firmaRetten', { id: 'funk', betrag: 1e6 }).ok) { abgelehnt++; continue; }
+    assert.equal(bank - w.konto.bank, f.rettungsBedarf('funk'));
+    faelle++;
+    w.zeit = pleite + 1000; f.tick(3);
+    if (f.anteil('funk') === 51) geklappt++;
+    assert.deepEqual(f.rettungen, {});
+  }
+  assert.ok(faelle > 30 && geklappt / faelle > 0.75 && geklappt < faelle, `${geklappt} von ${faelle}, abgelehnt ${abgelehnt}`);
+  const w = welt({ bank: 0 });
+  w.finanzen.beteiligungen = { bank: { anteil: 60, bezahlt: 1, seit: w.zeit, stand: w.zeit } };
+  w.finanzen.rettungen = { bank: { betrag: 1000, bis: w.zeit + 1000 } };
+  w.zeit += 2000; w.finanzen.tick(3);
+  assert.equal(w.konto.bank, 500);
+});
+
 test('Zwei Spieler: Anteile bleiben zusammen bei 100 %, feindliche Übernahme zahlt den anderen aus', () => {
-  const a = welt({ name: 'Anna', bank: 1e6 }), b = welt({ name: 'Ben', bank: 1e6 });
+  const a = welt({ name: 'Anna', bank: 1e8 }), b = welt({ name: 'Ben', bank: 1e8 });
   const post = () => { for (const [von, an] of [[a, b], [b, a]]) {
     for (const g of von.geteilt.splice(0)) assert.ok(an.finanzen.gebietRein(g.id, g.wert));
     for (const [n, d] of von.gerufen.splice(0)) assert.ok(an.finanzen.netzRein(n, d, 'x'));
   } };
-  a.finanzen.befehl('anteilKaufen', { id: 'brauerei', anteil: 60 });
+  aufkaufen(a, 'brauerei', 60);
   b.zeit += 500;
-  b.finanzen.befehl('anteilKaufen', { id: 'brauerei', anteil: 55 });
+  aufkaufen(b, 'brauerei', 55);
   post();
   for (let i = 0; i < 30; i++) { a.finanzen.tick(0.1); b.finanzen.tick(0.1); }
   post();
@@ -163,13 +239,14 @@ test('Zwei Spieler: Anteile bleiben zusammen bei 100 %, feindliche Übernahme za
   assert.equal(b.finanzen.anteil('brauerei'), 40);
   assert.equal(a.finanzen.frei('brauerei'), 0);
   const vorher = b.konto.bank;
-  a.zeit += 60000; b.zeit = a.zeit;
-  assert.ok(a.finanzen.befehl('anteilAbkaufen', { id: 'brauerei', von: 'Ben', anteil: 10 }).ok);
+  a.zeit += 60000; b.zeit = a.zeit; a.finanzen.gekauft = {};
+  assert.ok(a.finanzen.befehl('anteilAbkaufen', { id: 'brauerei', von: 'Ben', anteil: 5 }).ok);
   post(); post();
-  assert.equal(a.finanzen.anteil('brauerei'), 70);
-  assert.equal(b.finanzen.anteil('brauerei'), 30);
+  assert.equal(a.finanzen.anteil('brauerei'), 65);
+  assert.equal(b.finanzen.anteil('brauerei'), 35);
   assert.ok(b.konto.bank > vorher);
   // Ohne Antwort kommt das Geld zurück
+  a.finanzen.gekauft = {};
   const geld = a.konto.bank;
   a.finanzen.befehl('anteilAbkaufen', { id: 'brauerei', von: 'Ben', anteil: 5 });
   for (let i = 0; i < 210; i++) a.finanzen.tick(0.1);
@@ -210,15 +287,15 @@ test('Leihen und anlegen ist ein Risiko, keine Geldmaschine', () => {
 });
 
 test('Speichern und Laden', () => {
-  const w = welt({ bank: 1e5 });
+  const w = welt({ bank: 1e8 });
   leihen(w, 2000);
   w.finanzen.befehl('kredithai', { betrag: 200 });
-  w.finanzen.befehl('anteilKaufen', { id: 'zeitung', anteil: 12 });
+  w.finanzen.befehl('anteilKaufen', { id: 'bank', anteil: 5 });
   w.tag(2);
   const stand = JSON.parse(JSON.stringify(w.finanzen.stand())), neu = welt({ stand });
   assert.equal(neu.finanzen.schulden, w.finanzen.schulden);
   assert.equal(neu.finanzen.kredite.length, 2);
-  assert.equal(neu.finanzen.anteil('zeitung'), 12);
+  assert.equal(neu.finanzen.anteil('bank'), 5);
   assert.equal(new Set(neu.finanzen.kredite.map(k => k.id)).size, 2);
 });
 
@@ -227,7 +304,7 @@ test('Unsinn schadet nicht', () => {
     { id: 'reederei', anteil: -5 }, { id: 'reederei', anteil: 1e9 }, { id: 'constructor', anteil: 3 }, { id: 'k11', betrag: -1 }];
   const w = welt({ bank: 500, geld: 500 }), f = w.finanzen;
   f.befehl('kredithai', { betrag: 100 });
-  for (const typ of ['abheben', 'einzahlen', 'kreditAnfragen', 'kreditAnnehmen', 'kreditTilgen', 'kredithai', 'anteilKaufen', 'anteilVerkaufen', 'anteilAbkaufen']) for (const d of muell) {
+  for (const typ of ['abheben', 'einzahlen', 'kreditAnfragen', 'kreditAnnehmen', 'kreditTilgen', 'kredithai', 'anteilKaufen', 'anteilVerkaufen', 'anteilAbkaufen', 'firmaRetten']) for (const d of muell) {
     const r = f.befehl(typ, d);
     assert.equal(typeof r.text, 'string');
   }
@@ -249,7 +326,7 @@ test('Mit dem echten Imperium: Kredit, Anteile und Pfändung', async () => {
   const { Imperium } = await import('./imperium.js');
   const { KARTEN } = await import('./welt.js');
   const i = new Imperium({ name: 'Anna', saat: 'q', zufall: () => 0.5, jetzt: () => 1.7e12 }), hin = ort => Object.assign(i.ich, { x: KARTEN.stadt.orte[ort].x, y: KARTEN.stadt.orte[ort].y });
-  i.konto.bank = 20000;
+  i.konto.bank = 90000;
   hin('hafen' in KARTEN.stadt.orte ? 'hafen' : 'klub');
   assert.equal(i.befehl('kreditAnfragen', { betrag: 500, tage: 5 }).ok, false);
   hin('bank');
@@ -257,7 +334,7 @@ test('Mit dem echten Imperium: Kredit, Anteile und Pfändung', async () => {
   assert.ok(i.befehl('kreditAnnehmen', { id: angebot.id }).ok);
   assert.ok(i.moeglich('bank').some(m => m.befehl === 'kreditTilgen'));
   hin('boerse');
-  assert.ok(i.befehl('anteilKaufen', { id: 'zeitung', anteil: 10 }).ok);
+  assert.ok(i.befehl('anteilKaufen', { id: 'zeitung', anteil: 5 }).ok);
   const platz = KARTEN.stadt.bauplaetze.find(p => p.id !== 'b_flug').id;
   i.bauten.set(platz, { art: 'wohnhaus', stufe: 1, besitzer: 'ich', schaden: 0, fertigIn: 0 });
   i.konto.bank = 0;

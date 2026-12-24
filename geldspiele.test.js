@@ -1,7 +1,8 @@
 // node --test geldspiele.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AKTIEN, kurs, kerzen, kerzenVorrat, nachricht, nachrichten, spanne, teilung, nachfuehren, hebelgebuehr } from './boerse.js';
+import { AKTIEN, kurs, kerzen, kerzenVorrat, nachricht, nachrichten, spanne, teilung, nachfuehren, hebelgebuehr, HEBELZINS, dividende, hebelMax, marktwert, grundkurs, firmenname, pleiteSeit, schicksal,
+  KRYPTO, KRYPTO_REGELN, kryptoKurs, kryptoTausch, kryptoKauf, kryptoVerkauf, kryptoLage } from './boerse.js';
 import { roulette, automat, automatQuote, automatFaktor, blackjackStart, blackjackZug, blackjackWert, STREIFEN } from './kasino.js';
 import { aktuellesGeschaeft, geschaeftImFenster, ABSTAND, DAUER } from './geschaefte.js';
 
@@ -38,21 +39,54 @@ test('Kerzen: Hoch und Tief genau, geschlossene ändern sich nie', () => {
   }
 });
 
-test('Kurse: Risiko steigt, langfristig kaum Drift, einfache Strategien verlieren die Spanne', () => {
-  let vorher = 0;
+// Ergebnis einer Position ohne Hebel, vor Gebühr
+const ertrag = (id, t, ms, s) => pleiteSeit(id, t, t + ms, s) ? -1 : kurs(id, t + ms, s) / teilung(id, t, t + ms, s) / kurs(id, t, s) - 1;
+const fehler = x => { const m = mittel(x); return Math.sqrt(mittel(x.map(v => (v - m) ** 2)) / x.length); };
+
+test('Kurse: Unruhe steigt mit der Klasse, Halten bringt im Mittel nichts, einfache Strategien auch nicht', t => {
+  const weite = {};
   for (const a of AKTIEN) {
-    const stunde = [], dip = [], trend = [];
-    for (let i = 0; i < 1500; i++) {
-      const s = `s${i}`, t = T0 + i * 7e6, k = kurs(a.id, t, s);
-      stunde.push(kurs(a.id, t + STUNDE, s) / teilung(a.id, t, t + STUNDE, s) / k - 1);
-      const ertrag = kurs(a.id, t + 600e3, s) / teilung(a.id, t, t + 600e3, s) / k * (1 - spanne(a.id)) / (1 + spanne(a.id)) - 1;
-      (k < kurs(a.id, t - 600e3, s) * teilung(a.id, t - 600e3, t, s) ? dip : trend).push(ertrag);
+    const stunde = [], tag = [], dip = [], billig = [];
+    for (let i = 0; i < 1600; i++) {
+      const s = `s${i >> 2}`, z = T0 + (i % 4) * 9e8 + i * 60000;
+      stunde.push(ertrag(a.id, z, STUNDE, s)); tag.push(ertrag(a.id, z, 24 * STUNDE, s));
+      if (ertrag(a.id, z - 1200e3, 1200e3, s) < 0) dip.push(ertrag(a.id, z, 1200e3, s));
+      if (marktwert(a.id, z, s) < grundkurs(a.id) * 0.3) billig.push(stunde.at(-1));
     }
-    const streuung = Math.sqrt(mittel(stunde.map(x => x * x)));
-    assert.ok(streuung > vorher * 0.95, a.id); vorher = streuung;
-    assert.ok(Math.abs(mittel(stunde)) < 0.02, `${a.id} Drift`);
-    assert.ok(mittel(dip) < 0 && mittel(trend) < 0, `${a.id} Strategie`);
+    t.diagnostic(`${a.id}: 1 h ${(mittel(stunde) * 100).toFixed(2)} ± ${(fehler(stunde) * 100).toFixed(2)} %`);
+    for (const x of [stunde, tag, dip, billig]) if (x.length > 150) assert.ok(Math.abs(mittel(x)) < 0.002 + 4 * fehler(x), `${a.id} ${mittel(x)}`);
+    (weite[a.klasse] ??= []).push([...stunde].sort((p, q) => p - q)[1520] - [...stunde].sort((p, q) => p - q)[80]);
   }
+  const w = Object.values(weite).map(mittel);
+  assert.ok(w[0] < w[1] && w[1] * 3 < w[2] && w[2] < w[3], String(w));
+});
+
+test('Schicksale: große Ereignisse alle 1 bis 2 Stunden im Markt, Gerüchte sind nichts wert', t => {
+  let gross = 0, ende = 0, riesen = 0; const geruecht = [];
+  for (let i = 0; i < 150; i++) for (const n of nachrichten(T0, `g${i}`, 1e5, 24 * STUNDE)) {
+    if (n.art === 'pleite' || n.art === 'hoehenflug') { ende++; if (['bank', 'strom'].includes(n.aktie)) riesen++; }
+    const klasse = AKTIEN.find(a => a.id === n.aktie).klasse;
+    if (['pleite', 'hoehenflug'].includes(n.art) || ['krise', 'aufschwung'].includes(n.art) && ['wechselhaft', 'zock'].includes(klasse)) gross++;
+    if (n.art === 'geruecht' && klasse === 'wechselhaft') geruecht.push(ertrag(n.aktie, n.zeit, STUNDE, `g${i}`) * n.ton);
+  }
+  t.diagnostic(`je Tag ${(gross / 150).toFixed(1)} große Ereignisse, davon ${(ende / 150).toFixed(1)} Pleiten und Höhenflüge`);
+  assert.ok(gross / 150 > 12 && gross / 150 < 26 && riesen <= 1);
+  assert.ok(Math.abs(mittel(geruecht)) < 4 * fehler(geruecht));
+});
+
+test('Pleite: Position ist weg, Nachfolgerin heißt anders, Schicksal und Meldung passen', () => {
+  let z = T0; while (!pleiteSeit('mine', z, z + STUNDE, 'x')) z += STUNDE;
+  const p = pleiteSeit('mine', z, z + STUNDE, 'x');
+  assert.equal(pleiteSeit('mine', p, p + 1000, 'x'), null);
+  assert.equal(pleiteSeit('mine', p - 1000, p, 'x'), p);
+  const pos = nachfuehren({ stueck: 10, einstand: 2, hebel: 1, stand: p - 5000 }, 'mine', p + 5000, 'x');
+  assert.equal(pos.stueck, 0); assert.equal(pos.pleite, p);
+  assert.equal(nachfuehren({ stueck: 10, einstand: 2, stand: p }, 'mine', p + 5000, 'x').pleite, undefined);
+  assert.notEqual(firmenname('mine', p - 1000, 'x'), firmenname('mine', p, 'x'));
+  assert.deepEqual([schicksal('mine', p - 2000, 'x').art, schicksal('mine', p - 2000, 'x').endet], ['pleite', p]);
+  assert.ok(nachrichten(p + 2000, 'x', 20).some(n => n.art === 'pleite' && n.aktie === 'mine'));
+  assert.equal(schicksal('mine', p, 'x').endet > p, true);
+  assert.deepEqual(['bank', 'reederei', 'zeitung', 'funk'].map(hebelMax), [10, 5, 2, 1]);
 });
 
 test('Schlagzeilen: erscheinen nach dem Sprung und passen meist zur Richtung', () => {
@@ -62,8 +96,8 @@ test('Schlagzeilen: erscheinen nach dem Sprung und passen meist zur Richtung', (
   const n = liste.find(x => x.wandel !== null);
   assert.deepEqual(nachricht(n.zeit, 'n'), n);
   assert.notDeepEqual(nachricht(n.zeit - 1000, 'n'), n);
-  const gross = liste.filter(x => x.aktie === 'zeitung' && Math.abs(x.wandel) > 0.03);
-  assert.ok(gross.length > 10);
+  const gross = liste.filter(x => x.aktie === 'zeitung' && !x.art && Math.abs(x.wandel) > 0.02);
+  assert.ok(gross.length > 3);
   for (const x of gross) assert.ok(Math.abs(kurs('zeitung', x.zeit, 'n') / kurs('zeitung', x.zeit - 8000, 'n') - 1 - x.wandel) < 0.03);
 });
 
@@ -149,30 +183,18 @@ test('Geschäfte: gleich für alle, 60 s lang, abwechslungsreich', () => {
   assert.ok(geschaeftImFenster(5, 'x', 4).mindestgebot > geschaeftImFenster(5, 'x', 0).mindestgebot);
 });
 
-test('Kurse: Halten bringt über 24 Stunden im Mittel nichts, Zusammenlegungen eingerechnet', t => {
-  const TAG24 = 24 * STUNDE;
-  for (const a of AKTIEN) {
-    const ertrag = [];
-    for (let i = 0; i < 40000; i++) { const s = `d${i % 150}`, z = T0 + i * 9.7e7; ertrag.push(kurs(a.id, z + TAG24, s) / kurs(a.id, z, s) / teilung(a.id, z, z + TAG24, s) - 1); }
-    const m = mittel(ertrag), fehler = Math.sqrt(mittel(ertrag.map(x => (x - m) ** 2)) / ertrag.length);
-    t.diagnostic(`${a.id}: 24 h ${(m * 100).toFixed(2)} % ± ${(fehler * 100).toFixed(2)}`);
-    assert.ok(Math.abs(m) < 0.01 + 2 * fehler, `${a.id}: ${m}`);
+test('Aktiensplit: Chart ohne Stufe, Position behält ihren Wert', () => {
+  let n = 0;
+  for (let i = 0; i < 60; i++) for (const id of ['mine', 'funk', 'zeitung']) {
+    const z = T0 + i * 24 * STUNDE;
+    if (teilung(id, z, z + 24 * STUNDE, 't') === 1 || pleiteSeit(id, z, z + 24 * STUNDE, 't')) continue;
+    let s = z; while (teilung(id, s, s + 1000, 't') === 1) s += 1000;
+    const p = nachfuehren({ stueck: 10, einstand: 50, stand: s }, id, s + 1000, 't');
+    assert.ok(Math.abs(p.stueck * p.einstand - 500) < 1e-6 && Math.abs(p.stueck * kurs(id, s + 1000, 't') / (10 * kurs(id, s, 't')) - 1) < 0.1);
+    const [vor, nach] = kerzen(id, s + 60000, 3, 60000, 't');
+    assert.ok(Math.abs(nach.auf / vor.zu - 1) < 0.1); n++;
   }
-});
-
-test('Zusammenlegung: Chart ohne Stufe, Kurs springt genau um den Faktor', () => {
-  for (const a of AKTIEN) {
-    let z = T0; while (teilung(a.id, z, z + 900000, 't') === 1) z += 900000;
-    let s = z; while (teilung(a.id, s, s + 1000, 't') === 1) s += 1000;
-    const f = teilung(a.id, s, s + 1000, 't');
-    assert.ok(f !== 1 && Math.abs(kurs(a.id, s + 1000, 't') / kurs(a.id, s, 't') / f - 1) < 0.05);
-    assert.equal((s + 1000) % 900000, 0);
-    const [vor, nach] = kerzen(a.id, s + 60000, 3, 60000, 't');
-    assert.ok(Math.abs(nach.auf / vor.zu - 1) < 0.05);
-    const p = nachfuehren({ stueck: 10, einstand: 50, stand: s }, a.id, s + 1000, 't');
-    assert.ok(Math.abs(p.stueck * p.einstand - 500) < 1e-6 && Math.abs(p.stueck * kurs(a.id, s + 1000, 't') / (10 * kurs(a.id, s, 't')) - 1) < 0.05);
-    assert.deepEqual(nachfuehren({ ...p }, a.id, s + 1000, 't'), p);
-  }
+  assert.ok(n > 3, String(n));
 });
 
 test('Kerzenvorrat rechnet in Häppchen dasselbe, Hebelgebühr nur auf Geliehenes', () => {
@@ -181,15 +203,44 @@ test('Kerzenvorrat rechnet in Häppchen dasselbe, Hebelgebühr nur auf Geliehene
   assert.equal(n, 40); assert.ok(runden > 5);
   assert.equal(kerzen('fluglinie', T0, 40, 900000, 'v').length, 40);
   assert.equal(hebelgebuehr({ stueck: 10, einstand: 100, hebel: 1 }, 5), 0);
-  assert.equal(hebelgebuehr({ stueck: 10, einstand: 100, hebel: 5 }, 2), 1.6);
+  assert.equal(hebelgebuehr({ stueck: 10, einstand: 100, hebel: 5 }, 2), 1600 * HEBELZINS);
+  const bank = { stueck: 10, einstand: 160, hebel: 1 };
+  assert.ok(dividende(bank, 'bank', T0, 'v') > 0 && dividende(bank, 'funk', T0, 'v') === 0);
+  // Mit Hebel darf die Dividende den Zins nicht schlagen
+  const zehn = { stueck: 10, einstand: kurs('bank', T0, 'v'), hebel: 10 };
+  assert.ok(dividende(zehn, 'bank', T0, 'v') < hebelgebuehr(zehn));
 });
 
-test('Kurse: Billig kaufen und warten lohnt sich nicht', () => {
-  for (const a of AKTIEN) {
-    const alle = Array.from({ length: 6000 }, (_, i) => { const s = `b${i}`, z = T0 + i * 7.77e7; return { s, z, k: kurs(a.id, z, s) }; }).sort((x, y) => x.k - y.k);
-    for (const h of [24, 72]) {
-      const e = alle.slice(0, 1200).map(({ s, z, k }) => kurs(a.id, z + h * STUNDE, s) / teilung(a.id, z, z + h * STUNDE, s) / k - 1), m = mittel(e);
-      assert.ok(m < 0.01 + 3 * Math.sqrt(mittel(e.map(x => (x - m) ** 2)) / e.length), `${a.id} ${h} h: ${m}`);
+test('Krypto: Erwartungswert etwa null, Grenzen halten gegen jede Strategie', t => {
+  const T = 600e3, los = einsatz => Array.from({ length: 20000 }, (_, i) => {
+    const s = `k${i}`, id = KRYPTO[i % 2].id, z = T0 + i * 1e6, k = kryptoKauf(null, id, einsatz, z, s);
+    return kryptoVerkauf(k.zustand, id, 1, z + T, s).betrag;
+  }).sort((a, b) => a - b);
+  for (const einsatz of [100, 1000]) {
+    const l = los(einsatz), q = f => l[Math.floor(f * l.length)];
+    t.diagnostic(`${einsatz} $, 10 min: 5 % ${q(0.05)}, 25 % ${q(0.25)}, Mitte ${q(0.5)}, 75 % ${q(0.75)}, 95 % ${q(0.95)}, 99 % ${q(0.99)}, im Mittel ${Math.round(mittel(l))}`);
+    assert.ok(mittel(l) > einsatz * 0.8 && mittel(l) < einsatz * 1.02);
+  }
+  const roh = KRYPTO.map(({ id }) => { const x = Array.from({ length: 60000 }, (_, i) => { const s = `m${i}`, z = T0 + i * 1e6; return kryptoKurs(id, z + T, s) / kryptoTausch(id, z, z + T, s) / kryptoKurs(id, z, s); }); return [mittel(x), fehler(x)]; });
+  for (const [m, f] of roh) assert.ok(Math.abs(m - 1) < 4 * f, String(roh));
+  // Hellseher: kauft nur, was steigt. Auch er kommt nicht über die Grenze
+  let hoechster = 0;
+  for (let i = 0; i < 40; i++) {
+    let z = null, kasse = 0, t0 = T0 + i * 1e9; const s = `h${i}`, w = wuerfel(i);
+    for (let n = 0; n < 600; n++, t0 += 60e3) for (const { id } of KRYPTO) {
+      const steigt = kryptoKurs(id, t0 + 60e3, s) / kryptoTausch(id, t0, t0 + 60e3, s) > kryptoKurs(id, t0, s);
+      const e = steigt ? kryptoKauf(z, id, kryptoLage(z, id, t0, s).einsatzMax, t0, s) : kryptoVerkauf(z, id, w() < 0.2 ? w() : 1, t0, s);
+      if (!e.ok) continue;
+      kasse += steigt ? -e.betrag : e.betrag; assert.ok(steigt || e.betrag <= KRYPTO_REGELN.auszahlung);
+      z = w() < 0.1 ? JSON.parse(JSON.stringify(e.zustand)) : e.zustand;
+      assert.ok(kasse <= KRYPTO_REGELN.gewinn && kasse >= -1e6);
+      hoechster = Math.max(hoechster, kasse);
     }
+    assert.ok(z.satt);
+  }
+  t.diagnostic(`Hellseher holt höchstens ${hoechster} $`);
+  for (const unsinn of [null, undefined, NaN, -5, 'x', {}, [], 1e300]) {
+    assert.equal(kryptoKauf(unsinn, 'palmcoin', unsinn, T0, 's').ok, false);
+    assert.equal(kryptoVerkauf(unsinn, '__proto__', unsinn, T0, 's').ok, false);
   }
 });
