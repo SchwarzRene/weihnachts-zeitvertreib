@@ -1,4 +1,5 @@
 // Alle Befehle und was man wo gerade tun kann. Jeder Befehl prüft zuerst; mit `test` bleibt es beim Prüfen.
+import { neueRegeln, regelnSetzen, teamGross } from './manager.js';
 import { heim, ortsart } from './orte.js';
 import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
@@ -270,6 +271,7 @@ export const BEFEHLE = {
     if (typeof a === 'string') return nein(a);
     if (test) return ja();
     if (a.typ === 'produzieren' && a.feld && s.markt.felder.get(a.feld).verwalter !== f.id && auftragSetzen(s, f, { typ: 'warten' })) return s.markt.befehl('feldArbeiter', { feld: a.feld, figur: f.id });
+    if (a.typ === 'warten' && !f.vorarbeiter) a.halt = true;   // vom Spieler gesagt: Der Manager lässt die Person stehen
     if (!auftragSetzen(s, f, f.vorarbeiter && a.typ === 'warten' ? { typ: 'liste', art: 'vorarbeiter', schritte: [], wiederholen: true } : a)) return nein(`${f.name} sitzt gerade fest und kann nicht umkehren.`);
     return ja(mitgeben(s, f) || `${f.name}: verstanden.`);
   },
@@ -281,18 +283,20 @@ export const BEFEHLE = {
     f.forderung = 0;
     return ja(d.annehmen !== false ? `${f.name} ist zufrieden.` : `${f.name} schluckt es. Vorerst.`);
   },
+  managerRegeln: (s, d, test) => regelnSetzen(s, eigen(s, d.figur), d, test),
   befoerdern(s, d, test) {
     const f = eigen(s, d.figur), preis = Math.round(VORARBEITER * (1 + 0.4 * s.listen.eigene.filter((g) => g.vorarbeiter).length)), mehr = { preis, zahlart: 'bar' };
-    if (f?.art !== 'laeufer') return nein('Nur Läufer können Vorarbeiter werden.');
-    if (f.vorarbeiter) return nein('Ist schon Vorarbeiter.');
+    if (f?.art !== 'laeufer') return nein('Nur Läufer können Manager werden.');
+    if (f.vorarbeiter) return nein('Ist schon Manager.');
+    if (!teamGross(s)) return nein('Dein Team ist noch zu klein: 3 Dealer oder 2 Läufer.', mehr);
     if (!nah(f, s.ich, NAH)) return nein('Geh näher ran.', mehr);
     const zu = bar(s, preis);
     if (zu) return zu;
     if (test) return ja('', mehr);
     s.zahlen(preis);
-    f.vorarbeiter = true; f.lohn = lohnFuer(s, f);
+    f.vorarbeiter = true; f.lohn = lohnFuer(s, f); f.manager = neueRegeln();
     auftragSetzen(s, f, { typ: 'liste', art: 'vorarbeiter', schritte: [], wiederholen: true });
-    return ja(`${f.name} plant die Runden ab jetzt selbst.`);
+    return ja(`${f.name} ist jetzt Manager und plant selbst.`);
   },
   versorgen(s, d, test) {
     const f = eigen(s, d.figur), mehr = { preis: 80, zahlart: 'bar' };
@@ -578,7 +582,7 @@ function moeglichEigen(s, f, dazu) {
   if (f.ware >= 1) dazu('wareNehmen', { figur }, `Ware nehmen (${Math.floor(f.ware)})`, regler('menge', 'g', f.ware, [f.ware, NICHT_DA], [passen(s.konto, s.maxWare, mischung(f)), ZU_VIEL]));
   dazu('praemie', { figur, betrag: 50 }, 'Prämie geben', regler('betrag', '$', 50, [1000, 'Mehr wäre zu auffällig.'], [s.konto.geld, OHNE_GELD]));
   for (const w of Object.keys(WAFFEN)) if (w !== f.waffe && (w === 'keine' ? f.waffe !== 'keine' : s.waffen[w] > 0)) dazu('waffeGeben', { figur, waffe: w }, w === 'keine' ? 'Waffe abnehmen' : `${WAFFEN[w].name} geben`);
-  if (f.art === 'laeufer' && !f.vorarbeiter) dazu('befoerdern', { figur }, 'Zum Vorarbeiter machen, plant selbst');
+  if (f.art === 'laeufer' && !f.vorarbeiter) dazu('befoerdern', { figur }, 'Zum Manager machen, plant selbst');
   dazu('auftrag', { figur, auftrag: { typ: 'folgen' } }, 'Folge mir');
   dazu('auftrag', { figur, auftrag: { typ: 'warten' } }, f.vorarbeiter ? 'Selbst planen lassen' : 'Warte hier');
   if (f.art === 'arbeiter') {

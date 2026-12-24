@@ -27,6 +27,7 @@ import { gebieteSekunde, verlieren } from './gebiete.js';
 import { raeuberTick, raubSekunde, rivaleTick, truppe, wachenPflegen } from './gefahr.js';
 import { einsatzDa, fahndungAbbauen, geplant, geschmiert, hitzePlus, hitzeRunde, laerm, polizeiSekunde, polizistTick, razziaPlanen, stufe, ueberfallSekunde, verhaften } from './polizei.js';
 import { dealerSekunde, geschaefteSekunde, importeSekunde, launePruefen, markttag, produzierenTick, verkaufenTick, zahltag } from './handel.js';
+import { managerBericht, managerLaden } from './manager.js';
 import { MITTEL, ausfuehren, listeTick, schrittPruefen, spaehen, verfolgenTick } from './handlungen.js';
 import { bandeBietet, depotAufloesen, depotSekunde, depotTag, depotwert, geschaeftSekunde, kryptowert, schichtTick, tischlimit } from './geld.js';
 import { faellig, mieteLaden, mieteTag } from './faellig.js';
@@ -194,7 +195,7 @@ export class Imperium {
     const liste = (Array.isArray(g.leute) ? g.leute : []).filter((r) => istObjekt(r) && EIGENE.includes(r.art)).slice(0, 60);
     for (const r of liste) {
       const maxLeben = zahl(r.maxLeben, 50, 250, 100);
-      const f = this.#aufstellen(r, { besitzer: 'ich', maxLeben, leben: zahl(r.leben, 1, maxLeben, maxLeben), waffe: typeof r.waffe === 'string' && Object.hasOwn(WAFFEN, r.waffe) ? r.waffe : 'keine', ware: ganz(r.ware, 0, 5000, 0), geld: zahl(r.geld, 0, 1e9, 0), stimmung: zahl(r.stimmung, 0, 100, 60), forderung: ganz(r.forderung, 0, 1000, 0), vorarbeiter: r.vorarbeiter === true && r.art === 'laeufer', vorab: zahl(r.vorab, 0, 1e6, 0), ...(r.mitwisser === true && { mitwisser: true }), ...(r.frei && { frei: ganz(r.frei, 0, 1e6, 0) }), ...(istObjekt(r.kiste) && { kiste: Object.fromEntries(['messer', 'pistole', 'mp'].map((w) => [w, ganz(r.kiste[w], 0, 99, 0)])) }) });
+      const f = this.#aufstellen(r, { besitzer: 'ich', maxLeben, leben: zahl(r.leben, 1, maxLeben, maxLeben), waffe: typeof r.waffe === 'string' && Object.hasOwn(WAFFEN, r.waffe) ? r.waffe : 'keine', ware: ganz(r.ware, 0, 5000, 0), geld: zahl(r.geld, 0, 1e9, 0), stimmung: zahl(r.stimmung, 0, 100, 60), forderung: ganz(r.forderung, 0, 1000, 0), vorarbeiter: r.vorarbeiter === true && r.art === 'laeufer', ...(r.vorarbeiter === true && r.art === 'laeufer' && { manager: managerLaden(r.manager) }), vorab: zahl(r.vorab, 0, 1e6, 0), ...(r.mitwisser === true && { mitwisser: true }), ...(r.frei && { frei: ganz(r.frei, 0, 1e6, 0) }), ...(istObjekt(r.kiste) && { kiste: Object.fromEntries(['messer', 'pistole', 'mp'].map((w) => [w, ganz(r.kiste[w], 0, 99, 0)])) }) });
       sortenLaden(f, r.sorten);
     }
     for (const r of (Array.isArray(g.quellen) ? g.quellen : []).filter(istObjekt).slice(0, 12)) {
@@ -208,9 +209,9 @@ export class Imperium {
       if (!f || !istObjekt(a)) continue;
       if (a.typ === 'mitfahren' && this.logistik.fahrzeuge?.has(a.fahrzeug)) f.auftrag = { typ: 'mitfahren', fahrzeug: a.fahrzeug };
       else if (a.typ === 'liste') {
-        const schritte = (Array.isArray(a.schritte) ? a.schritte : []).slice(0, 40).map(schrittPruefen).filter(Boolean), art = ['runde', 'vorarbeiter'].includes(a.art) && f.art === 'laeufer' ? a.art : undefined;
-        if (schritte.length || art === 'vorarbeiter') f.auftrag = { typ: 'liste', ...(art && { art }), schritte, i: ganz(a.i, 0, schritte.length, 0), wiederholen: a.wiederholen === true, danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true, ...(MITTEL.includes(a.mittel) && { mittel: a.mittel }), ...(a.verteilt === true && { verteilt: true }), pause: zahl(a.pause, 0, 30 * TAG, 0), ...listenZeiten(a, this.zeit) };
-      } else { const b = auftragPruefen(this, f, a); if (typeof b !== 'string') f.auftrag = b; }
+        const schritte = (Array.isArray(a.schritte) ? a.schritte : []).slice(0, 40).map(schrittPruefen).filter(Boolean), art = ['runde', 'vorarbeiter', 'manager'].includes(a.art) && f.art === 'laeufer' ? a.art : undefined;
+        if (schritte.length || art === 'vorarbeiter') f.auftrag = { typ: 'liste', ...(art && { art }), ...(art === 'manager' && { von: String(a.von).slice(0, 20) }), schritte, i: ganz(a.i, 0, schritte.length, 0), wiederholen: a.wiederholen === true, danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true, ...(MITTEL.includes(a.mittel) && { mittel: a.mittel }), ...(a.verteilt === true && { verteilt: true }), pause: zahl(a.pause, 0, 30 * TAG, 0), ...listenZeiten(a, this.zeit) };
+      } else { const b = auftragPruefen(this, f, a); if (typeof b !== 'string') f.auftrag = a.typ === 'warten' && a.halt === true ? { ...b, halt: true } : b; }
     }
   }
 
@@ -443,6 +444,7 @@ export class Imperium {
   hitzePlus(id, n) { hitzePlus(this, id, n); }
   einsatzstufe(id) { return stufe(this, id); }
   einsatzDa(x, y) { einsatzDa(this, x, y); }
+  managerBericht(figurId) { return managerBericht(this, figurId); }
   laerm(x, y, staerke) { laerm(this, x, y, staerke); }
   revierGeschmiert(id) { return geschmiert(this, id); }
   /** Ohne Angabe stammt Produziertes aus den Laboren im Ausland. */
@@ -555,7 +557,7 @@ export class Imperium {
       gebiete: Object.fromEntries([...this.gebiete].map(([id, g]) => [id, { b: g.besitzer, e: rund(g.einfluss, 1), a: rund(g.anteil, 1) }])), hitze: Object.fromEntries([...this.hitze].map(([id, h]) => [id, [rund(h, 1), stufe(this, id)]])),
       reviere: Object.fromEntries([...this.reviere].map(([id, r]) => [id, { mal: r.mal, bis: bis(r.bis), streng: bis(r.streng) }])), bauten: Object.fromEntries([...this.bauten].map(([id, b]) => [id, runden(b)])),
       ich: { karte: ich.karte, x: rund(ich.x), y: rund(ich.y), leben: Math.max(1, rund(ich.leben)), waffe: ich.waffe, aussehen: ich.aussehen, kampf: ich.werte.kampf, verkauf: ich.werte.verkauf },
-      leute: eigene.map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y), leben: Math.max(1, rund(f.leben)), maxLeben: f.maxLeben, waffe: f.waffe, ware: Math.floor(f.ware), ...(f.sorten && { sorten: f.sorten }), geld: rund(f.geld, 2), stimmung: rund(f.stimmung), ...(f.forderung && { forderung: f.forderung }), ...(f.vorab > 0 && { vorab: f.vorab }), ...(f.vorarbeiter && { vorarbeiter: true }), ...(f.kiste && { kiste: f.kiste }), ...(f.mitwisser && { mitwisser: true }), ...(f.frei && { frei: f.frei }), auftrag: auftrag(f.auftrag) })),
+      leute: eigene.map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y), leben: Math.max(1, rund(f.leben)), maxLeben: f.maxLeben, waffe: f.waffe, ware: Math.floor(f.ware), ...(f.sorten && { sorten: f.sorten }), geld: rund(f.geld, 2), stimmung: rund(f.stimmung), ...(f.forderung && { forderung: f.forderung }), ...(f.vorab > 0 && { vorab: f.vorab }), ...(f.vorarbeiter && { vorarbeiter: true, manager: f.manager }), ...(f.kiste && { kiste: f.kiste }), ...(f.mitwisser && { mitwisser: true }), ...(f.frei && { frei: f.frei }), auftrag: auftrag(f.auftrag) })),
       quellen: [...this.figuren.values()].filter((f) => f.art === 'passant' && this.spitzel.informanten?.has(f.id)).map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y) })),
       haft: this.haft, auftraege: { fertig: [...this.erledigt], vorlagen: this.vorlagen, endlos: this.endlos, zaehler: this.auftragZaehler },
       logistik: this.logistik.stand(), markt: this.markt.stand(), fahren: this.fahren.stand(), finanzen: this.finanzen.stand(), rivalen: this.rivalen.stand(), spitzel: this.spitzel.stand(), kreise: this.kreise.stand(), bewohner: this.bewohner.stand(), schutz: this.schutz.stand(),
