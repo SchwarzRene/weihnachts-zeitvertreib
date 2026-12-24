@@ -1536,9 +1536,9 @@ export class Oberflaeche {
 
   // ----- Person -----
 
-  /** Quellen und Ziele, aus denen ein Manager wählen kann: { id: Name } */
+  /** Quellen und Ziele, aus denen ein Manager wählen kann, nur was man wirklich hat: { id: Name } */
   managerQuellen() {
-    return { egal: 'Wo es gerade am besten geht', kontakt: 'Kauft beim Händler', versteck: 'Von dir zu Hause', ...Object.fromEntries([...(this.imp.logistik?.hallen?.keys() ?? []), ...this.lagerplaetze()].map((id) => [id, this.ortName(id)])) };
+    return { egal: 'Wo es gerade am besten geht', kontakt: 'Kauft beim Händler', versteck: 'Von dir zu Hause', ...Object.fromEntries((this.imp.bewohner?.mannschaften?.quellen?.() ?? []).filter((q) => q.id !== 'versteck').map((q) => [q.id, text(q.name, 40)])) };
   }
   managerZiele() { return { versteck: 'Zu dir nach Hause', ...Object.fromEntries([...(this.imp.haeuser ?? [])].filter(([, x]) => x.besitzer === 'ich' && x.nutzung === 'versteck').map(([id]) => [id, this.ortName(id)])) }; }
 
@@ -1548,7 +1548,7 @@ export class Oberflaeche {
     const setzen = (d) => this.tun('managerRegeln', { figur: f.id, ...d });
     // Beim Ziehen am Regler erst schicken, wenn die Hand ruht
     const spaeter = (n) => (w) => { b0[n] = w; clearTimeout(this.regelUhr?.[n]); (this.regelUhr ??= {})[n] = setTimeout(() => { const e = this.r.befehl?.('managerRegeln', { figur: f.id, [n]: w }); if (b0[n] === w) delete b0[n]; if (e?.ok === false) this.meldung({ text: e.text, art: 'schlecht' }); this.malen(); }, 500); };
-    const auswahl = (n, name, l) => h('label.feldzeile', { key: n }, h('span', null, name), h('select', { value: Object.hasOwn(l, regeln[n]) ? regeln[n] : Object.keys(l)[0], onchange: (e) => setzen({ [n]: e.target.value }) }, Object.entries(l).map(([id, t]) => h('option', { key: id, value: id }, t))));
+    const auswahl = (n, name, l) => h('label.feldzeile', { key: n }, h('span', null, name), h('select', { value: regeln[n], onchange: (e) => setzen({ [n]: e.target.value }) }, Object.entries({ ...l, ...(!Object.hasOwn(l, regeln[n]) && { [regeln[n]]: this.ortName(regeln[n]) }) }).map(([id, t]) => h('option', { key: id, value: id }, t))));
     const drin = leute.map((x) => x.id), selbst = b.selbst ?? regeln.leute !== null, gewaehlt = regeln.leute ? drin : [];
     const moeglich = this.leute().filter((g) => g !== f && !g.vorarbeiter && (g.art === 'laeufer' || (g.art === 'dealer' && !this.fuehrt(g)))).sort((x, y) => x.art.localeCompare(y.art) || x.name.localeCompare(y.name, 'de'));
     const tippen = (g) => {
