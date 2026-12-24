@@ -364,6 +364,35 @@ Man beginnt nicht als Gangster, sondern als **ganz normaler Mensch**, der hinein
 - **Ware zu Hause ist ein Risiko für die Familie.** Darum lohnt sich bald ein eigenes Lager; wer groß ist und alles zu Hause lässt, bringt Ärger an die eigene Haustür.
 - Startfiguren tragen Alltagskleidung.
 
+## Ausbaustufen
+
+**Stufe 1 (jetzt): eine Stadt, spielbar.** Alles bisher Beschriebene verbunden, getestet und online. Bis dahin kommen keine neuen Systeme dazu.
+
+**Stufe 2: Reviere, drei Waren, Streit und Abmachungen** (noch dieselbe Stadt)
+
+- **Drei Waren:** `gras`, `schnee`, `lsd`. Reine Spielwerte mit eigenem Verhalten, nie mit Herstellungsanleitung:
+
+| | Einkauf | Preis | Kundschaft | Platz im Laster | Herkunft |
+| --- | --- | --- | --- | --- | --- |
+| `gras` | billig | niedrig | viele, überall, treu | sehr viel | Felder nahe der Stadt |
+| `schnee` | teuer | hoch | Klubs, Villen, Zentrum | mittel | nur Hochland, Boot, Flugzeug |
+| `lsd` | mittel | mittel, schwankt stark | nachts, Klub, Strand, Schübe am Wochenende | fast keiner | Labor in der Stadt, seltene Zutat vom Händler |
+
+  Jedes Feld taugt nur für eine Sorte, andere Sorten gibt es nur an anderen Orten. Jeder Spieler sucht sich sein Geschäft und kann wechseln.
+- **Reviere auf der Karte markieren:** Der Spieler wählt Straßenblöcke (Teile der Viertel) und erklärt sie zu seinem Revier. Anspruch allein zählt nicht: Halten kann man nur, was eigene Leute begehen. Farben auf der Karte zeigen Anspruch und wirkliche Kontrolle.
+- **Streifen und Grenzen:** Gruppen gehen im Revier Streife. Innen ist es ruhig, an Grenzen gibt es mehr Reibung. Treffen sich zwei Streifen, hängt der Ausgang von Befehl (`ausweichen`, `drohen`, `verteidigen`, `angreifen`), Stimmung, Stärke, Abmachungen und Vorgeschichte ab: vorbeigehen, Sprüche, Schubsen, Schlägerei, selten Schüsse. Reviere wachsen Block für Block.
+- **Abmachungen zwischen Spielern und Banden:** „Du Gras, ich Schnee“, Grenzen, Durchfahrt, Mindestpreis, mit Laufzeit. Das Spiel erzwingt nichts. Man kann sie heimlich brechen; der andere merkt es nur durch Hinweise (Kunden erzählen es, Streifen sehen fremde Dealer, Umsatz fällt). Wortbruch kostet Ansehen bei allen, die davon erfahren.
+- **Verdrängen über den Preis:** Wer reicher ist, kann den anderen unterbieten, bis dem das Geld ausgeht.
+- **Streit mit Regler:** Eine Begegnung hat wenige Schritte: reden, drohen, zuschlagen (Regler von „Warnung“ bis „richtig“), Waffe zeigen, gehen. Vor jedem Schritt sieht man grob, was passieren kann. Folgen ergeben sich aus Werten, Waffen, Zeugen und Zufall: Der andere gibt nach, schlägt zurück, zieht eine Waffe (nur wenn er eine hat), stürzt unglücklich und ist schwer verletzt oder tot. Je höher der Regler, desto größer Wirkung und Risiko. Keine Darstellung von Wunden. Gilt für Leute aus dem Geschäft; Unbeteiligte bleiben geschützt wie bisher.
+- **Danach entscheiden:** liegen lassen, Hilfe rufen oder ins Auto laden und in der Wüste vergraben (vorhandenes Bündel-System). Spuren sind einzeln: Zeugen, Auto, Waffe, Fundort. Die Polizei ermittelt nur mit dem, was wirklich zurückblieb.
+- **Essen und Treffen:** Einladung an eigene Leute, Banden oder Mitspieler, mit Ort (Zuhause, Restaurant, Klub), Zeit und Anlass (Familie, Frieden, Geschäft, Aussprache). Jeder sagt zu, sagt ab oder kommt einfach nicht. Leere Stühle bedeuten etwas: Angst, Beleidigung, Verrat oder nur eine Panne, und man muss herausfinden, was. Am Tisch gibt es Trinksprüche, Bitten, Angebote und Beobachtungen (wer redet mit wem). Mögliche Folgen: Frieden, Bündnis, Kreis rückt näher, Kränkung, Falle.
+- **Fuhrpark und Gruppen:** Laster kauft man selbst beim Händler, sie werden nach Hause geliefert. Leute lassen sich zu benannten Gruppen zusammenfassen (Fahrer, Streife, Feld), Aufträge gehen an die Gruppe: „von A nach B, täglich, diese Ware“. Ohne Leute fährt man selbst. Dasselbe für Boot, Zug und Flugzeug. Eine Kette zeigt auf einen Blick, wo es stockt.
+- **Jede Partie anders:** Je Raum werden Ausgangslage, Banden, Händler, Charaktere, Preise und Ereignisfolge aus der Saat gemischt, dazu eine von mehreren Anfangslagen. Ereignisse reagieren auf das, was wirklich passiert ist, statt fest abzulaufen.
+
+**Stufe 3: echte Städte.** Vorlagen für München, Paris, New York und weitere: erkennbarer Aufbau (Flüsse, Altstadt, Parks), eigene Bauweise, typische Orte, Wetter, Namen, Sprache auf Schildern und Banden. Stilisiert, keine echten Personen, Marken oder echten Gruppen. Man wählt die Stadt beim Anlegen des Raums.
+
+**Stufe 4: die Welt.** Ein Globus, jede Stadt ein Raum mit bis zu 20 Spielern. Erst Kampf um die Stadt, dann Städte gegeneinander um das Land, dann Länder. Was wo wächst, hängt vom Land ab, darum braucht man Flugzeuge, Schiffe und Handelspartner. Mafias haben verschiedene Herkunft und Spielweise, ohne Klischees über Völker. Technisch: ein zusätzlicher Weltraum im Relay für Stadtstände, Handel und Kriege zwischen Räumen; Spieler in verschiedenen Städten sehen einander nicht direkt.
+
 ## Rivalen, die mitspielen
 
 Vipern und Krone (und bei nur 1 oder 2 Spielern noch die Gruppe `docks`) wirtschaften nach **festen, durchschaubaren Regeln**, ohne KI-Dienst: eigene Kasse, Einnahmen je Gebiet, Ziele nach Charakter. Vipern: aggressiv, sparen auf Waffen. Krone: reich, bauen, kaufen Anteile, bestechen. Docks: Transport, Überfälle auf Laster. Jeder hält eine Reserve, bietet mit, baut, kauft, greift schwache Nachbarn an und verschont starke.
