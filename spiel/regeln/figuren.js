@@ -148,6 +148,8 @@ export function nachKarte(s, f, dt, karte) {
 
 export const tempoVon = (f) => 95 + f.werte.tempo * 14;
 
+const SCHMAL = 10; // halbe Breite der eigenen Figur beim Gehen
+
 export function ichBewegen(s, dt, dx, dy, will = false) {
   const { ich } = s;
   const l = Math.hypot(dx, dy);
@@ -155,9 +157,20 @@ export function ichBewegen(s, dt, dx, dy, will = false) {
   const weite = meinTempo(s, TEMPO_ICH, dt, will && l > 0.5) * Math.min(1, l) * dt;
   const nx = ich.x + (dx / l) * weite, ny = ich.y + (dy / l) * weite;
   // Erst schräg, sonst die Achsen einzeln: So rutscht man an Wänden entlang und bleibt an Ecken nicht hängen.
-  if (!blockiert(ich.karte, nx, ny)) { ich.x = nx; ich.y = ny; } else {
-    if (!blockiert(ich.karte, nx, ich.y)) ich.x = nx;
-    if (!blockiert(ich.karte, ich.x, ny)) ich.y = ny;
+  // Etwas schmaler als die Wegsuche (12), damit man auf einem geplanten Weg nie an einer Ecke hängen bleibt
+  const zu = (x, y) => blockiert(ich.karte, x, y, SCHMAL);
+  if (!zu(nx, ny)) { ich.x = nx; ich.y = ny; } else {
+    const { x: vx, y: vy } = ich;
+    if (!zu(nx, ich.y)) ich.x = nx;
+    if (!zu(ich.x, ny)) ich.y = ny;
+    // Vor einer Laterne oder einem Pfosten: seitlich vorbeirutschen, wenn dort frei ist
+    if (Math.hypot(ich.x - vx, ich.y - vy) < weite * 0.3) {
+      const n = Math.hypot(nx - vx, ny - vy) || 1, qx = -(ny - vy) / n, qy = (nx - vx) / n, vor = 10;
+      for (const w of [6, -6, 14, -14, 22, -22]) {
+        const sx = vx + qx * Math.sign(w) * weite, sy = vy + qy * Math.sign(w) * weite;
+        if (!zu(vx + qx * w, vy + qy * w) && !zu(vx + qx * w + (nx - vx) / n * vor, vy + qy * w + (ny - vy) / n * vor) && !zu(sx, sy)) { ich.x = sx; ich.y = sy; break; }
+      }
+    }
   }
   schaue(ich, dx, dy);
   ich.animation = 'gehen';

@@ -1082,6 +1082,14 @@ export class Buehne {
     return [...karte.bauplaetze, ...karte.felder].find((b) => Math.abs(p.x - b.x) < b.felder[0] * 24 && p.y < b.y + 12 && p.y > b.y - b.felder[1] * FELD)?.id ?? null;
   }
 
+  /** Trifft der Finger das Schild eines Ortes? Es geht vor Leuten und Autos, die davorstehen. */
+  schildBei(cx, cy) {
+    if (!this.szene) return null;
+    const p = this.zuWelt(cx, cy), w = this.welt(this.szene.karte), luft = Math.max(20, 22 / this.zoom);
+    for (const [id, o] of Object.entries(KARTEN[this.szene.karte].orte)) { const m = this.markenort(w, id, o); if (Math.hypot(p.x - m.x, p.y - m.y) < luft) return id; }
+    return null;
+  }
+
   markenort(w, id, o) {
     const t = w.tuer[id];
     return t ? { x: t.x, y: t.y - 96 } : { x: o.x, y: o.y - 62 };

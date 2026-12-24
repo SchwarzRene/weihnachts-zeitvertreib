@@ -6,7 +6,7 @@ const BILDER = [
   ['verkaufen', 'Verkaufen', 'Tippe Leute auf der Straße an und biete ihnen etwas an.'],
   ['leute', 'Leute anheuern', 'Dealer verkaufen, Läufer liefern, Beschützer passen auf.'],
   ['bank', 'Bank', 'Die Bank macht Bargeld sauber, nur damit kaufst du Häuser und Autos.'],
-  ['gefahr', 'Gefahr', finger ? 'Mit Waffe: roten Knopf zum Gegner ziehen und loslassen. Ohne: rennen.' : 'Mit Waffe: mit der Maus zielen, mit der Leertaste schießen. Ohne: rennen.'],
+  ['gefahr', 'Gefahr', finger ? 'Mit Waffe: roten Knopf zum Gegner ziehen und loslassen. Ohne: weglaufen.' : 'Mit Waffe: mit der Maus zielen, mit der Leertaste schießen. Ohne: weglaufen.'],
 ];
 
 export function anleitungZeigen() {
