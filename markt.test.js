@@ -8,7 +8,7 @@ function wuerfeln(saat) { return () => { saat = (saat + 0x6d2b79f5) | 0; let t =
 /** Kleinste Welt, die der Markt braucht. Zählt Geld, Ware und Meldungen mit. */
 class Welt {
   constructor(saat = 1, mehr = {}, stand = null) {
-    Object.assign(this, { name: 'Anna', saat: `s${saat}`, zeit: 0, start: 1.7e12 + saat * 7.7e6, konto: { geld: 1e6, bank: 1e6, lagerGeld: 1e6, ware: 0, lagerWare: 0, fahndung: 0, ruf: 0, tag: 1, tageszeit: 0.3 }, markt: 1, figuren: new Map(), listen: { eigene: [] }, fremde: new Map(),
+    Object.assign(this, { name: 'Anna', saat: `s${saat}`, tagDauer: 480, zeit: 0, start: 1.7e12 + saat * 7.7e6, konto: { geld: 1e6, bank: 1e6, lagerGeld: 1e6, ware: 0, lagerWare: 0, fahndung: 0, ruf: 0, tag: 1, tageszeit: 0.3 }, markt: 1, figuren: new Map(), listen: { eigene: [] }, fremde: new Map(),
       hitze: new Map(VIERTEL.map((v) => [v, 0])), gebiete: new Map(KARTEN.stadt.viertel.filter((v) => VIERTEL.includes(v.id)).map((v) => [v.id, { besitzer: v.rivale ?? null }])), wut: new Map([['vipern', 0], ['krone', 0], ['docks', 0]]), wege: { boot: 0, flugzeug: 0 }, gunst: {}, bauten: new Map(), maxWare: 40, meldungen: [], gezaehlt: {}, orte: null, zufall: wuerfeln(saat),
       logistik: { ankunft: () => false, kundschaft: () => 1 } }, mehr);
     this.ich = { id: 'ich', art: 'spieler', karte: 'stadt', x: 0, y: 0 }; this.nr = 0;
@@ -42,7 +42,7 @@ class Welt {
   }
   laufen(sek, jeSekunde = null, jeTag = null) {
     for (let i = 0; i < sek; i++) {
-      this.zeit++; const tz = this.konto.tageszeit + 1 / 240; this.nacht = tz < 0.22 || tz > 0.86;
+      this.zeit++; const tz = this.konto.tageszeit + 1 / this.tagDauer; this.nacht = tz < 0.22 || tz > 0.86;
       this.markt_.tick(1); this.verkaufSekunde(); jeSekunde?.(this);
       this.konto.tageszeit = tz;
       if (tz >= 1) { this.konto.tageszeit -= 1; this.konto.tag++; this.markt = Math.round(Math.min(1.25, Math.max(0.8, this.markt + (this.zufall() - 0.5) * 0.24 + (1 - this.markt) * 0.4)) * 100) / 100; this.markt_.neuerTag(); jeTag?.(this); }
@@ -184,8 +184,9 @@ test('Spielweisen über 60 Spielminuten: wer aufpasst, verdient am meisten', () 
   const lauf = (saat, art) => {
     const w = new Welt(saat), m = w.markt_, vs = ['markt', 'altstadt', 'strand'];
     for (const v of vs) { w.dealer(v); w.dealer(v); m.befehl('preisSetzen', { viertel: v, preis: Math.round(vorgabe(v) * ({ billig: 0.7, teuer: 1.4 }[art] ?? 1)) }); }
-    w.laufen(3600, fuellen, () => {
-      if (art !== 'achtsam') return;
+    w.laufen(3600, () => {
+      fuellen(w);
+      if (art !== 'achtsam' || w.zeit % (w.tagDauer / 2)) return;
       for (const v of vs) {
         w.fragen(v);
         const g = m.gehoert.get(v), p = m.preise.get(v);
@@ -270,13 +271,13 @@ test('Feld: ohne Pacht ist es nach zwei Tagen weg, Militär brennt ab, Dorf warn
   m.befehl('feldPachten', { feld: FELD });
   assert.equal(m.befehl('feldAusbauen', { feld: FELD, was: 'tarnung' }).ok, false);
   w.konto.geld = w.konto.lagerGeld = 0;
-  w.laufen(500);
+  w.laufen(2 * w.tagDauer + 20);
   assert.equal(m.felder.get(FELD).besitzer, null);
   const verlust = (dorf, zusatz) => {
     let n = 0, gewarnt = 0;
     for (let s = 1; s <= 8; s++) {
       const x = new Welt(s, zusatz), y = x.markt_;
-      for (const [id, p] of [...PARZELLEN].filter(([, q]) => q.karte === 'plantage')) { hin(x, id); y.befehl('feldKaufen', { feld: id }); const v = y.felder; void v; void p; y.befehl('zustaendig', { ziel: id, figur: x.neu('laeufer', { karte: 'plantage' }).id }); }
+      for (const [id] of [...PARZELLEN].filter(([, q]) => q.karte === 'plantage')) { hin(x, id); y.befehl('feldKaufen', { feld: id }); y.befehl('zustaendig', { ziel: id, figur: x.neu('laeufer', { karte: 'plantage' }).id }); }
       y.dorf.plantage = dorf;
       x.laufen(1900, () => { y.dorf.plantage = dorf; });
       n += x.meldungen.filter((t) => /abgebrannt/.test(t)).length; gewarnt += x.meldungen.filter((t) => /Hubschrauber\. Was/.test(t)).length;
@@ -378,7 +379,7 @@ test('Mehrspieler: Felder, höhere Pacht, Überfall nur vor Ort', () => {
   const { a, b, tausch } = paar(5);
   hin(a, FELD); hin(b, FELD);
   a.markt_.befehl('feldPachten', { feld: FELD }); tausch();
-  assert.equal(b.markt_.felder.get(FELD).besitzer, 'Bob' && 'Anna');
+  assert.equal(b.markt_.felder.get(FELD).besitzer, 'Anna');
   a.laufen(30); b.laufen(30);
   assert.equal(b.markt_.befehl('feldPachten', { feld: FELD, betrag: 10 }).ok, false);
   assert.equal(b.markt_.befehl('feldPachten', { feld: FELD, betrag: 900 }).ok, true);
@@ -412,7 +413,7 @@ test('Speichern und Laden: gleicher Stand, klein genug, Leute finden ihr Feld wi
     for (let i = 0; i < 8; i++) m.befehl('feldArbeiter', { feld: id, figur: w.neu('arbeiter', { karte: p.karte, x: p.x, y: p.y }).id });
   }
   w.laufen(700, fuellen);
-  for (const mittel of ['miete']) m.befehl('flugPlanen', { von: 'plantage', menge: 50, mittel });
+  m.befehl('flugPlanen', { von: 'plantage', menge: 50, mittel: 'miete' });
   const s = JSON.parse(JSON.stringify(m.stand())), laenge = JSON.stringify(s).length;
   assert.ok(laenge < 12000, `${laenge}`);
   for (const f of w.listen.eigene) if (f.art === 'arbeiter') f.auftrag = { typ: 'produzieren' };
@@ -483,4 +484,39 @@ test('läuft auch mit fast leerem Imperium und bleibt schnell', () => {
   for (let i = 0; i < 6000; i++) { w.zeit += 0.1; m.tick(0.1); }
   const je = (performance.now() - los) / 6000;
   assert.ok(je < 0.3, `${je.toFixed(3)} ms`);
+});
+
+test('Tageslänge: alles läuft im Takt des Spieltags, nichts hängt an festen Sekunden', () => {
+  const lauf = (tagDauer) => {
+    const w = new Welt(12, { tagDauer, start: tagDauer * 1000 * 5000 }), m = w.markt_, v = 'siedlung';
+    for (let i = 0; i < 2; i++) w.dealer(v);
+    w.laufen(3 * tagDauer, fuellen);
+    hin(w, FELD); w.zufall = () => 0.9999; m.befehl('feldKaufen', { feld: FELD }); m.befehl('feldBestellen', { feld: FELD }); m.befehl('feldVersorgen', { feld: FELD, was: 'wasser' });
+    w.laufen(Math.round(tagDauer / 5));
+    return { verkauft: w.verkauft, kunden: anteile(m, v).ich, reife: m.felder.get(FELD).reife };
+  };
+  const kurz = lauf(240), lang = lauf(480), sehr = lauf(960), text = JSON.stringify([kurz, lang, sehr]);
+  assert.ok(lang.verkauft > 15, text);
+  for (const x of [kurz, sehr]) for (const k of Object.keys(lang)) assert.ok(Math.abs(x[k] / lang[k] - 1) < 0.15, `${k} ${text}`);
+});
+
+test('Bewohner: wo etwas los ist, wird mehr verkauft, die Zahl der Kunden bleibt', () => {
+  const voll = { zentrum: [40, 300], siedlung: [260, 60] };           // [tags, nachts]
+  const w = new Welt(13), m = w.markt_, nachts = {}, tags = {};
+  w.bewohner = { anzahl: (v) => (voll[v] ?? [100, 100])[w.nacht ? 1 : 0] };
+  for (const v of ['zentrum', 'siedlung']) for (let i = 0; i < 3; i++) w.dealer(v);
+  w.laufen(2 * w.tagDauer, fuellen);
+  for (const f of w.listen.eigene) f.da = f.stueck ?? 0;
+  w.laufen(3 * w.tagDauer, () => {
+    fuellen(w);
+    for (const f of w.listen.eigene) { const o = w.nacht ? nachts : tags, v = f.auftrag.viertel; o[v] = (o[v] ?? 0) + (f.stueck ?? 0) - f.da; f.da = f.stueck ?? 0; }
+  });
+  const text = JSON.stringify([tags, nachts]);
+  // Nacht ist gut ein Drittel des Tages
+  assert.ok(nachts.zentrum / 0.36 > (tags.zentrum / 0.64) * 1.5, text);
+  assert.ok(nachts.siedlung / 0.36 < (tags.siedlung / 0.64) * 0.7, text);
+  assert.ok(Math.abs(VIERTEL.reduce((a, v) => a + summe(anteile(m, v)), 0) - EINWOHNER) < 0.1);
+  for (const unsinn of [null, 5, {}, { anzahl: 7 }, ...[NaN, -5, 1e300, 0, 'viele', undefined].map((x) => ({ anzahl: () => x }))]) { w.bewohner = unsinn; w.laufen(30, fuellen); pruefen(w); }
+  const neu = new Welt(13, {}, JSON.parse(JSON.stringify(m.stand())));
+  assert.deepEqual(neu.markt_.stand().viertel.zentrum.betrieb, m.stand().viertel.zentrum.betrieb);
 });
