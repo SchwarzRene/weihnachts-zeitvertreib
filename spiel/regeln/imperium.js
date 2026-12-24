@@ -27,6 +27,7 @@ import { einsatzDa, fahndungAbbauen, geplant, geschmiert, hitzePlus, hitzeRunde,
 import { dealerSekunde, geschaefteSekunde, importeSekunde, launePruefen, markttag, produzierenTick, verkaufenTick, zahltag } from './handel.js';
 import { MITTEL, ausfuehren, listeTick, schrittPruefen, spaehen, verfolgenTick } from './handlungen.js';
 import { bandeBietet, depotAufloesen, depotSekunde, depotTag, depotwert, geschaeftSekunde, kryptowert, schichtTick, tischlimit } from './geld.js';
+import { faellig, mieteLaden, mieteTag } from './faellig.js';
 import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from './bauten.js';
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './geschichte.js';
 import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit } from './befehle.js';
@@ -108,6 +109,7 @@ export class Imperium {
     sortenLaden(this.konto, k.sorten); sortenLaden(this.konto, k.lagerSorten, 'lagerWare');
     this.konto.zutat = ganz(k.zutat, 0, 1e4, 0);
     this.umsatz = zahl(g.umsatz, 0, 1e13, 0);
+    this.miete = mieteLaden(g.miete, this.konto);
     this.kapitel = ganz(g.kapitel, 1, 99, 1);
     this.dabei = g.dabei === true;   // erst wer im Geschäft ist, hört von Banden, Versteigerungen und Schutzgeld
     this.marktlage = zahl(g.marktlage ?? g.markt, 0.8, 1.25, 1);
@@ -314,6 +316,7 @@ export class Imperium {
   #neuerTag() {
     this.konto.tag++;
     this.kasseOffen = true;
+    mieteTag(this);
     zahltag(this);
     this.sauberTage = [...this.sauberTage, Math.round(this.sauberHeute)].slice(-5);
     this.sauberHeute = 0;
@@ -331,6 +334,8 @@ export class Imperium {
   // --- Abgeleitete Werte ---
 
   get tagDauer() { return TAG; }
+  /** Was bald Geld kostet, dringendstes zuerst. */
+  faellig() { return faellig(this); }
   /** 0..1, wie viel Puste zum Rennen da ist. */
   get puste() { return this.ich.k.puste ?? 1; }
   /** Spieltage seit Beginn aller Zeiten, für den ganzen Raum gleich; die Nachkommastellen sind die Tageszeit. */
@@ -530,7 +535,7 @@ export class Imperium {
     const auftrag = (a) => { const { nachrichten, vorher, pauseBis, geschafft, ...rest } = a; return rest; };
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
-      version: 2, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
+      version: 2, miete: { ...this.miete }, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
       filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug }, lieferung: runden(this.lieferung),
       klub: runden(this.klub), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
       exklusiv: this.exklusiv && this.exklusiv.bis > zeit ? { viertel: this.exklusiv.viertel, rest: bis(this.exklusiv.bis), faktor: this.exklusiv.faktor } : null,

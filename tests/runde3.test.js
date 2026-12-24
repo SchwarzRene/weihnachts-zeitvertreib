@@ -145,3 +145,36 @@ test('Ansprechen: auch das Gesicht einer Mannschaft bleibt stehen', () => {
   for (let i = 0; i < 40; i++) s.bewohner.laufen(f, 0.1, beiMir(s, 500), 60);
   assert.deepEqual({ x: f.x, y: f.y }, v);
 });
+
+test('Fällig: Miete mit festem Termin, Bußgeld, Löhne, Raten; dringendstes zuerst, mit Befehl', () => {
+  const s = welt();
+  const miete = () => s.faellig().find((x) => x.id === 'miete');
+  assert.deepEqual([miete().betrag, miete().befehl, Math.ceil(miete().inTagen)], [120, 'mieteZahlen', 4]);
+  const f = jemand(s, 'laeufer', { lohn: 40 });
+  s.fahren._neueVorladung(100, 'geblitzt');
+  s.finanzen.kredite.push({ id: 'k1', art: 'hai', betrag: 500, rest: 550, zins: 0.25, rate: 500, tageRest: 3, verpasst: 0 });
+  const l = s.faellig();
+  assert.deepEqual(l.map((x) => x.id.split('-')[0]).sort(), ['bussgeld', 'kredit', 'lohn', 'miete']);
+  assert.deepEqual([...l].sort((a, b) => a.inTagen - b.inTagen), l);
+  for (const x of l) assert.ok(x.titel && x.betrag > 0 && x.inTagen >= 0 && x.befehl && typeof x.daten === 'object', JSON.stringify(x));
+  s.konto.geld = 1000;
+  assert.ok(s.befehl('lohnZahlen', {}).ok); assert.equal(s.konto.geld, 960); assert.ok(!s.faellig().some((x) => x.id === 'lohn'));
+  s.weiter(1);
+  const vorher = miete().inTagen;
+  assert.ok(s.befehl('mieteZahlen', {}).ok); assert.equal(s.konto.geld, 840);
+  assert.ok(miete().inTagen > vorher + 3);
+  assert.equal(f.vorab, 40);
+  const t = welt('r3', { stand: JSON.parse(JSON.stringify(s.stand())) });
+  assert.deepEqual(t.miete, s.miete);
+});
+
+test('Miete nicht bezahlt: erst eine Mahnung, dann holt der Vermieter das Geld; ältere Stände fangen neu an', () => {
+  const s = welt(), tag = () => { s.vor((1 - s.konto.tageszeit) * TAG * 1000 + 200); s.weiter(1); };
+  Object.assign(s.konto, { geld: 500, bank: 0 });
+  for (let i = 0; i < 4; i++) tag();
+  assert.ok(s.texte.some((t) => t.includes('überfällig'))); assert.equal(s.konto.geld, 500);
+  tag();
+  assert.equal(s.konto.geld, 350); assert.equal(s.faellig().find((x) => x.id === 'miete').betrag, 120);
+  const stand = JSON.parse(JSON.stringify(s.stand())); delete stand.miete; stand.konto.tag = 40;
+  assert.deepEqual(welt('r3', { stand }).miete, { tag: 43, betrag: 120, mahnung: 0 });
+});

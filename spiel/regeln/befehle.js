@@ -1,5 +1,6 @@
 // Alle Befehle und was man wo gerade tun kann. Jeder Befehl prüft zuerst; mit `test` bleibt es beim Prüfen.
 import { heim, ortsart } from './orte.js';
+import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
 import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
@@ -145,6 +146,7 @@ const klanName = (x) => text(x, 16);
 
 export const BEFEHLE = {
   zustaendig,
+  mieteZahlen, lohnZahlen,
   /** Das offene Fenster hält die Person fest und erneuert alle 10 Sekunden. */
   ansprechen(s, d, test) {
     const f = s.figur(d.figur);
@@ -552,6 +554,7 @@ function moeglichOrt(s, id, dazu) {
   const { konto } = s;
   if (id === 'versteck') {
     dazu('lagern', { geld: Math.floor(konto.geld), ware: Math.floor(konto.ware) }, 'Alles einlagern');
+    if (s.ich.karte === 'stadt' && s.faellig().some((x) => x.id === 'miete' && x.inTagen < 2)) dazu('mieteZahlen', {}, 'Miete zahlen');
     for (const w of Object.keys(WAFFEN)) if (w !== s.ich.waffe && (w === 'keine' || s.waffen[w] > 0)) dazu('waffeGeben', { figur: 'ich', waffe: w }, w === 'keine' ? `${WAFFEN[s.ich.waffe].name} ablegen` : `${WAFFEN[w].name} nehmen`);
     const [lager, feld] = lagerBei(s, s.ich.karte), da = Math.floor(lager[feld]), mix = mischung(lager, feld), arten = ALLE_SORTEN.filter((a) => mix[a] >= 1);
     if (da >= 1) dazu('entnehmen', { ware: da }, `Ware mitnehmen (${da} da)`, regler('ware', 'g', da, [da, NICHT_DA], [passen(konto, s.maxWare, mix), ZU_VIEL]));
