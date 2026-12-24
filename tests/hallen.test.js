@@ -1,0 +1,217 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Imperium } from '../spiel/regeln/imperium.js';
+import { Logistik } from '../spiel/handel/logistik.js';
+import { HALLEN, ankuenfteBei, heimDazu, liegegeld } from '../spiel/handel/hallen.js';
+import { KARTEN, untergrund } from '../spiel/stadt/welt.js';
+import { einstellen, schrittPruefen } from '../spiel/regeln/handlungen.js';
+import { neueFigur, vorPlatz } from '../spiel/regeln/figuren.js';
+import { TAG } from '../spiel/regeln/werte.js';
+
+const zufall = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+function neu(saat = 1, mehr = {}) {
+  let uhr = 1.8e12;
+  const s = new Imperium({ name: 'Rosa', zufall: zufall(saat), saat: `h${saat}`, jetzt: () => uhr, wohnung: 'zuhause_1', ...mehr });
+  s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
+  s.weiter = (sek) => { for (let i = 0; i < sek * 20; i++) { s.tick(0.05, { dx: 0, dy: 0 }); uhr += 50; } };
+  s.meldungen = [];
+  const melden = s.melden.bind(s);
+  s.melden = (t, art) => { s.meldungen.push(t); melden(t, art); };
+  return s;
+}
+const zu = (s, ort) => { const o = KARTEN.stadt.orte[ort]; s.ich.x = o.x; s.ich.y = o.y; };
+const gut = (r) => { assert.equal(r.ok, true, r.text); return r; };
+const laeufer = (s) => {
+  const f = einstellen(s, neueFigur(s, 'passant', 'stadt', { x: s.heim.x + 40, y: s.heim.y }), 'laeufer');
+  Object.assign(f, { merkmale: [], werte: { verkauf: 1, kampf: 1, tempo: 5, loyalitaet: 5 } });
+  f.k.zivil = false;
+  return f;
+};
+const bisZu = (s, fertig, max = 600) => { for (let i = 0; i < max && !fertig(); i++) s.weiter(1); assert.ok(fertig(), 'nicht fertig geworden'); };
+// Alles, was irgendwo liegt: Halle, an Bord, Zug, eigene Lager, zu Hause, in Taschen.
+function alles(s) {
+  const l = s.logistik;
+  let n = s.konto.ware + s.konto.lagerWare;
+  for (const m of [...l.bestand.values(), ...l.wartend.values()]) n += m;
+  for (const e of l.anbord) n += e.menge;
+  for (const f of l.fracht) n += f.menge;
+  for (const f of s.figuren.values()) if (f.besitzer === 'ich' && f !== s.ich) n += f.ware;
+  for (const [, h] of s.wohnen.eigene()) n += h.ware;
+  return Math.round(n * 100) / 100;
+}
+
+test('Hallen: drei Stück an den Ankunftsorten, mit Platz und Inhalt', () => {
+  const s = neu(), hallen = s.logistik.hallen;
+  assert.deepEqual([...hallen.values()].map((h) => h.art), ['hafen', 'flugplatz', 'bahnhof']);
+  for (const h of hallen.values()) {
+    assert.ok(Number.isFinite(h.x) && Number.isFinite(h.y) && h.platz > 0 && h.ware === 0 && h.name);
+    assert.ok(KARTEN.stadt.orte[h.id]);
+  }
+});
+
+test('Mit dem Boot: erst an Bord, nach dem Anlegen in der Hafenhalle, nichts doppelt', () => {
+  const s = neu();
+  while (s.logistik.ankuenfte.some((a) => a.id === 'boot_bootssteg' && a.phase === 'laedt')) s.weiter(1);
+  assert.equal(s.logistik.ankunft('bootssteg', 30, null, true), true);
+  assert.equal(s.logistik.vorrat('bootssteg'), 0);
+  assert.equal(alles(s), 30);
+  bisZu(s, () => s.logistik.vorrat('bootssteg') === 30, 90);
+  const boot = s.logistik.ankuenfte.find((a) => a.id === 'boot_bootssteg');
+  assert.deepEqual([boot.phase, boot.menge], ['laedt', 30]);
+  assert.equal(s.konto.lagerWare, 0);
+  assert.equal(alles(s), 30);
+  assert.ok(s.meldungen.some((t) => /Hafenhalle/.test(t)), s.meldungen.join(' | '));
+});
+
+test('Halle voll: der Rest wartet an Bord, kostet später Liegegeld und kommt nach', () => {
+  const s = neu(), voll = HALLEN.bootssteg.platz;
+  s.konto.bank = 10000;
+  s.logistik.ankunft('bootssteg', voll + 50);
+  assert.equal(s.logistik.vorrat('bootssteg'), voll);
+  assert.equal(alles(s), voll + 50);
+  assert.ok(s.meldungen.some((t) => /voll/.test(t)));
+  const kosten = () => s.meldungen.filter((t) => t.includes('Liegegeld,'));
+  s.weiter(TAG - 10);
+  assert.equal(kosten().length, 0);
+  s.weiter(20);
+  assert.equal(kosten().length, 1, s.meldungen.join(' | '));
+  assert.ok(kosten()[0].startsWith(`${liegegeld(50)} $`));
+  zu(s, 'bootssteg');
+  gut(s.befehl('lagerHolen', { platz: 'bootssteg', menge: 20 }));
+  s.weiter(1);
+  assert.equal(s.logistik.vorrat('bootssteg'), voll);
+  assert.equal(alles(s), voll + 50);
+});
+
+test('Selbst in der Halle holen und bringen', () => {
+  const s = neu();
+  laeufer(s);
+  s.logistik.ankunft('flugplatz', 40, { gras: 10, lsd: 10 });
+  assert.equal(s.befehl('lagerHolen', { platz: 'flugplatz' }).ok, false, 'nur vor Ort');
+  zu(s, 'flugplatz');
+  const da = s.moeglich('flugplatz').find((m) => m.befehl === 'lagerHolen');
+  assert.ok(da?.schickbar, JSON.stringify(da));
+  gut(s.befehl(da.befehl, da.daten));
+  const n = s.konto.ware;
+  assert.ok(n > 0 && n + s.logistik.vorrat('flugplatz') === 40);
+  assert.ok(s.moeglich('flugplatz').some((m) => m.befehl === 'lagerBringen'));
+  gut(s.befehl('lagerBringen', { platz: 'flugplatz', menge: n }));
+  assert.deepEqual([s.konto.ware, s.logistik.vorrat('flugplatz'), alles(s)], [0, 40, 40]);
+});
+
+test('Läufer holt aus der Hafenhalle und bringt es nach Hause', () => {
+  const s = neu();
+  assert.deepEqual(schrittPruefen({ handlung: 'holen', was: 'ware', ziel: { ort: 'bootssteg' } }).ziel, { platz: 'bootssteg' });
+  assert.deepEqual(schrittPruefen({ handlung: 'kaufen', ziel: { ort: 'bootssteg' } }).ziel, { ort: 'bootssteg' });
+  const f = laeufer(s);
+  s.logistik.ankunft('bootssteg', 15);
+  gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', danach: 'zurueck', schritte: [{ handlung: 'holen', was: 'ware', ziel: { ort: 'bootssteg' } }, { handlung: 'bringen', was: 'ware', ziel: { ort: 'versteck' } }] } }));
+  bisZu(s, () => s.konto.lagerWare === 15);
+  assert.deepEqual([s.logistik.vorrat('bootssteg'), f.ware, alles(s)], [0, 0, 15]);
+});
+
+test('Zu Hause ist nur begrenzt Platz; alte Stände behalten alles', () => {
+  const s = neu();
+  assert.deepEqual(s.heimPlatz(), { belegt: 0, platz: 40 });
+  s.versteck = 2;
+  assert.equal(s.heimPlatz().platz, 80);
+  s.versteck = 0;
+  zu(s, 'versteck');
+  s.ich.x = s.heim.x; s.ich.y = s.heim.y;
+  s.konto.ware = 15; s.konto.lagerWare = 30;
+  gut(s.befehl('lagern', { ware: 15 }));
+  assert.deepEqual([s.konto.lagerWare, s.konto.ware], [40, 5]);
+  const r = s.befehl('lagern', { ware: 5 });
+  assert.deepEqual([r.ok, r.text], [false, 'Zu Hause ist kein Platz mehr.']);
+  s.konto.lagerWare = 500;                       // wie aus einem alten Stand
+  const alt = neu(1, { stand: JSON.parse(JSON.stringify(s.stand())) });
+  assert.deepEqual([alt.konto.lagerWare, alt.heimPlatz().belegt], [500, 500]);
+  alt.ich.x = alt.heim.x; alt.ich.y = alt.heim.y;
+  gut(alt.befehl('entnehmen', { ware: 10 }));
+  assert.equal(alles(alt), 505);
+});
+
+test('Geschenke: was zu Hause nicht passt, geht in die Hafenhalle', () => {
+  const s = neu();
+  assert.equal(heimDazu(s, { schnee: 100 }), 60);
+  assert.deepEqual([s.konto.lagerWare, s.logistik.vorrat('bootssteg'), alles(s)], [40, 60, 100]);
+});
+
+for (const mitLager of [true, false]) {
+  test(`Läufer mit Ware, zu Hause voll: ${mitLager ? 'ins nächste Lager' : 'er wartet und sagt Bescheid'}`, () => {
+    const s = neu(), f = laeufer(s);
+    s.konto.lagerWare = 35;
+    if (mitLager) s.bauten.set('b1', { art: 'lager', stufe: 1, besitzer: 'ich', schaden: 0, fertigIn: 0 });
+    f.ware = 20;
+    gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', danach: 'zurueck', schritte: [{ handlung: 'bringen', was: 'ware', ziel: { ort: 'versteck' } }] } }));
+    if (mitLager) {
+      bisZu(s, () => s.logistik.vorrat('b1') === 15, 900);
+      assert.deepEqual([s.konto.lagerWare, f.ware], [40, 0]);
+      assert.ok(Math.hypot(vorPlatz('b1').x - f.x, vorPlatz('b1').y - f.y) < 600);
+    } else {
+      s.weiter(400);
+      assert.deepEqual([s.konto.lagerWare, f.ware], [40, 15]);
+      assert.equal(s.meldungen.filter((t) => /wartet/.test(t)).length, 1, s.meldungen.join(' | '));
+      s.konto.lagerWare = 0;
+      bisZu(s, () => f.ware === 0, 200);
+      assert.equal(s.konto.lagerWare, 15);
+    }
+    assert.equal(alles(s), mitLager ? 55 : 15);
+  });
+}
+
+test('Speichern und Laden: Halle und Ware an Bord bleiben; alte Stände ohne `anbord`', () => {
+  const s = neu();
+  while (s.logistik.ankuenfte.some((a) => a.halle === 'x' || (a.id === 'flug_flugplatz' && a.phase === 'laedt'))) s.weiter(1);
+  s.logistik.ankunft('bootssteg', HALLEN.bootssteg.platz + 30, { gras: 20, lsd: 40 });
+  s.logistik.ankunft('flugplatz', 25, null, true);
+  const vorher = alles(s), stand = JSON.parse(JSON.stringify(s.logistik.stand()));
+  const imp = { ...s, konto: s.konto, bauten: new Map(), figuren: new Map(), melden() {} };
+  const l = new Logistik(Object.assign(Object.create(s), imp), stand);
+  const summe = (x) => [...x.wartend.values()].reduce((a, b) => a + b, 0) + x.anbord.reduce((a, e) => a + e.menge, 0);
+  assert.equal(summe(l), vorher);
+  assert.deepEqual(l.mischungVon('bootssteg'), s.logistik.mischungVon('bootssteg'));
+  const geladen = neu(1, { stand: JSON.parse(JSON.stringify(s.stand())) });
+  geladen.weiter(120);
+  assert.equal(geladen.logistik.vorrat('flugplatz'), 25);
+  assert.equal(alles(geladen), vorher);
+  delete stand.anbord;
+  stand.wartend = [['bootssteg', 700]];
+  const alt = new Logistik(s, stand);
+  assert.equal(alt.vorrat('bootssteg'), 700, 'mehr als Platz ist: nichts geht verloren');
+  for (const kaputt of [null, 5, [null], [{ halle: '__proto__', menge: 5 }], [{ halle: 'bootssteg', menge: -1 }], [{ halle: 'bootssteg', menge: 'x' }]]) assert.equal(new Logistik(s, { anbord: kaputt }).anbord.length, 0);
+});
+
+test('Bestellung mit Boot landet in der Halle, auch wenn beim Speichern noch unterwegs', () => {
+  const s = neu();
+  s.wege.boot = 1; s.konto.lagerGeld = 5000; s.lieferung.boot = 100;
+  s.weiter(20);
+  const b = neu(1, { stand: JSON.parse(JSON.stringify(s.stand())) });
+  assert.equal(alles(b), 0);
+  bisZu(b, () => b.logistik.vorrat('bootssteg') > 0, 200);
+  assert.equal(b.konto.lagerWare, 0);
+});
+
+test('Boote und Flugzeuge: nur aus der Zeit berechnet, fahren auf dem Wasser und gleiten ruhig', () => {
+  const vorher = new Map();
+  for (let t = 1.8e9; t < 1.8e9 + 600; t += 0.1) {
+    for (const a of ankuenfteBei(t, () => 0)) {
+      const b = vorher.get(a.id);
+      if (b && t - b.t < 0.15) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 40, `${a.id} springt`);
+      if (a.art === 'boot') assert.equal(untergrund('stadt', a.x, a.y), 'wasser', `${a.id} ${a.phase} an Land bei ${a.x} ${a.y}`);
+      assert.ok(Number.isFinite(a.winkel) && a.rest >= 0);
+      vorher.set(a.id, { ...a, t });
+    }
+  }
+  assert.equal(vorher.size, 5);
+  assert.deepEqual(ankuenfteBei(123456, () => 0), ankuenfteBei(123456, () => 0));
+});
+
+test('Der Güterzug steht in der Liste, wenn er am Güterbahnhof ist, und bringt die Fracht in die Halle', () => {
+  const s = neu();
+  s.logistik.ankunft('zug', 50);
+  let da = false;
+  for (let i = 0; i < 1200 && s.logistik.vorrat('gueterbahnhof') < 50; i++) { s.weiter(1); da ||= s.logistik.ankuenfte.some((a) => a.art === 'zug' && a.phase === 'laedt'); }
+  assert.ok(da);
+  assert.equal(alles(s) >= 25, true);
+});

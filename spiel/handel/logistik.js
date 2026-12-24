@@ -15,6 +15,8 @@
 //   schreiben: konto.ware und konto.sorten (lagerHolen, lagerBringen), bau.produktion, figur.auftrag, figur.imFahrzeug (Fahrzeug-id oder 'zug', auch bei `ich`), x/y der Mitfahrer,
 //           figur.ware (nur Verluste unterwegs), auto.verliehen, x, y, zustand (geliehene Autos aus fahren.autos)
 //
+// Lieferungen landen in den Hallen (hallen.js): `hallen` und `ankuenfte` sind zum Zeichnen und Nachsehen.
+//
 // Das ruft das Imperium auf: tick, befehl, moeglich, stand, ankunft, entnehmen, einlagern, kundschaft, einsatz,
 // reise, reiseAbbrechen (ankunft kennt auch 'zug' und 'gueterbahnhof'). Von fahren.js: unfallMelden, unfallVorbei.
 //
@@ -23,6 +25,8 @@
 // Drei Sorten (waren.js): `was` ist eine Sorte, eine Mischung oder nur { gras?, lsd? }, dann ist der Rest Schnee.
 // Fehlt es, wird anteilig von allem genommen. Platz zählt nach Raum: Gras 2, Schnee 1, LSD 0,25.
 import { KARTEN, ampelPhase, strassenpunkt, strassenweg, viertelBei } from '../stadt/welt.js';
+import { HALLEN, ankuenfteBei, liegegeld, linieZur, linienLage } from './hallen.js';
+import { TAG } from '../regeln/werte.js';
 import { ALLE_SORTEN, SORTEN, geben, istSorte, leer, menge as summe, mischung, mixText, nehmen, raumVon, sortenLaden } from './waren.js';
 
 export const FAHRZEUGE = {
@@ -307,6 +311,8 @@ export class Logistik {
     this.zug = { x: 0, y: 0, winkel: 0, haelt: null, richtung: 1, wagen: WAGEN.map((art) => ({ art, x: 0, y: 0, winkel: 0 })) };
     this.schranken = this.strecke.schranken.map((b) => ({ x: b.x, y: b.y, zu: false }));
     this.fracht = [];                // [{ id, von, nach, menge, mengeSorten?, zustand: 'wartet'|'faehrt'|'pruefung', warnung }]
+    this.anbord = [];                // Lieferungen, die noch nicht in der Halle sind: [{ halle, menge, mengeSorten?, da, faellig, gemeldet }]
+    this.entladen = new Map();       // Halle -> { menge, bis }: was das Boot oder Flugzeug gerade ausgeladen hat
     this.lademeisterBis = 0;
     this.bahnraub = null;            // { bande, rest }
     this.bahnraubAb = 60;
@@ -412,11 +418,11 @@ export class Logistik {
     return Math.round((250 + f.ladung * 9) * faktor * (1 - 0.003 * zahl(this.imp.konto.ansehen, 0, 100, 0)) / 10) * 10;
   }
 
-  ankunft(ort, menge, was = null) {
+  /** Eine Lieferung kommt an. `mitSchiff`: erst, wenn Boot oder Flugzeug wirklich angelegt hat. */
+  ankunft(ort, menge, was = null, mitSchiff = false) {
     menge = Math.floor(zahl(menge, 0, 5000, 0));
     const mix = gemeint(menge, was);
     if (ort === 'zug') {                       // aus dem Umland oder Hochland, kommt mit dem nächsten Zug an den Güterbahnhof
-      if (!this.#lagerIds().length) return false;
       if (menge > 0) this.#frachtNeu('umland', 'gueterbahnhof', mix);
       this.bilanz.rein += menge;
       return true;
@@ -424,9 +430,12 @@ export class Logistik {
     const nachPlatz = ort === 'landebahn' ? 'b_flug' : ort;
     const landebahn = nachPlatz === 'b_flug';
     if (landebahn ? this.eigener('b_flug')?.art !== 'landebahn' : !ANKUNFTSORTE.includes(ort)) return false;
-    if (!landebahn && !this.#lagerIds().length) return false;
     if (menge <= 0) return true;
     this.bilanz.rein += menge;
+    if (Object.hasOwn(HALLEN, nachPlatz)) {
+      this.#anBord(nachPlatz, mix, !(mitSchiff && linieZur(nachPlatz)));
+      return true;
+    }
     const da = behaelter(mix);
     if (landebahn && !(this.imp.gunst?.militaer > 0)) {
       const weg = nehmen(da, Math.ceil(menge / 2));
@@ -439,11 +448,82 @@ export class Logistik {
     return true;
   }
 
+  // ---------- Hallen ----------
+
+  get hallen() {
+    return new Map(Object.entries(HALLEN).map(([id, h]) => {
+      const o = this.netz.orte[id], mix = this.mischungVon(id);
+      return [id, { id, art: h.art, name: h.name, x: o.x, y: o.y, ware: this.vorrat(id), sorten: { gras: mix.gras, lsd: mix.lsd }, platz: h.platz }];
+    }));
+  }
+
+  get ankuenfte() {
+    const uhr = this.#uhr();
+    const unterwegs = (halle) => this.anbord.reduce((n, e) => n + (e.halle === halle && !e.da ? e.menge : 0), 0);
+    const l = ankuenfteBei(uhr, (halle) => {
+      const e = this.entladen.get(halle);
+      return Math.ceil(unterwegs(halle) || (e && e.bis > uhr ? e.menge : 0));
+    });
+    const zug = this.#zugAnkunft(uhr);
+    if (zug) l.push(zug);
+    return l;
+  }
+
+  // Der Güterzug rund um seinen Halt am Güterbahnhof; gezeichnet wird er wie immer über `zug`.
+  #zugAnkunft(uhr) {
+    const lage = zugLage(this.strecke, uhr), halt = this.#halt('gueterbahnhof'), weg = (halt.s - lage.s) * lage.richtung;
+    if (lage.haelt !== halt.id && Math.abs(weg) > 1600) return null;
+    const phase = lage.haelt === halt.id ? 'laedt' : weg > 0 ? 'kommt' : 'faehrt';
+    const menge = this.fracht.reduce((n, f) => n + (f.nach === halt.id && f.zustand !== 'wartet' ? f.menge : 0), 0);
+    return { id: 'zug', art: 'zug', phase, x: this.zug.x, y: this.zug.y, winkel: this.zug.winkel ?? 0, menge: Math.ceil(menge), rest: lage.rest };
+  }
+
+  #anBord(halle, mix, da) {
+    const e = { halle, menge: 0, da, faellig: this.zeit + TAG, gemeldet: false };
+    geben(e, mix, 'menge');
+    this.anbord.push(e);
+    if (da) this.#inDieHalle(e);
+    else this.imp.melden(`${wareText(mix)} kommt: ${HALLEN[halle].name}.`, 'info');
+  }
+
+  // Von Bord in die Halle, so weit Platz ist. Nichts verschwindet: Der Rest wartet.
+  #inDieHalle(e) {
+    const rein = passend(mischung(e, 'menge'), this.#raum(e.halle));
+    const n = anzahl(rein);
+    if (n > 0) {
+      for (const a of ALLE_SORTEN) if (rein[a]) nehmen(e, rein[a], a, 'menge');
+      this.#lege(e.halle, rein);
+      this.entladen.set(e.halle, { menge: n, bis: this.#uhr() + 20 });
+    }
+    const h = HALLEN[e.halle];
+    if (!e.gemeldet) {
+      e.gemeldet = true;
+      if (n > 0) this.imp.melden(`${wareText(rein)} liegt ${h.in}. Hol es ab oder schick jemanden.`, 'gut');
+      if (e.menge >= 1) this.imp.melden(`${h.name} ist voll: ${wareText(mischung(e, 'menge'))} wartet an Bord. Später kostet das Liegegeld.`, 'schlecht');
+    }
+    if (!(e.menge > 0.001)) this.anbord = this.anbord.filter((x) => x !== e);
+  }
+
+  #anBordTakt() {
+    for (const e of [...this.anbord]) {
+      if (!e.da) {
+        if (linienLage(linieZur(e.halle), this.#uhr())?.phase !== 'laedt') continue;
+        Object.assign(e, { da: true, faellig: this.zeit + TAG });
+      }
+      this.#inDieHalle(e);
+      if (!this.anbord.includes(e) || this.zeit < e.faellig) continue;
+      e.faellig = this.zeit + TAG;
+      const preis = liegegeld(raumVon(mischung(e, 'menge')));
+      if (this.#kosten(preis)) this.imp.melden(`${dollar(preis)} Liegegeld, ${HALLEN[e.halle].name} ist voll.`, 'schlecht');
+    }
+  }
+
   /** Liefert die Zahl der Pakete. Mit `nach` (Figur, konto) landet dort gleich die richtige Mischung. */
   entnehmen(platz, menge, was = null, nach = null) {
     menge = zahl(menge, 0, 1e6, 0);
-    const mix = this.eigener(platz) ? this.#nimm(platz, menge, was) : this.#ausladen(platz, menge, was);
-    if (this.eigener(platz)) this.bilanz.raus += anzahl(mix);
+    const lager = this.#istLager(platz);
+    const mix = lager ? this.#nimm(platz, menge, was) : this.#ausladen(platz, menge, was);
+    if (lager) this.bilanz.raus += anzahl(mix);
     if (nach) geben(nach, mix);
     return anzahl(mix);
   }
@@ -475,7 +555,7 @@ export class Logistik {
 
   /** Liefert die Zahl der Pakete, die hineinpassen. Mit `von` (Figur, konto) wird dort die passende Mischung abgebucht. */
   einlagern(platz, menge, was = null, von = null) {
-    if (!this.eigener(platz)) return 0;
+    if (!this.#istLager(platz)) return 0;
     menge = Math.floor(zahl(menge, 0, 1e6, 0));
     const mix = von ? heraus(von, menge, was, this.#raum(platz)) : passend(gemeint(menge, was), this.#raum(platz));
     const n = anzahl(mix);
@@ -511,7 +591,13 @@ export class Logistik {
   // Was der Wirt haben will; ohne Wunsch nimmt er alles.
   #wunsch(ort) { return LOKALE.has(ort) ? sorteOder(this.imp.bewohner?.wirte?.wunsch?.(ort)) : null; }
 
-  #raum(ort) { return ANKUNFTSORTE.includes(ort) ? Infinity : Math.max(0, this.kapazitaet(ort) - raumVon(this.mischungVon(ort))); }
+  // Ein eigenes Lagergebäude oder eine Halle: Dort kann man holen und bringen.
+  #istLager(platz) { return !!this.eigener(platz) || Object.hasOwn(HALLEN, platz); }
+
+  #raum(ort) {
+    const platz = Object.hasOwn(HALLEN, ort) ? HALLEN[ort].platz : ANKUNFTSORTE.includes(ort) ? Infinity : this.kapazitaet(ort);
+    return Math.max(0, platz - raumVon(this.mischungVon(ort)));
+  }
 
   /** So viele Pakete passen noch hinein, ohne Sorte in Schnee gerechnet. */
   frei(ort, sorte = null) {
@@ -524,6 +610,7 @@ export class Logistik {
 
   name(ort) {
     if (LOKALE.has(ort)) return LOKALE.get(ort).name;
+    if (Object.hasOwn(HALLEN, ort)) return HALLEN[ort].name;
     if (Object.hasOwn(this.netz.orte, ort)) return this.netz.orte[ort].name ?? ort;
     if (this.#halt(ort)) return this.#halt(ort).name;
     const platz = this.#punkt(ort);
@@ -587,6 +674,7 @@ export class Logistik {
     }
     this.#produktion(dt);
     this.#landebahnWarnung();
+    this.#anBordTakt();
     for (const plan of this.fahrplaene) this.#fahrplanTakt(plan, dt);
     for (const f of this.fahrzeuge.values()) f.strasse = this.#strassenart(f.mx, f.my);
     this.#sperrenTakt();
@@ -1206,7 +1294,7 @@ export class Logistik {
       }
     }
     if (!f.ladung || (a.sorte && mischung(f, 'ladung')[a.sorte] < 1)) return this.#fahrtFertig(f);
-    if (f.grund !== 'voll') this.imp.melden(this.eigener(a.nach) ? `${this.name(a.nach)} ist voll, dein Laster wartet davor.` : 'Das Ziel gehört dir nicht mehr, dein Laster wartet.', 'schlecht');
+    if (f.grund !== 'voll') this.imp.melden(this.#istLager(a.nach) ? `${this.name(a.nach)} ist voll, dein Laster wartet davor.` : 'Das Ziel gehört dir nicht mehr, dein Laster wartet.', 'schlecht');
     f.zustand = 'wartet';
     f.timer = 2;
     f.grund = 'voll';
@@ -2074,10 +2162,8 @@ export class Logistik {
 
   #frachtDa(f) {
     this.#frachtWeg(f);
-    const mix = mischung(f, 'menge');
-    this.#lege(f.nach, mix);
     this.bahnraubAb = Math.max(this.bahnraubAb, this.zeit + 25);
-    this.imp.melden(`Der Zug ist da: ${wareText(mix)} am Ort ${this.name(f.nach)}. Hol sie bald ab.`, 'gut');
+    this.#anBord(f.nach, mischung(f, 'menge'), true);
   }
 
   #frachtGeprueft(f) {
@@ -2923,7 +3009,7 @@ export class Logistik {
   }
 
   _lagerBringen({ platz, menge, sorte }) {
-    if (!this.eigener(platz)) return nein('Das ist nicht dein Lager.');
+    if (!this.#istLager(platz)) return nein('Das ist nicht dein Lager.');
     if (!this.#nah(platz)) return nein('Dafür musst du hingehen.');
     const { konto } = this.imp;
     sorte = sorteOder(sorte);
@@ -2949,7 +3035,7 @@ export class Logistik {
     if (ANKUNFTSORTE.includes(id)) {
       const n = this.vorrat(id);
       const holen = n ? this.#holen(id, this.mischungVon(id), `${wareText(this.mischungVon(id))} mitnehmen`) : [];
-      return [...holen, ...(id === 'flugplatz' ? [] : this.#moeglichBahnhof(id))];
+      return [...holen, ...(Object.hasOwn(HALLEN, id) ? this.#moeglichBringen(id) : []), ...(id === 'flugplatz' ? [] : this.#moeglichBahnhof(id))];
     }
     if (this.#halt(id)) return this.#moeglichBahnhof(id);
     return this.eigener(id) ? this.#moeglichLager(id) : [];
@@ -3036,6 +3122,13 @@ export class Logistik {
     return wahl;
   }
 
+  #moeglichBringen(platz) {
+    const wahl = [], gesperrt = this.#nah(platz) ? undefined : 'Dafür musst du hingehen', dabei = mischung(this.imp.konto);
+    if (this.imp.konto.ware >= 1 && this.frei(platz)) wahl.push({ befehl: 'lagerBringen', daten: { platz, menge: this.imp.konto.ware }, text: 'Ware einlagern', gesperrt });
+    for (const sorte of einzeln(dabei)) if (this.frei(platz, sorte)) wahl.push({ befehl: 'lagerBringen', daten: { platz, menge: Math.floor(dabei[sorte]), sorte }, text: `Nur ${SORTEN[sorte].name} einlagern`, gesperrt });
+    return wahl;
+  }
+
   #moeglichLager(platz) {
     const bau = this.eigener(platz);
     const wahl = [];
@@ -3046,9 +3139,7 @@ export class Logistik {
       const mix = this.mischungVon(platz);
       wahl.push(...this.#holen(platz, mix, `Ware mitnehmen (${mix.gras >= 1 || mix.lsd >= 1 ? mixText(mix) : vorrat} da)`));
     }
-    if (this.imp.konto.ware >= 1 && this.frei(platz)) wahl.push({ befehl: 'lagerBringen', daten: { platz, menge: this.imp.konto.ware }, text: 'Ware einlagern', gesperrt });
-    const dabei = mischung(this.imp.konto);
-    for (const sorte of einzeln(dabei)) if (this.frei(platz, sorte)) wahl.push({ befehl: 'lagerBringen', daten: { platz, menge: Math.floor(dabei[sorte]), sorte }, text: `Nur ${SORTEN[sorte].name} einlagern`, gesperrt });
+    wahl.push(...this.#moeglichBringen(platz));
     if (['lager', 'hotel'].includes(bau.art)) {
       const an = !bau.produktion;
       wahl.push({ befehl: 'produzieren', daten: { platz, an }, text: an ? 'Produktion starten (fällt auf)' : 'Produktion anhalten' });
@@ -3079,7 +3170,8 @@ export class Logistik {
       strassen: rund(this.strassen), verdacht: rund(this.verdacht), bestand: rund(this.bestand), wartend: rund(this.wartend), sorten: [...this.sorten],
       verstecke: [...this.verstecke.values()].slice(0, 20).map((v) => ({ ...v, bis: Math.round(v.bis), ab: Math.round(v.ab) })),
       reisen: [...this.fahrzeuge.values()].filter((f) => f.reise).map((f) => ({ figur: this.reisen.get(f.reise)?.figur, auto: f.auto ?? null, x: Math.round(f.x), y: Math.round(f.y) })).concat([...this.reisen.values()].filter((e) => e.mittel === 'zug' && e.zustand === 'faehrt').map((e) => ({ figur: e.figur, auto: null, x: this.#halt(e.nach).x, y: this.#halt(e.nach).y }))),
-      fracht: this.fracht.slice(0, 20).map((f) => ({ ...f, warnung: null })), lademeisterBis: Math.round(this.lademeisterBis),
+      fracht: this.fracht.slice(0, 20).map((f) => ({ ...f, warnung: null })),
+      anbord: this.anbord.slice(0, 40).map((e) => ({ halle: e.halle, menge: e.menge, ...(e.mengeSorten && { mengeSorten: e.mengeSorten }), da: e.da, rest: Math.max(0, Math.round(e.faellig - this.zeit)), gemeldet: e.gemeldet })), lademeisterBis: Math.round(this.lademeisterBis),
       sperren: this.sperren, bekannteSperren: this.bekannteSperren.slice(0, 20),
       fahrplaene: this.fahrplaene.map((p) => ({ ...p, rest: Math.round(p.rest) })),
       bilanz: { ...this.bilanz },
@@ -3142,6 +3234,13 @@ export class Logistik {
       const neu = { id: `z${this.naechsteId++}`, von: f.von, nach: f.nach, menge, zustand: f.zustand === 'wartet' ? 'wartet' : 'faehrt', warnung: null };
       sortenLaden(neu, f.mengeSorten, 'menge');
       this.fracht.push(neu);
+    }
+    for (const e of liste(s.anbord).slice(0, 40).map(objekt)) {
+      const menge = zahl(e.menge, 0, 1e6, 0);
+      if (!(menge > 0) || !Object.hasOwn(HALLEN, e.halle)) continue;
+      const neu = { halle: e.halle, menge, da: e.da === true || !linieZur(e.halle), faellig: this.zeit + zahl(e.rest, 0, TAG, TAG), gemeldet: e.gemeldet === true };
+      sortenLaden(neu, e.mengeSorten, 'menge');
+      this.anbord.push(neu);
     }
     // Die Leute lädt das Imperium erst nach uns, deshalb kommen sie im ersten Takt dran.
     this.heimkehrer = liste(s.reisen).slice(0, 20).map(objekt).filter((h) => typeof h.figur === 'string' && Number.isFinite(h.x) && Number.isFinite(h.y));

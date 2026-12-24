@@ -1,7 +1,7 @@
 // Gebäude, sauberes Geld, Waschen, Ansehen.
 import { KARTEN } from '../stadt/welt.js';
 import { BAUTEN, EILVERLUST, HEISS_AB, KLUB, LAGE, PLATZ_FLUG, STUFE_PREIS, STUFE_WIRKUNG, WASCHVERLUST, abstand, dollar, ganz, klemme, lebt, rund, zahl } from './werte.js';
-import { geben } from '../handel/waren.js';
+import { heimDazu } from '../handel/hallen.js';
 import { viertelDaten, vorPlatz } from './figuren.js';
 
 const ja = (text = '', mehr) => ({ ok: true, text, ...mehr });
@@ -127,7 +127,7 @@ function laborSekunde(s, id, b, wirkung) {
   if (ganze < 1) return;
   b.fertig = rund(Math.max(0, b.fertig - ganze), 4);
   const rein = Math.min(ganze, zahl(s.logistik.einlagern?.(id, ganze, 'lsd'), 0, ganze, 0));
-  if (rein < ganze) geben(konto, { lsd: ganze - rein }, 'lagerWare');
+  if (rein < ganze) heimDazu(s, { lsd: ganze - rein });
   s.hitzePlus(PLAETZE.get(id).viertel, 0.05 * ganze);
 }
 

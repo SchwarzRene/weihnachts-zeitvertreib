@@ -1,6 +1,13 @@
-# Ziel: Lieferungen und Lager
+# Ziel
 
-Wer: Claude (Unteragent, im Auftrag der Runde 3)
-Was: Hallen am Hafen, Flugplatz und Bahnhof, sichtbare Ankünfte, begrenzter Platz zu Hause.
-Dateien: spiel/handel/hallen.js, spiel/handel/logistik.js, kleine Haken in spiel/regeln/ und spiel/handel/markt.js, tests/hallen.test.js
-Stand: in Arbeit
+Wer: Claude (Unteragent für die Runde 3)
+Baut: Lieferungen landen sichtbar in Hallen am Hafen, Flugplatz und Bahnhof; zu Hause ist nur begrenzt Platz
+Stand: fertig
+
+Dateien:
+- spiel/handel/hallen.js
+- spiel/handel/logistik.js
+- spiel/handel/markt.js
+- spiel/regeln/
+- tests/logistik.test.js
+- tests/hallen.test.js

@@ -54,6 +54,7 @@ const inhalt = (l) => {
   for (const f of l.fahrzeuge.values()) if (!f.reise) n += f.ladung;
   for (const v of l.verstecke.values()) n += v.ware;
   for (const f of l.fracht) n += f.menge;
+  for (const e of l.anbord) n += e.menge;
   return n;
 };
 const erhalten = (l) => assert.equal(l.bilanz.rein + l.bilanz.erzeugt, l.bilanz.raus + l.bilanz.verloren + inhalt(l), 'Ware geht verloren oder entsteht aus dem Nichts');
@@ -205,9 +206,10 @@ test('kontrollChance: Zielwerte und fehlende Felder', () => {
   assert.ok(Number.isFinite(kontrollChance({ tempo: NaN, limit: 'x', fahndung: null, laune: 'toString' })));
 });
 
-test('Früh im Spiel: ohne Lager bleibt alles beim Imperium', () => {
+test('Früh im Spiel: auch ohne Lager kommt die Lieferung in die Hafenhalle', () => {
   const l = new Logistik(imperium());
-  assert.equal(l.ankunft('bootssteg', 30), false);
+  assert.equal(l.ankunft('bootssteg', 30), true);
+  assert.equal(l.vorrat('bootssteg'), 30);
   assert.equal(l.befehl('lasterKaufen', { stufe: 1 }).ok, false);
   lauf(l, 30);
   gueltig(l);
@@ -1157,6 +1159,7 @@ function alleSorten(l, ...taschen) {
   for (const f of l.fahrzeuge.values()) if (!f.reise) dazu(f, 'ladung');
   for (const v of l.verstecke.values()) dazu(v);
   for (const f of l.fracht) dazu(f, 'menge');
+  for (const e of l.anbord) dazu(e, 'menge');
   for (const t of taschen) dazu(t);
   return rundeMix(alles);
 }

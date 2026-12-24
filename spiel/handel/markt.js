@@ -875,7 +875,7 @@ export class Markt {
     const n = Math.floor(f.menge), mix = mischung(f, 'menge');
     if (n < 1) return;
     const ort = eigen ? 'landebahn' : m.ort;
-    if (s.logistik?.ankunft?.(ort, n, mix) !== true) { this.#zurueck(mix); this.#melden(`${m.name} ist da: ${n} Pakete liegen zu Hause.`, 'gut'); }
+    if (s.logistik?.ankunft?.(ort, n, mix, true) !== true) { this.#zurueck(mix); this.#melden(`${m.name} ist da: ${n} Pakete liegen zu Hause.`, 'gut'); }
   }
 
   #risiko({ von, mittel, strecke, menge, nachts, wieder = 0 }) {
