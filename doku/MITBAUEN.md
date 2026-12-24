@@ -11,6 +11,7 @@ So ändert ihr etwas am Spiel, mit Beispielen zum Abschreiben. Zurück zur [Star
 - [ein Bild zeichnen oder ersetzen](#ein-bild-zeichnen-oder-ersetzen)
 - [ein Aussehen ändern oder hinzufügen](#ein-aussehen-ändern-oder-hinzufügen)
 - [eigene Daten zwischen Spielern schicken](#eigene-daten-zwischen-spielern-schicken)
+- [zu mehreren gleichzeitig bauen](#zu-mehreren-mit-claude)
 - [prüfen, ob noch alles geht](#tests)
 - [einen Fehler finden](#häufige-fehler)
 
@@ -35,6 +36,20 @@ Dann http://localhost:8000 öffnen. Nach jeder Änderung die Seite neu laden. Es
 - Alleine testen: Name `test-anna`, „Alleine spielen“.
 - Zu zweit testen: http://localhost:8000/?raum=test-anna in zwei Fenstern öffnen und zwei verschiedene Namen eingeben.
 - Ganz von vorne anfangen: anderen Namen oder anderen Raum nehmen.
+
+## Zu mehreren mit Claude
+
+Jeder baut mit seinem eigenen Claude auf einem **eigenen Zweig**. Sagt ihm am Anfang einfach:
+
+> Ich bin Mia. Ich möchte neue Klubs bauen.
+
+Claude liest dann `CLAUDE.md` und macht den Rest: Zweig `mia` anlegen, euer Ziel in `ziele/mia.md` schreiben und nachsehen, woran die anderen arbeiten. Kommt ihr euch in die Quere, sagt Claude es euch, **bevor** etwas kaputtgeht. Seid ihr fertig, sagt „Stell es online“.
+
+Selbst nachsehen:
+
+```bash
+node werkzeug/abgleich.mjs
+```
 
 ## Rezepte
 

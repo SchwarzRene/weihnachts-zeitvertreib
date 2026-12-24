@@ -62,6 +62,7 @@ python3 -m http.server 8000
 
 Dann http://localhost:8000 öffnen und **mit einem anderen Namen** testen, sonst änderst du deinen echten Spielstand. Oder direkt auf GitHub bearbeiten: Was in `main` landet, ist nach etwa einer Minute online.
 
+- **[Zu mehreren mit Claude](doku/MITBAUEN.md#zu-mehreren-mit-claude)**: jeder auf seinem Zweig, Claude warnt bei Überschneidungen
 - **[Anleitung mit Beispielen](doku/MITBAUEN.md)**: Ereignisse, Preise, Bilder, Mehrspieler
 - **[Technik](doku/TECHNIK.md)**: alle Dateien, Speichern, Grenzen
 
@@ -79,6 +80,8 @@ weihnachts-zeitvertreib
 ├── bilder          fertige Pixelbilder
 ├── kunst           Programme, die sie zeichnen
 ├── tests           prüfen, ob noch alles geht
+├── ziele           wer gerade was baut
+├── werkzeug        Abgleich mit den anderen
 ├── relay           verbindet die Spieler
 ├── overview        Übersicht zum Anklicken
 └── doku            Anleitungen
