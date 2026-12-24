@@ -258,6 +258,16 @@ test('Erinnerungen: jede Art hat kurze Nebensätze und kommt in einem Ereignis v
   for (const e of EREIGNISSE) assert.doesNotMatch(e.text, /„[^“]*\{damals\}/, e.id);
 });
 
+test('Anfang: Zuhause statt Versteck, frühe Ereignisse enden, sobald man groß ist', () => {
+  const alles = JSON.stringify([SPRUECHE, KAPITEL, AUFTRAEGE, AUFTRAG_VORLAGEN, EREIGNISSE]);
+  assert.doesNotMatch(alles, /\bVersteck/);
+  assert.equal(AUFTRAEGE.filter((a) => !a.danach && !a.ausloeser).length, 6);
+  for (const id of ['nachbar_leiter', 'vermieter_treppe', 'hedda_vorschuss', 'werft_kollege', 'mutter_backt', 'ines_nachtdienst', 'hedda_schluessel', 'onkel_fragt', 'zwei_termine', 'auto_vor_der_tuer']) {
+    const { bedingung } = EREIGNISSE.find((e) => e.id === id);
+    assert.ok(bedingung.bisVermoegen <= 30000, id);
+  }
+});
+
 test('Hilfsfunktionen', () => {
   assert.equal(betrag(40, 9999), 40);
   assert.equal(betrag(undefined, 100), 0);

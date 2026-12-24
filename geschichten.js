@@ -5,6 +5,9 @@
  *
  * FÜR DIE REGELN (imperium.js und Nachbarn): Alles, was über den BAUPLAN hinausgeht, steht hier.
  *
+ * 0. Ort `versteck`: In sichtbaren Texten heißt er in der Stadt „Zuhause“ (das Haus der Familie, die Mutter wohnt
+ *    dort), im Ausland „Unterschlupf“. „Versteck“ steht nur noch in Kommentaren und meint diesen Ort.
+ *
  * 1. FIGUREN (neu)
  *    Wiederkehrende Personen: { name, rolle, aussehen }. `sprecher` in Aufträgen ist ein Schlüssel daraus,
  *    das Bild ist bilder/portraits/<aussehen>.webp.
@@ -296,7 +299,7 @@ export const SPRUECHE = {
   rivale: [
     'Falsche Straße. Falscher Tag.', 'Grüß deine Leute. Solange du welche hast.', 'Das Viertel hat schon einen Namen.', 'Du verkaufst hier? Wie niedlich.',
     'Ich zähl bis drei. Zwei hab ich schon.', 'Hübsche Ecke. Wär schade drum.', 'Wir reden nicht. Das war schon viel.', 'Hier endet dein Stadtplan.',
-    'Wir kennen dein Versteck. Nette Gardinen.', 'Lauf. Ich geb dir eine Ampel Vorsprung.', 'Neue Farbe an der Wand. Unsere.', 'Kleine Fische schwimmen woanders.',
+    'Wir wissen, wo du wohnst. Nette Gardinen.', 'Lauf. Ich geb dir eine Ampel Vorsprung.', 'Neue Farbe an der Wand. Unsere.', 'Kleine Fische schwimmen woanders.',
     'Ich hab vor dir schon Bessere begrüßt.', 'Dein Dealer hat geweint. Ich sag’s nur.', 'Bald steht hier wieder jemand von uns.',
   ],
   haendler: [
@@ -436,99 +439,100 @@ export const SPRUECHE = {
 };
 
 export const KAPITEL = [
-  { nr: 1, titel: 'Zweihundert Dollar', text: 'Puerto Blanco, Sommer 1984. Die Werft hat zu, dein letzter Lohn ist da: hundert Dollar in der Tasche, hundert auf der Bank. Keine Waffe, kein Chef, kein Plan. Die Stadt hat viele Türen. Such dir eine aus.' },
-  { nr: 2, titel: 'Eigene Leute', text: 'Du kannst nicht überall gleichzeitig sein. Andere schon, wenn man sie bezahlt. Ab jetzt hast du etwas, das man dir wegnehmen kann.' },
+  { nr: 1, titel: 'Normale Leute', text: 'Puerto Blanco, Sommer 1984. Die Werft hat zu, die Miete ist offen. Hundert Dollar hast du in der Tasche, hundert auf der Bank. Du hast nie etwas gestohlen, nicht einmal Kaugummi. Es muss nur bis zum Monatsende reichen.' },
+  { nr: 2, titel: 'Eigene Leute', text: 'Die Miete ist gedeckt. Du könntest jetzt aufhören, genau so war es gedacht. Aber der nächste Monat kommt bestimmt, und du weißt jetzt, wie es geht. Nur noch, bis etwas übrig ist.' },
   { nr: 3, titel: 'Größeres Wasser', text: 'Die Stadt kennt deinen Namen. Das ist gut fürs Geschäft und schlecht für den Schlaf. Und du bist nicht der Einzige hier, der größer werden will.' },
   { nr: 4, titel: 'Teure Freunde', text: 'Kleine Fische zahlen Strafe. Große Fische zahlen Wahlkampf. Du lernst die Leute kennen, die nie in der Zeitung stehen, weil sie ihnen gehört.' },
   { nr: 5, titel: 'Schneekönig', text: 'Von oben sieht Puerto Blanco klein aus. Man erkennt die Häuser, aber nicht mehr, wer darin wohnt. Und wer fehlt.' },
 ];
 
 export const AUFTRAEGE = [
-  // Kapitel 1: sechs Aufträge laufen gleichzeitig, die Hauptlinie fragt nur nach dem Ergebnis
+  // Kapitel 1: ein normaler Mensch, dem die Miete fehlt. Sechs Aufträge laufen gleichzeitig, die Hauptlinie
+  // fragt nur nach dem Ergebnis. Wer nie Schnee anfasst, muss sich in den Haupttexten genauso wiederfinden.
   {
-    id: 'startgeld', kapitel: 1, titel: 'Mach was draus', sprecher: null,
-    text: 'Mit 200 Dollar kommst du zwei Wochen über die Runden. Oder du machst mehr daraus. Arbeiten, handeln, spekulieren, spielen: Die Stadt nimmt dein Geld auf jede Art. Bring es auf 500.',
-    abschluss: 'Fünfhundert. Du zählst dreimal nach, weil es sich so gut anfühlt. Beim vierten Mal denkst du schon an tausend.',
+    id: 'startgeld', kapitel: 1, titel: 'Es fehlt überall ein bisschen', sprecher: null,
+    text: 'Zwei Monate Miete sind offen, und auf dem Kühlschrank kleben Mahnungen unter dem Magneten mit der Sonne. Du hast 200 Dollar. Deiner Mutter hast du gesagt, es sei alles geregelt. Bring es auf 500, dann ist es nur noch halb gelogen.',
+    abschluss: 'Fünfhundert. Du legst sie auf den Küchentisch und schaust sie an. Dann räumst du sie weg, bevor jemand fragt, warum du nicht froh aussiehst.',
     ziel: { typ: 'vermoegen', wert: 500 }, lohn: { geld: 0, ruf: 5 }, danach: null,
   },
   {
-    id: 'erste_schicht', kapitel: 1, titel: 'Die ehrliche Variante', sprecher: 'hedda', neben: true,
-    text: 'Ich such jemanden für den Laden. Kasse, Kisten, Kundschaft. Reich wird man davon nicht, aber man schläft gut. Zwei Schichten zur Probe, wenn du magst. Wer flott bedient, darf das Trinkgeld behalten.',
-    abschluss: 'Du kannst rechnen und klaust nicht. Hier, ein Extra. Die Tür steht dir offen, auch wenn du irgendwann etwas Besseres hast. Oder etwas Schlechteres.',
+    id: 'erste_schicht', kapitel: 1, titel: 'Kasse, Kisten, Kundschaft', sprecher: 'hedda', neben: true,
+    text: 'Das mit der Werft hab ich gehört. Als du klein warst, hast du bei mir Kaugummi gekauft und das Wechselgeld nachgezählt. So jemanden brauch ich. Zwei Schichten, dann sehen wir weiter. Reich wirst du hier nicht, aber müde.',
+    abschluss: 'Die Kasse stimmt auf den Cent. Hier, ein Extra, und nimm deiner Mutter die Tomaten mit. Du hast hier einen Platz, solange du ihn willst.',
     ziel: { typ: 'schichten', wert: 2 }, lohn: { geld: 40, ruf: 1 }, danach: null,
   },
   {
-    id: 'erste_ware', kapitel: 1, titel: 'Der Mann am Hafen', sprecher: 'ebbe', neben: true,
-    text: 'Ich heiße Ebbe, weil nach mir meistens nichts mehr da ist. Ich verkaufe Schnee an jeden, der zahlt. Ich berate nicht, ich warne nicht, ich schreibe nicht an. Fünf Einheiten sind ein Anfang. Oder du gehst wieder, das machen die Klügeren.',
-    abschluss: 'Bitte sehr. Was du damit machst, ist deine Sache. Dass du nachts schlechter schläfst, auch.',
-    ziel: { typ: 'gekauft', wert: 5 }, lohn: { geld: 0, ruf: 3 }, danach: null,
+    id: 'erste_fahrt', kapitel: 1, titel: 'Vaters Auto', sprecher: null, neben: true,
+    text: 'Vor eurem Haus steht das alte Auto deines Vaters, zwischen den Blumen und der Mülltonne. Es springt an, wenn man es höflich bittet. Dreh eine Runde, wie früher sonntags. Achte auf Ampeln, Tempo und alles mit Blaulicht. Einen Strafzettel könnt ihr euch nicht leisten.',
+    abschluss: 'Im Handschuhfach lagen eine Sonnenbrille und ein Bonbon von 1979. Der Auspuff liegt jetzt am Markt. Deine Mutter hat den Motor gehört und kurz geglaubt, er sei zurück.',
+    ziel: { typ: 'gefahren', wert: 200 }, lohn: { geld: 30, ruf: 2 }, danach: null,
   },
   {
-    id: 'erste_aktie', kapitel: 1, titel: 'Leute, die schreien', sprecher: 'nando', neben: true,
-    text: 'Ich war an der Börse! Da brüllen sie Zahlen, und manche gehen reicher raus. Ich hab schon hundert Dollar gemacht. Dann neunzig verloren. Komm mit, wir schaffen das. 60 Dollar Gewinn, und ich lad dich ein.',
+    id: 'erste_aktie', kapitel: 1, titel: 'Nando kennt sich aus', sprecher: 'nando', neben: true,
+    text: 'Vergiss die Werft! An der Börse brüllen sie Zahlen, und manche gehen reicher raus. Ich hab schon hundert Dollar gemacht. Dann neunzig verloren. Wir zwei, wie früher mit dem Limonadenstand. 60 Dollar Gewinn, und ich lad dich ein.',
     abschluss: 'Du hast verkauft, als es oben war? Einfach so? Ich halte immer, bis es wieder unten ist. Aus Treue.',
     ziel: { typ: 'boerseGewinn', wert: 60 }, lohn: { geld: 30, ruf: 2 }, danach: null,
   },
   {
     id: 'erster_einsatz', kapitel: 1, titel: 'Sehr dicke Teppiche', sprecher: null, neben: true,
-    text: 'Das Kasino hat keine Fenster und keine Uhren, dafür sehr dicke Teppiche. Irgendwer bezahlt die Teppiche. Vielleicht gehst du trotzdem mit 100 Dollar plus nach Hause. Vielleicht gehst du auch zu Fuß.',
-    abschluss: 'Du bist im Plus. Der Mann an der Tür sagt „Bis bald“ und meint es genau so. Jetzt wäre ein guter Zeitpunkt, nie wiederzukommen.',
+    text: 'Bis jetzt kanntest du das Kasino nur von außen, vom Bus. Drinnen gibt es keine Fenster und keine Uhren, dafür sehr dicke Teppiche. Irgendwer bezahlt die. Mit 100 Dollar plus wäre der Strom gesichert. Mit 100 minus sitzt ihr im Dunkeln.',
+    abschluss: 'Du bist im Plus. Der Mann an der Tür sagt „Bis bald“ und meint es genau so. Zu Hause sagst du, du hättest Überstunden gemacht.',
     ziel: { typ: 'kasinoGewinn', wert: 100 }, lohn: { geld: 0, ruf: 2 }, danach: null,
   },
   {
-    id: 'erste_fahrt', kapitel: 1, titel: 'Vier Räder, eine Bremse', sprecher: null, neben: true,
-    text: 'Vor deinem Unterschlupf steht das alte Auto deines Vaters. Es springt an, wenn man es höflich bittet. Dreh eine Runde durch die Stadt. Achte auf Ampeln, Tempo und alles mit Blaulicht. Noch hast du nichts im Kofferraum.',
-    abschluss: 'Du kennst jetzt die Schleichwege und die Schlaglöcher. Der Auspuff liegt noch am Markt. Er hat sich dort wohlgefühlt.',
-    ziel: { typ: 'gefahren', wert: 200 }, lohn: { geld: 30, ruf: 2 }, danach: null,
+    id: 'erste_ware', kapitel: 1, titel: 'Nur dieses eine Mal', sprecher: 'ebbe', neben: true,
+    text: 'Du bist zweimal vorbeigelaufen und schaust auf deine Schuhe. Also Geldsorgen. Ich verkaufe Schnee an jeden, der zahlt. Ich berate nicht und schreibe nicht an. Fünf Einheiten. „Nur dieses eine Mal“, das sagen sie alle. Du kannst auch heimgehen.',
+    abschluss: 'Bitte sehr. Halt die Tüte nicht so, als würde sie beißen. Und wegen dem einen Mal: Ich bin morgen auch da.',
+    ziel: { typ: 'gekauft', wert: 5 }, lohn: { geld: 0, ruf: 3 }, danach: null,
   },
   {
-    id: 'erster_dealer', kapitel: 1, titel: 'Jemand mit Lächeln', sprecher: null, neben: true,
-    text: 'Schnee im Rucksack verdient nichts, und mit deinem Gesicht kaufen die Leute höchstens eine Versicherung. Sprich jemanden auf der Straße an, schau auf die Sterne bei Verkauf und stell einen Dealer ein.',
-    abschluss: 'Der erste Mensch, der für dich arbeitet. Du hättest gedacht, dass man dabei mehr spürt.',
+    id: 'erster_dealer', kapitel: 1, titel: 'Jemand anders', sprecher: null, neben: true,
+    text: 'Die Tüte liegt unter deinem Bett, und du liegst wach darüber. Du kennst hier jeden, und jeder kennt deine Mutter. Jemand anders müsste verkaufen. Sprich Leute auf der Straße an, schau auf die Sterne bei Verkauf und stell einen Dealer ein.',
+    abschluss: 'Ihr habt euch die Hand gegeben wie bei einem Autokauf. Du sagst dir, dass du ja selbst nichts tust. Es klingt schon fast richtig.',
     ziel: { typ: 'dealer', wert: 1 }, lohn: { geld: 40, ruf: 3 }, danach: 'erste_ware',
   },
   {
-    id: 'erster_verkauf', kapitel: 1, titel: 'Unter die Leute', sprecher: null, neben: true,
-    text: 'Gib deinem Dealer Ware in die Hand und ein Viertel dazu. Wo die Leute mehr haben, zahlen sie mehr und rufen schneller die Polizei. Zehn Einheiten, dann weißt du, ob das ein Geschäft ist.',
-    abschluss: 'Zehn weg, niemand verhaftet. Es ist ein Geschäft. Wer die zehn gekauft hat, hast du nicht gefragt.',
+    id: 'erster_verkauf', kapitel: 1, titel: 'Zehn, dann ist Schluss', sprecher: null, neben: true,
+    text: 'Zehn Einheiten, dann ist der Rückstand kleiner und du hörst auf. Gib deinem Dealer die Ware und ein Viertel dazu. Wo die Leute mehr haben, zahlen sie mehr und rufen schneller die Polizei. Such eins, in dem dich keiner grüßt.',
+    abschluss: 'Zehn weg, niemand verhaftet. Es ging schneller als eine Schicht bei Hedda. Wer sie gekauft hat, hast du nicht gefragt. Und vom Aufhören hast du auch nichts gesagt.',
     ziel: { typ: 'wareVerkauft', wert: 10 }, lohn: { geld: 50, ruf: 5 }, danach: 'erster_dealer',
   },
   {
     id: 'erste_schulden', kapitel: 1, titel: 'Freundlich nachfragen', sprecher: null, neben: true,
-    text: 'Dein Geld steckt in einer fremden Hose. Je länger es da bleibt, desto mehr hält ihr Besitzer es für seins. Geh hin und treib 150 Dollar ein. Bring sie danach ins Versteck, sonst findet sie jemand anders.',
-    abschluss: 'Du hast nur gefragt. Aber du hast dabei geguckt wie jemand, vor dem du früher Angst hattest.',
+    text: 'Dein Geld steckt in einer fremden Hose. Du hasst es, Leute um Geld zu bitten, sogar um dein eigenes. Geh trotzdem hin und treib 150 Dollar ein. Bring sie danach nach Hause, sonst findet sie jemand anders.',
+    abschluss: 'Du hast vor dem Spiegel geübt, wie man streng schaut. Es hat gewirkt. Auf dem Heimweg hast du vergessen, damit aufzuhören.',
     ziel: { typ: 'eingetrieben', wert: 150 }, lohn: { geld: 50, ruf: 5 }, danach: 'erster_verkauf',
   },
   {
     id: 'mamas_miete', kapitel: 1, titel: 'Mamas Miete', sprecher: 'mutter',
-    text: 'Der Vermieter war wieder da. Ich habe ihm gesagt, du hast jetzt Arbeit. Hast du doch? Ich will dir nichts wegnehmen. Aber wenn du mal tausend beisammenhast, wäre mir wohler.',
-    abschluss: 'So viel? Woher … Nein. Sag es mir nicht, dann muss ich nicht lügen, wenn mich jemand fragt. Iss wenigstens was.',
+    text: 'Der Vermieter war da, als du weg warst. Du hast gesagt, es sei geregelt. Ich hab ihm Kaffee gemacht und so getan, als wüsste ich davon. Es sind tausend, mit allem. Ich könnte wieder putzen gehen. Sag es mir einfach, wenn es nicht geht.',
+    abschluss: 'Tausend? Vom Laden? Da muss Hedda ja viele Tomaten verkaufen. Nein, sag nichts. Ich freue mich jetzt. Fragen kann ich morgen noch.',
     ziel: { typ: 'vermoegen', wert: 1000 }, lohn: { geld: 0, ruf: 5 }, danach: 'startgeld',
   },
   {
-    id: 'erste_nacht', kapitel: 1, titel: 'Die Nacht gehört anderen', sprecher: null,
-    text: 'Seit du etwas hast, gehst du anders durch dunkle Straßen. Bring Bargeld und Ware ins Versteck und sorg dafür, dass du den Morgen erlebst.',
-    abschluss: 'Morgen. Nando hat vor deiner Tür geschlafen, in einem neuen Anzug und ohne Schuhe. Gute Nacht am Spieltisch, sagt er. Am Anfang jedenfalls.',
+    id: 'erste_nacht', kapitel: 1, titel: 'Eine ruhige Nacht', sprecher: null,
+    text: 'Früher hast du nicht einmal abgeschlossen, es gab ja nichts zu holen. Jetzt gehst du anders durch dunkle Straßen. Bring alles nach Hause, was du bei dir hast, und sorg dafür, dass du den Morgen erlebst. Leise auf der Treppe, die dritte Stufe knarrt.',
+    abschluss: 'Morgen. Die Miete ist gedeckt, es riecht nach Kaffee. Auf eurer Veranda schläft Nando, in einem neuen Anzug und ohne Schuhe. Gute Nacht am Spieltisch, sagt er. Am Anfang jedenfalls.',
     ziel: { typ: 'tag', wert: 1 }, lohn: { geld: 50, ruf: 5 }, danach: 'mamas_miete',
   },
 
   // Kapitel 2
   {
-    id: 'erste_waffe', kapitel: 2, titel: 'Die dritte Möglichkeit', sprecher: null,
-    text: 'Bis jetzt hattest du zwei Möglichkeiten: weglaufen oder zahlen. Im Waffenladen gibt es eine dritte. Sie kostet Bargeld, und man kann sie nicht umtauschen.',
-    abschluss: 'Sie liegt schwer in der Hand. Mit Nando hast du früher Stöcke genommen und „Peng“ gerufen. Danach sind alle wieder aufgestanden.',
+    id: 'erste_waffe', kapitel: 2, titel: 'Im Schuhkarton', sprecher: null,
+    text: 'Seit es etwas zu holen gibt, schauen dir Leute auf die Taschen. Weglaufen kannst du, zahlen auch. Im Waffenladen gibt es eine dritte Möglichkeit, gegen Bargeld und ohne Umtausch. Du willst sie nur haben. Nicht benutzen. Nur haben.',
+    abschluss: 'Sie liegt im Schuhkarton, ganz hinten im Schrank. Mit Nando hast du früher Stöcke genommen und „Peng“ gerufen. Danach sind alle wieder aufgestanden.',
     ziel: { typ: 'waffen', wert: 1 }, lohn: { geld: 80, ruf: 5 }, danach: 'erste_nacht',
   },
   {
-    id: 'erster_kaempfer', kapitel: 2, titel: 'Breite Schultern', sprecher: null,
-    text: 'Gestern haben sie am Kai jemanden ausgenommen, der weniger dabeihatte als du. Hol dir Begleitung, die kämpfen kann. Schau auf die Sterne, nicht auf die Oberarme.',
-    abschluss: 'Leute wechseln jetzt die Straßenseite. Das wolltest du. Es war nur auch deine alte Lehrerin dabei.',
+    id: 'erster_kaempfer', kapitel: 2, titel: 'Ein Kollege', sprecher: null,
+    text: 'Gestern haben sie am Kai jemanden ausgenommen, der weniger dabeihatte als du. Hol dir Begleitung, die kämpfen kann. Schau auf die Sterne, nicht auf die Oberarme. Deiner Mutter stellst du sie als „Kollegen“ vor.',
+    abschluss: 'Zum Essen gab es Nachschlag für den „Kollegen“. Auf der Straße wechseln die Leute jetzt die Seite. Das wolltest du. Es war nur auch deine alte Lehrerin dabei.',
     ziel: { typ: 'kaempfer', wert: 1 }, lohn: { geld: 100, ruf: 5 }, danach: 'erste_waffe',
   },
   {
     id: 'erster_kampf', kapitel: 2, titel: 'Wer zuerst zuckt', sprecher: null,
-    text: 'Volle Tasche, neues Gesicht: Irgendwer versucht es bald. Gewinn einen Kampf, dann spricht sich auch das herum. Und bleib danach nicht stehen. Schüsse hört man weit, und Telefone gibt es überall.',
-    abschluss: 'Bis zum Abend gibt es drei Versionen. In einer hattest du ein Schwert. Du korrigierst das nicht.',
+    text: 'Volle Tasche, freundliches Gesicht: Irgendwer versucht es bald. In der Schule bist du Prügeleien immer ausgewichen. Diesmal gewinn. Und bleib danach nicht stehen. Schüsse hört man weit, und Telefone gibt es überall.',
+    abschluss: 'Bis zum Abend gibt es drei Versionen. In einer hattest du ein Schwert. Zu Hause gibt es nur eine: Du bist gegen eine Tür gelaufen.',
     ziel: { typ: 'kaempfe', wert: 1 }, lohn: { geld: 150, ruf: 10 }, danach: 'erster_kaempfer',
   },
   {
@@ -557,7 +561,7 @@ export const AUFTRAEGE = [
   },
   {
     id: 'erste_runde', kapitel: 2, titel: 'Einmal um den Block', sprecher: null,
-    text: 'Ein Läufer ohne Route ist ein Spaziergänger mit deinem Geld. Leg eine Runde fest: Versteck, Dealer, zurück. Zwei volle Runden, und am Ende sollen Mensch und Tasche noch da sein.',
+    text: 'Ein Läufer ohne Route ist ein Spaziergänger mit deinem Geld. Leg eine Runde fest: von zu Hause zum Dealer und zurück. Zwei volle Runden, und am Ende sollen Mensch und Tasche noch da sein.',
     abschluss: 'Du hast gerade Geld verdient, während du woanders warst. Merk dir das Gefühl. Dafür tun Leute schlimme Dinge.',
     ziel: { typ: 'runden', wert: 2 }, lohn: { geld: 200, ruf: 10 }, danach: 'erster_laeufer',
   },
@@ -581,7 +585,7 @@ export const AUFTRAEGE = [
   },
   {
     id: 'erste_waesche', kapitel: 2, titel: 'Geld, das man zeigen darf', sprecher: null,
-    text: 'Im Versteck stapeln sich Scheine, die du niemandem erklären kannst. Dein Laden macht aus heißem Geld langsam sauberes, und ein Teil bleibt dabei hängen. Lass 1.000 Dollar durchlaufen. Nicht drängeln, das fällt auf.',
+    text: 'Zu Hause liegen Scheine in jeder Schublade, die du niemandem erklären kannst, am wenigsten deiner Mutter. Dein Laden macht aus heißem Geld langsam sauberes, und ein Teil bleibt dabei hängen. Lass 1.000 Dollar durchlaufen. Nicht drängeln, das fällt auf.',
     abschluss: 'Auf dem Kontoauszug sieht es aus wie Arbeit. Du ertappst dich dabei, wie du es selbst glaubst.',
     ziel: { typ: 'gewaschen', wert: 1000 }, lohn: { geld: 200, ruf: 10 }, danach: 'erster_laden',
   },
@@ -596,7 +600,7 @@ export const AUFTRAEGE = [
   {
     id: 'erste_stammkunden', kapitel: 3, titel: 'Wer wiederkommt', sprecher: null, neben: true,
     text: 'Laufkundschaft läuft weg, das sagt schon der Name. Du willst Leute, die wiederkommen. Dafür muss Ware da sein, der Preis muss stimmen, und niemand darf neben ihnen erschossen werden. Bring es auf 40 Stammkunden.',
-    abschluss: 'Vierzig Leute, die jeden Tag an dich denken. Du merkst dir ihre Gesichter lieber nicht. Eins davon wohnt bei deiner Mutter im Haus.',
+    abschluss: 'Vierzig Leute, die jeden Tag an dich denken. Du merkst dir ihre Gesichter lieber nicht. Eins davon wohnt zwei Häuser neben euch.',
     ziel: { typ: 'kunden', wert: 40 }, lohn: { geld: 500, ruf: 15 }, danach: 'erstes_viertel',
   },
   {
@@ -613,7 +617,7 @@ export const AUFTRAEGE = [
   },
   {
     id: 'erstes_lager', kapitel: 3, titel: 'Vier Wände ohne Fenster', sprecher: null,
-    text: 'Dein Versteck platzt. Du stolperst nachts über dein eigenes Vermögen. Bau ein Lager. Und denk daran: Wo viele Laster hinfahren, fährt irgendwann auch jemand mit Blaulicht hin.',
+    text: 'Euer Haus platzt. Im Schrank ist kein Platz mehr für Kleidung, und deine Mutter schläft eine Wand weiter. Bau ein Lager, dann klingelt der Ärger nicht bei ihr. Und denk daran: Wo viele Laster hinfahren, fährt irgendwann auch jemand mit Blaulicht hin.',
     abschluss: 'Viel Platz, ein dickes Schloss, ein Nachtwächter mit Kreuzworträtsel. Er sucht ein Wort für „fremdes Eigentum“ mit fünf Buchstaben.',
     ziel: { typ: 'lager', wert: 1 }, lohn: { geld: 500, ruf: 10 }, danach: 'erster_laster',
   },
@@ -1046,7 +1050,7 @@ export const EREIGNISSE = [
   },
   {
     id: 'jojo_zorn', titel: 'Alte Freunde wissen alles', bild: 'passant_h', gewicht: 0, nurFolge: true, bedingung: {},
-    text: 'Dein Versteck ist aufgebrochen, ganz ohne Kratzer. Jemand wusste, dass der Schlüssel unter dem dritten Stein liegt. Das wussten nur du und Jojo. Ihr wart neun, als ihr den Stein ausgesucht habt.',
+    text: 'Zu Hause war jemand an deinem Geld, ganz ohne Kratzer an der Tür. Jemand wusste, dass der Schlüssel unter dem dritten Stein liegt. Das wussten nur du und Jojo. Ihr wart neun, als ihr den Stein ausgesucht habt.',
     wahl: [
       { text: 'Ihn suchen lassen', chance: 0.5,
         gut: { text: 'Sie finden ihn am Bahnhof. Er gibt zurück, was er noch hat. Keiner von euch sagt etwas über den Stein.', wirkung: { geld: { anteil: -0.05, min: 40 }, ruf: 5 } },
@@ -1323,7 +1327,7 @@ export const EREIGNISSE = [
   },
   {
     id: 'mutter_findet_geld', titel: 'Mama hat aufgeräumt', bild: 'passant_c', gewicht: 4, einmal: true, bedingung: { abVermoegen: 4000 },
-    text: 'Deine Mutter hat bei dir geputzt. Auf dem Tisch liegen drei Bündel Scheine, ordentlich gestapelt, daneben ein Teller Suppe. „Ich habe unter dem Bett gewischt“, sagt sie. „Setz dich.“',
+    text: 'Deine Mutter hat geputzt, diesmal auch dein Zimmer. Auf dem Küchentisch liegen drei Bündel Scheine, ordentlich gestapelt, daneben ein Teller Suppe. „Ich habe unter dem Bett gewischt“, sagt sie. „Setz dich.“',
     wahl: [
       { text: 'Alles erzählen', gut: { text: 'Sie hört zu und fragt nur einmal nach: „Ist jemand gestorben?“ Du antwortest. Die Suppe wird kalt. Am Sonntag deckt sie trotzdem für dich.', wirkung: { stimmung: 3, ansehen: 2 } } },
       { text: 'Ihr das Geld schenken', kosten: { anteil: 0.1, min: 300, max: 5000 }, gut: { text: 'Sie schiebt es zurück. Zwei Wochen später hat die Kirche ein neues Dach. Der Pfarrer nennt keinen Namen und schaut dich dabei an.', wirkung: { ansehen: 6 } } },
@@ -1594,7 +1598,7 @@ export const EREIGNISSE = [
   },
   {
     id: 'kredithai', titel: 'Besuch mit Taschenrechner', bild: 'raeuber', gewicht: 3, bedingung: { bisVermoegen: 40000, abTag: 3 },
-    text: 'Vor deinem Versteck wartet jemand mit Goldzahn und Taschenrechner. „Du brauchst Geld. Alle brauchen Geld. Ich geb dir welches, sofort, bar. In drei Tagen will ich ein bisschen mehr zurück.“ Sie tippt „ein bisschen“ ein. Es passt kaum auf die Anzeige.',
+    text: 'Vor eurem Haus wartet jemand mit Goldzahn und Taschenrechner. „Du brauchst Geld. Alle brauchen Geld. Ich geb dir welches, sofort, bar. In drei Tagen will ich ein bisschen mehr zurück.“ Sie tippt „ein bisschen“ ein. Es passt kaum auf die Anzeige.',
     wahl: [
       { text: 'Nehmen', gut: { text: 'Das Bündel ist warm, als hätte sie es lange in der Hand gehalten. Sie merkt sich deine Tür. Sie sagt das auch so.', wirkung: { geld: 800 }, folge: { id: 'kredithai_zurueck', nachTagen: 3 } } },
       { text: 'Ablehnen', gut: { text: '„Klug“, sagt sie und tippt weiter. „Ich komm wieder, wenn du dümmer bist.“', wirkung: {} } },
@@ -2058,7 +2062,7 @@ export const EREIGNISSE = [
     text: 'Der Eisverkäufer am Strand gibt dir eine Kugel zu viel. „Vor zwanzig Jahren hat mir das alles gehört“, sagt er. „Bis da drüben. Ich hatte vierzig Leute, und keiner davon war auf der Beerdigung meiner Frau.“ Er wischt den Tresen. „Zitrone ist heute gut.“',
     wahl: [
       { text: 'Fragen, wie er rausgekommen ist', gut: { text: '„Ich hab alles verloren“, sagt er. „Das ist der einzige Ausgang. Man kann höchstens aussuchen, wie schnell.“', wirkung: { stimmung: -2, ruf: 2 } } },
-      { text: 'Fragen, was er anders machen würde', gut: { text: 'Er überlegt, während drei Kugeln schmelzen. „Früher heimgehen“, sagt er. Am Abend rufst du deine Mutter an.', wirkung: { loyalitaet: 0.2, stimmung: 3 } } },
+      { text: 'Fragen, was er anders machen würde', gut: { text: 'Er überlegt, während drei Kugeln schmelzen. „Früher heimgehen“, sagt er. Am Abend isst du zum ersten Mal seit Wochen wieder mit deiner Mutter.', wirkung: { loyalitaet: 0.2, stimmung: 3 } } },
       { text: 'Ihm die Bude abkaufen wollen', gut: { text: 'Er lacht so sehr, dass er sich setzen muss. „Siehst du“, sagt er. „So fängt es an.“', wirkung: { ansehen: 1 } } },
     ],
   },
@@ -2500,6 +2504,134 @@ export const EREIGNISSE = [
       { text: 'Ihnen anbieten, für dich zu arbeiten', chance: 0.5,
         gut: { text: 'Er setzt die Mütze auf, zum ersten Mal. „Dann hätten wir ja auch Urlaub“, sagt er staunend.', wirkung: { figur: 'dealer', ruf: 5 } },
         schlecht: { text: '„Wir sind lieber arm und unsere eigenen Idioten“, sagt er. Du bist fast ein bisschen neidisch.', wirkung: { stimmung: 1 } } },
+    ],
+  },
+
+  // ---------- Vom normalen Leben zum Boss: normal, Nebenverdienst, Doppelleben, Boss ----------
+  {
+    id: 'nachbar_leiter', titel: 'Drei Sprossen zu kurz', bild: 'passant_f', gewicht: 7, einmal: true, bedingung: { bisVermoegen: 900 },
+    text: 'Herr Brose von nebenan steht vor seiner Dachrinne und kommt nicht heran. Er ist 74 und hat eine Leiter von 1950. „Du bist doch gelernt“, sagt er. „Zahlen kann ich in Pflaumen.“',
+    wahl: [
+      { text: 'Die Rinne reparieren', gut: { text: 'Eine Stunde, zwei Schrauben, ein Vogelnest, das du umsetzt statt wegwirfst. „Auf dich kann man sich verlassen“, sagt Herr Brose. Du isst Pflaumen, bis dir schlecht ist. Es ist ein guter Tag.', wirkung: { ansehen: 4, fairness: 3 } } },
+      { text: 'Ihn nach zwanzig Dollar fragen', gut: { text: 'Er holt sie aus einer Keksdose, in Münzen. Du reparierst die Rinne besonders gründlich. Leichter wird die Hosentasche davon nicht.', wirkung: { geld: 20, ansehen: 1 } } },
+      { text: 'Sagen, dass du losmusst', gut: { text: '„Natürlich“, sagt er. „Die Jugend hat es eilig.“ Als es das nächste Mal regnet, hörst du es nebenan tropfen. In einen Eimer, dann in zwei.', wirkung: { ansehen: -1 } } },
+    ],
+  },
+  {
+    id: 'vermieter_treppe', titel: 'Er misst schon mal aus', bild: 'passant_h', gewicht: 7, einmal: true, bedingung: { bisVermoegen: 900, vorAuftrag: 'mamas_miete' },
+    text: 'Der Vermieter geht mit einem Maßband durch euren Vorgarten. „Nur für den Fall“, sagt er und misst die Veranda. „Es gibt Interessenten.“ Hinter dem Vorhang bewegt sich etwas. Deine Mutter hört zu.',
+    wahl: [
+      { text: 'Ihm eine Anzahlung geben', kosten: 60, gut: { text: 'Er steckt das Maßband ein und schreibt eine Quittung. Deine Mutter winkt vom Fenster, als wäre er ein Gast gewesen.', wirkung: { wort: 4 } } },
+      { text: 'Um zwei Wochen bitten', chance: 0.6,
+        gut: { text: '„Zwei Wochen“, sagt er. „Weil Ihr Vater mir mal den Wagen geschoben hat.“ Es ist das erste Mal seit Jahren, dass dir dein Vater geholfen hat.', wirkung: { wort: 1 } },
+        schlecht: { text: '„Zwei Wochen hat Ihre Mutter gestern auch gesagt“, antwortet er. Davon hatte sie dir nichts erzählt. Ihr lügt euch offenbar gegenseitig gesund.', wirkung: { ansehen: -1 } } },
+      { text: 'Das Maßband festhalten', gut: { text: 'Er zieht, du ziehst. Dann schnappt es zurück und trifft seinen Daumen. Er geht. Du bist erstaunt, wie gut sich das angefühlt hat.', wirkung: { furcht: 2, ansehen: -1 } } },
+    ],
+  },
+  {
+    id: 'hedda_vorschuss', titel: 'Hedda sieht Kleingeld', bild: 'passant_g', gewicht: 6, einmal: true, bedingung: { bisVermoegen: 900, vorAuftrag: 'mamas_miete' },
+    text: 'Du zählst an Heddas Kasse Münzen für ein Brot und legst dann die Butter zurück. Hedda sieht es und schaut schnell weg. Als du gehst, hält sie dir einen Umschlag hin. „Vorschuss“, sagt sie. „Hab ich falsch gebucht. Muss weg.“',
+    wahl: [
+      { text: 'Annehmen und dich bedanken', gut: { text: 'Achtzig Dollar und die Butter. Sie hat noch nie im Leben etwas falsch gebucht. Du nimmst dir vor, sie nie zu enttäuschen. Man nimmt sich so einiges vor.', wirkung: { geld: 80, wort: 1 } } },
+      { text: 'Ablehnen', gut: { text: '„Stolz schmeckt trocken“, sagt Hedda. Zu Hause findest du die Butter in der Tüte.', wirkung: { ansehen: 2, fairness: 2 } } },
+      { text: 'Annehmen und zu Hause von einer Prämie erzählen', gut: { text: 'Deine Mutter ist so stolz, dass sie die Nachbarin anruft. Es ist eine sehr kleine Lüge. Sie passt noch bequem in einen Umschlag.', wirkung: { geld: 80, wort: -2 } } },
+    ],
+  },
+  {
+    id: 'werft_kollege', titel: 'Ein Platz ist noch frei', bild: 'arbeiter_a', gewicht: 6, einmal: true, bedingung: { bisVermoegen: 1200 },
+    text: 'Bruno von der Werft hat sein halbes Leben aufs Autodach geschnallt. Im Norden suchen sie Leute, sagt er. Ehrliche Arbeit, Nebel, eine Kantine. „Ein Platz ist noch frei. Ich fahr in einer Stunde. Oder wirst du hier noch was?“',
+    wahl: [
+      { text: '„Ich kann meine Mutter nicht allein lassen.“', gut: { text: 'Bruno nickt, das versteht jeder. Es stimmt sogar. Du schaust dem Wagen nach, bis die Matratze auf dem Dach nur noch ein Punkt ist.', wirkung: { ansehen: 2 }, folge: { id: 'werft_postkarte', nachTagen: 9 } } },
+      { text: '„Ich hab hier etwas in Aussicht.“', gut: { text: '„Was denn?“, fragt er. „Handel“, sagst du. Bruno sieht dich länger an, als dir lieb ist. Dann hupt er zweimal und fährt.', wirkung: { ruf: 1 }, folge: { id: 'werft_postkarte', nachTagen: 9 } } },
+    ],
+  },
+  {
+    id: 'werft_postkarte', titel: 'Grüße aus dem Nebel', bild: 'arbeiter_a', gewicht: 0, nurFolge: true, bedingung: {},
+    text: 'Eine Postkarte von Bruno. Darauf ist Nebel, vielleicht auch ein Schiff. „Arbeit hart, Essen schlecht, schlafe wie ein Stein. Der Platz neben mir an der Drehbank ist frei. Wie läuft dein Handel?“',
+    wahl: [
+      { text: 'Schreiben, dass alles bestens läuft', gut: { text: 'Du brauchst drei Karten, bis es sich nicht mehr nach einer Zeugenaussage liest. Beim Satz mit dem Schlafen hörst du auf.', wirkung: { wort: -1 } } },
+      { text: 'Ihm Geld für die Kinder schicken', kosten: { anteil: 0.03, min: 50, max: 800 }, gut: { text: 'Er schickt es zurück, mit zwei Wörtern: „Woher denn?“ Dazu ein Foto. Alle vier Kinder blinzeln.', wirkung: { geld: { anteil: 0.03, min: 50, max: 800 }, fairness: 2 } } },
+      { text: 'Die Karte an den Kühlschrank hängen', gut: { text: 'Da, wo früher die Mahnungen hingen. Deine Mutter fragt, ob es dort schön ist. „Neblig“, sagst du. Sie lässt die Karte hängen.', wirkung: { ansehen: 1 } } },
+    ],
+  },
+  {
+    id: 'mutter_backt', titel: 'Mama will backen', bild: 'passant_c', gewicht: 7, einmal: true, bedingung: { mindArt: 'dealer', bisVermoegen: 5000 },
+    text: 'Deine Mutter steht in der Küche, vor sich eine Schüssel, vier Eier und die Tüte, die unter deinem Bett lag. „Du hast Mehl gekauft!“, sagt sie gerührt. Sie sucht schon den Messbecher. Du hast ungefähr vier Sekunden.',
+    wahl: [
+      { text: '„Das ist Gips. Für die Wand.“', chance: 0.6,
+        gut: { text: 'Sie stellt die Tüte weg wie eine schlafende Katze. Dann zeigt sie dir die Wand. Und die andere Wand. Du verbringst den Sonntag mit echtem Gips.', wirkung: { wort: -1 } },
+        schlecht: { text: '„Gips“, sagt sie und schaut lange auf die Tüte. Dann stellt sie die Eier zurück in den Kühlschrank, eins nach dem anderen. Kuchen gibt es keinen. Fragen auch nicht.', wirkung: { ansehen: -2, wort: -3 } } },
+      { text: 'Die Schüssel umstoßen', gut: { text: 'Eier auf dem Boden, Tüte unterm Arm, schlechtes Gewissen überall. „So warst du früher nicht“, sagt sie. Sie meint: so ungeschickt. Hoffst du.', wirkung: { ware: { anteil: -0.1, min: 1, max: 5 } } } },
+      { text: 'Echtes Mehl holen und mitbacken', kosten: 5, gut: { text: '„Das alte ist verdorben“, sagst du, und das ist fast wahr. Der Kuchen wird gut. Am Abend suchst du einen besseren Platz für die Tüte und merkst, dass es in diesem Haus keinen gibt.', wirkung: { ansehen: 1 } } },
+    ],
+  },
+  {
+    id: 'ines_nachtdienst', titel: 'Ines hat Nachtdienst', bild: 'passant_a', gewicht: 6, einmal: true, bedingung: { mindArt: 'dealer', bisVermoegen: 8000 },
+    text: 'Ines saß in der Schule neben dir. Heute ist sie Pflegerin in der Klinik und trinkt ihren Kaffee im Stehen. „Dreimal Schnee diese Woche. Einer war so alt wie wir.“ Sie reibt sich die Augen. „Wer verkauft so was? Das muss doch jemand sein, der hier wohnt.“',
+    wahl: [
+      { text: '„Keine Ahnung.“', gut: { text: '„Du warst schon immer zu gut für diese Stadt“, sagt sie und drückt dir den Arm. Du spürst die Stelle noch am Abend.', wirkung: { wort: -2 } } },
+      { text: 'Für die Klinik spenden', kosten: { anteil: 0.1, min: 60, max: 800 }, gut: { text: 'Sie umarmt dich. Von dem Geld kaufen sie zwei Betten. Du rechnest nicht aus, wie schnell sie belegt sind. Du rechnest es dann doch aus.', wirkung: { ansehen: 4 } } },
+      { text: 'Schweigen', gut: { text: 'Sie wartet, dann schaut sie auf deine neue Uhr. Dann in ihren Kaffee. „Ich muss wieder“, sagt sie. Bei der Verabschiedung fehlt der Satz „Bis bald“.', wirkung: { ansehen: -3, fairness: 1 } } },
+    ],
+  },
+  {
+    id: 'hedda_schluessel', titel: 'Der Schlüssel zum Laden', bild: 'passant_g', gewicht: 5, einmal: true, bedingung: { abVermoegen: 1000, bisVermoegen: 7000, mindLeute: 1 },
+    text: 'Hedda muss für drei Tage in die Klinik, die Hüfte. Sie legt dir den Ladenschlüssel hin. „Du sperrst auf, du sperrst zu, du gießt den Farn.“ Hinter dem Laden ist ein trockener Raum mit einer dicken Tür. Du hasst dich dafür, dass dir das auffällt.',
+    wahl: [
+      { text: 'Aufsperren, zusperren, Farn gießen', gut: { text: 'Am vierten Tag zählt Hedda die Kasse und dann den Farn. „Er hat ein Blatt mehr“, sagt sie. Es ist das ehrlichste Geld, das du diesen Monat gesehen hast.', wirkung: { geld: 60, wort: 5, ansehen: 3 } } },
+      { text: 'Den Raum drei Tage lang nutzen', chance: 0.6,
+        gut: { text: 'Drei gute Nächte, dann ist alles weg und gefegt. Hedda schnuppert. „Du hast geputzt?“ Sie freut sich so, dass du ihr Trinkgeld nicht annehmen kannst. Du nimmst es dann an.', wirkung: { geld: { anteil: 0.15, min: 150, max: 700 }, wort: -4 } },
+        schlecht: { text: 'Hedda kommt einen Tag früher heim, auf Krücken. Sie steht in der Tür, sieht die Kisten und sagt nur: „Der Farn ist trocken.“', wirkung: { wort: -7, ansehen: -4 } } },
+      { text: 'Ablehnen, ohne den Grund zu sagen', gut: { text: 'Sie zieht den Schlüssel langsam zurück. Der Laden bleibt drei Tage zu. Du hast sie beschützt, und sie wird es nie erfahren.', wirkung: { fairness: 4, ansehen: -1 } } },
+    ],
+  },
+  {
+    id: 'onkel_fragt', titel: 'Import, Export', bild: 'passant_e', gewicht: 5, einmal: true, bedingung: { abVermoegen: 2000, bisVermoegen: 15000, mindLeute: 1 },
+    text: 'Sonntagsessen, elf Verwandte, ein Huhn. „Und was machst du jetzt so?“, fragt Tante Lida über den Tisch. Alle hören auf zu kauen. „Import“, sagt deine Mutter schnell. „Und was importierst du?“, fragt die Tante.',
+    wahl: [
+      { text: '„Blumen.“', gut: { text: 'Am nächsten Tag bestellt sie vierzig Rosen für ihr Vereinsfest. Zum Familienpreis. Du stehst um fünf Uhr früh auf dem Blumenmarkt und bezahlst deine eigene Lüge, das Stück zu einem Dollar.', wirkung: { geld: -40, ansehen: 3 } } },
+      { text: 'Allen ein Geschenk mitgebracht haben', kosten: { anteil: 0.06, min: 120, max: 1200 }, gut: { text: 'Uhren, Parfüm, ein Radio. Danach fragt niemand mehr, was du importierst. Nur deine Mutter packt ihres nicht aus.', wirkung: { ansehen: 3, wort: -2 } } },
+      { text: '„Dinge, die man nicht braucht.“', gut: { text: 'Alle lachen, am lautesten die Tante. Deine Mutter steht auf und holt Salz. Es steht schon Salz auf dem Tisch.', wirkung: { wort: 2 } } },
+    ],
+  },
+  {
+    id: 'zwei_termine', titel: 'Donnerstag, vier Uhr', bild: 'passant_c', gewicht: 5, einmal: true, bedingung: { abVermoegen: 2000, bisVermoegen: 20000, mindLeute: 2 },
+    text: 'Donnerstag um vier muss deine Mutter zum Herzarzt. Du hast versprochen, sie zu fahren. Donnerstag um vier kommt auch jemand mit Ware, der nur einmal kommt. Sie hat sich schon überlegt, welche Bluse sie anzieht.',
+    wahl: [
+      { text: 'Deine Mutter fahren', gut: { text: 'Das Herz ist in Ordnung, sagt der Arzt, sie solle sich weniger sorgen. Sie sieht dich dabei an. Die Ware bekommt ein anderer. Danach esst ihr Eis, und du hast es einmal nicht eilig.', wirkung: { wort: 6, fairness: 2, ruf: -2 } } },
+      { text: 'Jemanden schicken, der sie fährt', chance: 0.6,
+        gut: { text: 'Dein Fahrer trägt ihr die Tasche und liest im Wartezimmer aus der Illustrierten vor. „Ein reizender Kollege“, sagt sie. „Er hat eine Pistole im Gürtel.“ Sie sagt es, als ginge es um das Wetter.', wirkung: { ware: 25, wort: -3 } },
+        schlecht: { text: 'Dein Fahrer findet die Praxis nicht. Sie fährt mit dem Bus, allein, in der guten Bluse. Am Abend sagt sie, es sei überhaupt kein Problem gewesen. Dreimal.', wirkung: { ware: 25, wort: -7 } } },
+      { text: 'Den Termin absagen', gut: { text: '„Nächsten Monat ist auch gut“, sagt sie und hängt die Bluse zurück. Das Geschäft dauert sieben Minuten. Du hättest beides geschafft, wenn du gefragt hättest.', wirkung: { ware: 30, wort: -8 } } },
+    ],
+  },
+  {
+    id: 'auto_vor_der_tuer', titel: 'Zwei Männer und ein Thermobecher', bild: 'passant_c', gewicht: 5, einmal: true, bedingung: { abVermoegen: 5000, bisVermoegen: 30000 },
+    text: 'Den dritten Abend steht ein fremdes Auto gegenüber von eurem Haus. Zwei Männer, die nicht aussteigen. „Die Armen“, sagt deine Mutter. „Ich hab ihnen Kaffee gebracht. Sie wollten wissen, wann du heimkommst.“ In deinem Schrank liegt nicht nur Kleidung.',
+    wahl: [
+      { text: 'Noch heute Nacht alles aus dem Haus schaffen', kosten: { anteil: 0.05, min: 150, max: 1500 }, gut: { text: 'Hinten raus, durch Herrn Broses Pflaumen. Am Morgen ist das Auto weg. Wer das war, erfährst du nicht. Deine Mutter hätte gern den Becher zurück.', wirkung: { fahndung: -3 } } },
+      { text: 'Hinübergehen und fragen, was sie wollen', chance: 0.5,
+        gut: { text: '„Wir warten auf einen Klempner“, sagt der eine. Beide schauen geradeaus. Am nächsten Abend stehen sie nicht mehr da. Vielleicht kam der Klempner.', wirkung: { furcht: 2 } },
+        schlecht: { text: 'Der eine schreibt deinen Namen auf, bevor du ihn gesagt hast. „Grüßen Sie Ihre Mutter“, sagt er. „Guter Kaffee.“', wirkung: { fahndung: 8 } } },
+      { text: 'Die Vorhänge zuziehen', gut: { text: 'Deine Mutter zieht sie wieder auf, wegen der Blumen. So geht das den ganzen Abend. Irgendwann fragt sie: „Muss ich mich fürchten?“ Du sagst zu schnell nein.', wirkung: { fahndung: 3, ansehen: -1 } } },
+    ],
+  },
+  {
+    id: 'mutter_klopft', titel: 'Sie klopft an', bild: 'passant_c', gewicht: 6, einmal: true, bedingung: { abVermoegen: 15000, mindLeute: 3, vorAuftrag: 'leerer_stuhl' },
+    text: 'Deine Mutter klopft an deine Zimmertür. Das hat sie noch nie getan, sie kam immer einfach herein. „Störe ich?“, fragt sie. Im Flur steht einer deiner Leute, und sie hat gewartet, bis er ihr zunickt. In ihrem eigenen Haus.',
+    wahl: [
+      { text: 'Alle aus dem Haus schicken', gut: { text: 'Ihr sitzt in der Küche, nur zu zweit. Sie erzählt von den Blumen, du von nichts. Am nächsten Morgen stehen deine Leute auf der anderen Straßenseite. Geklopft hat sie trotzdem wieder.', wirkung: { stimmung: -2, fairness: 4 } } },
+      { text: 'Ihr ein schöneres Haus versprechen', gut: { text: '„Mit wem soll ich da reden?“, fragt sie. Sie streicht über den Türrahmen, in dem Kerben sind, jede mit einer Jahreszahl. Bei zwölf warst du so groß wie die Klinke.', wirkung: { wort: -2 } } },
+      { text: '„Gerade ist es schlecht.“', gut: { text: 'Sie stellt einen Teller vor die Tür. Als du aufmachst, ist er kalt, und der Posten im Flur sagt, sie habe noch eine Weile dagestanden.', wirkung: { stimmung: -4, furcht: 2 } } },
+    ],
+  },
+  {
+    id: 'nachbar_verbeugt', titel: 'Die Leiter ist zurück', bild: 'passant_f', gewicht: 5, einmal: true, bedingung: { abVermoegen: 20000, mindArt: 'kaempfer' },
+    text: 'Herr Brose steht am Zaun, mit frischem Hemd und einer Kiste Pflaumen. „Für Sie“, sagt er. Früher hat er dich geduzt. Seine Dachrinne hängt wieder schief. Er sagt, sie hänge überhaupt nicht schief. Er sieht dabei auf deine Begleitung.',
+    wahl: [
+      { text: 'Die Leiter holen und selbst hinaufsteigen', gut: { text: 'Er hält die Leiter, sehr fest und sehr blass. Als du unten bist, sagt er: „Auf dich kann man sich …“ Dann erschrickt er. „Auf Sie“, sagt er. „Verzeihung.“', wirkung: { ansehen: 5, fairness: 4 } } },
+      { text: 'Ihm eine neue Rinne spendieren', kosten: { anteil: 0.02, min: 200, max: 1500 }, gut: { text: 'Drei Handwerker, Kupfer, ein Nachmittag. Es ist die schönste Rinne der Siedlung. Er bedankt sich viermal und lässt seitdem abends das Licht aus, wenn du heimkommst.', wirkung: { ansehen: 3, furcht: 2 } } },
+      { text: 'Die Pflaumen nehmen und weitergehen', gut: { text: 'Sie schmecken wie früher. Das ist das Schlimme daran. Hinter dir hörst du, wie er zweimal abschließt.', wirkung: { furcht: 3, ansehen: -2 } } },
     ],
   },
 ];
