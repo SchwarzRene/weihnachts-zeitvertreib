@@ -236,7 +236,7 @@ const VERBEN = {
     if (test) return ja('', { betrag: n });
     const m = managerVon(s, f), ein = m ? schwund(m, n) : 0;
     z.g.geld = rund(z.g.geld - n, 2); b.geld = rund(b.geld + n - ein, 2);
-    if (m) { m.manager.privat += ein; restHeute(s, m); m.manager.umsatz = rund(m.manager.umsatz + n, 2); }
+    if (m) { if (ein) s.buch.buchen('sonst', -ein, 'Fehlt beim Kassieren'); m.manager.privat += ein; restHeute(s, m); m.manager.umsatz = rund(m.manager.umsatz + n, 2); }
     if (f === s.ich) { for (const [w, m] of kiste) s.waffen[w] += m; z.g.kiste = undefined; s.zaehlen('eingetrieben', n); }
     if (nah(f, s.ich, 700)) s.effekt({ typ: 'geld', x: z.g.x, y: z.g.y - 40, text: `+${dollar(n)}`, karte: f.karte });
     return ja(`${dollar(n)} von ${z.name} kassiert.`);

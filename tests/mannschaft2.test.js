@@ -225,3 +225,29 @@ test('Rechenzeit: drei Mannschaften mit je fünf Sichtbaren kosten höchstens 0,
   const ohne = messen(false), mit = messen(true);
   assert.ok(mit - ohne < 0.3, `${ohne.toFixed(3)} -> ${mit.toFixed(3)} ms`);
 });
+
+test('Mitglieder umbenennen: bleibt nach dem Laden', () => {
+  const s = neu(), { m } = gruenden(s, 3);
+  zurMannschaft(s, m); s.weiter(3);
+  const g = mitglieder(s)[0];
+  assert.ok(s.moeglich(g.id).some((x) => x.befehl === 'umbenennen'), JSON.stringify(s.moeglich(g.id).map((x) => x.befehl)));
+  gut(s.befehl('umbenennen', { figur: g.id, name: 'Kleiner Ben' }));
+  assert.equal(g.name, 'Kleiner Ben');
+  const t = neu(JSON.parse(JSON.stringify(s.stand())));
+  zurMannschaft(t, [...t.bewohner.mannschaften.liste.values()][0]); t.weiter(3);
+  assert.equal(t.figuren.get(g.id)?.name, 'Kleiner Ben');
+});
+
+test('Festnahme: Ein Beamter holt das Mitglied sichtbar ab', () => {
+  const s = neu(), { m } = gruenden(s, 5);
+  zurMannschaft(s, m); s.weiter(3);
+  const vorher = m.n;
+  for (let i = 0; i < 600 && m.n === vorher; i++) { s.hitze.set(m.ort, 100); s.weiter(1); }
+  assert.ok(m.n < vorher);
+  assert.ok(s.texte.some((t) => /festgenommen/.test(t)));
+  const g = [...s.bewohner.mannschaften.gesichter.values()].find((x) => x.fest);
+  assert.ok(g, 'jemand wird sichtbar abgeholt');
+  assert.equal(g.fest.cop.art, 'polizist');
+  s.weiter(60);
+  assert.ok(!s.figuren.has(g.f.id), 'danach ist die Person weg');
+});
