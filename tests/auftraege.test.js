@@ -82,14 +82,16 @@ test('Alle X Stunden: von Start zu Start; dauert die Runde länger, geht es glei
   losschicken(s, f, [kaufen], { alle: 8 });
   assert.equal(f.auftrag.wiederholen, true);
   const starts = [];
-  s.weiter(30 * STUNDE, () => { const t = f.auftrag.start; if (t !== undefined && t !== starts.at(-1)) starts.push(t); });
+  // Zu Hause ist nur begrenzt Platz: Die Ware wird laufend weggebracht und mitgezählt
+  let gebracht = 0; const leeren = () => { gebracht += s.konto.lagerWare; s.konto.lagerWare = 0; };
+  s.weiter(30 * STUNDE, () => { leeren(); const t = f.auftrag.start; if (t !== undefined && t !== starts.at(-1)) starts.push(t); });
   assert.ok(starts.length >= 3, `${starts}`);
   for (let i = 1; i < starts.length; i++) assert.ok(Math.abs(starts[i] - starts[i - 1] - 8 * STUNDE) < 2.5, `${starts}`);
-  assert.ok(s.konto.lagerWare >= 57);   // höchstens ein Paket fehlt, wenn der Preis unterwegs steigt
+  assert.ok(gebracht >= 57, `${gebracht}`);   // höchstens ein Paket fehlt, wenn der Preis unterwegs steigt
   // kürzer als der Weg: keine Pause
   losschicken(s, f, [kaufen], { alle: 0.5 });
   let runden = 0, alt = 0;
-  s.weiter(20 * STUNDE, () => { const i = f.auftrag.i ?? 0; if (alt === 1 && i === 0) { runden++; assert.ok(!(f.auftrag.pauseBis > s.zeit + 0.2)); } alt = i; });
+  s.weiter(20 * STUNDE, () => { leeren(); const i = f.auftrag.i ?? 0; if (alt === 1 && i === 0) { runden++; assert.ok(!(f.auftrag.pauseBis > s.zeit + 0.2)); } alt = i; });
   assert.ok(runden >= 2, `${runden}`);
 });
 

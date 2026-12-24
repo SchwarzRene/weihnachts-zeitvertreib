@@ -104,14 +104,14 @@ test('Sieht man zu, geht wirklich jemand los zur Quelle', () => {
 
 test('Halle am Hafen als Quelle: über logistik.entnehmen', () => {
   const s = neu(), { f, m } = gruenden(s, 3);
-  const halle = { id: 'halle_hafen', art: 'hafen', name: 'Halle am Hafen', ...KARTEN.stadt.orte.bootssteg, ware: 50 };
-  s.logistik.hallen = new Map([[halle.id, halle]]);
-  const alt = s.logistik.entnehmen.bind(s.logistik);
-  s.logistik.entnehmen = (p, n, was, nach) => { if (p !== halle.id) return alt(p, n, was, nach); const x = Math.min(n, halle.ware); halle.ware -= x; nach.ware += x; return x; };
-  gut(s.befehl('mannschaftQuelle', { figur: f.id, ort: halle.id }));
+  const id = 'bootssteg', da = () => s.logistik.vorrat(id);
+  s.logistik.einlagern(id, 30);
+  const vorher = da();
+  assert.ok(vorher >= 20, `${vorher}`);
+  gut(s.befehl('mannschaftQuelle', { figur: f.id, ort: id }));
   s.ich.karte = 'plantage';
   s.weiter(200);
-  assert.ok(halle.ware < 50);
+  assert.ok(da() < vorher);
   assert.ok(m.ware > 0 || m.heute.verkauft > 0);
 });
 
