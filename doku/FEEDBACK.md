@@ -131,3 +131,8 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Angreifen** bei eigenen Leuten nicht mehr vorne, sondern unter „Mehr“.
 - [x] **Entladen sieht man:** Boot, Yacht, Flugzeug und Güterzug legen an, Träger bringen Kisten zu Fuß in die Halle. Ein Schild zeigt Menge und Fortschritt.
 - [x] **Dein Geld:** Tippen auf Bar, Bank oder Vermögen zeigt Einnahmen und Ausgaben nach Art und Person, heute, gestern und fünf Tage.
+- [x] **Ringe je Gruppe:** Jede Mannschaft und jedes Team eines Managers hat eine eigene Ringfarbe. Wer führt, hat einen doppelten Ring. Derselbe Farbpunkt steht in den Listen (`figur.ring`, `figur.fuehrt`, `figur.chef`).
+- [x] **Höchstens fünf Leute** je Führer und je Manager. Größere Gruppen aus alten Spielständen bleiben, wachsen aber nicht mehr.
+- [x] **Wachen gehen Streife:** ganze Gruppen und einzelne Wachen gehen eine Runde um das, was sie beschützen.
+- [x] **Waffen für Gruppen:** im Fenster der Mannschaft, aus dem eigenen Vorrat (`mannschaftWaffe { figur, waffe }`). Wer geht, gibt sie zurück.
+- [x] **Reagieren:** Wachen und Bewaffnete laufen zu Schüssen in der Nähe und sehen nach. Wird jemand aus der Gruppe angegriffen, schlagen alle zurück. Unbewaffnete Verkäufer bringen sich in Sicherheit.
