@@ -211,7 +211,7 @@ export class Mannschaften {
     }
     const f = s.figuren?.get?.(id);
     if (f?.besitzer !== 'ich' || f === s.ich || !['laeufer', 'dealer', 'kaempfer', 'arbeiter'].includes(f.art)) return liste;
-    const v = VIERTEL.find((x) => f.karte === 'stadt' && f.x >= x.x && f.x < x.x + x.b && f.y >= x.y && f.y < x.y + x.h)?.id ?? 'hafen', art = f.art === 'kaempfer' ? 'wache' : f.art === 'arbeiter' ? 'feld' : 'verkauf', ort = art === 'feld' ? (FELDKARTEN.includes(f.karte) ? f.karte : 'plantage') : v;
+    const v = VIERTEL.find((x) => f.karte === 'stadt' && f.x >= x.x && f.x < x.x + x.b && f.y >= x.y && f.y < x.y + x.h)?.id ?? VIERTEL[0].id, art = f.art === 'kaempfer' ? 'wache' : f.art === 'arbeiter' ? 'feld' : 'verkauf', ort = art === 'feld' ? (FELDKARTEN.includes(f.karte) ? f.karte : 'plantage') : v;
     dazu('mannschaftGruenden', { figur: id, art, ort }, `Mannschaft führen lassen: ${ARTEN[art].name}, ${ortsname(ort)}`);
     return liste;
   }

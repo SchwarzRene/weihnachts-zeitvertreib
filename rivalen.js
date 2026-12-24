@@ -18,6 +18,7 @@
 import { KARTEN } from './welt.js';
 import { AUSSCHUETTUNG, FIRMEN, dollar, firmenname, firmenwert, uebernahmepreis, wuerfel } from './bank.js';
 import { AKTIEN, pleiteSeit } from './boerse.js';
+import { TAG } from './regeln-werte.js';
 
 export const ZUG = 10;                       // Sekunden
 const SICHERN = 12, NACHHOLEN = 3;           // Züge
@@ -25,18 +26,22 @@ const SCHWELLE = 0.4, ENDE = 0.33;           // Machtanteil, ab dem ein Bündnis
 const FRIEDEN = 30;
 const VORLAUF = 12, SPIELRAUM = 13;          // Angriffe stehen 120 bis 240 s vorher fest, damit Informanten rechtzeitig warnen können
 const GERUECHT = 18;                         // so viele Züge wirkt eine Radiomeldung
-const RUHE = 18, RUHE_BUENDNIS = 12;         // so viele Züge liegen mindestens zwischen zwei Angriffen auf denselben Spieler
+const RUHE = TAG / ZUG, RUHE_BUENDNIS = 12;  // so viele Züge liegen mindestens zwischen zwei Angriffen auf denselben Spieler, ohne Bündnis ein Spieltag
 const WELLE = 12;                            // höchstens so viele Kämpfer aller Banden zusammen in einer Welle
 
-// angriff = wie stark man im Vergleich zum Ziel sein will; glaubt = Leichtgläubigkeit beim Radio; will = Vorlieben
+const FAHRT = 3000;                          // px, die ein Trupp je Zug quer durch die Stadt schafft
+const UFER = 600;                            // px, über den Fluss hinweg gelten Viertel noch als Nachbarn
+const UMKREIS = 2;                           // so viele Viertel weit um ihr Zuhause belästigen Banden Spieler im Mehrspieler
+
+// gebiete = Anteil an allen Vierteln, den eine Bande höchstens will; angriff = wie stark man im Vergleich zum Ziel sein will; glaubt = Leichtgläubigkeit beim Radio; will = Vorlieben
 export const BANDEN = {
-  vipern: { name: 'Vipern', geld: 3000, leute: 8, waffen: 1, reserve: 600, gebiete: 3, angriff: 1, preis: 0.9, gier: 0.8, glaubt: 0.8, will: { anwerben: 0.8, waffen: 1, handel: 0.45, bauen: 0.35, angriff: 1.1 } },
-  krone: { name: 'Krone', geld: 8000, leute: 6, waffen: 0.5, reserve: 4000, gebiete: 3, angriff: 1.8, preis: 1.5, gier: 1, glaubt: 0.3, will: { anwerben: 0.5, waffen: 0.4, handel: 0.8, bauen: 0.9, anteil: 0.8, anzeige: 0.6, angriff: 0.7 } },
-  docks: { name: 'Docks', geld: 3500, leute: 6, waffen: 0.5, reserve: 1200, gebiete: 2, angriff: 1.4, preis: 0.8, gier: 0.7, glaubt: 0.6, will: { anwerben: 0.6, waffen: 0.5, handel: 0.9, bauen: 0.4, raub: 0.9, angriff: 0.7 } },
+  vipern: { name: 'Vipern', geld: 3000, leute: 8, waffen: 1, reserve: 600, gebiete: 0.35, angriff: 1, preis: 0.9, gier: 0.8, glaubt: 0.8, will: { anwerben: 0.8, waffen: 1, handel: 0.45, bauen: 0.35, angriff: 1.1 } },
+  krone: { name: 'Krone', geld: 8000, leute: 6, waffen: 0.5, reserve: 4000, gebiete: 0.35, angriff: 1.8, preis: 1.5, gier: 1, glaubt: 0.3, will: { anwerben: 0.5, waffen: 0.4, handel: 0.8, bauen: 0.9, anteil: 0.8, anzeige: 0.6, angriff: 0.7 } },
+  docks: { name: 'Docks', geld: 3500, leute: 6, waffen: 0.5, reserve: 1200, gebiete: 0.22, angriff: 1.4, preis: 0.8, gier: 0.7, glaubt: 0.6, will: { anwerben: 0.6, waffen: 0.5, handel: 0.9, bauen: 0.4, raub: 0.9, angriff: 0.7 } },
 };
 export const IDS = Object.keys(BANDEN);
 const LAGE = { 1: 1, 2: 1.4, 3: 1.9 };
-const ERTRAG = 62;                           // je Zug für ein volles Viertel bei Wohlstand 1
+const ERTRAG = 62;                           // je Zug für ein volles Viertel bei Wohlstand 1 in einer Stadt mit 8 Vierteln, in größeren verteilt es sich
 const GEWINN = Object.fromEntries(AKTIEN.map(a => [a.id, AUSSCHUETTUNG[a.klasse] * ZUG / 3600])); // Ausschüttung je Zug, ab 10 % wie bei den Spielern
 const FIRMEN_MAX = 4;                        // an so vielen Firmen ist eine Bande höchstens beteiligt
 const SATT = 100000, PRASSEN = 0.002;        // was darüber in der Kasse liegt, wird je Zug zu diesem Teil verprasst
@@ -52,8 +57,8 @@ const kopie = x => JSON.parse(JSON.stringify(x));
 const alsText = x => JSON.stringify(x, (k, w) => w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => a < b ? -1 : 1)) : w);
 
 // --- Der gemeinsame Teil: reine Funktionen aus Stand, Lage, Zug und Saat. Spieler heißen hier 's:<Name>'. ---
-// lage = { viertel: [{ id, name, wohlstand, besitzer, einfluss, nachbarn }], bauten: [{ id, viertel, besitzer, art, stufe, wert }], frei: [{ id, viertel }],
-//          firmen: { id: { wert, frei } }, pleiten: [Firmen, die seit dem letzten Zug pleitegingen], spieler: [{ id, geld, leute, wut: { bande }, zuege: [...] }],
+// lage = { viertel: [{ id, name, wohlstand, besitzer, einfluss, nachbarn, x, y (Mitte) }], bauten: [{ id, viertel, besitzer, art, stufe, wert }], frei: [{ id, viertel }],
+//          firmen: { id: { wert, frei } }, pleiten: [Firmen, die seit dem letzten Zug pleitegingen], spieler: [{ id, geld, leute, heim: Viertel, wut: { bande }, zuege: [...] }],
 //          radio: [{ art, viertel, gegen, ab }] }
 
 export function neuerStand(zug = 0) {
@@ -113,6 +118,25 @@ function geschont(lage, spieler) {
   return !s || s.leute < 4;
 }
 const frueestens = (stand, spieler) => (stand.p[spieler] ?? -999) + (stand.b?.gegen === spieler ? RUHE_BUENDNIS : RUHE);
+const hoechstens = (lage, id) => Math.max(2, Math.round(BANDEN[id].gebiete * lage.viertel.length));
+const freiBleiben = lage => Math.max(2, Math.round(lage.viertel.length / 5));       // so viele Viertel bleiben immer für Neulinge offen
+
+/** Wie viele Viertel weit es von den Vierteln in `von` bis zu jedem anderen ist. */
+function schritte(lage, von) {
+  const weit = new Map(von.map(id => [id, 0])), nach = new Map(lage.viertel.map(v => [v.id, v.nachbarn]));
+  for (const id of weit.keys()) for (const n of nach.get(id) ?? []) if (nach.has(n) && !weit.has(n)) weit.set(n, weit.get(id) + 1);
+  return weit;
+}
+/** Im Mehrspieler gehört zu jedem Spieler die Gegend um sein Zuhause, damit die Banden nicht alle überall gleichzeitig stören. */
+function gegend(lage, spieler) {
+  const heim = lage.viertel.length && lage.spieler.length > 1 ? lage.spieler.find(s => s.id === spieler)?.heim : null;
+  return heim ? schritte(lage, [heim]) : null;
+}
+/** Züge, die ein Trupp vom nächsten eigenen Viertel aus unterwegs ist. */
+function anfahrt(lage, id, ziel) {
+  const z = lage.viertel.find(v => v.id === ziel), wege = vonWem(lage, id).map(v => Math.hypot(v.x - z?.x, v.y - z?.y)).filter(Number.isFinite);
+  return wege.length ? Math.min(5, Math.round(Math.min(...wege) / FAHRT)) : 0;
+}
 const gehoert = (stand, id, viertel, was) => { const m = stand.g[id].m[viertel]; return !!m && m[0] === was && m[1] > stand.zug; };
 
 function angriffsziel(stand, lage, id, w) {
@@ -120,11 +144,14 @@ function angriffsziel(stand, lage, id, w) {
   const n = Math.min(7, Math.floor(g.leute * 0.6));
   if (n < 3) return null;
   const nachbarn = new Set(meine.flatMap(v => v.nachbarn)), freie = lage.viertel.filter(v => !v.besitzer).length;
+  const grenzwert = hoechstens(lage, id), weit = schritte(lage, meine.map(v => v.id)), gegenden = new Map(lage.spieler.map(s => [s.id, gegend(lage, s.id)])), heime = new Set(lage.spieler.map(s => s.heim));
   let bestes = null;
   for (const v of lage.viertel) {
     if (v.besitzer === id || gehoert(stand, id, v.id, 'heiss')) continue;
-    if (meine.length > art.gebiete || (feind ? v.besitzer !== feind : meine.length >= art.gebiete || (meine.length && !nachbarn.has(v.id)))) continue;
-    if (!v.besitzer && freie <= 2) continue;       // zwei Viertel bleiben immer für Neulinge offen
+    if (meine.length > grenzwert || (feind ? v.besitzer !== feind : meine.length >= grenzwert || (meine.length && !nachbarn.has(v.id)))) continue;
+    if (!v.besitzer && (freie <= freiBleiben(lage) || heime.has(v.id))) continue;
+    const vomHeim = gegenden.get(v.besitzer)?.get(v.id) ?? 0;
+    if (vomHeim > UMKREIS && !feind) continue;
     if (v.besitzer && (friedlich(stand, id, v.besitzer) || verbuendet(stand, id, v.besitzer))) continue;
     if (v.besitzer && !istBande(v.besitzer) && geschont(lage, v.besitzer)) continue;
     const leer = gehoert(stand, id, v.id, 'leer');
@@ -132,7 +159,7 @@ function angriffsziel(stand, lage, id, w) {
     if (vorteil < art.angriff * (feind ? 0.7 : 1)) continue;
     const groll = istSpieler(v.besitzer) ? -haltung(stand, lage, id, v.besitzer) / 200 : 0;
     if (groll < -0.15) continue;
-    const punkte = 0.4 + v.wohlstand * 0.1 + Math.min(0.4, vorteil * 0.1) + groll + (leer ? 0.3 : 0) + 0.1 * w(v.id);
+    const punkte = 0.4 + v.wohlstand * 0.1 + Math.min(0.4, vorteil * 0.1) + groll + (leer ? 0.3 : 0) + 0.1 * w(v.id) - 0.15 * vomHeim - 0.05 * Math.max(0, (weit.get(v.id) ?? 9) - 1);
     if (!bestes || punkte > bestes.punkte) bestes = { punkte, viertel: v.id, n };
   }
   return bestes;
@@ -161,7 +188,8 @@ function entscheiden(stand, lage, id, w, nebenbei = false) {
     dazu('anteil', 0.8, uebernahmepreis(wert, 100 - frei, 5), { firma: f, n: 5 }, 3);
   }
   const h = s => haltung(stand, lage, id, s.id);
-  const feinde = lage.spieler.filter(s => !friedlich(stand, id, s.id) && !imBuendnis(stand, s.id) && s.leute >= 4 && (stand.b?.gegen === s.id || h(s) < 10))
+  const meineNaehe = lage.spieler.length > 1 ? schritte(lage, meine.map(v => v.id)) : null;
+  const feinde = lage.spieler.filter(s => (!meineNaehe || !s.heim || stand.b?.gegen === s.id || meineNaehe.get(s.heim) <= UMKREIS) && !friedlich(stand, id, s.id) && !imBuendnis(stand, s.id) && s.leute >= 4 && (stand.b?.gegen === s.id || h(s) < 10))
     .sort((a, b) => h(a) - h(b) || (a.id < b.id ? -1 : 1));
   if (feinde.length) {
     const s = feinde[0], gegner = stand.b?.gegen === s.id, zorn = grenze(-h(s) / 100, 0, 1);
@@ -169,7 +197,8 @@ function entscheiden(stand, lage, id, w, nebenbei = false) {
     if (!nebenbei && g.leute >= 4 && zug - (g.raub ?? -999) > 24) dazu('raub', 0.6 + zorn, 100, { spieler: s.id, n: Math.min(5, Math.floor(g.leute / 2)) }, 3);
   }
   const ziel = nebenbei ? null : angriffsziel(stand, lage, id, w);
-  if (ziel) dazu('angriff', ziel.punkte * (imBuendnis(stand, id) ? 1.6 : 1), 50 * ziel.n, { viertel: ziel.viertel, n: ziel.n }, VORLAUF + Math.floor(w('wann') * SPIELRAUM));
+  const fahrt = ziel ? anfahrt(lage, id, ziel.viertel) : 0;
+  if (ziel) dazu('angriff', ziel.punkte * (imBuendnis(stand, id) ? 1.6 : 1), 50 * ziel.n, { viertel: ziel.viertel, n: ziel.n }, VORLAUF + fahrt + Math.floor(w('wann') * (SPIELRAUM - fahrt)));
   wahl.sort((a, b) => b.punkte - a.punkte || (a.plan.typ < b.plan.typ ? -1 : 1));
   // Ist das Beste noch zu teuer, wird darauf gespart. Unter einer Mindestlust bleibt das Geld auch liegen.
   return wahl[0]?.punkte > 0.3 && wahl[0].plan.preis <= uebrig ? wahl[0].plan : null;
@@ -212,7 +241,7 @@ function ausfuehren(stand, lage, id, plan, raus, w) {
       zahlen();
       stand.p[v.besitzer] = zug;
       g.leute -= n;
-      g.weg = { n: n + (g.weg?.n ?? 0), viertel: v.id, bis: zug + 15 };
+      g.weg = { n: n + (g.weg?.n ?? 0), viertel: v.id, bis: zug + 15 + anfahrt(lage, id, v.id) };
       raus.push({ typ: 'angriff', gruppe: id, spieler: v.besitzer, viertel: v.id, n, waffen: g.waffen });
       return;
     }
@@ -295,10 +324,11 @@ export function schritt(alt, altLage, saat = '') {
     stand.v[v.id] = wer;
   }
 
+  const ertrag = ERTRAG * Math.min(1, 8 / lage.viertel.length);
   for (const id of IDS) if (aktiv(lage, id)) {
     const g = stand.g[id];
     let plus = 60 - g.leute * 6;
-    for (const v of vonWem(lage, id)) plus += ERTRAG * (LAGE[v.wohlstand] ?? 1) * v.einfluss / 100 * 1.3 ** g.handel;
+    for (const v of vonWem(lage, id)) plus += ertrag * (LAGE[v.wohlstand] ?? 1) * v.einfluss / 100 * 1.3 ** g.handel;
     for (const b of lage.bauten) if (b.besitzer === id) plus += (BAUERTRAG[b.art] ?? 0) * b.stufe;
     for (const [f, p] of Object.entries(g.an)) plus += (lage.firmen[f]?.wert ?? 0) * (p >= 10 ? p : 0) / 100 * GEWINN[f];
     g.geld = rund(Math.max(0, g.geld + plus - Math.max(0, g.geld - SATT) * PRASSEN));
@@ -416,7 +446,7 @@ function spielerPruefen(roh) {
     if (z.art === 'abkauf') { if (typeof z.f !== 'string' || !Object.hasOwn(FIRMEN, z.f)) continue; s.f = z.f; s.n = grenze(Math.floor(zahl(z.n)), 0, 10); }
     zuege.push(s);
   }
-  return { t: zahl(r.t), geld: grenze(Math.round(zahl(r.geld)), 0, 1e9), leute: grenze(Math.floor(zahl(r.leute)), 0, 60),
+  return { t: zahl(r.t), geld: grenze(Math.round(zahl(r.geld)), 0, 1e9), leute: grenze(Math.floor(zahl(r.leute)), 0, 60), ...(typeof r.v === 'string' && { v: r.v.slice(0, 30) }),
     wut: Object.fromEntries(IDS.map(id => [id, grenze(Math.round(zahl(objekt(r.wut)[id])), 0, 100)])), z: zuege };
 }
 
@@ -441,8 +471,9 @@ export class Rivalen {
   constructor(imperium, stand = null) {
     this.imperium = imperium;
     this.stadt = imperium.stadt ?? KARTEN.stadt;
-    this.viertel = this.stadt.viertel.map(v => ({ id: v.id, name: v.name, wohlstand: v.wohlstand,
-      nachbarn: this.stadt.viertel.filter(u => u !== v && u.x <= v.x + v.b && v.x <= u.x + u.b && u.y <= v.y + v.h && v.y <= u.y + u.h).map(u => u.id) }));
+    // Das Umland liegt um alles herum und zählt nicht als Nachbar
+    const nah = (a, b) => a !== b && b.id !== 'umland' && a.id !== 'umland' && b.x <= a.x + a.b + UFER && a.x <= b.x + b.b + UFER && b.y <= a.y + a.h && a.y <= b.y + b.h;
+    this.viertel = this.stadt.viertel.map(v => ({ id: v.id, name: v.name, wohlstand: v.wohlstand, x: Math.round(v.x + v.b / 2), y: Math.round(v.y + v.h / 2), nachbarn: this.stadt.viertel.filter(u => nah(v, u)).map(u => u.id) }));
     const s = objekt(stand), zug = this.jetztZug;
     this.st = standPruefen(s.st) ?? neuerStand(zug);
     this.frisch = 15;                                   // so viele Züge lang gilt ein fremder Stand mehr als der eigene
@@ -535,19 +566,25 @@ export class Rivalen {
     const plaetze = (this.stadt.bauplaetze ?? []).map(p => ({ id: p.id, viertel: p.viertel }));
     const gebaut = plaetze.filter(p => bauten.get(p.id)?.art).map(p => { const b = bauten.get(p.id); return { ...p, besitzer: this.besitzer(b.besitzer), art: b.art, stufe: grenze(zahl(b.stufe, 1), 1, 3), wert: istBande(b.besitzer) ? Math.max(0, zahl(imp.bauwert?.(p.id), 4000)) : 0 }; });
     const spieler = [...this.geteilt].filter(([name, s]) => name === imp.name || s.t > zeit - 600000)
-      .map(([name, s]) => ({ id: `s:${name}`, geld: s.geld, leute: s.leute, wut: s.wut, zuege: s.z })).sort((a, b) => a.id < b.id ? -1 : 1);
+      .map(([name, s]) => ({ id: `s:${name}`, geld: s.geld, leute: s.leute, heim: s.v, wut: s.wut, zuege: s.z })).sort((a, b) => a.id < b.id ? -1 : 1);
     const firmen = {};
     if (imp.finanzen?.frei) for (const id of Object.keys(FIRMEN)) firmen[id] = { wert: Math.round(firmenwert(id, zeit, imp.saat)), frei: imp.finanzen.frei(id) };
     return { viertel, bauten: gebaut, frei: plaetze.filter(p => p.id !== 'b_flug' && !bauten.get(p.id)?.art), firmen, pleiten: this.pleiten(this.st.zug - 1, this.st.zug), spieler, radio: this.radio };
+  }
+
+  /** Viertel, in dem der Spieler wohnt: imperium.heimviertel, sonst die Lage des Ortes `versteck`. */
+  heim() {
+    const o = this.stadt.orte?.versteck, id = this.imperium.heimviertel ?? this.stadt.viertel.find(v => o && v.id !== 'umland' && o.x >= v.x && o.x < v.x + v.b && o.y >= v.y && o.y < v.y + v.h)?.id;
+    return this.viertel.some(v => v.id === id) ? id : undefined;
   }
 
   teileMich(immer = false) {
     const imp = this.imperium, alt = this.geteilt.get(imp.name), wut = Object.fromEntries(IDS.map(id => [id, grenze(Math.round(zahl(imp.wut?.get?.(id))), 0, 100)]));
     let leute = 0;
     for (const f of imp.figuren?.values?.() ?? []) if (f.besitzer === 'ich' && f !== imp.ich && f.art !== 'spieler' && f.leben > 0) leute++;
-    const geld = Math.max(0, Math.round(zahl(imp.vermoegen)));
-    if (!immer && alt && this.st.zug % 24 && Math.abs(geld - alt.geld) <= 500 + alt.geld * 0.15 && Math.abs(leute - alt.leute) <= 1 && IDS.every(id => Math.abs(wut[id] - alt.wut[id]) <= 10)) return;
-    const eintrag = spielerPruefen({ t: imp.jetzt?.() ?? Date.now(), geld, leute, wut, z: this.zuege });
+    const geld = Math.max(0, Math.round(zahl(imp.vermoegen))), v = this.heim();
+    if (!immer && alt && alt.v === v && this.st.zug % 24 && Math.abs(geld - alt.geld) <= 500 + alt.geld * 0.15 && Math.abs(leute - alt.leute) <= 1 && IDS.every(id => Math.abs(wut[id] - alt.wut[id]) <= 10)) return;
+    const eintrag = spielerPruefen({ t: imp.jetzt?.() ?? Date.now(), geld, leute, v, wut, z: this.zuege });
     this.geteilt.set(imp.name, eintrag);
     imp.teilen?.(`bande:s:${imp.name}`, kopie(eintrag));
   }

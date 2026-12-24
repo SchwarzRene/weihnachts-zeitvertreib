@@ -1,4 +1,5 @@
 // Hitze je Viertel, Lärm und Notrufe, Streifen zu Fuß, Razzien, Militär. Nichts davon wird angekündigt.
+import { auffaellig, beiTat, rennen, rennenSekunde, tatMerken } from './regeln-rennen.js';
 import { KARTEN } from './welt.js';
 import { ORT_NAH, abstand, dollar, ganz, klemme, lebt, nah, rund } from './regeln-werte.js';
 import { entfernen, gehen, imWagen, neueFigur, ort, punktIn, sieht, sprich, stadtviertel, viertelVon, waehle } from './regeln-figuren.js';
@@ -20,15 +21,17 @@ export const hitzeBei = (s, f) => (f.karte === 'stadt' ? s.hitze.get(viertelVon(
 export const geschmiert = (s, id) => (s.reviere.get(id)?.bis ?? 0) > s.zeit;
 
 /** Jeder Schuss, egal von wem, macht das Viertel heiß und kann einen Notruf auslösen. */
-export function laerm(s, x, y, staerke) {
+export function laerm(s, x, y, staerke, vonMir = false) {
   if (!(staerke > 0) || !Number.isFinite(x + y)) return;
   const id = viertelVon({ karte: 'stadt', x, y }), l = s.laermpegel.get(id) ?? { pegel: 0, ruhe: 0 };
   l.pegel = Math.min(60, l.pegel + Math.min(3, staerke));
   s.laermpegel.set(id, l);
   hitzePlus(s, id, 0.08 * Math.min(3, staerke));
-  if (s.zeit < l.ruhe || s.zufall() > 0.035 * s.kreise.wirkung.zeugen * Math.sqrt(l.pegel) * (HOERT[id] ?? 0.03) * (s.nacht ? 1.4 : 1)) return;
+  const h = s.bewohner.hoeren(x, y, staerke, { vonMir });
+  if (vonMir) tatMerken(s, x, y, h.gehoert > 0);
+  if (!h.anruf || s.zeit < l.ruhe) return;
   l.ruhe = s.zeit + 60;
-  const anzahl = ganz(1 + l.pegel / 15, 1, 4), dauer = Math.round(8 + s.zufall() * 12 + (s.gunst.polizei > 0 || geschmiert(s, id) ? 15 : 0));
+  const anzahl = ganz(1 + l.pegel / 15, 1, 4), dauer = Math.round(h.anruf.in + 4 + s.zufall() * 8 + (s.gunst.polizei > 0 || geschmiert(s, id) ? 15 : 0));
   const wagen = s.logistik.einsatz?.(x, y, anzahl, dauer) || 0;
   s.einsaetze.push({ x, y, karte: 'stadt', viertel: id, ab: s.zeit + dauer + (wagen ? 60 : 8), anzahl, wagen, gehoert: false });
 }
@@ -91,7 +94,7 @@ const benachbart = (a, b) => { const [v, w] = [a, b].map((id) => stadtviertel.fi
 
 function stufeSetzen(s, id, st, n) {
   // Ablösung: neue, strenge Beamte; alte Absprachen gelten nicht mehr.
-  if (n === 2 && n > st.n) s.reviere.set(id, { mal: s.reviere.get(id)?.mal ?? 0, bis: 0, streng: s.zeit + 480 });
+  if (n === 2 && n > st.n) s.reviere.set(id, { mal: s.reviere.get(id)?.mal ?? 0, bis: 0, streng: s.zeit + s.tagDauer });
   if (n === 2 && n > st.n) s.spitzel.ereignis?.('revier', { viertel: id });
   if (n === 4) s.spitzel.ereignis?.('militaer', { viertel: id });
   st.n = n; st.seit = null;
@@ -107,6 +110,7 @@ export const geplant = (s) => [
 
 /** Einmal pro Sekunde: Notrufe, Streifen, Festnahmen, Razzien, Soldaten. */
 export function polizeiSekunde(s) {
+  rennenSekunde(s);
   for (const [id, l] of s.laermpegel) { l.pegel *= 0.955; if (l.pegel < 0.1 && s.zeit > l.ruhe) s.laermpegel.delete(id); }
   for (const e of [...s.einsaetze]) {
     if (!e.gehoert && nah(s.ich, e, 900)) {
@@ -247,9 +251,14 @@ export function polizistTick(s, f, dt) {
   const besetzt = Boolean(a.viertel) && soldat;
   if (k.jagd) {
     if (!s.angreifbar || s.zeit > k.jagd || abstand(f, ich) > 380) { k.jagd = 0; s.kontrolleAb = s.zeit + 60; } else {
-      if (!gehen(s, f, dt, ich, 138, 34)) return;
+      if (!gehen(s, f, dt, ich, rennen(f, 130, dt), 34)) return;
       k.jagd = 0;
       s.kontrolleAb = s.zeit + 90;
+      if (konto.ware < 1 && !besetzt) {
+        // Nichts dabei: Es bleibt bei Fragen. Wer vom Tatort gerannt ist, hat schlechte Antworten.
+        if (beiTat(s)) { s.fahndungPlus(6, 'vom Tatort gerannt'); s.melden('Der Beamte schreibt sich deinen Namen auf. Du bist noch außer Atem.', 'schlecht'); } else s.melden('Der Beamte fragt, wohin so eilig, und lässt dich gehen.', 'info');
+        return;
+      }
       const strafe = Math.floor(konto.geld * 0.2), ware = Math.floor(konto.ware);
       konto.ware = 0; konto.geld = Math.max(0, konto.geld - strafe);
       let waffe = '';
@@ -260,9 +269,9 @@ export function polizistTick(s, f, dt) {
   }
   if (s.zeit >= k.denken) {
     k.denken = s.zeit + 0.5;
-    const verdaechtig = konto.ware > 0 || (besetzt && (ich.waffe !== 'keine' || s.nacht));
+    const eile = auffaellig(s), verdaechtig = eile > 0 || konto.ware > 0 || (besetzt && (ich.waffe !== 'keine' || s.nacht));
     if (verdaechtig && s.angreifbar && s.zeit > s.kontrolleAb && sieht(f, ich, 210) && !(soldat ? s.gunst.militaer > 0 : s.gunst.polizei > 0 || geschmiert(s, viertelVon(f)))) {
-      const chance = besetzt || f.karte !== 'stadt' ? 0.5 : 0.01 + konto.fahndung / 500 + hitzeBei(s, f) / 400 - konto.ansehen / 1500;
+      const chance = besetzt || f.karte !== 'stadt' ? 0.5 : 0.01 + konto.fahndung / 500 + hitzeBei(s, f) / 400 - konto.ansehen / 1500 + eile;
       if (s.zufall() < chance) {
         // Erst jetzt würde kontrolliert: Eine Absprache wird eingelöst, ob sie hält oder nicht.
         const dienst = s.spitzel.dienstAktiv?.('wegschauen', { viertel: viertelVon(f) });
@@ -270,7 +279,7 @@ export function polizistTick(s, f, dt) {
         k.jagd = s.zeit + 9;
         s.kontrolleAb = s.zeit + 20;
         sprich(s, f, 'kontrolle', 4);
-        s.melden('Ein Beamter kommt auf dich zu. Lauf weg oder gib die Ware her!', 'schlecht');
+        s.melden('Ein Beamter kommt auf dich zu. Renn oder bleib stehen!', 'schlecht');
         return;
       }
     }

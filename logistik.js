@@ -512,7 +512,7 @@ export class Logistik {
       if (!bau.produktion || !this.eigener(platz) || !['lager', 'hotel'].includes(bau.art)) continue;
       const leute = Math.min(3, this.#arbeiter(platz).length);
       if (!leute || bau.schaden > 0.5 || this.frei(platz) < 1) continue;
-      bau.produktionRest = zahl(bau.produktionRest, 0, 10, 0) + dt * leute * (0.7 + 0.3 * zahl(bau.stufe, 1, 3, 1)) / 8;
+      bau.produktionRest = zahl(bau.produktionRest, 0, 10, 0) + dt * leute * (0.7 + 0.3 * zahl(bau.stufe, 1, 3, 1)) / 48;   // eine kleine Küche, Felder und Lieferanten bringen weit mehr
       const fertig = Math.min(this.frei(platz), Math.floor(bau.produktionRest));
       bau.produktionRest -= fertig;
       if (fertig) {

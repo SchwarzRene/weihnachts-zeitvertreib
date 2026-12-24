@@ -1,4 +1,6 @@
 // Die ganze Simulation eines Spielers. Ohne DOM, ohne Netz. Die Regeln stehen nach Themen in regeln-*.js.
+import { atmen } from './regeln-rennen.js';
+import { zustaendigLaden, zustaendigRunde } from './regeln-zustaendig.js';
 import { KARTEN, startpunkt } from './welt.js';
 import { Logistik } from './logistik.js';
 import { Fahren } from './fahren.js';
@@ -7,7 +9,8 @@ import { Rivalen } from './rivalen.js';
 import { Spitzel } from './spitzel.js';
 import { Kreise } from './kreise.js';
 import { Markt } from './markt.js';
-import { AKTIEN } from './boerse.js';
+import { Bewohner } from './bewohner.js';
+import { AKTIEN, KRYPTO } from './boerse.js';
 import { BAUTEN, EIGENE, HEBEL, KLUB, ORT_NAH, PLATZ_FLUG, SCHUTZ, START, TAG, VERSTECK, WAFFEN, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './regeln-werte.js';
 import { ALLE_AUSSEHEN, amBordstein, aussehenPruefen, MERKMALE, WERTE, entfernen, freierPunkt, ichBewegen, imWagen, istEigen, neuerKopf, ort, punktIn, stadtviertel, viertelName, viertelVon } from './regeln-figuren.js';
 import { passantTick, passantenPflegen } from './regeln-passanten.js';
@@ -17,7 +20,7 @@ import { raeuberTick, raubSekunde, rivaleTick, truppe, wachenPflegen } from './r
 import { einsatzDa, fahndungAbbauen, geplant, geschmiert, hitzePlus, hitzeRunde, laerm, polizeiSekunde, polizistTick, razziaPlanen, stufe, ueberfallSekunde, verhaften } from './regeln-polizei.js';
 import { dealerSekunde, geschaefteSekunde, importeSekunde, launePruefen, markttag, produzierenTick, verkaufenTick, zahltag } from './regeln-handel.js';
 import { MITTEL, ausfuehren, listeTick, schrittPruefen, spaehen, verfolgenTick } from './regeln-handlungen.js';
-import { bandeBietet, depotAufloesen, depotSekunde, depotTag, depotwert, geschaeftSekunde, schichtTick, tischlimit } from './regeln-geld.js';
+import { bandeBietet, depotAufloesen, depotSekunde, depotTag, depotwert, geschaeftSekunde, kryptowert, schichtTick, tischlimit } from './regeln-geld.js';
 import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from './regeln-bauten.js';
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './regeln-geschichte.js';
 import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit } from './regeln-befehle.js';
@@ -64,10 +67,13 @@ export class Imperium {
     this.spitzel = new Spitzel(this, istObjekt(g.spitzel) ? g.spitzel : null);
     this.kreise = new Kreise(this, istObjekt(g.kreise) ? g.kreise : null);
     this.#leuteLaden(g);
+    this.zustaendig = zustaendigLaden(this, g.zustaendig);
     listenBauen(this);
+    this.bewohner = new Bewohner(this, istObjekt(g.bewohner) ? g.bewohner : null);
     auftraegeAnlegen(this, istObjekt(g.auftraege) ? g.auftraege : {});
     wachenPflegen(this, true);
     passantenPflegen(this);
+    this.bewohner.fuellen();
     this._boni = this.finanzen.boni?.() ?? {};
     listenBauen(this);
     if (this.neu) { this._ausgabe.push({ typ: 'kapitel', nr: 1 }); }
@@ -103,6 +109,9 @@ export class Imperium {
       const p = istObjekt(g.depot) && Object.hasOwn(g.depot, a.id) ? g.depot[a.id] : null, stueck = zahl(p?.stueck, 0, 1e9, 0), einstand = zahl(p?.einstand, 0, 1e6, 0);
       if (stueck > 0 && einstand > 0) this.depot[a.id] = { stueck, einstand, hebel: Object.hasOwn(HEBEL, p.hebel) ? Number(p.hebel) : 1, bezahlt: zahl(p.bezahlt, 0, 1e12, 0), stand: zahl(p.stand, 0, this.jetzt(), this.jetzt()) };
     }
+    // Den Zustand der Münzen prüft boerse.js bei jedem Zugriff selbst.
+    const mz = istObjekt(g.krypto) ? g.krypto : null;
+    this.krypto = mz && { gewinn: zahl(mz.gewinn, -1e6, 1e6, 0), satt: mz.satt === true, muenzen: Object.fromEntries(KRYPTO.filter((k) => istObjekt(mz.muenzen) && Object.hasOwn(mz.muenzen, k.id) && istObjekt(mz.muenzen[k.id])).map((k) => { const m = mz.muenzen[k.id]; return [k.id, { stueck: zahl(m.stueck, 0, 1e15, 0), bezahlt: zahl(m.bezahlt, 0, 1e6, 0), stand: zahl(m.stand, 0, this.jetzt(), this.jetzt()) }]; })) };
     const h = g.hand, karten = (l) => Array.isArray(l) && l.length < 22 && l.every((n) => Number.isInteger(n) && n >= 0 && n < 312);
     this.hand = istObjekt(h) && h.fertig === false && karten(h.spieler) && karten(h.haus) && Number.isInteger(h.verdeckt) ? { ...h, einsatz: ganz(h.einsatz, 1, 50000, 1), darfVerdoppeln: h.darfVerdoppeln === true } : null;
     for (const [id, tag] of Array.isArray(g.gesehen) ? g.gesehen.slice(0, 100) : []) if (typeof id === 'string') this.gesehenBis.set(id, zahl(tag, 0, 1e9, 0));
@@ -196,7 +205,8 @@ export class Imperium {
     this._spieltag = spieltag;
     this.wegBudget = 1;
     this.fahren.tick(dt, { dx, dy, vollgas: eingabe?.vollgas === true });
-    if (lebt(ich) && !this.schicht && !this.fahren.auto && !ich.imFahrzeug && !this.fahren.gesperrt) ichBewegen(this, dt, dx, dy);
+    atmen(ich, dt);
+    if (lebt(ich) && !this.schicht && !this.fahren.auto && !ich.imFahrzeug && !this.fahren.gesperrt) ichBewegen(this, dt, dx, dy, eingabe?.rennen === true);
     schichtTick(this, dt);
     this.logistik.tick(dt);
     this.markt.tick(dt);
@@ -208,6 +218,7 @@ export class Imperium {
     this.kreise.tick(dt);
     listenBauen(this);
     for (const f of this.figuren.values()) this.#figurTick(f, dt);
+    this.bewohner.tick(dt);
     fremdeBewegen(this, dt);
     if (this.angreifbar) selbstverteidigung(this);
     // Die Sekundenaufgaben verteilen sich auf zehn Abschnitte, damit kein einzelnes Bild ruckelt.
@@ -219,6 +230,7 @@ export class Imperium {
     if (f.spruch && this.zeit > k.spruchBis) f.spruch = '';
     if (f.leben <= 0 || (f.animation === 'liegen' && f.art !== 'passant')) return liegenTick(this, f);
     if (f === this.ich) return;
+    atmen(f, dt);
     if (imWagen(f)) { f.animation = 'stehen'; return; }
     switch (f.art) {
       case 'passant': if (f.karte === this.ich.karte) passantTick(this, f, dt); return;
@@ -259,7 +271,7 @@ export class Imperium {
         depotSekunde(this); geschaeftSekunde(this); return;
       case 8:
         if (sekunde % 5 === 0) { hitzeRunde(this, 5); druckSenden(this); this._boni = this.finanzen.boni?.() ?? {}; }
-        if (sekunde % 10 === 0) launePruefen(this);
+        if (sekunde % 10 === 0) { launePruefen(this); zustaendigRunde(this); }
         if (sekunde % 30 === 0) for (const [id, g] of this.gebiete) if (g.besitzer === 'ich') this.geaendert.add(id);
         return;
       default:
@@ -291,6 +303,8 @@ export class Imperium {
   // --- Abgeleitete Werte ---
 
   get tagDauer() { return TAG; }
+  /** 0..1, wie viel Puste zum Rennen da ist. */
+  get puste() { return this.ich.k.puste ?? 1; }
   /** Spieltage seit Beginn aller Zeiten, für den ganzen Raum gleich; die Nachkommastellen sind die Tageszeit. */
   get uhr() { return zahl(this.jetzt(), 0, 1e15, 0) / 1000 / TAG + this._versatz; }
   get kannAusland() { return this.markt.anzahlFelder > 0 || this.kapitel >= 4; }
@@ -306,7 +320,7 @@ export class Imperium {
   get waschgrenze() { return waschgrenze(this); }
   get vermoegen() {
     if (this.zeit > this._vermoegen.bis) {
-      let n = depotwert(this);
+      let n = depotwert(this) + kryptowert(this);
       for (const [id, b] of this.bauten) if (b.besitzer === 'ich') n += bauwert(this, id);
       this._vermoegen = { bis: this.zeit + 1, wert: n };
     }
@@ -468,14 +482,14 @@ export class Imperium {
       filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug }, lieferung: runden(this.lieferung),
       klub: runden(this.klub), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
       exklusiv: this.exklusiv && this.exklusiv.bis > zeit ? { viertel: this.exklusiv.viertel, rest: bis(this.exklusiv.bis), faktor: this.exklusiv.faktor } : null,
-      depot: this.depot, hand: this.hand && !this.hand.fertig ? this.hand : null, gesehen: [...this.gesehenBis], folgen: this.folgen,
+      zustaendig: [...this.zustaendig], depot: this.depot, krypto: this.krypto, hand: this.hand && !this.hand.fertig ? this.hand : null, gesehen: [...this.gesehenBis], folgen: this.folgen,
       gebiete: Object.fromEntries([...this.gebiete].map(([id, g]) => [id, { b: g.besitzer, e: rund(g.einfluss, 1), a: rund(g.anteil, 1) }])), hitze: Object.fromEntries([...this.hitze].map(([id, h]) => [id, [rund(h, 1), stufe(this, id)]])),
       reviere: Object.fromEntries([...this.reviere].map(([id, r]) => [id, { mal: r.mal, bis: bis(r.bis), streng: bis(r.streng) }])), bauten: Object.fromEntries([...this.bauten].map(([id, b]) => [id, runden(b)])),
       ich: { karte: ich.karte, x: rund(ich.x), y: rund(ich.y), leben: Math.max(1, rund(ich.leben)), waffe: ich.waffe, aussehen: ich.aussehen, kampf: ich.werte.kampf, verkauf: ich.werte.verkauf },
       leute: eigene.map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y), leben: Math.max(1, rund(f.leben)), maxLeben: f.maxLeben, waffe: f.waffe, ware: Math.floor(f.ware), geld: rund(f.geld, 2), stimmung: rund(f.stimmung), ...(f.forderung && { forderung: f.forderung }), ...(f.vorab > 0 && { vorab: f.vorab }), ...(f.vorarbeiter && { vorarbeiter: true }), ...(f.kiste && { kiste: f.kiste }), ...(f.mitwisser && { mitwisser: true }), ...(f.frei && { frei: f.frei }), auftrag: auftrag(f.auftrag) })),
       quellen: [...this.figuren.values()].filter((f) => f.art === 'passant' && this.spitzel.informanten?.has(f.id)).map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y) })),
       haft: this.haft, auftraege: { fertig: [...this.erledigt], vorlagen: this.vorlagen, endlos: this.endlos, zaehler: this.auftragZaehler },
-      logistik: this.logistik.stand(), markt: this.markt.stand(), fahren: this.fahren.stand(), finanzen: this.finanzen.stand(), rivalen: this.rivalen.stand(), spitzel: this.spitzel.stand(), kreise: this.kreise.stand(),
+      logistik: this.logistik.stand(), markt: this.markt.stand(), fahren: this.fahren.stand(), finanzen: this.finanzen.stand(), rivalen: this.rivalen.stand(), spitzel: this.spitzel.stand(), kreise: this.kreise.stand(), bewohner: this.bewohner.stand(),
     };
     // Der Raum nimmt höchstens 100.000 Zeichen: Notfalls verlieren die längsten Listen ihre Schritte.
     for (const f of [...s.leute].sort((a, b) => (b.auftrag.schritte?.length ?? 0) - (a.auftrag.schritte?.length ?? 0))) { if (!f.auftrag.schritte || JSON.stringify(s).length < 85000) break; f.auftrag = { typ: 'warten' }; }

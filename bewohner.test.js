@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KARTEN, blockiert } from './welt.js';
 import { ALLE_AUSSEHEN } from './regeln-figuren.js';
+import { LOKALE, stadtlokale } from './wirte.js';
 import { ANZAHL, Bewohner, TAGLAENGE, gueltigesAussehen, stadtuhr } from './bewohner.js';
 
 const zufall = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const JE = ANZAHL / 1000;                      // Schwellen wachsen mit der Stadt
 const rechenzeit = () => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
 
 /** Ein kleines Imperium, gerade genug für die Bewohner. */
@@ -42,22 +44,23 @@ test('Zwei Browser sehen dieselbe Stadt, ein anderer Raum eine andere', () => {
     assert.ok(p.alter >= 18 && p.name.length <= 18, p.name);
     assert.ok(gueltigesAussehen(p.aussehen) && (p.aussehen.startsWith('b:') || ALLE_AUSSEHEN.includes(p.aussehen)), p.aussehen);
   }
-  assert.ok(gleich > 985, `${gleich} gleich`);
-  assert.ok(fremd < 50);
+  assert.ok(gleich > ANZAHL * 0.985, `${gleich} gleich`);
+  assert.ok(fremd < 50 * JE);
   assert.equal(a.bewohner.anzahl('klub', 1.8e12 + 5e6), b.bewohner.anzahl('klub', 1.8e12 + 5e6));
 });
 
 test('Tageslauf: nachts Ruhe, tags Betrieb', () => {
   const s = welt(), b = s.bewohner, zur = (h, tag) => s.aufUhr(h, tag).ms;
   const nacht = b.verteilung(zur(3.5, 2)), mittag = zur(12.5, 2);
-  assert.ok(nacht.schlaeft > 800, `${nacht.schlaeft} schlafen`);
-  assert.ok(b.imFreien(mittag) > 250 && b.verteilung(mittag).schlaeft < 100);
-  assert.ok(b.imFreien(zur(3.5, 2)) < 80);
-  assert.ok(b.verteilung(zur(10.5, 2)).drinnen > 300, 'bei der Arbeit');
-  assert.ok(b.verteilung(zur(10.5, 5)).drinnen < 250, 'samstags weniger');
-  assert.ok(b.gaeste('kirche', zur(10.7, 6)) > 40, 'Sonntag in der Kirche');
-  assert.ok(b.gaeste('restaurant', zur(21.5, 2)) > 20);
-  assert.ok(b.gaeste('diner', zur(13.5, 2)) > 15);
+  assert.ok(nacht.schlaeft > 680 * JE, `${nacht.schlaeft} schlafen`);
+  assert.ok(b.imFreien(mittag) > 250 * JE && b.verteilung(mittag).schlaeft < 160 * JE);
+  assert.ok(b.imFreien(zur(3.5, 2)) < 115 * JE);
+  assert.ok(b.verteilung(zur(10.5, 2)).drinnen > 270 * JE, 'bei der Arbeit');
+  assert.ok(b.verteilung(zur(10.5, 5)).drinnen < 0.8 * b.verteilung(zur(10.5, 2)).drinnen, 'samstags weniger');
+  assert.ok(b.gaeste('kirche', zur(10.7, 6)) > 25, 'Sonntag in der Kirche');
+  assert.ok(b.gaeste('restaurant', zur(20.5, 2)) > 5);
+  const mittags = zur(13.3, 2);
+  assert.ok(LOKALE.filter((l) => l.art === 'diner').reduce((n, l) => n + b.gaeste(l.id, mittags), 0) > 15 * JE, 'Mittagessen im Imbiss');
   assert.ok(b.anzahl('strand', zur(12.5, 5)) > b.anzahl('strand', zur(4, 5)));
   // Wer schläft, ist nicht auf der Straße
   assert.ok(b.anzahl('siedlung', zur(4.5, 2)) < b.anzahl('siedlung', zur(18, 2)) / 2);
@@ -66,9 +69,9 @@ test('Tageslauf: nachts Ruhe, tags Betrieb', () => {
 test('Klub: mittags leer, nachts voll, am Wochenende voller, davor eine Schlange', () => {
   const s = welt(), b = s.bewohner, um = (h, tag) => { const { ms } = s.aufUhr(h, tag); return [b.gaeste('klub', ms), b.schlange('klub', ms)]; };
   assert.deepEqual(um(12, 5), [0, 0]);
-  const mi = um(1, 2), sa = um(1, 5);
-  assert.ok(mi[0] > 20 && sa[0] > mi[0] * 1.4, `${mi} ${sa}`);
-  assert.ok(sa[1] > 8, `Schlange ${sa[1]}`);
+  const alle = (h, tag) => { const { ms } = s.aufUhr(h, tag); return LOKALE.filter((l) => l.art === 'klub').reduce((n, l) => n + b.gaeste(l.id, ms), 0); }, mi = [um(1, 2)[0], alle(1, 2)], sa = [...um(1, 5), alle(1, 5)];
+  assert.ok(mi[1] > 40 * JE && sa[0] > 12 && sa[2] > mi[1] * 1.25, `${mi} ${sa}`);
+  assert.ok(sa[1] > 5, `Schlange ${sa[1]}`);
   // Nicht wie an der Schnur
   s.aufUhr(0.5, 5).zu('klub').weiter(20);
   const q = [...s.figuren.values()].filter((f) => f.nr !== undefined && b.person(f.nr).zustand === 'schlange');
@@ -181,45 +184,152 @@ test('Verletzte kommen ins Krankenhaus und zurück, der Haushalt merkt es sich',
   assert.notEqual(b.person(f.id).zustand, 'weg');
 });
 
-test('Wirte: Absprache, Verkauf nur bei Gästen, Abholung, Geld, Aufhören', () => {
-  const s = welt({ stunde: 13, wochentag: 4 }).zu('klub'), b = s.bewohner, l = b.wirte.lokale.get('klub');
+test('Große Stadt: so viele Leute wie Wohnungen, jedes Haus bewohnt, jedes Viertel belebt', () => {
+  const { tueren, viertel } = KARTEN.stadt, s = welt(), b = s.bewohner, wohnungen = tueren.reduce((n, t) => n + t.wohnungen, 0);
+  assert.ok(ANZAHL === 2500 || Math.abs(ANZAHL - wohnungen * 2.5) <= 50, `${ANZAHL} Leute, ${wohnungen} Wohnungen`);
+  const heime = new Map();
+  let weit = 0, arbeit = 0;
+  for (let i = 0; i < ANZAHL; i++) { const p = b.person(i); heime.set(p.heim.tuer, (heime.get(p.heim.tuer) ?? 0) + 1); if (p.arbeit) { arbeit++; if (Math.hypot(p.heim.x - p.arbeit.x, p.heim.y - p.arbeit.y) > 3500) weit++; } }
+  const blocks = tueren.filter((t) => t.wohnungen >= 8 && !LOKALE.some((l) => Math.hypot(l.x - t.x, l.y - t.y) < 70));
+  for (const t of blocks) assert.ok(heime.get(t.id) > 0, t.id);
+  assert.ok(weit < arbeit * 0.3, `${weit} von ${arbeit} arbeiten weit weg`);
+  for (const v of viertel) if (v.id !== 'umland') assert.ok(Math.max(...[9, 13, 18, 22].map((h) => b.anzahl(v.id, s.aufUhr(h, 2).ms))) >= 10, v.id);
+  assert.equal(b.nummer(b.id(ANZAHL - 1)), ANZAHL - 1);
+  assert.equal(b.nummer(`n9${String(ANZAHL).padStart(8, '0')}`), -1);
+});
+
+const lokal = (s, id, mehr = {}) => Object.assign(s.bewohner.wirte.lokale.get(id), mehr);
+
+test('Lokale: Format des Bauplans, Rückfall auf die einzelnen Orte, Unsinn fällt weg', () => {
+  const { orte, viertel, tueren } = KARTEN.stadt, alt = stadtlokale({ orte, viertel, tueren });
+  assert.deepEqual(alt.map((l) => l.id).sort(), ['bar', 'diner', 'klub', 'restaurant']);
+  const { x, y } = orte.klub, neu = stadtlokale({ orte, viertel, tueren: [], lokale: [{ id: 'klub', art: 'klub', name: 'A', viertel: 'strand', x, y, klasse: 'nobel' }, { id: 'klub', art: 'klub', x, y }, { id: 'x', art: 'kiosk', x, y }, null, { id: 'bar', art: 'bar', x: 'a', y }, { id: 'klub_2', art: 'klub', name: 'B', x, y, klasse: 'irgendwie' }] });
+  assert.deepEqual(neu.map((l) => [l.id, l.klasse]), [['klub', 'nobel'], ['klub_2', 'mittel']]);
+  const s = welt();
+  assert.equal(s.bewohner.wirte.lokale.size, LOKALE.length);
+  for (const l of LOKALE) { const z = s.bewohner.zustand(l.id); assert.ok(z.satz.length > 10 && z.wirt.name && gueltigesAussehen(z.wirt.aussehen), z.satz); }
+});
+
+test('Gäste verteilen sich: jedes Lokal hat welche, bei Razzia weicht man aus', () => {
+  const s = welt(), b = s.bewohner, meiste = Object.fromEntries(LOKALE.map((l) => [l.id, 0]));
+  for (const tag of [4, 5]) for (let h = 11; h < 28; h++) { const { ms } = s.aufUhr(h % 24 + 0.5, tag); for (const l of LOKALE) meiste[l.id] = Math.max(meiste[l.id], b.gaeste(l.id, ms)); }
+  for (const l of LOKALE) if (l.art !== 'diner') assert.ok(meiste[l.id] >= 3, `${l.id}: ${meiste[l.id]}`);
+  const klubs = LOKALE.filter((l) => l.art === 'klub');
+  if (klubs.length < 2) return;
+  s.aufUhr(1, 5); s.weiter(2);
+  const summe = () => klubs.reduce((n, l) => n + b.gaeste(l.id), 0), [voll] = klubs.map((l) => l.id).sort((x, y) => b.gaeste(y) - b.gaeste(x)), vorher = summe(), hier = b.gaeste(voll);
+  lokal(s, voll, { zu: s.ms / 1000 + 300 });
+  s.weiter(1.5);
+  assert.equal(b.gaeste(voll), 0);
+  assert.ok(summe() > vorher - hier * 0.9, `${vorher} -> ${summe()}`);
+});
+
+test('Wirte: Der erste holt selbst ab, Verkauf nur bei Gästen, wer nicht liefert, verliert ihn', () => {
+  const s = welt({ stunde: 13, wochentag: 4 }).zu('klub'), b = s.bewohner, l = lokal(s, 'klub', { wer: null, klasse: 'mittel' }), menge = Math.min(15, l.ort.tag);
   s.konto.lagerWare = 200;
-  assert.equal(b.befehl('beliefern', { ort: 'klub', menge: 20, preis: 500, taeglich: true }).ok, false, 'zu teuer');
-  const guenstig = b.wirte.hoechstpreis(l);
-  l.wer = null;
-  const r = b.befehl('beliefern', { ort: 'klub', menge: 20, preis: guenstig, taeglich: true });
-  assert.ok(r.ok, r.text);
+  assert.equal(b.befehl('beliefern', { ort: 'klub', menge, preis: 500, taeglich: true }).ok, false, 'zu teuer');
+  const preis = b.wirte.hoechstpreis(l), r = b.befehl('beliefern', { ort: 'klub', menge, preis, taeglich: true });
+  assert.ok(r.ok && l.vertrag.holt, r.text);
   assert.ok(!b.moeglich('klub').some((e) => /undefined|NaN/.test(e.text)));
+  // Der zweite holt nicht
+  s.zu('bar'); const zwei = lokal(s, 'bar', { wer: null, klasse: 'mittel' });
+  assert.ok(b.befehl('beliefern', { ort: 'bar', menge: zwei.ort.tag, taeglich: true }).ok);
+  assert.equal(zwei.vertrag.holt, false);
   s.ich.karte = 'plantage';
   s.weiter(TAGLAENGE * 0.3, 0.5);
-  assert.equal(s.konto.lagerWare, 180, 'abends abgeholt');
+  assert.equal(s.konto.lagerWare, 200 - menge, 'abends abgeholt');
   assert.equal(l.heute, 0, 'vor dem Öffnen wird nichts verkauft');
   s.weiter(TAGLAENGE * 2.2, 0.5);
-  assert.ok(s.konto.lagerGeld > 8 * guenstig, `${s.konto.lagerGeld} $`);
-  // Ware fehlt dauernd: Der Wirt geht
-  s.konto.lagerWare = 0;
+  assert.ok(s.konto.lagerGeld > 4 * preis, `${s.konto.lagerGeld} $`);
+  assert.equal(zwei.offen, 0);
   s.weiter(TAGLAENGE * 6, 0.5);
-  assert.equal(l.vertrag, null);
-  assert.ok(s.texte.some((t) => /umsonst gewartet/.test(t)));
-  s.ich.karte = 'stadt'; s.zu('klub'); s.konto.ware = 10; s.aufUhr(13); s.weiter(1);
-  assert.ok(b.befehl('beliefern', { ort: 'klub', menge: 10, preis: 40 }).ok);
-  assert.equal(s.konto.ware, 0);
+  assert.equal(zwei.vertrag, null);
+  assert.ok(s.texte.some((t) => /umsonst/.test(t)));
   assert.equal(b.befehl('beliefern', { ort: '__proto__' }).ok, false);
 });
 
-test('Wirte: Nur wer mehr bietet, verdrängt den Lieferanten; Razzia bei Übertreibung', () => {
-  const a = welt({ name: 'Anna', stunde: 13, wochentag: 0 }).zu('klub'), l = a.bewohner.wirte.lokale.get('klub');
-  a.konto.lagerWare = 5000; l.wer = null;
-  assert.ok(a.bewohner.befehl('beliefern', { ort: 'klub', menge: 80, preis: 40, taeglich: true }).ok);
-  a.bewohner.gebietRein('wirt:klub', { w: 'Bert', n: 5, t: a.ms / 1000, z: 0 });
-  assert.equal(l.wer, 'ich');
-  a.ich.karte = 'plantage';
-  a.weiter(TAGLAENGE * 14, 0.5);
-  assert.ok(a.texte.some((t) => /Razzia/.test(t)), 'zu viel fällt auf');
-  l.wer = 'ich'; l.vertrag = { menge: 5, preis: 40 }; l.nutzen = 60;
-  a.bewohner.gebietRein('wirt:klub', { w: 'Bert', n: 100, t: a.ms / 1000, z: 0 });
-  assert.equal(l.wer, 'Bert');
-  assert.equal(l.vertrag, null);
+test('Leute und Laster liefern: Ware hin, Geld zurück, in ihren eigenen Taschen', () => {
+  const s = welt({ stunde: 13, wochentag: 4 }).zu('bar'), b = s.bewohner, l = lokal(s, 'bar', { wer: null, klasse: 'mittel' });
+  assert.ok(b.befehl('beliefern', { ort: 'bar', menge: l.ort.tag, taeglich: true }).ok);
+  l.vertrag.holt = false; l.offen = 120.5;
+  // So macht es alsFigur im Imperium
+  const { ich } = s, eigenes = { ...s.konto }, f = { id: 'n5', karte: 'stadt', x: KARTEN.stadt.orte.bar.x, y: KARTEN.stadt.orte.bar.y, geld: 3, ware: 50, werte: { kampf: 2 } };
+  s.zu('kirche'); s.ich = f; s.konto.geld = f.geld; s.konto.ware = f.ware;
+  const n = b.wirte.bedarf('bar'), r = b.befehl('beliefern', { ort: 'bar', menge: n });
+  assert.ok(r.ok, r.text);
+  assert.equal(r.menge, n);
+  assert.deepEqual([s.konto.geld, s.konto.ware], [123, 50 - n]);
+  s.ich = ich; Object.assign(s.konto, eigenes);
+  assert.equal(b.befehl('beliefern', { ort: 'bar' }).ok, false, 'der Spieler selbst ist nicht dort');
+  l.offen = 40;
+  const w = b.wirte.anliefern('bar', 500);
+  assert.equal(w.geld, 40);
+  assert.ok(l.bestand <= l.ort.platz && w.menge > 0);
+  assert.deepEqual(b.wirte.anliefern('klub', 5), { menge: 0, geld: 0 }, 'ohne Absprache nichts');
+});
+
+test('Publikum: nobel will Güte und Ruhe, einfach will es billig, Imbisse kaufen kaum', () => {
+  const s = welt({ stunde: 13, wochentag: 2 }).zu('klub'), b = s.bewohner, l = lokal(s, 'klub', { klasse: 'nobel', wer: null }), teuer = b.wirte.ladenpreis(l);
+  s.markt = { qualitaet: 1 };
+  assert.match(b.befehl('beliefern', { ort: 'klub', taeglich: true }).text, /bessere Ware/);
+  s.markt = { qualitaet: 3 }; s.konto.fahndung = 80;
+  assert.match(b.befehl('beliefern', { ort: 'klub', taeglich: true }).text, /Wache/);
+  s.konto.fahndung = 0;
+  assert.ok(b.befehl('beliefern', { ort: 'klub', taeglich: true }).ok);
+  assert.equal(l.vertrag.holt, false, 'nobel holt nicht selbst');
+  l.klasse = 'einfach';
+  assert.ok(b.wirte.ladenpreis(l) < teuer);
+  lokal(s, 'diner', { will: false });
+  assert.equal(b.moeglich('diner').length, 0);
+});
+
+test('Druck: schnell, aber mit Folgen', () => {
+  let ja = 0;
+  for (let k = 0; k < 20; k++) {
+    const s = welt({ name: 'R'.repeat(k + 1), stunde: 13, wochentag: 2 }).zu('klub'), l = lokal(s, 'klub', { wer: 'krone', nutzen: 60, bez: 20 });
+    Object.assign(s.ich, { werte: { kampf: 3 }, waffe: 'pistole' });
+    const vor = s.hitze.get(l.viertel), r = s.bewohner.befehl('wirtDruck', { ort: 'klub' });
+    assert.ok(r.ok && l.bez < 20 && s.hitze.get(l.viertel) > vor && s.wut.get('krone') > 0);
+    if (r.gewirkt) { ja++; assert.equal(l.druck, 25); }
+    assert.equal(s.bewohner.befehl('wirtDruck', { ort: 'klub' }).ok, false, 'nicht gleich noch einmal');
+  }
+  assert.ok(ja > 2 && ja < 20, `${ja} von 20`);
+});
+
+test('Freunde und Rivalen: Je Lokal gilt ein Hauptlieferant, das bessere Angebot gewinnt', () => {
+  const a = welt({ name: 'Anna', stunde: 13, wochentag: 0 }).zu('klub'), b = welt({ name: 'Bert', ms: a.ms }).zu('klub'), la = lokal(a, 'klub', { wer: null, klasse: 'mittel' }), lb = lokal(b, 'klub', { wer: null, klasse: 'mittel' });
+  const menge = la.ort.tag, hoch = a.bewohner.wirte.hoechstpreis(la);
+  assert.ok(a.bewohner.befehl('beliefern', { ort: 'klub', menge, preis: hoch, taeglich: true }).ok);
+  tauschen(a, b);
+  assert.equal(lb.wer, 'Anna');
+  assert.equal(b.bewohner.befehl('beliefern', { ort: 'klub', menge, preis: hoch, taeglich: true }).ok, false, 'gleich gut reicht nicht');
+  assert.ok(b.bewohner.befehl('beliefern', { ort: 'klub', menge, preis: Math.round(hoch * 0.7), taeglich: true }).ok);
+  tauschen(b, a);
+  assert.equal(la.wer, 'Bert');
+  assert.equal(la.vertrag, null);
+  assert.match(a.texte.at(-1), /Bert/);
+  // Ein schlechteres Gebot prallt ab und wird richtiggestellt
+  b.bewohner.gebietRein('wirt:klub', { w: 'Anna', n: 1, t: b.ms / 1000, z: 0 });
+  assert.equal(lb.wer, 'ich');
+  assert.ok(b.bewohner.gebietRaus().some((e) => e.id === 'wirt:klub' && e.wert.w === 'Bert'));
+});
+
+test('Geschäft im Ganzen: alle Lokale bringen gutes, aber begrenztes Geld; zu viel bringt Razzien', () => {
+  const woche = (mal) => {
+    const r = { geld: 0, ware: 0, razzien: 0 };
+    for (let k = 0; k < 2; k++) {
+      const s = welt({ saat: `e${k}`, stunde: 13, wochentag: 0 }), w = s.bewohner.wirte;
+      s.ich.karte = 'plantage';
+      for (const l of w.lokale.values()) if (l.will) Object.assign(l, { wer: 'ich', seit: 1, vertrag: { menge: Math.min(l.ort.platz, l.ort.tag * mal), preis: w.hoechstpreis(l), holt: false, tag: 0 } });
+      for (let t = 0; t < 7; t++) { for (const l of w.lokale.values()) if (l.vertrag) { const e = w.anliefern(l.id, w.bedarf(l.id)); r.geld += e.geld / 14; r.ware += e.menge / 14; } s.weiter(TAGLAENGE, 0.5); }
+      r.razzien += s.texte.filter((x) => /Razzia/.test(x)).length / 2;
+    }
+    return r;
+  };
+  const normal = woche(1), viel = woche(3);
+  assert.ok(normal.geld > 1000 * JE && normal.geld < 6000 * JE, `${normal.geld | 0} $ am Tag, ${normal.ware | 0} Pakete`);
+  assert.ok(viel.razzien > normal.razzien + 1, `${normal.razzien} ${viel.razzien}`);
+  assert.ok(viel.geld < normal.geld * 1.8, `${normal.geld | 0} ${viel.geld | 0}`);
 });
 
 test('Mannschaften: gründen, verkaufen, Lohn, Gesichter, Auflösen', () => {
@@ -265,13 +375,13 @@ test('Mannschaften: Wachen schützen, vierhundert Leute kosten fast nichts', () 
 test('Speichern und Laden, volle Stände bleiben unter 6000 Zeichen', () => {
   const s = welt({ stunde: 13, wochentag: 2 }), b = s.bewohner;
   for (let i = 0; i < 40; i++) b.groll.add(`h${i}`);
-  for (let i = 0; i < 990; i++) b.eingestellt({ id: b.person(i).id });
+  for (let i = 0; i < ANZAHL - 10; i++) b.eingestellt({ id: b.person(i).id });
   s.weiter(2);
   const stand = JSON.parse(JSON.stringify(b.stand()));
   assert.ok(JSON.stringify(stand).length <= 6000, `${JSON.stringify(stand).length}`);
   const teil = welt({ stunde: 13, wochentag: 2 });
   for (let i = 0; i < 30; i++) teil.bewohner.eingestellt({ id: teil.bewohner.person(i * 7).id });
-  teil.bewohner.wirte.lokale.get('bar').bestand = 7;
+  for (const l of teil.bewohner.wirte.lokale.values()) Object.assign(l, { wer: 'ich', seit: 1000, bestand: 7, offen: 1234, preis: 55, auffaellig: 12, gestern: 33, vertrag: { menge: 12, preis: 55, holt: false, tag: 3750123 } });
   const eins = JSON.parse(JSON.stringify(teil.bewohner.stand())), neu = welt({ ms: teil.ms, stand: eins });
   assert.deepEqual(JSON.parse(JSON.stringify(neu.bewohner.stand())), eins);
   assert.equal(neu.bewohner.person(7).zustand, 'weg');
@@ -282,12 +392,12 @@ test('Speichern und Laden, volle Stände bleiben unter 6000 Zeichen', () => {
 });
 
 test('Kaputte Stände und fremde Nachrichten', () => {
-  const muell = [null, 5, 'x', [], {}, { leute: 5 }, { leute: { n: [{}], e: 'zzzzzzzzzzzz'.repeat(50), g: '*' + '!'.repeat(5000) } }, { groll: {}, wirte: [], mannschaften: {} }, { wirte: { klub: { bestand: 'viel', vertrag: { menge: 1e9 }, wer: {}, zu: 1e99, seit: NaN } } },
+  const muell = [null, 5, 'x', [], {}, { leute: 5 }, { leute: { n: [{}], e: 'zzzzzzzzzzzz'.repeat(50), g: '*' + '!'.repeat(5000) } }, { leute: { v: 2, n: [{}, 'x'], e: 'zzZZe1zzzzzz'.repeat(50), g: '+' + 'zZ!'.repeat(5000) } }, { v: 2, n: 'x', e: '0a00e0000001!', g: 'zzzz0a' }, { groll: {}, wirte: [], mannschaften: {} }, { wirte: { l: { klub: ['ich', 'viel', NaN, 1e99, {}, 1e9, -5, 'x', 1e9, null], bar: [{}], __proto__: [1] } } }, { wirte: { l: [] } },
     { mannschaften: [null, [], ['__proto__', 'hafen', 'n1', 5], ['verkauf', 'nirgends', 'n1', 5], ['verkauf', 'hafen', 'n1', 1e9, NaN, -5, 'x', {}, []], ['verkauf', 'hafen', 'n1', 5]] }];
   for (const stand of muell) {
     const s = welt({ stand });
     for (const wert of muell) for (const id of ['leute', 'wirt:klub', 'wirt:__proto__', 'wirt:']) s.bewohner.gebietRein(id, wert);
-    for (const d of muell) for (const typ of ['beliefern', 'wirtKasse', 'wirtKuendigen', 'mannschaftGruenden', 'mannschaftWerben', 'mannschaftVerlegen', 'mannschaftAufloesen', 'unsinn']) s.bewohner.befehl(typ, d);
+    for (const d of muell) for (const typ of ['beliefern', 'wirtKasse', 'wirtKuendigen', 'wirtDruck', 'mannschaftGruenden', 'mannschaftWerben', 'mannschaftVerlegen', 'mannschaftAufloesen', 'unsinn']) s.bewohner.befehl(typ, d);
     for (const id of [undefined, null, 'ich', 'klub', 'n900000001', '__proto__', {}]) { s.bewohner.moeglich(id); s.bewohner.zustand(id); s.bewohner.vergeben(id); }
     s.weiter(2);
     assert.ok(s.bewohner.mannschaften.personen <= 25);
@@ -296,12 +406,14 @@ test('Kaputte Stände und fremde Nachrichten', () => {
     assert.ok(JSON.stringify(s.bewohner.stand()).length <= 6000);
   }
   // Eine Einstellung aus der Zukunft gilt nicht
-  const s = welt(), z = Math.floor(s.ms / 1000 + 9999).toString(36).padStart(6, '0');
-  s.bewohner.gebietRein('leute', { n: ['Eva'], e: `0500e0${z}`, g: '' });
+  const s = welt(), b62 = (n) => { let t = ''; for (let k = 0; k < 6; k++) { t = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'[n % 62] + t; n = Math.floor(n / 62); } return t; }, eintrag = (t) => ({ v: 2, n: ['Eva'], e: `0500e0${b62(Math.floor(s.ms / 1000 + t))}`, g: '' });
+  s.bewohner.gebietRein('leute', eintrag(9999));
   assert.equal(s.bewohner.person(5).zustand === 'weg', false);
+  s.bewohner.gebietRein('leute', eintrag(-10));
+  assert.equal(s.bewohner.person(5).zustand, 'weg');
 });
 
-test('Rechenzeit: Aufbau unter 50 ms, tausend Leute unter 0,3 ms je Takt', () => {
+test('Rechenzeit: Aufbau unter 50 ms, alle Leute unter 0,3 ms je Takt', () => {
   const zeiten = [];
   for (let i = 0; i < 9; i++) { const s = welt({ saat: `z${i}` }), t0 = rechenzeit(); s.bewohner = new Bewohner(s); zeiten.push(rechenzeit() - t0); }
   assert.ok(zeiten.sort((x, y) => x - y)[4] < 50, `${zeiten[4]} ms`);

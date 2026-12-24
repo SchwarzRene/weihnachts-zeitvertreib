@@ -1,5 +1,5 @@
 // Arbeiten, Börse, Kasino, Versteigerungen. Hier entsteht nie ein Minus.
-import { AKTIEN, hebelgebuehr, kurs, nachfuehren, spanne } from './boerse.js';
+import { AKTIEN, KRYPTO, dividende, firmenname, hebelMax, hebelgebuehr, kryptoKauf, kryptoLage, kryptoVerkauf, kurs, nachfuehren, spanne } from './boerse.js';
 import { automat, blackjackStart, blackjackZug, einsatzGueltig, roulette } from './kasino.js';
 import { aktuellesGeschaeft } from './geschaefte.js';
 import { AKTIEN_MAX, HEBEL, SCHICHT, WAFFEN, dollar, ganz, istObjekt, klemme, rund, wert, zahl } from './regeln-werte.js';
@@ -47,7 +47,16 @@ export function schichtTick(s, dt) {
 
 const kursJetzt = (s, id) => kurs(id, s.jetzt(), s.saat);
 // Aktien werden regelmäßig geteilt; erst danach passen Stückzahl und Kurs wieder zusammen.
-const nachgefuehrt = (s, id) => s.depot[id] && nachfuehren(s.depot[id], id, s.jetzt(), s.saat);
+function nachgefuehrt(s, id) {
+  const p = s.depot[id] && nachfuehren(s.depot[id], id, s.jetzt(), s.saat);
+  if (!p?.pleite) return p;
+  // Die Firma ist untergegangen, vom Einsatz bleibt nichts. Unter dem Kürzel steht jetzt eine andere.
+  delete s.depot[id];
+  s.zaehlen('boerseGewinn', -p.bezahlt);
+  s.melden(`${firmenname(id, p.pleite - 1000, s.saat)} ist pleite. Deine ${dollar(p.bezahlt)} sind weg.`, 'schlecht');
+  return undefined;
+}
+const firma = (s, id) => firmenname(id, s.jetzt(), s.saat);
 /** Was die Position nach Abzug des Geliehenen wert ist, vor Gebühr. */
 export function positionswert(s, id) {
   const p = nachgefuehrt(s, id);
@@ -62,6 +71,7 @@ export function aktieKaufen(s, d) {
   if (!a || !hebel) return nein('Diese Aktie gibt es nicht.');
   const betrag = ganz(d.betrag, 0, AKTIEN_MAX, 0);
   if (betrag < 10) return nein('Mindestens 10 $.');
+  if (hebel > hebelMax(a.id)) return nein(`Für ${firma(s, a.id)} gibt es höchstens Hebel ${hebelMax(a.id)}.`);
   if (betrag < HEBEL[hebel]) return nein(`Hebel ${hebel} gibt es ab ${dollar(HEBEL[hebel])}.`);
   if (s.konto.bank < betrag) return nein('So viel ist nicht auf der Bank.');
   const alt = nachgefuehrt(s, a.id);
@@ -70,17 +80,17 @@ export function aktieKaufen(s, d) {
   const k = kursJetzt(s, a.id) * (1 + spanne(a.id)), stueck = (betrag * hebel) / k;
   s.konto.bank = rund(s.konto.bank - betrag, 2);
   s.depot[a.id] = alt ? { stueck: alt.stueck + stueck, einstand: (alt.stueck * alt.einstand + stueck * k) / (alt.stueck + stueck), hebel, bezahlt: alt.bezahlt + betrag, stand: s.jetzt() } : { stueck, einstand: k, hebel, bezahlt: betrag, stand: s.jetzt() };
-  return ja(`${a.name}: für ${dollar(betrag)} gekauft${hebel > 1 ? `, Hebel ${hebel}` : ''}.`);
+  return ja(`${firma(s, a.id)}: für ${dollar(betrag)} gekauft${hebel > 1 ? `, Hebel ${hebel}` : ''}.`);
 }
 
 export function aktieVerkaufen(s, d) {
   const a = aktie(d.id), p = a && s.depot[a.id], anteil = zahl(d.anteil, 0, 1, 1);
   if (!s.nahe('boerse')) return nein('Gehandelt wird nur an der Börse.');
-  if (!p) return nein('Davon hast du nichts.');
+  if (!p || !nachgefuehrt(s, a.id)) return nein('Davon hast du nichts.');
   if (anteil <= 0) return nein('Wie viel denn?');
   const erloes = Math.floor(aufloesen(s, a.id, anteil));
   s.konto.bank = rund(s.konto.bank + erloes, 2);
-  return ja(`${a.name}: für ${dollar(erloes)} verkauft.`);
+  return ja(`${firma(s, a.id)}: für ${dollar(erloes)} verkauft.`);
 }
 
 function aufloesen(s, id, anteil) {
@@ -92,25 +102,58 @@ function aufloesen(s, id, anteil) {
 }
 
 /** Der Gerichtsvollzieher (bank.js) löst alles auf. */
-export const depotAufloesen = (s) => Object.keys(s.depot).reduce((n, id) => n + Math.floor(aufloesen(s, id, 1)), 0);
+export const depotAufloesen = (s) => Object.keys(s.depot).filter((id) => nachgefuehrt(s, id)).reduce((n, id) => n + Math.floor(aufloesen(s, id, 1)), 0);
 
 /** Hebelpositionen werden glattgestellt, bevor sie ins Minus rutschen. */
 export function depotSekunde(s) {
   for (const id of Object.keys(s.depot)) {
     const p = nachgefuehrt(s, id);
-    if (p.hebel === 1 || positionswert(s, id) > p.stueck * kursJetzt(s, id) * 0.1 / p.hebel) continue;
+    if (!p || p.hebel === 1 || positionswert(s, id) > p.stueck * kursJetzt(s, id) * 0.1 / p.hebel) continue;
     const rest = Math.floor(aufloesen(s, id, 1));
     s.konto.bank += rest;
-    s.melden(`${aktie(id).name}: Dein Hebelkauf wurde zwangsweise verkauft, ${dollar(rest)} sind übrig.`, 'schlecht');
+    s.melden(`${firma(s, id)}: Dein Hebelkauf wurde zwangsweise verkauft, ${dollar(rest)} sind übrig.`, 'schlecht');
   }
 }
 
-/** Einmal je Spieltag: Zins für das Geliehene, abgezogen vom Wert der Position. */
+/** Einmal je Spieltag: Zins für das Geliehene, abgezogen vom Wert der Position, und Dividenden aufs Konto. */
 export function depotTag(s) {
+  let summe = 0;
   for (const id of Object.keys(s.depot)) {
     const w = positionswert(s, id), p = s.depot[id];
+    if (!p) continue;
     if (p.hebel > 1 && w > 0) p.stueck *= Math.max(0.01, 1 - hebelgebuehr(p, 1) / w);
+    summe += dividende(p, id, s.jetzt(), s.saat);
   }
+  if (summe < 0.01) return;
+  s.gutschreiben(summe, 'bank');
+  s.sauber(summe);
+  if (summe >= 1) s.melden(`Dividenden: ${dollar(summe)} aufs Konto.`, 'gut');
+}
+
+// --- Krypto beim Bastler ---
+
+/** Was die Münzen beim Verkauf jetzt bringen. */
+export const kryptowert = (s) => (s.krypto ? KRYPTO.reduce((n, k) => n + kryptoLage(s.krypto, k.id, s.jetzt(), s.saat).wert, 0) : 0);
+
+export function kryptoKaufen(s, d, test) {
+  if (!s.nahe('boerse')) return nein('Der Bastler sitzt in der Garage hinter der Börse.');
+  const zahlart = d.zahlart === 'bank' ? 'bank' : 'bar', e = kryptoKauf(s.krypto, d.id, d.betrag, s.jetzt(), s.saat);
+  if (!e.ok) return nein(e.text);
+  if (test) return ja();
+  if (!s.zahlen(e.betrag, zahlart)) return nein(zahlart === 'bank' ? 'So viel ist nicht auf der Bank.' : 'So viel Bargeld hast du nicht dabei.');
+  s.krypto = e.zustand;
+  return ja(e.text);
+}
+
+export function kryptoVerkaufen(s, d, test) {
+  if (!s.nahe('boerse')) return nein('Der Bastler sitzt in der Garage hinter der Börse.');
+  const e = kryptoVerkauf(s.krypto, d.id, d.anteil ?? 1, s.jetzt(), s.saat);
+  if (!e.ok) return nein(e.text);
+  if (test) return ja();
+  s.krypto = e.zustand;
+  s.gutschreiben(e.betrag, 'bank');
+  s.zaehlen('kryptoGewinn', e.gewinn);
+  return ja(e.text);
 }
 
 // --- Kasino ---

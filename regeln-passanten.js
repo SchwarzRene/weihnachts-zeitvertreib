@@ -1,4 +1,5 @@
 // Normale Leute: bleibende Bewohner mit Haushalt und einfachem Tagesablauf. Nur Erwachsene.
+import { rennen } from './regeln-rennen.js';
 import { NAMEN } from './geschichten.js';
 import { abstand, klemme, nah, rund } from './regeln-werte.js';
 import { MERKMALE, entfernen, freierPunkt, gehen, neueFigur, ort, punktIn, schaue, sprich, viertelVon, waehle, zumBummeln } from './regeln-figuren.js';
@@ -38,6 +39,7 @@ function planpunkt(s, f) {
 }
 
 export function passantTick(s, f, dt) {
+  if (f.nr !== undefined || f.mannschaft) return;
   const { k } = f;
   if (f.verletzt) {
     // Setzt sich hin, der Krankenwagen holt sie ab, später sind sie wieder da.
@@ -53,7 +55,7 @@ export function passantTick(s, f, dt) {
     const p = angst ? f.plan.heim : planpunkt(s, f), r = 220;
     k.ziel = freierPunkt(f.karte, p.x + (s.zufall() - 0.5) * r * 2, p.y + (s.zufall() - 0.5) * r * 2);
   }
-  if (gehen(s, f, dt, k.ziel, angst ? 125 : 46 + f.werte.tempo * 6, 18)) {
+  if (gehen(s, f, dt, k.ziel, angst ? rennen(f, 105, dt) : 46 + f.werte.tempo * 6, 18)) {
     k.ziel = null;
     k.ruhe = s.zeit + 1 + s.zufall() * 9;
     if (s.zufall() < 0.12) sprich(s, f, 'passant');
@@ -62,6 +64,7 @@ export function passantTick(s, f, dt) {
 
 /** Hält die Karte belebt. Weit entfernte Bewohner kommen außer Sicht „zu Besuch“ in die Nähe des Spielers. */
 export function passantenPflegen(s) {
+  if (s.ich.karte === 'stadt' && s.bewohner) { for (const f of [...s.figuren.values()]) if (f.art === 'passant' && f.k.zivil === false && f.nr === undefined) entfernen(s, f); return; }
   const { ich } = s, stadt = ich.karte === 'stadt', soll = stadt ? BEWOHNER : 10;
   let anzahl = 0, nahe = 0, weit = null;
   for (const f of s.figuren.values()) {

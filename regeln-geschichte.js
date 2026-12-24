@@ -74,13 +74,22 @@ export function auftraegePruefen(s, still = false) {
   if (!s.auftraege.some((a) => !a.neben && !a.fertig)) {
     const wahl = AUFTRAG_VORLAGEN.filter((v) => v.id !== s.letzteVorlage), v = AUFTRAG_VORLAGEN.find((x) => x.id === s.endlos) ?? waehle(s, wahl);
     s.endlos = v.id;
-    s.auftraege.push(aktiv(s, auftragAusVorlage(v, s.vorlagen[v.id] ?? 0)));
+    s.auftraege.push(Object.assign(aktiv(s, auftragAusVorlage(v, s.vorlagen[v.id] ?? 0)), { regung: s.zeit }));
   }
   for (const a of s.auftraege) {
     if (a.fertig) continue;
     const ist = Object.hasOwn(BESTAND, a.ziel.typ) ? BESTAND[a.ziel.typ](s, a.ziel) : a.stand, ziel = zielwert(a.ziel);
+    const vorher = a.fortschritt;
     a.fortschritt = rund(klemme(ist / ziel, 0, 1), 3);
+    if (a.fortschritt > vorher) a.regung = s.zeit;
     if (ist >= ziel) abschliessen(s, a);
+    else if (!ALLE.has(a.id) && s.zeit - a.regung > s.tagDauer * 2) {
+      // Zwei Tage ohne Fortschritt: passt gerade nicht, also kommt etwas anderes.
+      delete s.auftragZaehler[a.id];
+      s.letzteVorlage = s.endlos; s.endlos = null;
+      s.auftraege = s.auftraege.filter((x) => x !== a);
+      return auftraegePruefen(s, still);
+    }
   }
 }
 
@@ -260,7 +269,7 @@ export function raubFrage(s, f) {
 
 export function steuerpruefung(s) {
   if (s._wahl || s.zeit < s.steuerAb) return;
-  s.steuerAb = s.zeit + 700;
+  s.steuerAb = s.zeit + s.tagDauer * 1.5;
   const bar = s.konto.geld + s.konto.lagerGeld, nach = Math.max(100, Math.round(bar * 0.12)), schmier = Math.max(200, Math.round(bar * 0.06));
   const strafe = () => { s.fahndungPlus(15, 'Steuer'); const n = Math.floor(s.konto.lagerGeld * 0.2); s.konto.lagerGeld -= n; const t = `Die Prüfer nehmen ${dollar(n)} mit und schreiben einen langen Bericht.`; s.melden(t, 'schlecht'); return t; };
   frage(s, 'steuer', 'Steuerprüfung', 'Zwei Herren mit Aktentaschen möchten wissen, woher das viele Bargeld kommt.', 'politiker', [

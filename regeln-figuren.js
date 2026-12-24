@@ -1,4 +1,5 @@
 // Figuren erzeugen und bewegen.
+import { meinTempo } from './regeln-rennen.js';
 import { KARTEN, blockiert, viertelBei, weg, zufallspunkt, freieSicht, strassenpunkt, untergrund } from './welt.js';
 import { NAMEN, SPRUECHE } from './geschichten.js';
 import { EIGENE, TEMPO_ICH, WAFFEN, abstand, klemme, lebt, nah, rund } from './regeln-werte.js';
@@ -38,13 +39,13 @@ export function neueFigur(s, art, karte, ort, mehr = {}) {
 
 export function alsBeruf(s, f, beruf) {
   f.art = beruf;
-  f.aussehen = waehle(s, AUSSEHEN[beruf]);
+  if (!f.aussehen?.startsWith('b:')) f.aussehen = waehle(s, AUSSEHEN[beruf]);
   f.besitzer = 'ich';
   f.feind = false;
   f.stimmung = 65;
   f.maxLeben = f.leben = Math.round(80 + f.werte.kampf * (beruf === 'kaempfer' ? 20 : 10));
   f.k = neuerKopf(s);
-  f.k.lohnAb = s.zeit + 200;
+  f.k.lohnAb = s.zeit + s.tagDauer * 0.8;
 }
 
 export const entfernen = (s, f) => s.figuren.delete(f.id);
@@ -141,11 +142,11 @@ export function nachKarte(s, f, dt, karte) {
 
 export const tempoVon = (f) => 95 + f.werte.tempo * 14;
 
-export function ichBewegen(s, dt, dx, dy) {
+export function ichBewegen(s, dt, dx, dy, will = false) {
   const { ich } = s;
   const l = Math.hypot(dx, dy);
   if (l < 0.05) { if (s.zeit > (ich.k.zieltBis ?? 0)) ich.animation = 'stehen'; return; }
-  const weite = TEMPO_ICH * Math.min(1, l) * dt;
+  const weite = meinTempo(s, TEMPO_ICH, dt, will && l > 0.5) * Math.min(1, l) * dt;
   const nx = ich.x + (dx / l) * weite, ny = ich.y + (dy / l) * weite;
   // Erst schräg, sonst die Achsen einzeln: So rutscht man an Wänden entlang und bleibt an Ecken nicht hängen.
   if (!blockiert(ich.karte, nx, ny)) { ich.x = nx; ich.y = ny; } else {

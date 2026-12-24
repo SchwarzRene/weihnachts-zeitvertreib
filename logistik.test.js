@@ -483,8 +483,8 @@ test('Produktion braucht Arbeiter, erzeugt Ware und Verdacht', () => {
   assert.equal(l.befehl('produzieren', { platz: 'b8', an: true }).ok, false);
   imp.figuren.set('a1', { id: 'a1', art: 'arbeiter', besitzer: 'ich', leben: 50, auftrag: { typ: 'warten' } });
   assert.ok(l.befehl('produzieren', { platz: 'b8', an: true }).ok);
-  lauf(l, 60);
-  assert.ok(l.bestand.get('b8') >= 5);
+  lauf(l, 120);
+  assert.ok(l.bestand.get('b8') >= 2 && l.bestand.get('b8') <= 4, 'eine kleine Küche');
   assert.ok(l.verdacht.get('b8') > 1 && imp.hitze.get('zentrum') > 0);
   erhalten(l);
   assert.ok(l.befehl('produzieren', { platz: 'b8', an: false }).ok);

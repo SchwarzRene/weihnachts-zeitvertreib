@@ -1,4 +1,4 @@
-// Tausend Einwohner, Tag und Nacht. Ohne DOM, gehört zu einem Imperium.
+// Die Einwohner der Stadt, Tag und Nacht: so viele, wie die Karte Wohnungen hat. Ohne DOM, gehört zu einem Imperium.
 //
 // Person Nr. n entsteht nur aus Saat, Nummer und Generation, ihr Aufenthalt nur aus der gemeinsamen Uhr (stadtuhr). Beides
 // ist in jedem Browser gleich und geht nie über das Netz. Übertragen werden nur Abweichungen (Eintrag `leute`): eingestellt,
@@ -17,16 +17,17 @@ import { NAMEN } from './geschichten.js';
 import { wuerfel } from './bank.js';
 import { MERKMALE, freierPunkt, gehen, neuerKopf, schaue, sprich } from './regeln-figuren.js';
 import { abstand, ganz, istObjekt, klemme, nah, rund, text as saubererText, zahl } from './regeln-werte.js';
-import { Wirte } from './wirte.js';
+import { EINWOHNER, LOKALE, Wirte } from './wirte.js';
 import { Mannschaften } from './mannschaften.js';
 
 // baukasten.js entsteht getrennt. Fehlt es, tragen alle die festen Passanten-Bilder.
 const kasten = await import('./baukasten.js').catch(() => null);
 
-export const ANZAHL = 1000;
+/** Folgt aus den Wohnungen der Karte, höchstens 2.500. */
+export const ANZAHL = EINWOHNER;
 export const TAGLAENGE = 480;                 // Sekunden je Spieltag
 const ERSATZ = 3 * TAGLAENGE, GENESUNG = TAGLAENGE, STUNDE = TAGLAENGE / 24;
-const NUMMER = 900_000_000;
+const NUMMER = 900_000_000, JE_GEN = 10_000;   // Kennung: n9, dann Generation und Nummer
 const SEG = 14, ANFANG = 4;                   // Ein Plantag geht von 4 Uhr bis 4 Uhr, damit die Klubnacht zusammenbleibt
 const TEMPO = 60, BUS_AB = 1400;
 
@@ -36,7 +37,7 @@ export function stadtuhr(ms, saat = '') {
   return { t, tag, tageszeit, stunde: tageszeit * 24, wochentag, wochenende: wochentag >= 5, nacht: tageszeit < 0.22 || tageszeit > 0.86 };
 }
 
-// --- Fester Zufall, schnell genug für tausend Leute ---
+// --- Fester Zufall, schnell genug für tausende Leute ---
 
 function keimAus(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return mische(h, 1); }
 function mische(a, b) { let h = Math.imul(a ^ Math.imul(b + 1, 0x9e3779b1), 0x7feb352d); h = Math.imul(h ^ (h >>> 15), 0x846ca68b); return (h ^ (h >>> 16)) >>> 0; }
@@ -57,18 +58,25 @@ const STELLEN = {
   bankhaus: [30, 'Bankangestellter', 'Bankangestellte'], bahnhof: [35, 'Schaffner', 'Schaffnerin'], schule: [30, 'Lehrer', 'Lehrerin'], hotel: [28, 'Portier', 'Rezeptionistin'], kasino: [34, 'Croupier', 'Croupière'], klub: [14, 'Barmann', 'Barfrau'],
   restaurant: [14, 'Koch', 'Köchin'], diner: [12, 'Kellner', 'Kellnerin'], bar: [8, 'Barmann', 'Barfrau'], kino: [10, 'Vorführer', 'Kartenverkäuferin'], laden_a: [12, 'Verkäufer', 'Verkäuferin'], laden_b: [12, 'Verkäufer', 'Verkäuferin'],
   eckladen: [8, 'Verkäufer', 'Verkäuferin'], radio: [12, 'Techniker', 'Redakteurin'], autohaus: [14, 'Mechaniker', 'Mechanikerin'], hangar: [18, 'Flugzeugmechaniker', 'Flugzeugmechanikerin'], kirche: [4, 'Küster', 'Küsterin'], villa: [5, 'Gärtner', 'Haushälterin'],
+  buero: [60, 'Sachbearbeiter', 'Sachbearbeiterin'], werkstatt: [14, 'Mechaniker', 'Mechanikerin'], tankstelle: [8, 'Tankwart', 'Tankwartin'], stadion: [20, 'Platzwart', 'Platzwartin'], riesenrad: [10, 'Schausteller', 'Schaustellerin'],
   bootssteg: [45, 'Hafenarbeiter', 'Hafenarbeiterin'], stand: [6, 'Markthändler', 'Markthändlerin'],
 };
 const SPAET = new Set(['kasino', 'klub', 'restaurant', 'bar', 'kino', 'hotel', 'diner']);
 
 const ORTE = [], NUMMER_VON = new Map();
 function ortDazu(o) { o.nr = ORTE.length; o.viertel ??= viertelBei('stadt', o.x, o.y)?.id ?? 'umland'; ORTE.push(o); if (!NUMMER_VON.has(o.id)) NUMMER_VON.set(o.id, o.nr); return o.nr; }
+// villa_b ist auch eine Villa
+const grundbild = (b) => (Object.hasOwn(STELLEN, b) ? b : b.replace(/_[a-z]$/, ''));
+// Kleine Häuser, in denen ein Spieler anfangen kann, haben keine anderen Mieter. Im Wohnblock fällt er nicht auf.
+const EIGENHEIM = new Set((STADT.zuhause ?? []).map((z) => z.tuer).filter((id) => (STADT.tueren.find((t) => t.id === id)?.wohnungen ?? 0) <= 4));
 for (const t of STADT.tueren) {
-  const [id, o] = Object.entries(STADT.orte).find(([, q]) => Math.abs(q.x - t.x) < 40 && Math.abs(q.y - t.y) < 60) ?? [t.id, null];
-  const nr = ortDazu({ id, tuer: t.id, name: o?.name ?? null, x: t.x, y: t.y, bild: t.bild, viertel: t.viertel, wohnungen: t.wohnungen, reihe: STADT.gaesteplaetze?.[id] ?? null });
+  const hier = (q) => Math.abs(q.x - t.x) < 40 && Math.abs(q.y - t.y) < 60, lokal = LOKALE.find((l) => hier(l) && !NUMMER_VON.has(l.id));
+  const [id, o] = lokal ? [lokal.id, lokal] : Object.entries(STADT.orte).find(([, q]) => hier(q)) ?? [t.id, null];
+  const nr = ortDazu({ id, tuer: t.id, name: o?.name ?? null, x: t.x, y: t.y, bild: lokal?.art ?? grundbild(t.bild), art: lokal?.art, viertel: t.viertel, wohnungen: lokal || EIGENHEIM.has(t.id) ? 0 : t.wohnungen, reihe: STADT.gaesteplaetze?.[id] ?? null });
   NUMMER_VON.set(t.id, nr);
 }
 const TUERORTE = [...ORTE];
+for (const l of LOKALE) if (!NUMMER_VON.has(l.id)) ortDazu({ id: l.id, name: l.name, x: l.x, y: l.y, bild: l.art, art: l.art, viertel: l.viertel, reihe: STADT.gaesteplaetze?.[l.id] ?? null });
 const TREFFS = [], STAENDE = [];
 for (const o of STADT.objekte) {
   const v = viertelBei('stadt', o.x, o.y)?.id;
@@ -77,20 +85,66 @@ for (const o of STADT.objekte) {
   else if (['laterne', 'bank', 'brunnen', 'telefonzelle'].includes(o.bild)) TREFFS.push(ortDazu({ id: `l${ORTE.length}`, name: null, x: o.x, y: o.y + 22, bild: 'treff', viertel: v, weite: o.bild === 'laterne' ? 90 : 70, frei: true }));
 }
 const nr = (id) => NUMMER_VON.get(id) ?? TREFFS[0];
-const STRAND = ortDazu({ id: 'strandplatz', name: 'Strand', ...punktVon('strand'), bild: 'strand', weite: 260, frei: true, plaetze: STADT.gaesteplaetze?.strand });
-NUMMER_VON.set('strand', STRAND);
-const STEG = ortDazu({ id: 'steg', name: 'Bootssteg', ...punktVon('bootssteg'), bild: 'bootssteg', weite: 110, frei: true });
-function punktVon(id) { const o = STADT.orte[id] ?? STADT.orte.versteck; return { x: o.x, y: o.y }; }
-// Die nächsten Treffpunkte je Ort, damit Spaziergänge in der Gegend bleiben
-for (const o of ORTE) o.nahe = [...TREFFS].sort((a, b) => abstand(ORTE[a], o) - abstand(ORTE[b], o)).slice(0, 9);
-const LAEDEN = ORTE.filter((o) => /^(laden|eckladen)/.test(o.bild)).map((o) => o.nr), STAENDE_OFT = STAENDE.length ? STAENDE : LAEDEN;
+// Strände und Stege, so viele die Karte hat
+const orteWie = (muster) => Object.entries(STADT.orte).filter(([id]) => muster.test(id));
+const STRAENDE = orteWie(/^strand(_\d+)?$/).map(([id, { x, y }]) => { const n = ortDazu({ id: `${id}platz`, name: 'Strand', x, y, bild: 'strand', weite: 260, frei: true, plaetze: STADT.gaesteplaetze?.[id] }); NUMMER_VON.set(id, n); return n; });
+const STEGE = orteWie(/^bootssteg(_\d+)?$/).map(([id, { x, y }], n) => ortDazu({ id: n ? `steg_${n + 1}` : 'steg', name: 'Bootssteg', x, y, bild: 'bootssteg', weite: 110, frei: true }));
+/** Die `n` nächsten aus einer Liste von Ortsnummern, nächste zuerst. */
+function naechste(liste, o, n) {
+  const l = [];
+  for (const k of liste) {
+    const d = (ORTE[k].x - o.x) ** 2 + (ORTE[k].y - o.y) ** 2;
+    if (l.length === n && d >= l[n - 1][0]) continue;
+    let p = l.length < n ? l.length : n - 1;
+    while (p > 0 && l[p - 1][0] > d) { l[p] = l[p - 1]; p--; }
+    l[p] = [d, k];
+  }
+  return l.map((e) => e[1]);
+}
+const vomBild = (muster) => ORTE.filter((o) => muster.test(o.bild) && !o.frei).map((o) => o.nr);
+const LAEDEN = vomBild(/^(laden|eckladen)/), STAENDE_OFT = STAENDE.length ? STAENDE : LAEDEN, KINOS = vomBild(/^kino/), KIRCHEN = vomBild(/^kirche/);
 const WOHNEN = ORTE.filter((o) => o.wohnungen > 0), WOHNUNGEN = WOHNEN.reduce((n, o) => n + o.wohnungen, 0);
-const ARBEIT = ORTE.filter((o) => Object.hasOwn(STELLEN, o.bild)), STELLENZAHL = ARBEIT.reduce((n, o) => n + STELLEN[o.bild][0], 0);
-const [KLUB, RESTAURANT, DINER, BAR, KINO, KIRCHE] = ['klub', 'restaurant', 'diner', 'bar', 'kino', 'kirche'].map(nr);
+const ARBEIT = ORTE.filter((o) => Object.hasOwn(STELLEN, o.bild)), NACHBARN = WOHNEN.map((o) => o.nr);
+// Man bleibt in der Gegend: je Ort die nächsten Treffpunkte, je Wohnhaus auch Läden, Stände, Freunde und Freizeit
+for (const o of ORTE) o.nahe = naechste(TREFFS, o, 9);
+for (const o of WOHNEN) Object.assign(o, { laeden: naechste(LAEDEN, o, 4), staende: naechste(STAENDE_OFT, o, 10), freunde: naechste(NACHBARN, o, 14), kino: naechste(KINOS, o, 1)[0], kirche: naechste(KIRCHEN, o, 1)[0], strand: naechste(STRAENDE, o, 1)[0] });
+/** Weite Wege macht man seltener. */
+const lohnt = (von, nach) => (nach === undefined ? 0 : klemme(2600 / abstand(ORTE[von], ORTE[nach]), 0.2, 1));
+// Arbeit liegt meist in der Nähe. Ein paar Ausgleichsrunden sorgen dafür, dass trotzdem jeder Betrieb seine Leute bekommt.
+{
+  // Ein Viertel mit wenig Betrieben bekommt größere, damit auch dort Leben ist
+  const je = {}, stellen0 = (a) => STELLEN[a.bild][0];
+  for (const a of ARBEIT) je[a.viertel] = (je[a.viertel] ?? 0) + stellen0(a);
+  const schnitt = Object.values(je).reduce((n, x) => n + x, 0) / Object.keys(je).length, soll = ARBEIT.map((a) => stellen0(a) * klemme((0.6 * schnitt) / je[a.viertel], 1, 3));
+  const gewicht = WOHNEN.map((o) => ARBEIT.map((a) => 0.01 + Math.exp(-abstand(o, a) / 1300))), zug = [...soll];
+  const summe = (g) => g.reduce((n, w, j) => n + w * zug[j], 0), stellen = soll.reduce((n, x) => n + x, 0);
+  for (let runde = 0; runde < 6; runde++) {
+    const kommen = ARBEIT.map(() => 0);
+    gewicht.forEach((g, h) => { const teil = WOHNEN[h].wohnungen / WOHNUNGEN / summe(g); g.forEach((w, j) => { kommen[j] += teil * w * zug[j]; }); });
+    ARBEIT.forEach((_, j) => { zug[j] *= soll[j] / stellen / kommen[j]; });
+  }
+  WOHNEN.forEach((o, h) => { let n = 0; const ges = summe(gewicht[h]); o.stellen = Float32Array.from(gewicht[h], (w, j) => (n += (w * zug[j]) / ges)); });
+}
+// Lokale je Art, mit Ort und Klasse. Jeder hat je Art ein Stammlokal und eine Ausweiche.
+const LOKALARTEN = ['klub', 'bar', 'restaurant', 'diner'], [KLUB, BAR, RESTAURANT, DINER] = [0, 1, 2, 3];
+const AUSWAHL = LOKALARTEN.map((art) => LOKALE.filter((l) => l.art === art).map((l) => ({ nr: nr(l.id), klasse: ['einfach', 'mittel', 'nobel'].indexOf(l.klasse) / 2 })));
+const PLATZ = AUSWAHL.map((l, art) => PLAETZE_DRIN[LOKALARTEN[art]] * (l.length > 1 ? 0.65 : 1));
+// Je Wohnhaus die acht nächsten je Art, mit fertig gerechneter Entfernung. In den Klub fährt man auch weiter.
+for (const o of WOHNEN) o.lokale = AUSWAHL.map((l, a) => naechste(l.map((x) => x.nr), o, 8).map((n) => ({ ...l.find((x) => x.nr === n), fern: abstand(o, ORTE[n]) / (a === KLUB ? 2600 : 1300) })));
+// Mittags isst man bei der Arbeit um die Ecke
+for (const o of ARBEIT) o.mittag = AUSWAHL.map((l) => naechste(l.map((x) => x.nr), o, 2));
+const KLUBS = AUSWAHL[KLUB].map((k) => ORTE[k.nr]);
 // Haltestellen: eigene aus welt.js, sonst weit verteilte Laternen
 const HALTE = (Array.isArray(STADT.haltestellen) && STADT.haltestellen.length ? STADT.haltestellen : TREFFS.map((n) => ORTE[n]).reduce((l, o) => (l.every((p) => abstand(p, o) > 620) ? [...l, o] : l), [])).map(({ x, y }) => ({ x, y }));
-for (const o of ORTE) o.halt = HALTE.reduce((a, b) => (abstand(b, o) < abstand(a, o) ? b : a));
+for (const o of ORTE) { o.halt = HALTE.reduce((a, b) => (abstand(b, o) < abstand(a, o) ? b : a)); o.haltweg = abstand(o, o.halt); }
 const VIERTEL = STADT.viertel.filter((v) => v.id !== 'umland');
+// Charakter je Viertel aus dem, was dort steht: Wie leicht greift jemand zum Hörer (je Person), wie viel Lärm ist ohnehin
+const RUFT = {}, LEBHAFT = new Set();
+for (const v of VIERTEL) {
+  const hier = ORTE.filter((o) => o.viertel === v.id), villen = hier.reduce((n, o) => n + (o.bild === 'villa' ? o.wohnungen : 0), 0), alle = hier.reduce((n, o) => n + (o.wohnungen ?? 0), 0), amt = hier.some((o) => /^(rathaus|boerse|bankhaus)/.test(o.bild));
+  RUFT[v.id] = (0.016 + 0.014 * ((v.wohlstand ?? 2) - 1)) * (villen > alle * 0.3 ? 3.8 : amt ? 2 : 1);
+  if (amt || hier.some((o) => o.bild === 'stand')) LEBHAFT.add(v.id);
+}
 const viertelNr = (x, y) => { for (let i = 0; i < VIERTEL.length; i++) { const v = VIERTEL[i]; if (x >= v.x && x < v.x + v.b && y >= v.y && y < v.y + v.h) return i; } return VIERTEL.length; };
 
 // --- Zustand einer Person ---
@@ -110,7 +164,7 @@ const NACHNAMEN = ['Varga', 'Moreno', 'Okoye', 'Lindt', 'Reyes', 'Haddad', 'Bran
 // Kleidung folgt der Arbeit; wer keine hat, zieht an, was das Geld hergibt
 const KLEIDUNG = {
   boerse: 'reich', bankhaus: 'reich', klub: 'nacht', kasino: 'nacht', bar: 'nacht', rathaus: 'arbeit', schule: 'arbeit', hotel: 'arbeit', bahnhof: 'arbeit', restaurant: 'arbeit', diner: 'arbeit', kino: 'arbeit', radio: 'arbeit', villa: 'arbeit', kirche: 'arbeit',
-  fabrik: 'handwerk', lagerhalle: 'handwerk', gueterbahnhof: 'handwerk', autohaus: 'handwerk', hangar: 'handwerk', bootssteg: 'handwerk', steg: 'handwerk',
+  fabrik: 'handwerk', lagerhalle: 'handwerk', gueterbahnhof: 'handwerk', autohaus: 'handwerk', hangar: 'handwerk', werkstatt: 'handwerk', tankstelle: 'handwerk', buero: 'arbeit', bootssteg: 'handwerk', steg: 'handwerk',
 };
 function stilVon(bild, reich, alter) {
   const s = {}, nach = reich > 0.72 ? 'reich' : KLEIDUNG[bild] ?? (reich < 0.14 ? 'arm' : null);
@@ -136,22 +190,27 @@ function los(h, ort, frei = 0) {
   const i = BASIS + N;
   if (N) h = Math.max(h, FREI_AB);
   if (h >= 28) return;
-  const d = N ? abstand(ORTE[LETZT], ORTE[ort]) : 0, bus = d > BUS_AB;
+  const von = ORTE[N ? LETZT : ort], nach = ORTE[ort], d = Math.sqrt((von.x - nach.x) ** 2 + (von.y - nach.y) ** 2), bus = d > BUS_AB;
   P.ab[i] = N ? h : ANFANG; P.ort[i] = ort; P.frei[i] = frei; P.bus[i] = bus ? 1 : 0;
-  P.reise[i] = (bus ? (abstand(ORTE[LETZT], ORTE[LETZT].halt) + abstand(ORTE[ort], ORTE[ort].halt)) * 1.25 / TEMPO + 5 + d / 420 : (d * 1.25) / TEMPO) / STUNDE;
+  P.reise[i] = (bus ? (von.haltweg + nach.haltweg) * 1.25 / TEMPO + 5 + d / 420 : (d * 1.25) / TEMPO) / STUNDE;
   FREI_AB = (N ? h : ANFANG) + P.reise[i] + 0.3;
   LETZT = ort; LETZT_FREI = frei; N++;
+}
+/** Meistens ins Stammlokal, sonst in die Ausweiche, ab und zu irgendwohin. */
+function lokal(h, i, art, wer) {
+  const z = wurf(), l = AUSWAHL[art];
+  if (l.length) los(h, z < 0.72 ? wer.stamm[i * 4 + art] : z < 0.93 ? wer.zweit[i * 4 + art] : nimm(l, wurf()).nr);
 }
 const spaziergang = (h, um) => { const l = ORTE[um].nahe; los(h, nimm(l, wurf()), 1); if (wurf() < 0.75) los(FREI_AB + 0.2 + wurf() * 0.5, nimm(l, wurf()), 1); if (wurf() < 0.4) los(FREI_AB + 0.2 + wurf() * 0.5, nimm(l, wurf()), 1); };
 
 /** Eine Unternehmung bei Tag. */
 function unternehmung(h, heim, lust, we) {
-  const strand = (lust & LUST.strand ? 0.3 : 0.12) * (we ? 1.5 : 1) * (h > 8.5 && h < 17.5 ? 1 : 0), markt = lust & LUST.markt ? 0.34 : 0.17;
+  const zu = ORTE[heim], strand = lohnt(heim, zu.strand) * (lust & LUST.strand ? 0.3 : 0.12) * (we ? 1.5 : 1) * (h > 8.5 && h < 17.5 ? 1 : 0), markt = lohnt(heim, zu.staende[0]) * (lust & LUST.markt ? 0.34 : 0.17);
   let z = wurf();
-  if ((z -= strand) < 0) los(h, STRAND, 1);
-  else if ((z -= markt) < 0) { los(h, nimm(STAENDE_OFT, wurf()), 1); if (wurf() < 0.6) los(FREI_AB + 0.3 + wurf() * 0.6, nimm(STAENDE_OFT, wurf()), 1); }
-  else if ((z -= lust & LUST.fromm ? 0.1 : 0.02) < 0) los(h, KIRCHE);
-  else if ((z -= 0.1) < 0) los(h, nimm(LAEDEN, wurf()));
+  if ((z -= strand) < 0) los(h, zu.strand, 1);
+  else if ((z -= markt) < 0) { los(h, nimm(zu.staende, wurf()), 1); if (wurf() < 0.6) los(FREI_AB + 0.3 + wurf() * 0.6, nimm(zu.staende, wurf()), 1); }
+  else if (zu.kirche !== undefined && (z -= lust & LUST.fromm ? 0.1 : 0.02) < 0) los(h, zu.kirche);
+  else if (zu.laeden.length && (z -= 0.1) < 0) los(h, nimm(zu.laeden, wurf()));
   else spaziergang(h, wurf() < 0.6 ? heim : LETZT);
   return FREI_AB + 0.6 + wurf() * 1.4;
 }
@@ -172,18 +231,19 @@ function planen(p, i, wer, tag) {
     let h = weck + 0.8 + wurf();
     h = unternehmung(h, heim, l, we); if (wurf() < 0.4) unternehmung(h, heim, l, we);
     los(FREI_AB + 1, heim);
-    if (dienst) los(20.3 + wurf(), job, jobFrei); else { bett = 27; if (wurf() < 0.4) los(20 + wurf() * 2, BAR); los(24 + wurf(), heim); }
+    if (dienst) los(20.3 + wurf(), job, jobFrei); else { bett = 27; if (wurf() < 0.4) lokal(20 + wurf() * 2, i, BAR, wer); los(24 + wurf(), heim); }
   } else {
     los(4, heim);
     if (c < 0 && wurf() < 0.16) { spaziergang(4.6 + wurf() * 1.2, heim); los(FREI_AB + 0.2, heim); weck = Math.min(weck, 5); }
     if (dienst && art !== SPAETSCHICHT) {
       const frueh = art === FRUEH, beginn = frueh ? 5.6 + wurf() * 0.6 : 7.2 + wurf() * 1.7 + Math.max(0, c) * 0.4, schluss = frueh ? 13.6 + wurf() * 0.8 : 15.8 + wurf() * 1.8;
       weck = Math.min(weck, beginn - 0.7);
-      if (!frueh && wurf() < 0.3) los(Math.max(6.2, weck + 0.3), wurf() < 0.6 ? DINER : nimm(LAEDEN, wurf()));
+      if (!frueh && wurf() < 0.3) { const ab = Math.max(6.2, weck + 0.3); if (wurf() < 0.6) lokal(ab, i, DINER, wer); else if (LAEDEN.length) los(ab, nimm(ORTE[heim].laeden, wurf())); }
       los(beginn, job, jobFrei);
       if (!frueh) {
         const mittag = 11.6 + wurf() * 1.4, z = wurf();
-        if (z < 0.24) los(mittag, DINER); else if (z < 0.36) los(mittag, RESTAURANT); else if (z < 0.66) los(mittag, nimm(ORTE[job].nahe, wurf()), 1);
+        const tisch = ORTE[job].mittag[z < 0.24 ? DINER : RESTAURANT];
+        if (z < 0.36 && tisch.length) los(mittag, nimm(tisch, wurf())); else if (z < 0.66) los(mittag, nimm(ORTE[job].nahe, wurf()), 1);
         los(mittag + 1, job, jobFrei);
       }
       let h = schluss;
@@ -194,9 +254,9 @@ function planen(p, i, wer, tag) {
       // Freier Tag oder Spätschicht
       const bis = dienst ? 12 : 17.3;
       let h = weck + 1 + wurf() * 1.6;
-      if (wt === 6 && wurf() < (l & LUST.fromm ? 0.75 : 0.05)) { los(8.6 + wurf() * 0.8, KIRCHE); h = 11 + wurf() * 0.7; }
+      if (wt === 6 && KIRCHEN.length && wurf() < (l & LUST.fromm ? 0.75 : 0.05)) { los(8.6 + wurf() * 0.8, ORTE[heim].kirche); h = 11 + wurf() * 0.7; }
       while (h < bis && N < 9) {
-        if (h > 11.3 && h < 13.5 && wurf() < 0.25) { los(h, wurf() < 0.75 ? DINER : RESTAURANT); h = FREI_AB + 0.8; } else h = unternehmung(h, heim, l, we);
+        if (h > 11.3 && h < 13.5 && wurf() < 0.25) { lokal(h, i, wurf() < 0.75 ? DINER : RESTAURANT, wer); h = FREI_AB + 0.8; } else h = unternehmung(h, heim, l, we);
         if (wurf() < 0.45) { los(h, heim); h = FREI_AB + 0.8 + wurf() * 1.5; }
       }
       if (dienst) { los(13.2 + wurf() * 0.9, job, jobFrei); los(21.6 + wurf() * 0.8, heim); bett = Math.max(bett, 23.6); } else los(h, heim);
@@ -204,13 +264,13 @@ function planen(p, i, wer, tag) {
     // Abend
     let h = Math.max(FREI_AB + 0.3, 18.2 + wurf() * 1.4);
     if (h < 21) {
-      const z = wurf() / (fest || we ? 1.35 : 1), a = 0.05 + reich[i] * 0.13 + (l & LUST.essen ? 0.08 : 0), b = a + (l & LUST.kino ? 0.14 : 0.03), d = b + (l & LUST.bar ? 0.2 : 0.03), e = d + 0.17, f = e + 0.07, g = f + 0.07;
-      if (z < a) los(h, RESTAURANT); else if (z < b) los(h, KINO); else if (z < d) los(h, BAR); else if (z < e) spaziergang(h, heim); else if (z < f) los(h, WOHNEN[Math.floor(wurf() * WOHNEN.length)].nr); else if (z < g) los(h, DINER);
+      const z = wurf() / (fest || we ? 1.35 : 1), a = 0.09 + reich[i] * 0.18 + (l & LUST.essen ? 0.11 : 0), b = a + (KINOS.length ? (l & LUST.kino ? 0.14 : 0.03) : 0), d = b + (l & LUST.bar ? 0.38 : 0.08), e = d + 0.15, f = e + 0.07, g = f + 0.07;
+      if (z < a) lokal(h, i, RESTAURANT, wer); else if (z < b) los(h, ORTE[heim].kino); else if (z < d) lokal(h, i, BAR, wer); else if (z < e) spaziergang(h, heim); else if (z < f) los(h, nimm(ORTE[heim].freunde, wurf())); else if (z < g) lokal(h, i, DINER, wer);
       h = FREI_AB + 1.2 + wurf() * 1.2;
     }
-    if (p2(l & LUST.klub ? 0.3 : 0.03, 2.4) && !(c < 0 && wurf() < 0.6)) {
+    if (p2(l & LUST.klub ? 0.38 : 0.05, 2.1) && !(c < 0 && wurf() < 0.6)) {
       const an = Math.max(h, 21.1 + wurf() * 2.2);
-      los(an, KLUB); los(Math.min(27.6, an + 1.8 + wurf() * 3.2), heim); bett = Math.max(bett, 24);
+      lokal(an, i, KLUB, wer); los(Math.min(27.6, an + 1.8 + wurf() * 3.2), heim); bett = Math.max(bett, 24);
     } else {
       los(h, heim);
       if (c > 1 && wurf() < 0.3) { spaziergang(Math.max(h, 22) + wurf() * 2, heim); los(FREI_AB + 0.4, heim); bett = Math.max(bett, 25); }
@@ -232,7 +292,7 @@ function lage(p, i, h, wer) {
     A = UNTERWEGS;
     let u = seit / reise, von = v, nach = o;
     if (p.bus[s]) {
-      const hin = abstand(v, v.halt) * 1.25 / TEMPO / STUNDE, her = abstand(o, o.halt) * 1.25 / TEMPO / STUNDE;
+      const hin = v.haltweg * 1.25 / TEMPO / STUNDE, her = o.haltweg * 1.25 / TEMPO / STUNDE;
       if (seit < hin) { u = seit / hin; nach = v.halt; } else if (seit > reise - her) { u = 1 - (reise - seit) / her; von = o.halt; } else { A = IM_BUS; u = (seit - hin) / (reise - hin - her); von = v.halt; nach = o.halt; }
     }
     X = von.x + (nach.x - von.x) * u; Y = von.y + (nach.y - von.y) * u;
@@ -245,18 +305,18 @@ function lage(p, i, h, wer) {
   }
   X = o.x; Y = o.y;
   if (O === wer.heim[i]) A = h < p.weck[i] || h >= p.bett[i] ? SCHLAEFT : DAHEIM;
-  else if (O === KLUB && wer.job[i] !== KLUB && seit - reise < 0.25 + anteil(keim, 21) * 0.95) A = SCHLANGE;
+  else if (o.art === 'klub' && wer.job[i] !== O && seit - reise < 0.25 + anteil(keim, 21) * 0.95) A = SCHLANGE;
   else A = o.wohnungen && O !== wer.job[i] ? DAHEIM : DRINNEN;
 }
 
-const nummerVon = (id) => { const n = typeof id === 'string' && /^n9\d{8}$/.test(id) ? Number(id.slice(1)) - NUMMER : -1; return n < 0 ? null : { nr: n % 1000, gen: Math.floor(n / 1000) }; };
-const b36 = (n, l) => Math.max(0, Math.floor(n)).toString(36).padStart(l, '0').slice(-l);
-
-// Wie leicht in diesem Viertel jemand zum Hörer greift, je Person
-const RUFT = { zentrum: 0.09, villen: 0.17, markt: 0.05, altstadt: 0.03, siedlung: 0.02, strand: 0.035, hafen: 0.02, industrie: 0.012 };
+const nummerVon = (id) => { const n = typeof id === 'string' && /^n9\d{8}$/.test(id) ? Number(id.slice(1)) - NUMMER : -1; return n < 0 || n % JE_GEN >= ANZAHL ? null : { nr: n % JE_GEN, gen: Math.floor(n / JE_GEN) }; };
+// Kurzschrift für den gemeinsamen Eintrag: zwei Zeichen reichen bis 3843
+const ZEICHEN = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', VIEL = ZEICHEN.length - 1;
+const kurz = (n, l) => { let t = ''; for (n = Math.max(0, Math.floor(n)); l > 0; l--) { t = ZEICHEN[n % 62] + t; n = Math.floor(n / 62); } return t; };
+const lang = (t) => { let n = t ? 0 : NaN; for (const z of t) { const w = ZEICHEN.indexOf(z); n = w < 0 ? NaN : n * 62 + w; } return n; };
 
 export class Bewohner {
-  #wer = { keim: new Uint32Array(ANZAHL), typ: new Uint8Array(ANZAHL), takt: new Float32Array(ANZAHL), heim: new Int16Array(ANZAHL), job: new Int16Array(ANZAHL), lust: new Uint8Array(ANZAHL), reich: new Float32Array(ANZAHL), mut: new Float32Array(ANZAHL) };
+  #wer = { keim: new Uint32Array(ANZAHL), typ: new Uint8Array(ANZAHL), takt: new Float32Array(ANZAHL), heim: new Int16Array(ANZAHL), job: new Int16Array(ANZAHL), lust: new Uint8Array(ANZAHL), reich: new Float32Array(ANZAHL), mut: new Float32Array(ANZAHL), stamm: new Int16Array(ANZAHL * 4), zweit: new Int16Array(ANZAHL * 4) };
   #gen = new Uint16Array(ANZAHL);
   #haus = new Uint16Array(ANZAHL);            // Nummer der ersten Person im Haushalt
   #plan = neuerPlan(ANZAHL);
@@ -270,7 +330,7 @@ export class Bewohner {
   fenster = new Map();
   #zeiger = 0;
   #zaehlt = null; #stand = null;              // laufende und fertige Zählung
-  #schlange = [];
+  #schlange = new Map();                      // Klub -> wer davor wartet, der Reihe nach
   #da = new Map();                            // nr -> Figur
   #drin = new Int16Array(ANZAHL).fill(-1);    // in welchem Abschnitt die Figur schon durch die Tür ist
   #tuerZeit = new Map();
@@ -289,40 +349,57 @@ export class Bewohner {
     this.#grund = keimAus(`${this.saat}|leute`);
     const s = istObjekt(stand) ? stand : {};
     // Haushalte: aufeinanderfolgende Nummern, eine bis vier Personen
-    for (let i = 0; i < ANZAHL;) { const n = 1 + Math.floor(anteil(this.#grund, 5000 + i) ** 1.3 * 3.99); for (let k = i; k < Math.min(ANZAHL, i + n); k++) this.#haus[k] = i; i += n; }
+    for (let i = 0; i < ANZAHL;) { const n = 1 + Math.floor(anteil(this.#grund, 50_000 + i) ** 1.3 * 3.99); for (let k = i; k < Math.min(ANZAHL, i + n); k++) this.#haus[k] = i; i += n; }
     this.groll = new Set((Array.isArray(s.groll) ? s.groll : []).filter((h) => typeof h === 'string' && /^h\d{1,8}$/.test(h)).slice(-40));
     this.#leuteLesen(s.leute);
-    for (let i = 0; i < ANZAHL; i++) this.#ableiten(i);
+    // Stammlokale: Volle Lokale werden unbeliebter. Gezählt wird nur die erste Generation, dann kommt überall dasselbe heraus.
+    const gen = this.#gen.slice();
+    this.#gen.fill(0);
+    for (let i = 0; i < ANZAHL; i++) { this.#ableiten(i); for (let a = 0; a < 4; a++) this.#voll[this.#wer.stamm[i * 4 + a]] += 1 / (0.3 * PLATZ[a] * 10); }
+    this.#gen.set(gen);
+    for (let i = 0; i < ANZAHL; i++) if (gen[i]) this.#ableiten(i);
     this.wirte = new Wirte(this, istObjekt(s.wirte) ? s.wirte : null);
     this.mannschaften = new Mannschaften(this, Array.isArray(s.mannschaften) ? s.mannschaften : []);
     this.#pass(ANZAHL);
     this.#ms = this.ms;
   }
-  #anzeige; #grund; #tag = null; #ms = 0;
+  #anzeige; #grund; #voll = new Float32Array(ORTE.length); #tag = null; #ms = 0;
 
   // --- Personen ---
 
   #ableiten(i) {
     const w = this.#wer, gen = this.#gen[i], haus = this.#haus[i], k = (w.keim[i] = mische(mische(this.#grund, i), gen));
     saeen(k, 1);
-    let z = anteil(this.#grund, 9000 + haus) * WOHNUNGEN, heim = WOHNEN[0];
+    // Der Reihe nach einziehen, damit jedes Haus nach seinen Wohnungen voll wird
+    let z = ((haus + anteil(this.#grund, 90_000 + haus)) / ANZAHL) * WOHNUNGEN, heim = WOHNEN[0];
     for (const o of WOHNEN) { heim = o; if ((z -= o.wohnungen) < 0) break; }
     w.heim[i] = heim.nr;
     const c = wurf(); w.takt[i] = c < 0.26 ? -1 : c < 0.76 ? 0 : 1.7;
     const villa = heim.bild === 'villa'; w.reich[i] = klemme(wurf() * 0.7 + (villa ? 0.5 : 0), 0, 1);
     w.mut[i] = wurf();
-    let y = wurf() * STELLENZAHL, job = ARBEIT[0];
-    for (const o of ARBEIT) { job = o; if ((y -= STELLEN[o.bild][0]) < 0) break; }
+    const y = wurf();
+    let j = 0;
+    while (j < ARBEIT.length - 1 && heim.stellen[j] <= y) j++;
+    const job = ARBEIT[j];
     // Am Hafen wird rund um die Uhr geladen, sonst stünde dort nachts niemand
-    const a = wurf(), hafen = ['bootssteg', 'lagerhalle', 'hangar'].includes(job.bild), nachts = job.bild === 'klub' || job.bild === 'bar';
+    const a = wurf(), hafen = ['bootssteg', 'lagerhalle', 'hangar'].includes(job.bild), nachts = job.bild === 'klub' || (job.bild === 'bar' && a > 0.6);
     w.typ[i] = a < 0.27 ? FREI : nachts ? NACHTSCHICHT : SPAET.has(job.bild) ? (a < 0.6 ? SPAETSCHICHT : TAGSCHICHT) : hafen ? (a < 0.5 ? NACHTSCHICHT : a < 0.7 ? SPAETSCHICHT : TAGSCHICHT) : a < 0.42 ? FRUEH : a < 0.5 && ['fabrik', 'gueterbahnhof', 'bahnhof'].includes(job.bild) ? NACHTSCHICHT : TAGSCHICHT;
-    w.job[i] = job.bild === 'bootssteg' ? STEG : job.nr;
+    w.job[i] = job.bild === 'bootssteg' && !job.frei && STEGE.length ? naechste(STEGE, job, 1)[0] : job.nr;
     w.lust[i] = [0.24, 0.2, 0.25, 0.35, 0.35, 0.25, 0.3].reduce((n, p, j) => n | (wurf() < p + (j === 0 && c >= 0.76 ? 0.25 : 0) ? 1 << j : 0), 0);
+    for (let a = 0; a < 4; a++) {
+      let erst = -Infinity, zweit = -Infinity, e = heim.lokale[a][0]?.nr ?? 0, zw = e;
+      for (const l of heim.lokale[a]) {
+        // Nähe, Geldbeutel gegen Preisniveau, Geschmack, Gedränge
+        const n = -l.fern - Math.abs(l.klasse - w.reich[i]) * 1.5 + anteil(k, 70 + l.nr) * 1.2 - this.#voll[l.nr];
+        if (n > erst) { zweit = erst; zw = e; erst = n; e = l.nr; } else if (n > zweit) { zweit = n; zw = l.nr; }
+      }
+      w.stamm[i * 4 + a] = e; w.zweit[i * 4 + a] = zw;
+    }
     this.#plan.tag[i] = -1;
     this.#karteikarten.delete(i);
   }
 
-  id(i) { return `n${NUMMER + this.#gen[i] * 1000 + i}`; }
+  id(i) { return `n${NUMMER + this.#gen[i] * JE_GEN + i}`; }
   /** Nummer zur Figuren-Kennung, -1 wenn die Person nicht (mehr) hier wohnt. */
   nummer(id) { if (Number.isInteger(id)) return id >= 0 && id < ANZAHL ? id : -1; const n = nummerVon(id); return n && this.#gen[n.nr] === n.gen ? n.nr : -1; }
 
@@ -335,7 +412,7 @@ export class Bewohner {
       saeen(w.keim[i], 2);
       const weiblich = wurf() < 0.5, vor = NAMEN.vor[Math.floor(wurf() * Math.floor(NAMEN.vor.length / 2)) * 2 + (weiblich ? 1 : 0)];
       // Wer zusammenwohnt, heißt meistens auch so
-      const nach = nimm(NACHNAMEN, gen === 0 && wurf() < 0.75 ? anteil(this.#grund, 3000 + this.#haus[i]) : wurf()), wert = (weit) => rund(klemme(1 + wurf() ** 1.6 * weit, 1, 5), 1);
+      const nach = nimm(NACHNAMEN, gen === 0 && wurf() < 0.75 ? anteil(this.#grund, 30_000 + this.#haus[i]) : wurf()), wert = (weit) => rund(klemme(1 + wurf() ** 1.6 * weit, 1, 5), 1);
       p = {
         nr: i, id: this.id(i), name: `${vor} ${nach}`, weiblich, alter: 20 + Math.floor(wurf() ** 1.4 * 55), aussehen: '', haushalt: this.#haushalt(i), eule: w.takt[i] > 1, lerche: w.takt[i] < 0, mut: rund(w.mut[i], 2),
         heim: { x: heim.x, y: heim.y, tuer: heim.tuer, viertel: heim.viertel }, beruf: frei ? '' : STELLEN[job.bild]?.[weiblich ? 2 : 1] ?? '', arbeit: frei ? null : { x: job.x, y: job.y, ort: job.id, viertel: job.viertel, name: job.name },
@@ -348,14 +425,14 @@ export class Bewohner {
     }
     return { ...p, zustand: ZUSTAND[this.#art[i]], x: this.#x[i], y: this.#y[i], ort: ORTE[this.#ort[i]].id };
   }
-  #haushalt(i) { return this.#gen[i] ? `h${this.#gen[i] * 1000 + i}` : `h${this.#haus[i]}`; }
+  #haushalt(i) { return this.#gen[i] ? `h${this.#gen[i] * JE_GEN + i}` : `h${this.#haus[i]}`; }
 
   /** Ein Satz für die Oberfläche. */
   satz(wen) {
     const p = this.person(wen);
     if (!p) return '';
     const o = ORTE[this.#ort[p.nr]], wo = o.name ?? (o.wohnungen ? (o.nr === this.#wer.heim[p.nr] ? 'nach Hause' : 'zu Besuch') : 'spazieren'), v = VIERTEL.find((x) => x.id === p.heim.viertel)?.name ?? '';
-    const tut = { schlaeft: 'Schläft gerade.', daheim: 'Ist zu Hause.', drinnen: `Gerade hier: ${o.name ?? 'bei der Arbeit'}.`, draussen: `${o.name ? `Gerade hier: ${o.name}` : 'Vertritt sich die Beine'}.`, unterwegs: `Unterwegs: ${wo}.`, bus: 'Sitzt im Bus.', schlange: 'Wartet vor dem Klub.', weg: '' }[p.zustand];
+    const tut = { schlaeft: 'Schläft gerade.', daheim: 'Ist zu Hause.', drinnen: `Gerade hier: ${o.name ?? 'bei der Arbeit'}.`, draussen: `${o.name ? `Gerade hier: ${o.name}` : 'Vertritt sich die Beine'}.`, unterwegs: `Unterwegs: ${wo}.`, bus: 'Sitzt im Bus.', schlange: 'Wartet vor dem Eingang.', weg: '' }[p.zustand];
     return `${p.beruf || (p.alter > 60 ? 'In Rente' : 'Ohne feste Arbeit')}, wohnt im Viertel ${v}. ${tut}`.trim();
   }
 
@@ -375,7 +452,7 @@ export class Bewohner {
   get uhr() { return stadtuhr(this.ms, this.saat); }
   zufall() { return zahl(this.imperium.zufall?.() ?? Math.random(), 0, 0.999999, 0.5); }
   #planzeit(ms) { const t = stadtuhr(ms, this.saat).t - ANFANG / 24, tag = Math.floor(t); return { tag, h: ANFANG + (t - tag) * 24 }; }
-  offen(ort, ms = this.ms) { const z = OFFEN[/laden/.test(ort) ? 'laden' : ort], h = this.#planzeit(ms).h; return !z || (h >= z[0] && h < z[1] && !this.wirte?.gesperrt(ort)); }
+  offen(ort, ms = this.ms) { const z = OFFEN[/laden/.test(ort) ? 'laden' : ORTE[NUMMER_VON.get(ort)]?.art ?? ort], h = this.#planzeit(ms).h; return !z || (h >= z[0] && h < z[1] && !this.wirte?.gesperrt(ort)); }
 
   #leereZaehlung() { return { orte: new Uint16Array(ORTE.length), schlange: new Uint16Array(ORTE.length), aus: new Uint16Array(VIERTEL.length + 1), kauf: new Float32Array(VIERTEL.length + 1), art: new Uint16Array(8), wach: new Uint16Array(ORTE.length), wohnt: new Uint16Array(ORTE.length), wartend: [] }; }
 
@@ -400,8 +477,12 @@ export class Bewohner {
       if (p.tag[i] !== tag) { planen(p, i, w, tag); this.#drin[i] = -1; }
       if (this.#weg.size && this.#weg.has(i)) { A = WEG; O = w.heim[i]; X = ORTE[O].x; Y = ORTE[O].y; } else {
         lage(p, i, h, w);
-        // Nach einer Razzia bleibt der Laden zu, die Gäste sind nach Hause gegangen
-        if ((A === DRINNEN || A === SCHLANGE) && this.wirte?.meidet(ORTE[O].id, w.keim[i]) && w.job[i] !== O) { O = w.heim[i]; A = DAHEIM; X = ORTE[O].x; Y = ORTE[O].y; }
+        // Lokal zu oder Gegend zu heiß: in die Ausweiche, sonst nach Hause
+        if ((A === DRINNEN || A === SCHLANGE) && ORTE[O].art && w.job[i] !== O && this.wirte?.meidet(ORTE[O].id, w.keim[i])) {
+          const a = i * 4 + LOKALARTEN.indexOf(ORTE[O].art), statt = w.stamm[a] === O ? w.zweit[a] : w.stamm[a];
+          if (statt !== O && !this.wirte.meidet(ORTE[statt].id, w.keim[i])) { O = statt; A = DRINNEN; } else { O = w.heim[i]; A = DAHEIM; }
+          X = ORTE[O].x; Y = ORTE[O].y;
+        }
       }
       this.#art[i] = A; this.#ort[i] = O; this.#vonOrt[i] = VON; this.#x[i] = X; this.#y[i] = Y; this.#seg[i] = S;
       this.#zaehle(this.#zaehlt, i);
@@ -409,7 +490,8 @@ export class Bewohner {
       this.#zeiger = 0;
       this.#stand = this.#zaehlt; this.#zaehlt = null;
       const an = (j) => p.ab[j * SEG + this.#seg[j]] + p.reise[j * SEG + this.#seg[j]];
-      this.#schlange = this.#stand.wartend.sort((a, b) => an(a) - an(b) || a - b);
+      this.#schlange.clear();
+      for (const j of this.#stand.wartend.sort((a, b) => an(a) - an(b) || a - b)) { const o = this.#ort[j]; if (!this.#schlange.has(o)) this.#schlange.set(o, []); this.#schlange.get(o).push(j); }
       this.#fensterStellen();
     }
   }
@@ -437,7 +519,7 @@ export class Bewohner {
   gaeste(ort, ms) {
     const o = NUMMER_VON.get(ort), z = this.#zaehlungZu(ms);
     // Wer dort arbeitet, ist kein Gast: grob ein Drittel der Stellen je Schicht
-    return o === undefined || !this.offen(ort, ms) ? 0 : klemme(z.orte[o] - Math.round((STELLEN[ORTE[o].bild]?.[0] ?? 0) * 0.35), 0, PLAETZE_DRIN[ort] ?? 999);
+    return o === undefined || !this.offen(ort, ms) ? 0 : klemme(z.orte[o] - Math.round((STELLEN[ORTE[o].bild]?.[0] ?? 0) * 0.35), 0, ORTE[o].art ? Math.round(PLATZ[LOKALARTEN.indexOf(ORTE[o].art)]) : PLAETZE_DRIN[ort] ?? 999);
   }
   schlange(ort = 'klub', ms) { const o = NUMMER_VON.get(ort); return o === undefined ? 0 : this.#zaehlungZu(ms).schlange[o]; }
   /** Übersicht: { schlaeft, daheim, drinnen, draussen, unterwegs, bus, schlange, weg } */
@@ -456,7 +538,7 @@ export class Bewohner {
   /** Anteil heller Fenster eines Hauses, 0..1. */
   #hell(o) {
     const z = this.#stand, wohnt = ORTE[o].wohnungen;
-    const n = wohnt ? z.wach[o] / Math.max(1, z.wohnt[o]) : z.orte[o] ? 1 : OFFEN[ORTE[o].id] && this.offen(ORTE[o].id) ? 0.8 : 0.08;
+    const n = wohnt ? z.wach[o] / Math.max(1, z.wohnt[o]) : z.orte[o] ? 1 : OFFEN[ORTE[o].art ?? ORTE[o].id] && this.offen(ORTE[o].id) ? 0.8 : 0.08;
     // Grobe Stufen, damit die Szene selten neu malen muss
     return rund(Math.round(klemme(Math.max(n, (this.#licht.get(o) ?? 0) > this.zeit ? 0.7 : 0), 0, 1) * 10) / 10, 1);
   }
@@ -493,10 +575,9 @@ export class Bewohner {
     const { tag } = this.uhr;
     if (this.#tag !== tag) { if (this.#tag !== null) this.#tageswechsel(tag); this.#tag = tag; }
     if (!this.#mittel || this.#mittel.n < 24) {
-      // Vergleichswert: ein gewöhnlicher Mittwoch, eine Stunde je Sekunde
-      const m = this.#mittel ??= { n: 0, kauf: new Float32Array(VIERTEL.length + 1) }, p = this.#probe ??= neuerPlan(ANZAHL), z = this.#leereZaehlung();
-      for (let i = 0; i < ANZAHL; i++) { if (p.tag[i] !== 2) planen(p, i, this.#wer, 2); lage(p, i, ANFANG + m.n, this.#wer); this.#zaehle(z, i); }
-      z.kauf.forEach((n, v) => { m.kauf[v] += n; });
+      // Vergleichswert: ein gewöhnlicher Mittwoch. Je Sekunde ein Teil der Leute, damit nichts ruckelt
+      const m = this.#mittel ??= { n: 0, kauf: new Float32Array(VIERTEL.length + 1) }, p = this.#probe ??= neuerPlan(ANZAHL), bis = Math.ceil((ANZAHL * (m.n + 1)) / 24);
+      for (let i = Math.ceil((ANZAHL * m.n) / 24); i < bis; i++) { planen(p, i, this.#wer, 2); for (let h = 0; h < 24; h++) { lage(p, i, ANFANG + h, this.#wer); m.kauf[viertelNr(X, Y)] += KAUFT[A]; } }
       m.n++;
     }
     for (const f of this.imperium.listen?.eigene ?? []) { const i = nummerVon(f.id) ? this.nummer(f.id) : -1; if (i >= 0 && !this.#weg.has(i)) this.eingestellt(f); }
@@ -564,14 +645,17 @@ export class Bewohner {
       if (teile.length >= hoechstens) { if (e.art !== 'v') raus.add(i); continue; }
       let n = e.wer ? namen.indexOf(e.wer) : 35;
       if (n < 0) { if (namen.length >= 34) continue; n = namen.push(e.wer) - 1; }
-      teile.push(b36(i, 2) + b36(this.#gen[i], 2) + e.art + b36(n, 1) + b36(e.t, 6));
+      teile.push(kurz(i, 2) + kurz(this.#gen[i], 2) + e.art + kurz(n, 1) + kurz(e.t, 6));
     }
-    // Generationen einzeln oder als ganze Reihe, je nachdem, was kürzer ist
-    let mehr = 0;
-    for (let i = 0; i < ANZAHL; i++) { const g = Math.min(1295, this.#gen[i] + (raus.has(i) ? 1 : 0)); gen.push(g); if (g) mehr++; }
-    const breit = Math.max(...gen) > 35 ? 2 : 1;
-    const g = mehr * 4 > ANZAHL * breit ? `${breit === 2 ? '*' : '+'}${gen.map((n) => b36(n, breit)).join('')}` : gen.map((n, i) => (n ? b36(i, 2) + b36(n, 2) : '')).join('');
-    return { n: namen, e: teile.join(''), g };
+    // Generationen einzeln oder als ganze Reihe mit Nachtrag für die hohen, je nachdem, was kürzer ist
+    let mehr = 0, reihe = '', nachtrag = '', einzeln = '';
+    for (let i = 0; i < ANZAHL; i++) {
+      const g = Math.min(3843, this.#gen[i] + (raus.has(i) ? 1 : 0)), paar = g ? kurz(i, 2) + kurz(g, 2) : '';
+      if (g) mehr++;
+      einzeln += paar; reihe += ZEICHEN[Math.min(g, VIEL)];
+      if (g >= VIEL) nachtrag += paar;
+    }
+    return { v: 2, n: namen, e: teile.join(''), g: mehr * 4 > ANZAHL + nachtrag.length ? `+${reihe}${nachtrag}` : einzeln };
   }
 
   /** Reicht der Platz nicht, gelten die ältesten Abgänge schon als ersetzt. Eine Nachricht darf höchstens 4096 Zeichen haben. */
@@ -583,12 +667,11 @@ export class Bewohner {
 
   /** Führt fremde Abweichungen mit den eigenen zusammen. true, wenn der andere etwas noch nicht wusste. */
   #leuteLesen(w, vonAussen = false) {
-    if (!istObjekt(w)) return true;
+    if (!istObjekt(w) || w.v !== 2) return true;
     const namen = (Array.isArray(w.n) ? w.n : []).slice(0, 35).map((n) => saubererText(n, 24)), jetzt = this.ms / 1000, kennt = new Set();
-    const e = typeof w.e === 'string' ? w.e.slice(0, 12000) : '', g = typeof w.g === 'string' ? w.g.slice(0, 4001) : '', num = (t) => (/^[0-9a-z]+$/.test(t) ? parseInt(t, 36) : NaN), genRein = new Uint16Array(ANZAHL);
-    if (g[0] === '*') for (let i = 0; i < ANZAHL; i++) genRein[i] = num(g.slice(1 + i * 2, 3 + i * 2)) || 0;
-    else if (g[0] === '+') for (let i = 0; i < ANZAHL; i++) genRein[i] = num(g[1 + i] ?? '') || 0;
-    else for (let k = 0; k + 4 <= g.length; k += 4) { const i = num(g.slice(k, k + 2)); if (i < ANZAHL) genRein[i] = num(g.slice(k + 2, k + 4)) || 0; }
+    const e = typeof w.e === 'string' ? w.e.slice(0, 12000) : '', g = typeof w.g === 'string' ? w.g.slice(0, 12000) : '', num = lang, reihe = g[0] === '+', genRein = new Uint16Array(ANZAHL);
+    if (reihe) for (let i = 0; i < ANZAHL; i++) genRein[i] = num(g[1 + i] ?? '') || 0;
+    for (let k = reihe ? 1 + ANZAHL : 0; k + 4 <= g.length; k += 4) { const i = num(g.slice(k, k + 2)); if (i < ANZAHL) genRein[i] = num(g.slice(k + 2, k + 4)) || 0; }
     for (let i = 0; i < ANZAHL; i++) if (genRein[i] > this.#gen[i]) { if (this.#weg.get(i)?.wer !== this.imperium.name || !this.#frisch.has(i)) this.#weg.delete(i); this.#gen[i] = genRein[i]; if (vonAussen) { this.#ableiten(i); this.#entfernen(i); } }
     let neues = false;
     for (let i = 0; i < ANZAHL; i++) if (this.#gen[i] > genRein[i]) neues = true;
@@ -737,7 +820,7 @@ export class Bewohner {
 
   /** Lockere Schlange entlang der Fassade, nicht wie an der Schnur gezogen. */
   #platzInSchlange(i) {
-    const o = ORTE[KLUB], n = Math.max(0, this.#schlange.indexOf(i)), l = o.reihe?.length ? o.reihe : [{ x: o.x - 60, y: o.y }], q = l[Math.min(n, l.length - 1)], k = this.#wer.keim[i], zu = Math.max(0, n - l.length + 1);
+    const o = ORTE[this.#ort[i]], n = Math.max(0, this.#schlange.get(o.nr)?.indexOf(i) ?? 0), l = o.reihe?.length ? o.reihe : [{ x: o.x - 60, y: o.y }], q = l[Math.min(n, l.length - 1)], k = this.#wer.keim[i], zu = Math.max(0, n - l.length + 1);
     return { x: q.x + (anteil(k, 51) - 0.5) * 16 - (zu % 9) * 22, y: q.y + (anteil(k, 52) - 0.3) * 14 + Math.floor(zu / 9) * 20 };
   }
 
@@ -786,7 +869,7 @@ export class Bewohner {
     }
     if (k.key !== key) { k.key = key; k.ziel = null; k.ruhe = 0; }
     if (k.ruhe > zeit) { f.animation = 'stehen'; return; }
-    if (art === SCHLANGE) { const p = this.#platzInSchlange(i); if (!k.ziel || abstand(k.ziel, p) > 12) k.ziel = p; if (this.laufen(f, dt, k.ziel, 60, 7)) { schaue(f, ORTE[KLUB].x - f.x, 0); k.ruhe = zeit + 0.6 + this.zufall(); this.#plaudern(f, 0.02); } return; }
+    if (art === SCHLANGE) { const p = this.#platzInSchlange(i); if (!k.ziel || abstand(k.ziel, p) > 12) k.ziel = p; if (this.laufen(f, dt, k.ziel, 60, 7)) { schaue(f, o.x - f.x, 0); k.ruhe = zeit + 0.6 + this.zufall(); this.#plaudern(f, 0.02); } return; }
     if (art === DRAUSSEN && abstand(f, o) < 1500) {
       if (!k.ziel) {
         // Meistens bleibt man in der Nähe stehen, statt hin und her zu laufen
@@ -817,6 +900,9 @@ export class Bewohner {
   #plaudern(f, chance) { if (this.zufall() < chance) sprich(this.imperium, f, 'passant'); }
   #umsehen(f) { for (const g of this.#da.values()) if (g !== f && g.animation === 'stehen' && abstand(f, g) < 75) { schaue(f, g.x - f.x, g.y - f.y); return; } schaue(f, this.zufall() - 0.5, this.zufall() - 0.3); }
 
+  /** Ein festes Aussehen zu einem Text, etwa für Wirte. */
+  aussehenFuer(text, weiblich, stil) { saeen(keimAus(text), 5); return aussehenAus(wurf, weiblich, stil); }
+
   /** Zusätzliche Figur aus dem Baukasten, etwa für Mannschaften. */
   gesicht(id, keim, ort, mehr) {
     const s = this.imperium, z = mische(keimAus(String(keim)), 3), p = freierPunkt('stadt', ort.x, ort.y);
@@ -841,7 +927,7 @@ export class Bewohner {
     if (!laut || !Number.isFinite(x) || !Number.isFinite(y)) return leer;
     const s = this.imperium, { zeit } = this, u = this.uhr, hier = { x, y }, vid = VIERTEL[viertelNr(x, y)]?.id;
     // Stille trägt weiter, Verkehr und Musik schlucken viel
-    const klub = this.gaeste('klub') > 20 && abstand(ORTE[KLUB], hier) < 420, laerm = klub ? 0.5 : u.nacht ? 1.4 : vid === 'zentrum' || vid === 'markt' ? 0.85 : 1;
+    const klub = KLUBS.find((o) => abstand(o, hier) < 420 && this.gaeste(o.id) > 12), laerm = klub ? 0.5 : u.nacht ? 1.4 : LEBHAFT.has(vid) ? 0.85 : 1;
     const frei = 500 * Math.sqrt(laut) * laerm, drinnen = frei * 0.5;
     let v = this.#vorfaelle.find((w) => abstand(w, hier) < 350);
     const neu = !v;
@@ -857,7 +943,7 @@ export class Bewohner {
       if (d2 > frei * frei) continue;
       const offen = imFreien(art), d = Math.sqrt(d2);
       // Drinnen dämpfen Wände, im Klub hört man gar nichts
-      if (!offen && (d > drinnen || (this.#ort[i] === KLUB && klub))) continue;
+      if (!offen && (d > drinnen || (klub && this.#ort[i] === klub.nr))) continue;
       if (v.gehoert.has(i)) continue;
       const keim = this.#wer.keim[i];
       if (art === SCHLAEFT && anteil(keim, Math.floor(zeit)) > 0.75 - 0.5 * (d / drinnen)) continue;
@@ -897,7 +983,7 @@ export class Bewohner {
   zustand(ziel) { return this.wirte.zustand(ziel) ?? this.mannschaften.zustand(ziel) ?? (this.nummer(ziel) >= 0 ? { satz: this.satz(ziel), bedarf: {} } : null); }
 
   stand() {
-    const s = { v: 1, groll: [...this.groll], wirte: this.wirte.stand(), mannschaften: this.mannschaften.stand() }, rest = 5990 - JSON.stringify(s).length;
+    const s = { v: 1, groll: [...this.groll], wirte: this.wirte.stand(3400), mannschaften: this.mannschaften.stand() }, rest = 5990 - JSON.stringify(s).length;
     s.leute = this.#leuteBis(rest - 9);
     return s;
   }

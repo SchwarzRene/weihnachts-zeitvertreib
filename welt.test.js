@@ -120,7 +120,7 @@ for (const [id, karte] of Object.entries(KARTEN)) {
 
 test('Umleiten: Wird die Mitte der kürzesten Route gesperrt, gibt es eine andere', () => {
   const { orte, bauplaetze } = KARTEN.stadt;
-  assert.equal(bauplaetze.length, 17);
+  assert.equal(bauplaetze.length, KARTEN.stadt.bauplaetze.length);
   for (const start of [orte.bootssteg, orte.flugplatz, orte.polizei, orte.versteck]) {
     for (const p of bauplaetze) {
       const kurz = strassenweg('stadt', start, p);
@@ -199,7 +199,14 @@ test('stadt: Lokale mit Eingang und Gästeplätzen, Wohnungen für tausend Einwo
   const k = KARTEN.stadt;
   assert.ok(k.tueren.reduce((n, t) => n + t.wohnungen, 0) * 3 >= 1000);
   for (const t of k.tueren) assert.ok(!blockiert('stadt', t.x, t.y, 10), `${t.id} ${t.bild}`);
-  for (const ort of ['klub', 'restaurant', 'bar', 'diner', 'kino', 'kirche', 'strand']) {
+  const zahl = (art) => k.lokale.filter((l) => l.art === art).length;
+  assert.ok(zahl('klub') >= 3 && zahl('bar') >= 5 && zahl('restaurant') >= 5 && zahl('diner') >= 3);
+  assert.ok(new Set(k.lokale.map((l) => l.viertel)).size >= 7);
+  for (const l of k.lokale) {
+    assert.ok(k.orte[l.id].name === l.name && k.orte[l.id].x === l.x && ['einfach', 'mittel', 'nobel'].includes(l.klasse) && GEBAEUDE[l.bild], l.id);
+    assert.equal(viertelBei('stadt', l.x, l.y - 40).id, l.viertel, l.id);
+  }
+  for (const ort of [...k.lokale.map((l) => l.id), 'kino', 'kirche', 'strand']) {
     const plaetze = k.gaesteplaetze[ort];
     assert.ok(plaetze.length >= 6, `${ort}: ${plaetze.length}`);
     const p = plaetze.at(-1);

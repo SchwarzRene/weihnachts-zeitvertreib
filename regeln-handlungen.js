@@ -340,9 +340,12 @@ function anheuern(s, f, g, als, test) {
   if (s.listen.eigene.length >= s.maxLeute) return nein(`Zu Hause ist nur Platz für ${s.maxLeute} Leute. Bau es aus.`, mehr);
   if (b.geld < preis) return nein(`Handgeld: ${dollar(preis)} bar.`, mehr);
   if (test) return ja('', mehr);
+  const weg = s.bewohner.vergeben(g.id);
+  if (weg !== null) return nein(weg ? `${g.name} arbeitet schon für ${weg}.` : `${g.name} wohnt nicht mehr hier.`, mehr);
   if (g.k.zivil) { s.fahndungPlus(12); g.k.zivil = false; g.k.kauftAb = Infinity; return nein('Eine Dienstmarke blitzt auf. Das war ein Fahnder!'); }
   b.geld = rund(b.geld - preis, 2);
   einstellen(s, g, als);
+  s.bewohner.eingestellt(g, preis);
   return ja(`${g.name} arbeitet jetzt für dich.`);
 }
 
@@ -414,7 +417,7 @@ function ueberfallen(s, f, wo, test) {
   }
   if (u.art !== 'raeuber') s.polizeiAlarm = s.zeit + 100;
   s.ueberfall = { ort: wo, wer, bis: s.zeit + 100, ruf: u.ruf, beute: { ...u.beute } };
-  s.ueberfallAb[wo] = s.zeit + 700;
+  s.ueberfallAb[wo] = s.zeit + s.tagDauer * 1.5;
   if (wo === 'waffen') s.waffenZu = s.zeit + 300;
   s.fahndungPlus(u.fahndung);
   hitzePlus(s, viertelVon({ karte: 'stadt', ...o }), 20);

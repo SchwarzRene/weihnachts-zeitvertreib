@@ -1,4 +1,5 @@
 // Räuber, Bandenwachen in den Vierteln und Angriffstrupps. Was die Banden vorhaben, entscheidet rivalen.js.
+import { rennen } from './regeln-rennen.js';
 import { WAFFEN, abstand, dollar, ganz, klemme, lebt, nah, rund, zahl } from './regeln-werte.js';
 import { entfernen, freierPunkt, gehen, imWagen, neueFigur, ort, punktIn, sprich, tempoVon, viertelDaten, viertelName, viertelVon, vorPlatz } from './regeln-figuren.js';
 import { platzDaten } from './regeln-bauten.js';
@@ -69,13 +70,13 @@ const abziehen = (s, f, dauer = 30) => { f.auftrag = { typ: 'abzug' }; f.k.bis =
 function abzugTick(s, f, dt) {
   const { k } = f;
   k.ziel ??= startpunkt(s, f, 700, 1300);
-  if (gehen(s, f, dt, k.ziel, tempoVon(f) + 5, 30) || s.zeit > k.bis) { if (!nah(f, s.ich, 700) || s.zeit > k.bis + 25) entfernen(s, f); else k.ziel = null; }
+  if (gehen(s, f, dt, k.ziel, rennen(f, tempoVon(f), dt), 30) || s.zeit > k.bis) { if (!nah(f, s.ich, 700) || s.zeit > k.bis + 25) entfernen(s, f); else k.ziel = null; }
 }
 
 /** Gemeinsam für Räuber und Trupps: Opfer stellen, drohen, abkassieren oder kämpfen. */
 function stellen(s, f, dt, z) {
   const { k } = f, ich = z === s.ich;
-  if (abstand(f, z) > 44) { k.droht = undefined; gehen(s, f, dt, z, tempoVon(f) + 4, 30); return; }
+  if (abstand(f, z) > 44) { k.droht = undefined; gehen(s, f, dt, z, abstand(f, z) < 260 ? rennen(f, tempoVon(f), dt) : tempoVon(f) + 4, 30); return; }
   f.animation = 'zielen';
   if (k.droht === undefined) {
     k.droht = s.zeit;

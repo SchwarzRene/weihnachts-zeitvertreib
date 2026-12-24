@@ -363,6 +363,22 @@ function pflanzenstreifen(b, stufe, saat) {
 }
 
 
+// Kleines Holzschild; ohne Farbe steht das Haus zum Verkauf
+function haustafel(farbe) {
+  const c = leinwand(21, 24), g = c.getContext('2d'), P = PALETTE, r = (f, x, y, b, h) => { g.fillStyle = f; g.fillRect(x, y, b, h); };
+  r(P.umriss[0], 3, 1, 3, 23); r(P.holz[3], 4, 2, 1, 21);
+  if (farbe) {
+    r(P.umriss[0], 6, 2, 14, 10); r(farbe, 7, 3, 12, 8); r('rgba(255,255,255,.35)', 7, 3, 12, 2);
+    for (const [x, y, b, h] of [[12, 5, 2, 1], [11, 6, 4, 1], [10, 7, 6, 1], [11, 8, 1, 2], [14, 8, 1, 2]]) r('#fff6e2', x, y, b, h);
+  } else {
+    r(P.umriss[0], 3, 2, 17, 13); r('#fff6e2', 4, 3, 15, 11); r(P.stoff[0], 4, 3, 15, 3);
+    // Haus und Dollarzeichen
+    for (const [x, y, b, h] of [[7, 7, 1, 1], [6, 8, 3, 1], [5, 9, 5, 1], [6, 10, 1, 3], [8, 10, 1, 3]]) r(P.umriss[1], x, y, b, h);
+    for (const [x, y, b, h] of [[14, 7, 1, 7], [13, 8, 4, 1], [13, 9, 1, 1], [13, 10, 4, 1], [16, 11, 1, 1], [13, 12, 4, 1]]) r('#3f8a3d', x, y, b, h);
+  }
+  return c;
+}
+
 // ---------- Boden einer Karte ----------
 
 const RAND = 16, N = KACHEL + 2 * RAND;
@@ -459,6 +475,7 @@ class Boden {
   }
 
   haltepunkte(viertel) {
+    if (this.karte.haltestellen) return this.karte.haltestellen.filter((h) => h.viertel === viertel.id).map((h) => ({ ...h.spur, w: h.w }));
     this.halte ??= new Map();
     if (this.halte.has(viertel.id)) return this.halte.get(viertel.id);
     const liste = [];
@@ -884,11 +901,11 @@ const ZEICHEN = {
   zug: ['#3e5788', (g) => { g.roundRect(-6, -8, 12, 12, 2); g.moveTo(-6, -2); g.lineTo(6, -2); g.moveTo(-4, 4); g.lineTo(-7, 8); g.moveTo(4, 4); g.lineTo(7, 8); }],
   labor: ['#4f9d8d', (g) => { g.moveTo(-2, -8); g.lineTo(-2, -2); g.lineTo(-7, 7); g.lineTo(7, 7); g.lineTo(2, -2); g.lineTo(2, -8); g.moveTo(-4, -8); g.lineTo(4, -8); }],
 };
-const ORTSZEICHEN = { restaurant: 'essen', diner: 'essen', bar: 'glas', kirche: 'kreuz', kino: 'film', strand: 'natur', bahnhof: 'zug', gueterbahnhof: 'zug', pirat: 'funk', rathaus: 'stern', kaserne: 'stern', bank: 'geld', laden: 'geld', autohaus: 'auto', maut: 'auto', bootssteg: 'boot', wald: 'natur', sumpf: 'natur', klippen: 'natur', radio: 'funk', dorf: 'versteck' };
+const ORTSZEICHEN = { eckladen: 'geld', wache: 'polizei', terminal: 'flugplatz', hotel: 'stern', werkstatt: 'auto', tankstelle: 'auto', huegel: 'funk', universitaet: 'stern', schule: 'stern', restaurant: 'essen', diner: 'essen', bar: 'glas', kirche: 'kreuz', kino: 'film', strand: 'natur', bahnhof: 'zug', gueterbahnhof: 'zug', pirat: 'funk', rathaus: 'stern', kaserne: 'stern', bank: 'geld', laden: 'geld', autohaus: 'auto', maut: 'auto', bootssteg: 'boot', wald: 'natur', sumpf: 'natur', klippen: 'natur', radio: 'funk', dorf: 'versteck' };
 
 const BAUBILDER = { wohnhaus: ['haus_a', 'haus_b'], laden: ['laden_a', 'laden_b'], lager: ['lagerhalle'] };
 const NEON = { klub: [PALETTE.licht[4], PALETTE.licht[5]], kasino: [PALETTE.licht[2], PALETTE.licht[3]], hotel: [PALETTE.licht[1], PALETTE.licht[5]] };
-const WOHNHAUS = /^(haus_|wohnblock|villa|versteck|huette|wohnhaus)/;
+const WOHNHAUS = /^(haus_|reihenhaus|hochhaus|wohnblock|villa|versteck|huette|wohnhaus)/;
 const werteListe = (m) => (!m ? [] : Array.isArray(m) ? m : m.values ? [...m.values()] : Object.values(m));
 
 export class Buehne {
@@ -899,6 +916,7 @@ export class Buehne {
     this.kamera = { x: 0, y: 0, karte: null };
     this.versatz = { x: 0, y: 0 };
     this.zoomFaktor = 1;
+    this.ausschnitt = [28, 18]; // höchstens so viele Felder an der langen und an der kurzen Seite
     this.blick = { x: 0, y: 0 };
     this.zeit = 0;
     this.sprites = new Map(); this.ersatz = new Map(); this.figurenbilder = new Map();
@@ -956,8 +974,11 @@ export class Buehne {
   // Kleines Bild der ganzen Karte (1/8 Größe), z. B. für die Übersichtskarte
   uebersicht(id) { return this.boden(id).uebersicht; }
 
+  // Spielarten der Lokale (klub_b …) zeigen das Grundbild, solange ihr eigenes fehlt
+  bildname(name) { return this.sprites.has(name) ? name : name.replace(/^(klub|bar|restaurant|diner)_\w$/, '$1'); }
+
   sprite(name) {
-    const s = this.sprites.get(name);
+    const s = this.sprites.get(name) ?? this.sprites.get(this.bildname(name));
     if (s) return s;
     if (!this.ersatz.has(name)) this.ersatz.set(name, this.gerastet(platzhalter(name), name));
     return this.ersatz.get(name);
@@ -980,9 +1001,14 @@ export class Buehne {
         baum: /^(baum|palme)/.test(o.bild), wiege: /^(baum|palme|busch|banane)/.test(o.bild) ? streuwert(o.x, o.y, 3) * TAU : 0, saat: streuwert(o.x, o.y, 5),
       };
     });
-    const tuer = {};
-    for (const [n, o] of Object.entries(karte.orte)) tuer[n] = dinge.find((d) => d.haus && Math.abs(d.x - o.x) < 60 && o.y - d.y > -20 && o.y - d.y < 60) ?? null;
-    const w = { dinge, tuer, groesste: Math.max(...dinge.map((d) => d.h)) * 2 };
+    const tuer = {}, jeTuer = new Map(dinge.filter((d) => d.tuer).map((d) => [d.tuer, d]));
+    for (const [n, o] of Object.entries(karte.orte)) {
+      const t = (karte.tueren ?? []).find((q) => Math.abs(q.x - o.x) < 60 && Math.abs(q.y - o.y) < 60);
+      tuer[n] = (t && jeTuer.get(t.id)) ?? null;
+    }
+    // Häuser, die man antippen kann: zu verkaufen, gekauft oder ein Zuhause
+    const wohnen = (karte.tueren ?? []).filter((t) => t.wohnungen).map((t) => ({ t, d: jeTuer.get(t.id) }));
+    const w = { dinge, flach: dinge.filter((d) => d.flach), tuer, wohnen, groesste: Math.max(...dinge.map((d) => d.h)) * 2 };
     this.welten.set(id, w);
     return w;
   }
@@ -1026,6 +1052,9 @@ export class Buehne {
     for (const [id, o] of Object.entries(karte.orte)) {
       const t = w.tuer[id];
       if (t && Math.abs(p.x - t.x) < t.haus[0] * 24 && p.y < t.y + 10 && p.y > t.y - t.haus[1] * FELD) return id;
+    }
+    for (const { t, d } of w.wohnen) {
+      if ((t.kaeuflich || t.zuhause || this.szene.haeuser?.has?.(t.id)) && ((Math.abs(p.x - d.x) < d.haus[0] * 24 && p.y < d.y + 14 && p.y > d.y - d.haus[1] * FELD) || Math.hypot(p.x - t.x, p.y - t.y) < luft)) return t.id;
     }
     return [...karte.bauplaetze, ...karte.felder].find((b) => Math.abs(p.x - b.x) < b.felder[0] * 24 && p.y < b.y + 12 && p.y > b.y - b.felder[1] * FELD)?.id ?? null;
   }
@@ -1088,7 +1117,9 @@ export class Buehne {
   fuehreKamera(szene, dt) {
     const karte = KARTEN[szene.karte], k = this.kamera, v = this.versatz, fahrt = szene.auto ?? null, cb = Math.round(this.B * this.dpr), ch = Math.round(this.H * this.dpr);
     const zufuss = Math.max(1, Math.round(Math.floor(Math.min(cb / 230, ch / 276)) * this.zoomFaktor));
-    this.mal = Math.max(1, fahrt ? Math.round(zufuss * 0.7) : zufuss, Math.ceil(cb / (karte.breite * 24)), Math.ceil(ch / (karte.hoehe * 24)));
+    // Überall sieht man etwa gleich viel, am Steuer ein Viertel mehr; größere Fenster vergrößern das Bild
+    const [lang, kurz] = this.ausschnitt.map((n) => n * 24 * (fahrt ? 1.25 : 1));
+    this.mal = Math.max(1, fahrt ? Math.round(zufuss * 0.7) : zufuss, Math.ceil(Math.max(cb, ch) / lang - 0.04), Math.ceil(Math.min(cb, ch) / kurz - 0.04), Math.ceil(cb / (karte.breite * 24)), Math.ceil(ch / (karte.hoehe * 24)));
     this.zoom = (this.mal * FEIN) / this.dpr;
     if (this.sparsam > 1) { const voll = this.mal; this.mal = Math.max(1, Math.round(voll * 0.6)); this.dpr *= this.mal / voll; }
     const breit = Math.round(this.B * this.dpr), hoch = Math.round(this.H * this.dpr);
@@ -1143,9 +1174,23 @@ export class Buehne {
         this.kacheln.set(schluessel, { ...s.value, stand, zuletzt: this.bildnr });
         offen.splice(offen.findIndex((o) => o.schluessel === schluessel), 1);
         this.arbeit = null;
-        if (this.kacheln.size > 150) for (const [n, k] of this.kacheln) if (k.zuletzt < this.bildnr - 600 && this.kacheln.size > 110) this.kacheln.delete(n);
+        this.raeumeKacheln();
       }
       if (performance.now() > frist) break;
+    }
+  }
+
+  // Höchstens 48 MB Bodenbilder (Handy 28), am Ufer zählt der Schaum mit; was am längsten nicht zu sehen war, geht zuerst
+  raeumeKacheln() {
+    const kosten = (k) => (k.schaum ? 3 : 1) * KACHEL * KACHEL * 4, grenze = (this.handy ? 28 : 48) * 1048576;
+    let summe = 0;
+    for (const k of this.kacheln.values()) summe += kosten(k);
+    if (summe <= grenze) return;
+    for (const [n, k] of [...this.kacheln].sort((a, b) => a[1].zuletzt - b[1].zuletzt)) {
+      if (summe <= grenze * 0.9 || k.zuletzt >= this.bildnr - 1) break;
+      summe -= kosten(k);
+      for (const c of [k.bild, ...(k.schaum ?? [])]) if (c) { c.width = 0; c.height = 0; }
+      this.kacheln.delete(n);
     }
   }
 
@@ -1294,9 +1339,11 @@ export class Buehne {
     while (a < b) { const m = (a + b) >> 1; if (dinge[m].y < this.oben - 40) a = m + 1; else b = m; }
     for (let i = a; i < dinge.length && dinge[i].y < this.unten + w.groesste; i++) {
       const d = dinge[i];
-      if (d.x0 < this.ox + this.kb && d.x0 + d.b > this.ox && d.y0 < this.oy + this.kh && d.y0 + d.h > this.oy) liste.push(d);
+      if (d.x0 < this.ox + this.kb && d.x0 + d.b > this.ox && d.y0 < this.oy + this.kh && d.y0 + d.h > this.oy && !d.flach) liste.push(d);
     }
+    for (const d of w.flach) if (d.x0 < this.ox + this.kb && d.x0 + d.b > this.ox && d.y0 < this.oy + this.kh && d.y0 + d.h > this.oy) this.malSprite(g, d.s, d.x, d.y);
     const beweglich = [];
+    this.haustafeln(szene, w, beweglich);
     for (const p of karte.bauplaetze) this.bauplatz(g, szene, p, beweglich);
     for (const p of karte.felder) this.acker(g, szene, p, beweglich);
     for (const l of this.leute) beweglich.push({ y: l.y, leute: l });
@@ -1335,6 +1382,17 @@ export class Buehne {
       if (g.globalAlpha !== 1) g.globalAlpha = 1;
     }
     while (k < beweglich.length) this.malBeweglich(g, beweglich[k++]);
+  }
+
+  // Schild im Vorgarten: „zu verkaufen“ oder die Farbe des Besitzers
+  haustafeln(szene, w, liste) {
+    for (const { t, d } of w.wohnen) {
+      if (!this.sichtbar(t.x, t.y, 90)) continue;
+      const da = szene.haeuser?.get?.(t.id);
+      if (!da && !t.kaeuflich) continue;
+      const ton = da ? gruppenfarbe(da.besitzer) ?? '#6f92b8' : null, bild = this.gemerkt(`tafel:${ton ?? 'frei'}`, () => haustafel(ton));
+      liste.push({ y: t.y + 5, bild, x0: kunst(t.x + (d.x > t.x + 20 ? 44 : -44)) - 10, y0: kunst(t.y + 5) - 23 });
+    }
   }
 
   malSprite(g, s, x, y) { g.drawImage(s.bild, s.x, s.y, s.w, s.h, kunst(x) - s.ax, kunst(y) - s.ay, s.w, s.h); }
@@ -1630,6 +1688,7 @@ export class Buehne {
 
   // Leuchtende Pixel liegen als zweites Bild `<name>_licht` bereit; `anteil` sagt, wie viele Fenster hell sind
   leuchten(name, x, y, anteil = 1, saat = 0) {
+    name = this.bildname(name);
     const s = this.sprites.get(`${name}_licht`);
     if (s && anteil > 0) this.lampen.push([this.fensterbild(name, s, anteil, saat), kunst(x) - s.ax, kunst(y) - s.ay]);
   }
@@ -1670,7 +1729,7 @@ export class Buehne {
     const haus = (name, x, y, breit, saat, id) => {
       const betrieb = !WOHNHAUS.test(name), an_ = szene.fenster?.get?.(id), anteil = klemme(an_ === undefined ? (betrieb ? 1 : this.nacht > 0.95 ? 0.35 : 0.7) : Number(an_), 0, 1);
       if (!anteil) return;
-      const n = NEON[name];
+      const n = NEON[name.replace(/^klub_\w$/, 'klub')];
       if (n) { schein(n[an], x - breit * 0.3, y + 10, 130, 0.8); schein(n[1 - an], x + breit * 0.3, y + 10, 130, 0.8); if (!this.sparsam) schein(L[1], x, y + 20, 80, 0.7); } else { schein(L[1], x, y + 10, 84, 0.9); if (!this.sparsam && anteil > 0.3 && streuwert(3, saat * 1e4) > 0.4) schein(L[1], x + (saat - 0.5) * breit * 0.6, y - 44, 60, 0.7, 0.9); }
       this.leuchten(name, x, y, anteil, saat);
     };
@@ -1754,7 +1813,7 @@ export class Buehne {
   marke(id) {
     this.marken ??= new Map();
     if (!this.marken.has(id)) {
-      const [farbe, malen] = ZEICHEN[ORTSZEICHEN[id] ?? id] ?? ZEICHEN.stern, c = leinwand(80, 96), g = c.getContext('2d');
+      const [farbe, malen] = ZEICHEN[ORTSZEICHEN[id.replace(/_\d+$/, '')] ?? id.replace(/_\d+$/, '')] ?? ZEICHEN.stern, c = leinwand(80, 96), g = c.getContext('2d');
       g.scale(2, 2); g.translate(20, 19);
       const form = () => { g.beginPath(); g.arc(0, 0, 15, Math.PI * 0.72, Math.PI * 0.28); g.lineTo(0, 24); g.closePath(); };
       g.save(); g.translate(0, 1.6); g.fillStyle = 'rgba(30,20,20,.35)'; form(); g.fill(); g.restore();
@@ -1777,6 +1836,14 @@ export class Buehne {
       const nah = ich ? Math.hypot(ich.x - o.x, ich.y - o.y) : 999, y = Y(m.y) + Math.sin(this.zeit * 2 + o.x) * 2.5, s = nah < 90 ? 1.18 : 0.92;
       g.globalAlpha = nah < 90 ? 1 : 0.9; g.drawImage(this.marke(id), X(m.x) - 20 * s, y - 24 * s, 40 * s, 48 * s); g.globalAlpha = 1;
       if (nah < 230) this.stelle(g, this.schild(o.name, { groesse: 13 }), X(m.x), y - 22 * s, 1);
+    }
+
+    for (const { t, d } of w.wohnen) {
+      const da = szene.haeuser?.get?.(t.id);
+      if (!da || !this.sichtbar(d.x, t.y - 96, 60)) continue;
+      const weit = ich ? Math.hypot(ich.x - t.x, ich.y - t.y) : 999;
+      if (da.zuhause && da.besitzer === 'ich') g.drawImage(this.marke('versteck'), X(t.x) - 18, Y(t.y - 112) - 22, 36, 44);
+      if (weit < 230 && da.name) this.stelle(g, this.schild(da.besitzer === 'ich' ? da.name : `${da.zuhause ? 'Zuhause' : 'Haus'} von ${da.name}`, { groesse: 12, farbe: gruppenfarbe(da.besitzer) ?? '#bfe4ff' }), X(t.x), Y(t.y - 112) - 22);
     }
 
     for (const d of KARTEN[szene.karte].bauplaetze) {
@@ -1811,6 +1878,7 @@ export class Buehne {
 
     for (const h of szene.hinweise ?? []) if (this.sichtbar(h.x, h.y)) this.stelle(g, this.schild(h.text, { art: 'tafel', farbe: '#ffd24a', groesse: 13 }), X(h.x), Y(h.y - 74) + Math.sin(this.zeit * 3) * 3);
 
+    this.blaulicht(g, szene, B, H);
     if (szene.ziel) this.zielpfeil(g, X(szene.ziel.x), Y(szene.ziel.y), B, H);
 
     let blitz = 0;
@@ -1831,6 +1899,21 @@ export class Buehne {
       const besitzer = szene.gebiete?.get?.(n.v.id)?.besitzer;
       this.stelle(g, this.schild(n.v.name, { groesse: this.handy ? 25 : 34, farbe: gruppenfarbe(besitzer) ?? '#fff3d6' }), B / 2, H * 0.24 - (1 - klemme(n.seit / 0.5, 0, 1)) * -10);
       g.globalAlpha = 1;
+    }
+  }
+
+  // Streife mit Sirene außerhalb des Bildes: nur ein schwacher Schein am Rand in ihrer ungefähren Richtung
+  blaulicht(g, szene, B, H) {
+    const mx = (this.links + this.rechts) / 2, my = (this.oben + this.unten) / 2;
+    for (const f of [...werteListe(szene.fahrzeuge), ...werteListe(szene.autos)]) {
+      if (!/^(streife|polizei|polizeiauto)$/.test(f.art ?? '') || this.sichtbar(f.x, f.y, 0)) continue;
+      const sirene = f.sirene ?? !!(f.jagt || f.einsatz), weit = Math.hypot(f.x - mx, f.y - my);
+      if (!sirene || weit > 1900) continue;
+      // Grob: die Richtung wird auf Achtel gerundet
+      const w = Math.round(Math.atan2(f.y - my, f.x - mx) / (Math.PI / 4)) * (Math.PI / 4), c = Math.cos(w), s = Math.sin(w), t = Math.min(B / 2 / Math.max(1e-6, Math.abs(c)), H / 2 / Math.max(1e-6, Math.abs(s)));
+      const x = B / 2 + c * t, y = H / 2 + s * t, r = Math.min(B, H) * 0.34, q = g.createRadialGradient(x, y, 0, x, y, r), an = Math.floor(this.zeit * 3) & 1;
+      q.addColorStop(0, an ? 'rgba(74,120,255,.42)' : 'rgba(255,70,80,.36)'); q.addColorStop(1, an ? 'rgba(74,120,255,0)' : 'rgba(255,70,80,0)');
+      g.globalAlpha = klemme(1.25 - weit / 1900, 0.25, 0.9); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); g.globalAlpha = 1;
     }
   }
 

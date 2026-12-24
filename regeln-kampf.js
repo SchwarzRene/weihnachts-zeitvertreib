@@ -1,4 +1,5 @@
 // Straßenkämpfe: wer gegen wen, Treffer, Umfallen, Beute.
+import { rennen } from './regeln-rennen.js';
 import { freieSicht } from './welt.js';
 import { EIGENE, SCHUTZ, WAFFEN, abstand, dollar, klemme, lebt, nah, rund, zahl } from './regeln-werte.js';
 import { entfernen, freierPunkt, gehen, hat, hinkommen, imWagen, istEigen, ort, punktIn, schaue, sieht, sprich, tempoVon, viertelVon } from './regeln-figuren.js';
@@ -76,7 +77,7 @@ export function angriff(s, f, ziel) {
   if (fern) {
     const streuung = () => (treffer ? 0 : (s.zufall() - 0.5) * 70);
     s.effekt({ typ: 'schuss', x: f.x, y: f.y, zuX: ziel.x + streuung(), zuY: ziel.y + streuung(), karte: f.karte });
-    if (f.karte === 'stadt') laerm(s, f.x, f.y, w.laerm);
+    if (f.karte === 'stadt') laerm(s, f.x, f.y, w.laerm, f.besitzer === 'ich');
     if (vonMir) schussFolgen(s, f);
     schussZeugen(s, f, treffer ? null : ziel, vonMir);
   }
@@ -261,7 +262,7 @@ export function kaempferTick(s, f, dt) {
     if (!(k.flieht > s.zeit) && hat(f, 'feige')) s.melden(`${f.name} bekommt kalte Füße und haut aus dem Kampf ab.`, 'schlecht');
     k.flieht = s.zeit + 12;
   }
-  if (k.flieht > s.zeit) { gehen(s, f, dt, ort(f.karte, 'versteck'), tempoVon(f) + 10, 60); return; }
+  if (k.flieht > s.zeit) { gehen(s, f, dt, ort(f.karte, 'versteck'), rennen(f, tempoVon(f), dt), 60); return; }
   if (g && abstand(g, anker) < 380) return kaempfen(s, f, dt, g);
   // Begleiter verteilen sich im Kreis, statt aufeinander zu stehen.
   const w = (Number(f.id.slice(1)) * 2.4) % 6.283, r = anker === a ? 14 : 52, d = abstand(f, anker);
@@ -309,7 +310,7 @@ function angriffMelden(s, viertel) {
 /** Dealer, Läufer, Arbeiter: wehren sich nur mit Waffe. true = gerade beschäftigt. */
 export function notwehr(s, f, dt) {
   const { k } = f;
-  if (k.flieht > s.zeit) { gehen(s, f, dt, ort(f.karte, 'versteck'), tempoVon(f), 50); return true; }
+  if (k.flieht > s.zeit) { gehen(s, f, dt, ort(f.karte, 'versteck'), rennen(f, tempoVon(f), dt), 50); return true; }
   if (f.waffe === 'keine') return false;
   if (s.zeit >= k.denken) { k.denken = s.zeit + 0.5; k.gegner = naechsterFeind(s, f, 190)?.id ?? null; }
   const g = k.gegner ? s.figur(k.gegner) : null;
@@ -340,7 +341,7 @@ export function schiessen(s, x, y) {
   }
   if (w.reichweite > 60) {
     s.effekt({ typ: 'schuss', x: ich.x, y: ich.y, zuX: punkt.x, zuY: punkt.y, karte: ich.karte });
-    if (ich.karte === 'stadt') laerm(s, ich.x, ich.y, w.laerm);
+    if (ich.karte === 'stadt') laerm(s, ich.x, ich.y, w.laerm, true);
     schussFolgen(s, ich);
     schussZeugen(s, ich, null, true);
   }

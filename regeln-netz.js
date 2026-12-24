@@ -18,7 +18,8 @@ export const spielername = (n) => { const t = text(n, 16) || 'Unbekannt'; return
 export function sicht(s) {
   const zeile = (f) => {
     const z = [f.id, ARTEN.indexOf(f.art), f.aussehen.startsWith('b:') ? f.aussehen : ALLE_AUSSEHEN.indexOf(f.aussehen), KARTENLISTE.indexOf(f.karte), Math.round(f.x), Math.round(f.y), RICHTUNGEN.indexOf(f.richtung), ANIMATIONEN.indexOf(f.animation), Math.ceil((f.leben / f.maxLeben) * 100), WAFFENLISTE.indexOf(f.waffe), f === s.ich ? '' : f.name.slice(0, 18)];
-    if (f.koffer) z.push(1);
+    const mehr = (f.koffer ? 1 : 0) + (f.rennt ? 2 : 0);
+    if (mehr) z.push(mehr);
     return z;
   };
   const andere = s.listen.eigene.filter((f) => !imWagen(f));
@@ -43,7 +44,7 @@ export function sichtRein(s, id, name, daten) {
     const x = klemme(z[4], 0, KARTEN[karte].breite * 48), y = klemme(z[5], 0, KARTEN[karte].hoehe * 48), fid = `${id}:${z[0]}`;
     const f = bekannt.get(fid) ?? { id: fid, x, y, netz: id, besitzer: id, auftrag: { typ: '' }, werte: {}, merkmale: [], maxLeben: 100, erfahrung: 0, ware: 0, geld: 0, lohn: 0, stimmung: 50, feind: false, spruch: '' };
     if (f.karte !== karte || Math.hypot(f.x - x, f.y - y) > 300) { f.x = x; f.y = y; }
-    Object.assign(f, { art, karte, zielX: x, zielY: y, aussehen: aussehenPruefen(typeof z[2] === 'number' ? ALLE_AUSSEHEN[z[2]] : z[2]), richtung: RICHTUNGEN[z[6]] ?? 'unten', animation: ANIMATIONEN[z[7]] ?? 'stehen', leben: zahl(z[8], 0, 100, 100), waffe: WAFFENLISTE[z[9]] ?? 'keine', name: art === 'spieler' ? name : text(z[10], 18) || 'Jemand', koffer: z[11] === 1, imFahrzeug: undefined });
+    Object.assign(f, { art, karte, zielX: x, zielY: y, aussehen: aussehenPruefen(typeof z[2] === 'number' ? ALLE_AUSSEHEN[z[2]] : z[2]), richtung: RICHTUNGEN[z[6]] ?? 'unten', animation: ANIMATIONEN[z[7]] ?? 'stehen', leben: zahl(z[8], 0, 100, 100), waffe: WAFFENLISTE[z[9]] ?? 'keine', name: art === 'spieler' ? name : text(z[10], 18) || 'Jemand', koffer: z[11] === 1 || z[11] === 3, rennt: z[11] === 2 || z[11] === 3, imFahrzeug: undefined });
     if (art === 'spieler') { f.spruch = text(daten.s, 80); f.imAuto = daten.a === 1; }
     figuren.push(f);
   }
@@ -154,7 +155,7 @@ export function gebietRaus(s) {
   }
   for (const [id, wert] of s.geteilt) raus.push({ id, wert });
   s.geteilt.clear();
-  raus.push(...s.markt.gebietRaus(), ...(s.spitzel.gebietRaus?.() ?? []));
+  raus.push(...s.markt.gebietRaus(), ...(s.spitzel.gebietRaus?.() ?? []), ...s.bewohner.gebietRaus());
   return raus;
 }
 
@@ -162,7 +163,7 @@ const besitzerRein = (s, b) => (b === null || b === undefined ? null : typeof b 
 
 export function gebietRein(s, id, wert) {
   if (typeof id !== 'string' || id.length > 100) return;
-  if (s.markt.gebietRein(id, wert) || s.finanzen.gebietRein?.(id, wert) || s.rivalen.gebietRein?.(id, wert) || s.spitzel.gebietRein?.(id, wert)) return;
+  if (s.markt.gebietRein(id, wert) || s.finanzen.gebietRein?.(id, wert) || s.rivalen.gebietRein?.(id, wert) || s.spitzel.gebietRein?.(id, wert) || s.bewohner.gebietRein(id, wert)) return;
   const frisch = s.zeit < s.geladenBis;
   if (id.startsWith('hitze:')) {
     const v = id.slice(6);

@@ -138,6 +138,7 @@ export class Markt {
     }
     this.qualitaet = ganz(s.qualitaet, 1, 3, 2);
     this.preise = new Map(VIERTEL.map((v) => [v, zahl(s.preise?.[v], ...PREIS, vorgabe(v))]));
+    this.selbst = new Set(Array.isArray(s.selbst) ? s.selbst.filter((v) => this.preise.has(v)) : Object.keys(istObjekt(s.preise) ? s.preise : {}));   // hier hat der Spieler den Preis bestimmt
     this.abweichung = new Map();
     for (const [id, p] of (Array.isArray(s.abweichung) ? s.abweichung : []).filter(Array.isArray).slice(0, 40)) if (kurzeId(id) && Number.isFinite(p)) this.abweichung.set(id, zahl(p, ...PREIS));
     this.kunden = new Map(VIERTEL.map((v) => [v, { ich: 0 }]));
@@ -338,11 +339,19 @@ export class Markt {
     return { liste, ueblich, anker, h };
   }
 
+  /** Solange der Spieler nichts sagt, richten sich die Dealer grob nach dem, was hier bezahlt wird. Wer nachfragt, trifft es besser. */
+  #ortsueblich(v, m) {
+    if (this.selbst.has(v) || this.leiter.has(v) || this.zeit < (m.richten ?? 0)) return;
+    m.richten = this.zeit + this.tag / 2;
+    const p = Math.round(0.3 * vorgabe(v) + 0.7 * this.#anker(v));
+    if (Math.abs(p / this.preise.get(v) - 1) > 0.04) this.preise.set(v, klemme(p, ...PREIS));
+  }
   /** Alle 5 Sekunden je Viertel: Wahrnehmung, Wechsel, Bestellungen. */
   #marktSchritt(v, m, dt) {
     const alle = EINWOHNER[v], da = this.#da.get(v), dealer = this.#dealer(v);
     if (da) for (const [id, d] of da) if (d.bis <= this.zeit) da.delete(id);
     // Preise steigen sofort im Gerede, Nachlässe sprechen sich langsam herum. Güte und Verlässlichkeit genauso.
+    if (dealer) this.#ortsueblich(v, m);
     let soll = this.preise.get(v);
     if (da?.size) { soll = 0; for (const d of da.values()) soll += d.preis; soll /= da.size; }
     // Wo niemand Kunde ist, erinnert sich auch keiner
@@ -1045,7 +1054,7 @@ export class Markt {
   stand() {
     const zeit = this.zeit, r = (o, n = 2) => Object.fromEntries(Object.entries(o).filter(([, x]) => x).map(([k, x]) => [k, rund(x, n)]));
     return {
-      qualitaet: this.qualitaet, nummer: this.nummer, umsatz: rund(this.#umsatz, 1), preise: Object.fromEntries(this.preise), abweichung: [...this.abweichung].filter(([id]) => this.#figur(id)).slice(0, 40), leiter: Object.fromEntries(this.leiter),
+      qualitaet: this.qualitaet, nummer: this.nummer, umsatz: rund(this.#umsatz, 1), preise: Object.fromEntries(this.preise), selbst: [...this.selbst], abweichung: [...this.abweichung].filter(([id]) => this.#figur(id)).slice(0, 40), leiter: Object.fromEntries(this.leiter),
       vorrat: Object.fromEntries([...this.#vorrat].map(([id, v]) => [id, [rund(v.m, 1), v.t]])), beziehung: r(this.beziehung), abhaengig: r(this.abhaengig, 1), bezahlt: Object.fromEntries(this.#bezahlt),
       viertel: Object.fromEntries([...this.#m].map(([v, m]) => {
         const n = {};
@@ -1085,6 +1094,7 @@ const BEFEHLE = {
       return ja(`${f.name} verlangt ab jetzt ${dollar(preis)}.`);
     }
     m.preise.set(d.viertel, preis);
+    m.selbst.add(d.viertel);
     m.leiter.delete(d.viertel);
     return ja(`${viertelname(d.viertel)}: ab jetzt ${dollar(preis)} das Paket.`);
   },

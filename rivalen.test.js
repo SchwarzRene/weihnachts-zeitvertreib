@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { KARTEN } from './welt.js';
 import { AUSSCHUETTUNG, Finanzen, wuerfel } from './bank.js';
 import { firmenname, pleiteSeit } from './boerse.js';
+import { TAG } from './regeln-werte.js';
 import { BANDEN, IDS, Rivalen, ZUG, haltung, machtanteile, neuerStand, schritt } from './rivalen.js';
 
 const BEGINN = 1.7e12;
@@ -34,6 +35,7 @@ function welt({ name = 'Anna', saat = 's', geld = 1000, leute = 2, stand = null,
   w.rivalen = new Rivalen(w, stand);
   return w;
 }
+const VIERTEL = KARTEN.stadt.viertel.filter(v => v.id !== 'umland'), GROESSE = VIERTEL.length / 8;
 const meine = w => [...w.gebiete].filter(([, g]) => g.besitzer === 'ich').map(([id]) => id);
 function starkMachen(w, geld = 200000) {
   w.truppStaerke(30); w.konto.geld = geld;
@@ -50,7 +52,7 @@ test('Gleiche Saat, gleiche Lage: gleiches Ergebnis; Eingaben bleiben unverände
 });
 
 function stunde(saat, art) {
-  const k = { stark: { geld: 4500, plus: 1.055, leute: 35, alle: 3, ziel: 6 }, mittel: { geld: 900, plus: 1.05, leute: 16, alle: 7, ziel: 3 }, schwach: { geld: 120, plus: 1.02, leute: 3, alle: 99, ziel: 0 } }[art];
+  const k = { stark: { geld: 4500, plus: 1.055, leute: 35, alle: 3, ziel: Math.round(5 * GROESSE ** 0.6) }, mittel: { geld: 900, plus: 1.05, leute: 16, alle: 7, ziel: Math.round(3 * GROESSE ** 0.5) }, schwach: { geld: 120, plus: 1.02, leute: 3, alle: 99, ziel: 0 } }[art];
   const w = welt({ saat, geld: 200 });
   let buendnis = 0, verloren = 0, hoechste = 0;
   for (let m = 0; m < 60; m++) {
@@ -83,7 +85,8 @@ test('60 Minuten: Schwache haben Ruhe, Starke bekommen ein Bündnis, mit Grenzen
     const zeiten = [...wellen.keys()].sort((x, y) => x - y);
     for (let i = 1; i < zeiten.length; i++) assert.ok(zeiten[i] - zeiten[i - 1] >= 60, 'Angriffe zu dicht');
     for (const { w } of [schwach, mittel, stark]) {
-      assert.ok([...w.gebiete.values()].filter(g => !g.besitzer).length + meine(w).length >= 1);
+      assert.ok([...w.gebiete.values()].filter(g => !g.besitzer).length + meine(w).length >= Math.round(VIERTEL.length / 5), 'kein Platz für Neulinge');
+      for (const id of IDS) assert.ok([...w.gebiete.values()].filter(g => g.besitzer === id).length <= VIERTEL.length * 0.45, id);
       for (const id of IDS) { const g = w.rivalen.st.g[id]; assert.ok(g.geld >= 0 && g.geld < 1e6 && g.leute >= 0 && g.leute <= 40, JSON.stringify(g)); }
       assert.ok(JSON.stringify(w.rivalen.stand()).length < 4000);
     }
@@ -292,6 +295,7 @@ test('Mit dem echten Imperium: Angriffe kommen an, Speichern und Laden ändert n
   let t = BEGINN, n = 0;
   const i = new Imperium({ name: 'Anna', saat: 'q', zufall: () => wuerfel(`z${n++}`), jetzt: () => t }), trupps = [], truppe = i.truppe.bind(i);
   i.truppe = (...a) => { const zahl = truppe(...a); trupps.push(zahl); return zahl; };
+  i.dabei = true;                  // vorher lassen Banden Neulinge in Ruhe
   i.konto.lagerGeld = 150000;
   for (const id of ['hafen', 'altstadt', 'siedlung', 'strand']) Object.assign(i.gebiete.get(id), { besitzer: 'ich', einfluss: 80 });
   for (let k = 0; k < 6; k++) neueFigur(i, 'kaempfer', 'stadt', i.punktIn('hafen'), { besitzer: 'ich', waffe: 'pistole', auftrag: { typ: 'warten' }, stimmung: 90 });
@@ -336,4 +340,43 @@ test('Sechs Stunden: Banden werden reich, aber nicht unermesslich, und halten h�
     assert.ok(geld < 1e6 && Object.keys(an).length <= 4 && Object.values(an).every((n) => n <= 25));
   }
   assert.ok(Object.keys(w.rivalen.st.g.krone.an).length > 0);
+});
+
+test('Viertel: Nachbarn auch über den Fluss, alle erreichbar, das Umland zählt nicht', () => {
+  const { viertel } = welt().rivalen, von = new Map(viertel.map((v) => [v.id, v])), da = new Set(['hafen']);
+  for (const id of da) for (const n of von.get(id).nachbarn) { assert.ok(von.get(n).nachbarn.includes(id) && n !== 'umland'); da.add(n); }
+  assert.equal(da.size, VIERTEL.length);
+  assert.ok(von.get('industrie').nachbarn.some((n) => ['ostkai', 'ostufer'].includes(n)));
+  assert.ok(!von.get('hafen').nachbarn.includes('nordend'));
+});
+
+test('Vier Spieler: Banden stören rund um das Zuhause, Kleine haben Ruhe, alle sehen denselben Stand', () => {
+  const heime = { Anna: 'hafen', Ben: 'altstadt', Cleo: 'nordend', Dan: 'ostend' }, leute = { Anna: 10, Ben: 6, Cleo: 14, Dan: 2 }, viel = { Anna: 4, Ben: 3, Cleo: 5, Dan: 1 };
+  const mitte = (id) => { const v = VIERTEL.find((x) => x.id === id); return { x: v.x + v.b / 2, y: v.y + v.h / 2 }; }, weit = (a, b) => Math.hypot(mitte(a).x - mitte(b).x, mitte(a).y - mitte(b).y);
+  let trupps = 0, nah = 0;
+  for (const saat of ['a', 'b', 'c']) {
+    const welten = Object.keys(heime).map((name) => Object.assign(welt({ name, saat, geld: 30000, leute: leute[name] }), { heimviertel: heime[name] })), vergeben = new Set();
+    for (const w of welten) for (const v of VIERTEL.filter((x) => !vergeben.has(x.id)).sort((a, b) => weit(a.id, w.heimviertel) - weit(b.id, w.heimviertel)).slice(0, viel[w.name])) { vergeben.add(v.id); w.setze(v.id, 'ich'); }
+    // Anna und Cleo halten dazu ein schwaches Viertel am anderen Ende der Stadt
+    const fern = {};
+    for (const w of [welten[0], welten[2]]) { const v = VIERTEL.filter((x) => !vergeben.has(x.id)).sort((a, b) => weit(b.id, w.heimviertel) - weit(a.id, w.heimviertel))[0].id; vergeben.add(v); w.setze(v, 'ich'); fern[w.name] = v; }
+    for (let s = 0; s < 3600; s++) {
+      for (const w of welten) w.laufen(1);
+      for (const w of welten) for (const p of w.post.splice(0)) for (const u of welten) if (u !== w) u.rein(p);
+    }
+    for (const w of welten) {
+      assert.ok(isDeepStrictEqual(w.rivalen.st, welten[0].rivalen.st));
+      assert.ok(w.truppen.length <= 3600 / TAG + 1, `${w.name}: ${w.truppen.length} Angriffe in einer Stunde`);
+      for (const t of w.truppen) if (t.ziel.viertel) { trupps++; if (weit(t.ziel.viertel, w.heimviertel) < 4500) nah++; assert.notEqual(t.ziel.viertel, fern[w.name]); }
+    }
+    assert.equal(welten[3].truppen.length, 0);
+  }
+  assert.ok(trupps >= 5 && nah === trupps, `${nah} von ${trupps}`);
+});
+
+test('Freies Viertel mit einem Zuhause darin bleibt frei', () => {
+  const w = welt({ saat: 'f' });
+  w.heimviertel = 'park';
+  w.laufen(2 * 3600);
+  assert.equal(w.gebiete.get('park').besitzer, null);
 });

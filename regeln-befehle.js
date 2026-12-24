@@ -1,4 +1,5 @@
 // Alle Befehle und was man wo gerade tun kann. Jeder Befehl prüft zuerst; mit `test` bleibt es beim Prüfen.
+import { zustaendig } from './regeln-zustaendig.js';
 import { KARTEN } from './welt.js';
 import { LIEFERANTEN } from './markt.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert } from './regeln-werte.js';
@@ -7,7 +8,7 @@ import { aufstehen, schiessen } from './regeln-kampf.js';
 import { hitzePlus, stufe } from './regeln-polizei.js';
 import { filialPreis, lohnFuer, stadtName } from './regeln-handel.js';
 import { HANDLUNGEN, MITTEL, auftragSetzen, ausfuehren, rundeAlsListe, schrittPruefen, waffeAnlegen } from './regeln-handlungen.js';
-import { aktieKaufen, aktieVerkaufen, arbeiten, bieten, schichtLohn, trinkgeld, wetten } from './regeln-geld.js';
+import { aktieKaufen, aktieVerkaufen, arbeiten, bieten, kryptoKaufen, kryptoVerkaufen, schichtLohn, trinkgeld, wetten } from './regeln-geld.js';
 import { ausbauen, bauen, moeglichBau, platzDaten, reparieren, verkaufen, waschen, waschgrenze } from './regeln-bauten.js';
 
 const ja = (t = '', mehr) => ({ ok: true, text: t, ...mehr });
@@ -141,6 +142,7 @@ export const auftragPruefen = (s, f, a) => { const g = istObjekt(a) ? wert(AUFTR
 const klanName = (x) => text(x, 16);
 
 export const BEFEHLE = {
+  zustaendig,
   // Grundhandlungen
   ausfuehren(s, d, test) {
     const st = schrittPruefen(d.schritt ?? d);
@@ -221,7 +223,7 @@ export const BEFEHLE = {
     const f = eigen(s, d.figur);
     if (!f?.forderung) return nein('Es liegt keine Forderung vor.');
     if (test) return ja();
-    if (d.annehmen !== false) { f.lohn = f.forderung; f.stimmung = Math.min(100, f.stimmung + 15); sprich(s, f, 'bezahlt'); } else { f.stimmung = Math.max(0, f.stimmung - 18); f.k.lohnAb = s.zeit + 240; s.kreise.ereignis('absage', { figur: f.id }); }
+    if (d.annehmen !== false) { f.lohn = f.forderung; f.stimmung = Math.min(100, f.stimmung + 15); sprich(s, f, 'bezahlt'); } else { f.stimmung = Math.max(0, f.stimmung - 18); f.k.lohnAb = s.zeit + s.tagDauer; s.kreise.ereignis('absage', { figur: f.id }); }
     f.forderung = 0;
     return ja(d.annehmen !== false ? `${f.name} ist zufrieden.` : `${f.name} schluckt es. Vorerst.`);
   },
@@ -333,7 +335,7 @@ export const BEFEHLE = {
   arbeiten: (s, d, test) => arbeiten(s, test),
   trinkgeld: (s, d) => trinkgeld(s, d.punkte),
   schichtAbbrechen(s, d, test) { if (!s.schicht) return nein('Gerade arbeitest du nicht.'); if (!test) s.schicht = null; return ja('Schicht abgebrochen, kein Lohn.'); },
-  aktieKaufen, aktieVerkaufen, wetten, bieten,
+  aktieKaufen, aktieVerkaufen, kryptoKaufen, kryptoVerkaufen, wetten, bieten,
 
   // Unterwegs
   schiessen(s, d) {
@@ -392,7 +394,7 @@ export function befehl(s, typ, daten) {
   // `verkaufen` und `klan` gehören hierher; alles, was hier unbekannt ist, bieten wir den Nachbarn an.
   if (Object.hasOwn(BEFEHLE, typ)) return BEFEHLE[typ](s, d, false);
   if (s.schicht) return nein('Erst die Schicht beenden.');
-  for (const nachbar of [s.fahren, s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.kreise]) {
+  for (const nachbar of [s.fahren, s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.kreise, s.bewohner]) {
     const r = nachbar.befehl?.(typ, d);
     if (istObjekt(r)) return { ...r, ok: Boolean(r.ok), text: String(r.text ?? '') };
   }
@@ -452,9 +454,9 @@ export function moeglich(s, id) {
       for (const [als, name] of Object.entries(BERUF)) dazu('anheuern', { figur: id, als }, `Als ${name} anheuern`);
     }
   } else if (f?.art === 'rivale' && f.auftrag.typ !== 'angriff') dazu('drohen', { figur: id, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
-  else if (platzDaten(id)) moeglichBau(s, id, dazu);
+  else if (platzDaten(id)) { moeglichBau(s, id, dazu); if (s.zustaendig.has(id)) dazu('zustaendig', { ziel: id, figur: null }, 'Selbst darum kümmern'); }
   else if (ort(s.ich.karte, id)) moeglichOrt(s, id, dazu);
-  for (const n of [s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.fahren, s.kreise]) for (const e of n.moeglich?.(id) ?? []) liste.push(e);
+  for (const n of [s.logistik, s.markt, s.finanzen, s.rivalen, s.spitzel, s.fahren, s.kreise, s.bewohner]) for (const e of n.moeglich?.(id) ?? []) liste.push(e);
   // Ob gerade jemand hingehen könnte, hängt nicht davon ab, wo der Spieler steht.
   const frei = s.listen.eigene.some((g) => lebt(g));
   for (const e of liste) {
@@ -486,6 +488,7 @@ function moeglichEigen(s, f, dazu) {
     dazu('auftrag', { figur, auftrag: { typ: 'produzieren' } }, 'Auf dem Feld arbeiten');
     for (const [platz, b] of s.bauten) if (b.besitzer === 'ich' && ['lager', 'hotel'].includes(b.art)) dazu('auftrag', { figur, auftrag: { typ: 'produzieren', platz } }, `Arbeiten: ${s.bauname(platz)}`);
   }
+  for (const [platz, b] of s.bauten) if (b.besitzer === 'ich' && !s.zustaendig.has(platz) && !f.vorarbeiter && f.karte === 'stadt' && nah(platzDaten(platz), s.ich, 400)) dazu('zustaendig', { ziel: platz, figur }, `Kümmert sich: ${s.bauname(platz)}`);
   dazu('entlassen', { figur }, 'Entlassen');
 }
 

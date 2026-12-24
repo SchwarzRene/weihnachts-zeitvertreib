@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { Spitzel } from './spitzel.js';
 import { AKTIEN, marktwert, pleiteSeit, schicksal, spanne } from './boerse.js';
 import { KARTEN } from './welt.js';
+import { TAG } from './regeln-werte.js';
 
-const VIERTEL = ['hafen', 'altstadt', 'markt', 'villen', 'industrie', 'strand', 'siedlung', 'zentrum'];
+const VIERTEL = KARTEN.stadt.viertel.map((v) => v.id).filter((v) => v !== 'umland');
 const THEMEN = ['razzia', 'militaer', 'revier', 'radar', 'streifen', 'hitze', 'angriff', 'lager', 'verraeter', 'geschaeft', 'wer_zahlt', 'firma'];
 const mitte = (id) => { const v = KARTEN.stadt.viertel.find((x) => x.id === id); return { x: v.x + v.b / 2, y: v.y + v.h / 2 }; };
 function wuerfeln(saat) {
@@ -32,7 +33,7 @@ class Welt {
   hitzePlus() {}
   neu(art, viertel = 'markt', mehr = {}) { const f = { id: `n${++this.nummer}`, art, name: `Person${this.nummer}`, karte: 'stadt', ...mitte(viertel), leben: 100, besitzer: null, merkmale: [], ...mehr }; this.figuren.set(f.id, f); return f; }
   hin(f) { this.ich.x = f.x; this.ich.y = f.y; }
-  warten(sekunden, dt = 0.5) { for (let t = 0; t < sekunden; t += dt) { const tag = Math.floor(this.zeit / 240); this.zeit += dt; this.spitzel.tick(dt); if (Math.floor(this.zeit / 240) > tag) this.spitzel.neuerTag(); } }
+  warten(sekunden, dt = 0.5) { for (let t = 0; t < sekunden; t += dt) { const tag = Math.floor(this.zeit / TAG); this.zeit += dt; this.spitzel.tick(dt); if (Math.floor(this.zeit / TAG) > tag) this.spitzel.neuerTag(); } }
   fragen(f, thema, betrag = 5000, mehr = {}) { if (f.x) this.hin(f); return this.spitzel.befehl('fragen', { figur: f.id, thema, betrag, ...mehr }); }
 }
 const wahrheiten = (s) => s.stand().wissen.map((w) => w.e === true);
@@ -120,7 +121,7 @@ test('Bestätigung: Razzia trifft ein oder bleibt aus und verändert die Quelle'
 test('Verräter: Regeln melden den Verrat, Aussagen klären sich', () => {
   const w = new Welt(4), v = w.neu('dealer', 'markt', { besitzer: 'ich', merkmale: ['verraeter'], name: 'Toni' }), brav = w.neu('dealer', 'markt', { besitzer: 'ich' });
   let genannt = 0;
-  for (let i = 0; i < 25; i++) { if (w.fragen({ id: 'person:kommissar' }, 'verraeter', 9000).ok && w.spitzel.wissen.at(-1)?.figur === v.id) genannt++; w.spitzel.neuerTag(); w.zeit += 240; }
+  for (let i = 0; i < 25; i++) { if (w.fragen({ id: 'person:kommissar' }, 'verraeter', 9000).ok && w.spitzel.wissen.at(-1)?.figur === v.id) genannt++; w.spitzel.neuerTag(); w.zeit += TAG; }
   const verpfiffen = w.fragen(v, 'verraeter');
   assert.equal(verpfiffen.ok, true);
   assert.notEqual(w.spitzel.wissen.at(-1).figur, v.id);
@@ -144,11 +145,11 @@ test('Informanten warnen von selbst, kosten täglich, gehen ohne Lohn', () => {
   assert.equal(w.spitzel.befehl('informant', { figur: f.id, lohnProTag: 200 }).ok, true);
   assert.equal(w.ausgegeben, 200);
   assert.equal(w.spitzel.befehl('informantBezahlen', { figur: f.id, betrag: 400 }).ok, true);
-  w.warten(490);
+  w.warten(TAG * 2 + 10);
   assert.equal(w.spitzel.informanten.get(f.id).guthaben, 0);
   w.ich.x += 900;
   assert.equal(w.spitzel.befehl('informantBezahlen', { figur: f.id, betrag: 200 }).ok, false);
-  w.warten(730);
+  w.warten(TAG * 3 + 10);
   assert.equal(w.spitzel.informanten.size, 0);
 });
 
@@ -365,7 +366,7 @@ function spielen(stil, groesse, saat) {
       for (const [art, lohn] of netz) { const rolle = art.replace('person:', ''), soll = netz.filter((n) => n[0] === art).length; if (da.filter((r) => r === rolle).length < soll && anwerben(art, lohn)) da.push(rolle); }
     }
     if (stil === 'ab und zu') { w.warten(40); for (const [art, thema, betrag] of [['polizist', 'razzia', 230], ['haendler', 'angriff', 45], ['passant', 'razzia', 30]]) w.fragen(w.neu(art, meine[tag % 3]), thema, betrag); }
-    for (let s = stil === 'ab und zu' ? 40 : 0; s < 240; s += 2) {
+    for (let s = stil === 'ab und zu' ? 40 : 0; s < TAG; s += 2) {
       w.warten(2, 1);
       for (const e of w.spitzel.wissen) {
         if (reagiert.has(e) || !e.ja || !meine.includes(e.viertel) || !['razzia', 'angriff'].includes(e.thema) || w.zeit > e.gilt) continue;
@@ -477,4 +478,15 @@ test('Börsentipp klärt sich, wenn die Geschichte vorbei ist, auch nach Speiche
   assert.equal(neu.spitzel.wissen.at(-1).bestaetigt, null);
   neu.warten(4);
   assert.equal(neu.spitzel.wissen.at(-1).bestaetigt, wahr);
+});
+
+test('Jedes Viertel der Stadt hat eine eigene Ortsangabe', () => {
+  const w = new Welt(2);
+  for (const v of KARTEN.stadt.viertel) {
+    if (v.id === 'umland') continue;
+    let e = null;
+    for (let i = 0; i < 40 && e?.viertel !== v.id; i++) { w.fragen(w.neu('polizist', v.id), 'hitze', 9000, { viertel: v.id }); e = w.spitzel.wissen.at(-1); }
+    assert.equal(e?.viertel, v.id);
+    assert.ok(!/im Viertel|undefined| hier /.test(e.text), e.text);
+  }
 });

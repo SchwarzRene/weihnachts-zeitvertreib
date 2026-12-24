@@ -28,7 +28,10 @@ import { EIGENE, NAH, TAG, abstand, dollar, ganz, istObjekt, klemme, lebt, text 
 
 const TAG_MS = TAG * 1000, SENDETAKT = 45000, ZURUECK = 0.3, MELDUNGEN = 3;
 const HOECHSTENS = { wissen: 40, personen: 40, informanten: 12, dienste: 6 };
-const WO = { hafen: 'am Hafen', altstadt: 'in der Altstadt', markt: 'im Marktviertel', villen: 'auf dem Villenhügel', industrie: 'im Industrieviertel', strand: 'am Strand', siedlung: 'in der Siedlung', zentrum: 'im Zentrum', umland: 'im Umland' };
+const WO_FEST = { hafen: 'am Hafen', altstadt: 'in der Altstadt', markt: 'im Marktviertel', villen: 'auf dem Villenhügel', industrie: 'im Industrieviertel', strand: 'am Strand', siedlung: 'in der Siedlung', zentrum: 'im Zentrum', umland: 'im Umland',
+  palmengrund: 'im Palmengrund', bucht: 'an der Yachtbucht', golf: 'auf dem Golfhügel', park: 'im Parkviertel', torres: 'in Las Torres', campus: 'an der Universität', nordend: 'im Nordend', flughafen: 'am Flughafen',
+  ostend: 'im Ostend', barrio: 'im Barrio Esperanza', ostufer: 'am Ostufer', ostkai: 'am Ostkai' };
+const WO = Object.fromEntries(KARTEN.stadt.viertel.map((v) => [v.id, WO_FEST[v.id] ?? `im Viertel ${v.name}`]));
 const VIERTEL = Object.keys(WO).filter((v) => v !== 'umland');
 const BANDEN = { vipern: 'die Vipern', krone: 'die Leute der Krone', docks: 'die Leute von den Docks' };
 const STUNDE_MS = 3600000;
@@ -452,6 +455,12 @@ export class Spitzel {
     return aus;
   }
 
+  /** Ein Viertel fürs Gerede: meistens eins, das den Spieler angeht (Zuhause, eigene Gebiete, wo er steht), sonst irgendeins der großen Stadt. */
+  #irgendwo(z) {
+    const i = this.imperium, nah = [i.rivalen?.heim?.() ?? this.#viertelVon(KARTEN.stadt.orte.versteck), this.#viertelVon(i.ich), ...[...(i.gebiete ?? [])].filter(([, g]) => g?.besitzer === 'ich').map(([v]) => v)].filter((v) => VIERTEL.includes(v));
+    return nimm(nah.length && z() < 0.6 ? [...new Set(nah)] : VIERTEL, z);
+  }
+
   #geplant() { const g = this.imperium.geplant; return liste(typeof g === 'function' ? g.call(this.imperium) : g); }
 
   /** Militär steht schon da oder das Revier ist schon ausgetauscht. */
@@ -617,7 +626,7 @@ export class Spitzel {
     // Zu Firmen bleibt jeder zwei Stunden bei seiner Geschichte, sonst ließe sich die Wahrheit durch Nachfragen auszählen.
     if (thema === 'firma') ziel = id;
     const z = thema === 'firma' ? folge(`${this.geheim}|firma|${id}|${Math.floor(this.ms / (2 * STUNDE_MS))}`) : this.zufall, r = ROLLEN[p.rolle], e = this.#eigenschaften(id), bez = this.beziehung(id), ehrlich = klemme(e.ehrlich + (bez - 30) / 250, 0.05, 0.98);
-    const v = viertelOk(viertel) ?? p.viertel ?? nimm(VIERTEL, z);
+    const v = viertelOk(viertel) ?? p.viertel ?? this.#irgendwo(z);
     const lautstark = () => (z() < 0.35 + 0.4 * e.mut ? 3 : z() < 0.6 ? 2 : 1);
     if (this.#undicht(id) ? z() < 0.7 : this.#gekauft(id) && z() < 0.8 - 0.55 * e.treue * (bez / 100)) {
       const a = z() < 0.35 ? null : this.#luege(thema, v, z, ziel);
@@ -877,7 +886,7 @@ export class Spitzel {
   /** Von kreise.js: Ein eigener Mann bringt etwas mit, wahr (Doppelspiel für dich) oder untergeschoben. */
   zutragen(id, { falsch = false, gruppe } = {}) {
     if (this.#rolle(id) !== 'eigene') return false;
-    const z = this.zufall, p = this.#person(id), thema = gruppe === 'polizei' || (!gruppe && z() < 0.5) ? 'razzia' : 'angriff', v = nimm(VIERTEL, z);
+    const z = this.zufall, p = this.#person(id), thema = gruppe === 'polizei' || (!gruppe && z() < 0.5) ? 'razzia' : 'angriff', v = this.#irgendwo(z);
     const a = falsch ? this.#luege(thema, v, z) : this.#wahrheit(thema, v, z);
     return Boolean(a && this.#berichten(id, p, { a, sicherheit: 2 }));
   }
@@ -919,13 +928,13 @@ export class Spitzel {
     let a = null;
     if (bezahlt && this.#chef(id) === 'ich') {
       const neu = this.#kommendes().find((k) => FUNKTHEMEN[n].includes(k.thema) && !this.#gemeldet.has(`${id}|${k.key}`));
-      if (neu) { this.#gemeldet.add(`${id}|${neu.key}`); a = this.#aussage(neu.thema, { viertel: neu.viertel, ab: this.#ungefaehr(neu.ab, z), gruppe: neu.gruppe }); } else a = this.#wahrheit(nimm(FUNKTHEMEN[n], z), nimm(VIERTEL, z), z);
+      if (neu) { this.#gemeldet.add(`${id}|${neu.key}`); a = this.#aussage(neu.thema, { viertel: neu.viertel, ab: this.#ungefaehr(neu.ab, z), gruppe: neu.gruppe }); } else a = this.#wahrheit(nimm(FUNKTHEMEN[n], z), this.#irgendwo(z), z);
     } else {
       const f = this.#falsch.find((x) => x.sender === n && !x.gehoert);
       if (f) { f.gehoert = true; a = this.#untergeschoben(f, folge(`${f.art}|${f.viertel}|${f.gegen}|${Math.round(f.bis / 1000)}`)); }
       else if (z() < (bezahlt ? 0.9 : 0.35)) {
         // Die Banden schieben genauso falsche Meldungen unter wie Spieler.
-        const thema = nimm(FUNKTHEMEN[n], z), v = nimm(VIERTEL, z);
+        const thema = nimm(FUNKTHEMEN[n], z), v = this.#irgendwo(z);
         a = z() < (bezahlt ? 0.65 : 0.5) ? this.#luege(thema, v, z) : this.#wahrheit(thema, v, z);
       }
     }
@@ -938,7 +947,7 @@ export class Spitzel {
   #untergeschoben({ art, viertel, gegen }, z) {
     if (art === 'sperre') return this.#aussage('streifen', { viertel, wert: 3 + Math.floor(z() * 3) });
     if (art === 'ruhe') return this.#aussage('hitze', { viertel, wert: 0 });
-    return this.#aussage(art === 'razzia' ? 'razzia' : 'angriff', { viertel: viertel ?? nimm(VIERTEL, z), ab: this.#ungefaehr(this.zeit + 60 + z() * 180, z), gruppe: art === 'geruecht' ? gegen : undefined });
+    return this.#aussage(art === 'razzia' ? 'razzia' : 'angriff', { viertel: viertel ?? this.#irgendwo(z), ab: this.#ungefaehr(this.zeit + 60 + z() * 180, z), gruppe: art === 'geruecht' ? gegen : undefined });
   }
 
   #senderBieten(d) {

@@ -156,14 +156,20 @@ export function zahltag(s) {
   if (offen) s.melden(`${offen} ${offen === 1 ? 'Person hat' : 'Leute haben'} keinen Lohn bekommen. Das wird sich rächen.`, 'schlecht');
 }
 
+/** So sehr drückt eine offene Forderung die Laune: nach einem halben Tag langsam mehr. Allein davon geht nur, wer kaum treu ist, und erst nach Tagen. */
+function groll(s, f) {
+  if (!f.forderung) return 0;
+  f.k.fordertSeit ??= s.zeit;
+  return klemme(((s.zeit - f.k.fordertSeit) / s.tagDauer - 0.5) * 10, 0, 28);
+}
+
 /** Alle 10 Sekunden: Laune, Lohnforderungen, Weglaufen. Verrat entscheidet kreise.js. */
 export function launePruefen(s) {
   for (const f of [...s.listen.eigene]) {
     if (!lebt(f) || imWagen(f)) continue;
     const { k } = f;
-    f.stimmung += klemme(42 + f.werte.loyalitaet * 6 + Math.min(8, s.konto.ruf / 80) - f.stimmung, -0.5, 0.6);
+    f.stimmung += klemme(42 + f.werte.loyalitaet * 6 + Math.min(8, s.konto.ruf / 80) - groll(s, f) - f.stimmung, -0.5, 0.6);
     if (f.art === 'dealer' && f.auftrag.typ === 'verkaufen' && f.ware < 1) f.stimmung -= 0.7;
-    if (f.forderung && s.zeit > k.fordertSeit + 90) f.stimmung -= 1.5;
     if (f.leben < f.maxLeben && s.zeit - k.treffer > 12) f.leben = Math.min(f.maxLeben, f.leben + 8);
     f.stimmung = rund(klemme(f.stimmung, 0, 100), 2);
     const soll = lohnFuer(s, f);
@@ -174,7 +180,7 @@ export function launePruefen(s) {
       s.melden(`${f.name} will mehr: ${f.art === 'dealer' ? `${f.forderung} % Anteil` : `${f.forderung} $ am Tag`}.`, 'info');
     }
     if (f.stimmung < 32 && !k.gewarnt) { k.gewarnt = true; s.melden(`${f.name} ist unzufrieden. Zeit für eine Prämie oder ein gutes Wort.`, 'info'); } else if (f.stimmung > 45) k.gewarnt = false;
-    if (!hat(f, 'treu') && ((f.stimmung < 22 && s.zufall() < 0.07) || (hat(f, 'gierig') && f.art === 'dealer' && f.geld > 700 && s.zufall() < 0.02))) {
+    if (!hat(f, 'treu') && ((f.stimmung < 22 && s.zufall() < 16.8 / s.tagDauer) || (hat(f, 'gierig') && f.art === 'dealer' && f.geld > 700 && s.zufall() < 4.8 / s.tagDauer))) {
       s.melden(`${f.name} ist abgehauen${f.geld >= 1 || f.ware >= 1 ? `, mit ${dollar(f.geld)} und ${Math.floor(f.ware)} Paketen` : ''}.`, 'schlecht');
       entfernen(s, f);
     }
