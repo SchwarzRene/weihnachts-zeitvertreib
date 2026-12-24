@@ -32,8 +32,8 @@ const SEG = 14, ANFANG = 4;                   // Ein Plantag geht von 4 Uhr bis 
 const TEMPO = 60, BUS_AB = 1400;
 
 /** Gemeinsame Uhr, dieselbe Formel wie imperium.uhr: überall im Raum gleich. tageszeit 0 = Mitternacht, 0.5 = Mittag. */
-export function stadtuhr(ms, saat = '') {
-  const t = ms / 1000 / TAGLAENGE + wuerfel(`${saat}|uhr`), tag = Math.floor(t), tageszeit = t - tag, wochentag = tag % 7;
+export function stadtuhr(ms, saat = '', versatz = wuerfel(`${saat}|uhr`)) {
+  const t = ms / 1000 / TAGLAENGE + versatz, tag = Math.floor(t), tageszeit = t - tag, wochentag = tag % 7;
   return { t, tag, tageszeit, stunde: tageszeit * 24, wochentag, wochenende: wochentag >= 5, nacht: tageszeit < 0.22 || tageszeit > 0.86 };
 }
 
@@ -269,8 +269,9 @@ function planen(p, i, wer, tag) {
       h = FREI_AB + 1.2 + wurf() * 1.2;
     }
     if (p2(l & LUST.klub ? 0.38 : 0.05, 2.1) && !(c < 0 && wurf() < 0.6)) {
-      const an = Math.max(h, 21.1 + wurf() * 2.2);
-      lokal(an, i, KLUB, wer); los(Math.min(27.6, an + 1.8 + wurf() * 3.2), heim); bett = Math.max(bett, 24);
+      const an = Math.max(h, 20.9 + wurf() * 3);
+      // Wie lange man bleibt, zählt ab der Ankunft, der Weg kann weit sein
+      lokal(an, i, KLUB, wer); los(Math.min(27.6, Math.max(an, FREI_AB) + 2.2 + wurf() * 2.8), heim); bett = Math.max(bett, 24);
     } else {
       los(h, heim);
       if (c > 1 && wurf() < 0.3) { spaziergang(Math.max(h, 22) + wurf() * 2, heim); los(FREI_AB + 0.4, heim); bett = Math.max(bett, 25); }
@@ -305,7 +306,7 @@ function lage(p, i, h, wer) {
   }
   X = o.x; Y = o.y;
   if (O === wer.heim[i]) A = h < p.weck[i] || h >= p.bett[i] ? SCHLAEFT : DAHEIM;
-  else if (o.art === 'klub' && wer.job[i] !== O && seit - reise < 0.25 + anteil(keim, 21) * 0.95) A = SCHLANGE;
+  else if (o.art === 'klub' && wer.job[i] !== O && seit - reise < 0.3 + anteil(keim, 21) * 1.1) A = SCHLANGE;
   else A = o.wohnungen && O !== wer.job[i] ? DAHEIM : DRINNEN;
 }
 
@@ -333,7 +334,7 @@ export class Bewohner {
   #schlange = new Map();                      // Klub -> wer davor wartet, der Reihe nach
   #da = new Map();                            // nr -> Figur
   #drin = new Int16Array(ANZAHL).fill(-1);    // in welchem Abschnitt die Figur schon durch die Tür ist
-  #tuerZeit = new Map();
+  #tuerZeit = new Map(); #anstehende = 0;
   #vorfaelle = [];
   #licht = new Map();                         // Ort -> bis wann nach einem Schuss Licht brennt
   #mitte = null; #mitteKarte = '';
@@ -449,9 +450,11 @@ export class Bewohner {
 
   get ms() { return zahl(this.imperium.jetzt?.(), 0, 1e14, 0); }
   get zeit() { return zahl(this.imperium.zeit, 0, 1e12, 0); }
-  get uhr() { return stadtuhr(this.ms, this.saat); }
+  get uhr() { return stadtuhr(this.ms, this.saat, this.imperium.versatz); }
+  /** Die Uhr des Raums steht erst jetzt fest: Alle gehen dorthin, wo sie um diese Zeit wären. */
+  uhrGestellt() { this.#tag = null; this.wirte.uhrGestellt(); this.#abfragen.clear(); this.#pass(ANZAHL); }
   zufall() { return zahl(this.imperium.zufall?.() ?? Math.random(), 0, 0.999999, 0.5); }
-  #planzeit(ms) { const t = stadtuhr(ms, this.saat).t - ANFANG / 24, tag = Math.floor(t); return { tag, h: ANFANG + (t - tag) * 24 }; }
+  #planzeit(ms) { const t = stadtuhr(ms, this.saat, this.imperium.versatz).t - ANFANG / 24, tag = Math.floor(t); return { tag, h: ANFANG + (t - tag) * 24 }; }
   offen(ort, ms = this.ms) { const z = OFFEN[/laden/.test(ort) ? 'laden' : ORTE[NUMMER_VON.get(ort)]?.art ?? ort], h = this.#planzeit(ms).h; return !z || (h >= z[0] && h < z[1] && !this.wirte?.gesperrt(ort)); }
 
   #leereZaehlung() { return { orte: new Uint16Array(ORTE.length), schlange: new Uint16Array(ORTE.length), aus: new Uint16Array(VIERTEL.length + 1), kauf: new Float32Array(VIERTEL.length + 1), art: new Uint16Array(8), wach: new Uint16Array(ORTE.length), wohnt: new Uint16Array(ORTE.length), wartend: [] }; }
@@ -491,7 +494,10 @@ export class Bewohner {
       this.#stand = this.#zaehlt; this.#zaehlt = null;
       const an = (j) => p.ab[j * SEG + this.#seg[j]] + p.reise[j * SEG + this.#seg[j]];
       this.#schlange.clear();
-      for (const j of this.#stand.wartend.sort((a, b) => an(a) - an(b) || a - b)) { const o = this.#ort[j]; if (!this.#schlange.has(o)) this.#schlange.set(o, []); this.#schlange.get(o).push(j); }
+      // Wer sichtbar ansteht, aber früher oder später dran ist als sein Plan, steht mit in der Reihe
+      const wartend = new Set(this.#stand.wartend);
+      for (const [j, f] of this.#da) if (f.k.ansteht === this.#ort[j]) wartend.add(j);
+      for (const j of [...wartend].sort((a, b) => an(a) - an(b) || a - b)) { const o = this.#ort[j]; if (!this.#schlange.has(o)) this.#schlange.set(o, []); this.#schlange.get(o).push(j); }
       this.#fensterStellen();
     }
   }
@@ -747,21 +753,39 @@ export class Bewohner {
       const d = abstand(f, m), sieht = this.sichtbar(f.x, f.y);
       if (sieht || f.verletzt || f.k.redetBis > s.zeit) continue;
       if (this.#gebunden(f.id)) { if (d > 700) { const o = freierPunkt('stadt', this.#x[i], this.#y[i]); f.x = o.x; f.y = o.y; f.k.ziel = null; f.k.pfad.length = 0; f.drinnen = !imFreien(this.#art[i]); } continue; }
-      if (d > aus || !imFreien(this.#art[i]) || erste || (d > ein && abstand(f, { x: this.#x[i], y: this.#y[i] }) > 900)) this.#entfernen(i);
+      if (d > aus || !(imFreien(this.#art[i]) || (this.#art[i] === IM_BUS && ORTE[this.#ort[i]].art === 'klub' && abstand(f, ORTE[this.#ort[i]]) < 1100)) || erste || (d > ein && this.#art[i] !== IM_BUS && abstand(f, { x: this.#x[i], y: this.#y[i] }) > 900)) this.#entfernen(i);
     }
     for (const id of s.spitzel?.informanten?.keys?.() ?? []) { const i = this.nummer(id); if (i >= 0 && !this.#da.has(i) && !s.figuren.has(id) && !this.#weg.has(i)) this.#erscheinen(i, { x: this.#x[i], y: this.#y[i] }).drinnen = !imFreien(this.#art[i]); }
 
     const liste = [];
+    let steher = 0;
+    const { h } = this.#planzeit(this.ms), p = this.#plan, vorn = new Set(KLUBS.filter((o) => this.sichtbar(o.x, o.y, 0)).map((o) => o.nr));   // Klubs im Bild
     for (let i = 0; i < ANZAHL; i++) {
+      // Klubgäste steigen eine Straße früher aus. Sonst kämen sie erst zu Fuß ins Bild, wenn ihre Zeit in der Schlange schon läuft
+      if (!erste && this.#art[i] === IM_BUS && vorn.has(this.#ort[i]) && !this.#da.has(i) && this.#drin[i] !== this.#seg[i] && !this.#weg.has(i)) {
+        const o = ORTE[this.#ort[i]], j = i * SEG + this.#seg[i], d = abstand(o, m);
+        if (p.ab[j] + p.reise[j] - h < 1.3 && d < ein) { liste.push([d - 300, i, true]); steher++; }
+        continue;
+      }
       if (!imFreien(this.#art[i]) || this.#da.has(i) || this.#weg.has(i) || this.#drin[i] === this.#seg[i]) continue;
       const d = Math.hypot(this.#x[i] - m.x, this.#y[i] - m.y);
-      if (d < ein) liste.push([d + anteil(this.#wer.keim[i], 31) * 300, i]);
+      if (d >= ein) continue;
+      const gast = vorn.has(this.#ort[i]);
+      liste.push([d + anteil(this.#wer.keim[i], 31) * 300 - (gast ? 600 : 0), i, gast]);
+      if (gast) steher++;
     }
     let platz = a.max - this.#da.size, neu = erste ? a.max : 5;
+    // Ist alles voll, machen Spaziergänger außerhalb des Bildes Platz für die Schlange vor dem Klub
+    for (const [i, f] of steher && platz < 5 ? this.#da : []) if (platz < Math.min(5, steher) && !f.k.ansteht && !f.verletzt && !(f.k.redetBis > s.zeit) && !this.sichtbar(f.x, f.y) && !this.#gebunden(f.id)) { this.#entfernen(i); platz++; }
+    this.#anstehende = 0;
+    for (const [i] of this.#da) if (vorn.has(this.#ort[i])) this.#anstehende++;
     if (!liste.length || platz <= 0) return;
     liste.sort((p, q) => p[0] - q[0]);
-    for (const [, i] of liste) {
+    // Ein Drittel der Figuren bleibt für Klubgäste frei, solange welche kommen
+    const frei = steher ? a.max * 0.35 : 0;
+    for (const [, i, gast] of liste) {
       if (platz <= 0 || neu <= 0) break;
+      if (!gast && platz <= frei - this.#anstehende) continue;
       const p = this.#auftritt(i, erste);
       if (!p) continue;
       this.#erscheinen(i, p); platz--; neu--;
@@ -770,7 +794,7 @@ export class Bewohner {
 
   /** Wo jemand ins Bild treten darf: außerhalb des Bildes, aus einer Tür oder aus einem Bus. Sonst null. */
   #auftritt(i, erste) {
-    const soll = this.#art[i] === SCHLANGE ? this.#platzInSchlange(i) : { x: this.#x[i], y: this.#y[i] };
+    const soll = this.#art[i] === SCHLANGE ? this.#platzInSchlange(i, erste) : this.#art[i] === IM_BUS ? ORTE[this.#ort[i]] : { x: this.#x[i], y: this.#y[i] };
     if (erste) return soll;
     if (!this.sichtbar(soll.x, soll.y)) { const p = freierPunkt('stadt', soll.x, soll.y); return this.sichtbar(p.x, p.y, 40) ? null : p; }
     const von = ORTE[this.#vonOrt[i]], { zeit } = this;
@@ -819,8 +843,12 @@ export class Bewohner {
   #entfernen(i) { const f = this.#da.get(i); if (!f) return; this.#da.delete(i); if (this.imperium.figuren.get(f.id) === f && f.besitzer !== 'ich') this.imperium.figuren.delete(f.id); }
 
   /** Lockere Schlange entlang der Fassade, nicht wie an der Schnur gezogen. */
-  #platzInSchlange(i) {
-    const o = ORTE[this.#ort[i]], n = Math.max(0, this.#schlange.get(o.nr)?.indexOf(i) ?? 0), l = o.reihe?.length ? o.reihe : [{ x: o.x - 60, y: o.y }], q = l[Math.min(n, l.length - 1)], k = this.#wer.keim[i], zu = Math.max(0, n - l.length + 1);
+  #platzInSchlange(i, erste = false) {
+    const o = ORTE[this.#ort[i]], alle = this.#schlange.get(o.nr) ?? [];
+    // Es zählt nur, wer wirklich dasteht, sonst blieben vorn Lücken
+    let n = 0;
+    for (const j of alle) { if (j === i) break; if (erste || this.#da.get(j)?.k.ansteht === o.nr) n++; }
+    const l = o.reihe?.length ? o.reihe : [{ x: o.x - 60, y: o.y }], q = l[Math.min(n, l.length - 1)], k = this.#wer.keim[i], zu = Math.max(0, n - l.length + 1);
     return { x: q.x + (anteil(k, 51) - 0.5) * 16 - (zu % 9) * 22, y: q.y + (anteil(k, 52) - 0.3) * 14 + Math.floor(zu / 9) * 20 };
   }
 
@@ -869,7 +897,14 @@ export class Bewohner {
     }
     if (k.key !== key) { k.key = key; k.ziel = null; k.ruhe = 0; }
     if (k.ruhe > zeit) { f.animation = 'stehen'; return; }
-    if (art === SCHLANGE) { const p = this.#platzInSchlange(i); if (!k.ziel || abstand(k.ziel, p) > 12) k.ziel = p; if (this.laufen(f, dt, k.ziel, 60, 7)) { schaue(f, o.x - f.x, 0); k.ruhe = zeit + 0.6 + this.zufall(); this.#plaudern(f, 0.02); } return; }
+    // Vor dem Klub stellt sich jeder Gast an, auch wer zu Fuß schneller oder langsamer war als sein Plan
+    const gast = o.art === 'klub' && this.#wer.job[i] !== o.nr;
+    if (gast && (art === UNTERWEGS || art === IM_BUS) && abstand(f, o) < 330) k.ansteht = o.nr;
+    if (gast && art === DRINNEN && k.ansteht !== o.nr && k.warGast !== key) k.ansteht = o.nr;
+    if (art === SCHLANGE) k.ansteht = o.nr;
+    if (k.ansteht === o.nr && k.steht && art === DRINNEN && zeit - k.steht > 4 + anteil(this.#wer.keim[i], 53) * 6) { k.ansteht = null; k.warGast = key; k.ziel = null; }
+    if (!gast || k.ansteht !== o.nr) { k.ansteht = null; k.steht = 0; }
+    if (k.ansteht === o.nr) { if (abstand(f, o) < 200) k.steht ||= zeit; const p = this.#platzInSchlange(i); if (!k.ziel || abstand(k.ziel, p) > (abstand(f, p) > 220 ? 90 : 12)) k.ziel = p; if (this.laufen(f, dt, k.ziel, k.steht ? 60 : 88, 7)) { schaue(f, o.x - f.x, 0); k.ruhe = zeit + 0.6 + this.zufall(); this.#plaudern(f, 0.02); } return; }
     if (art === DRAUSSEN && abstand(f, o) < 1500) {
       if (!k.ziel) {
         // Meistens bleibt man in der Nähe stehen, statt hin und her zu laufen

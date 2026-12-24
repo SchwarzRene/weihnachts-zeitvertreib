@@ -74,10 +74,24 @@ test('Klub: mittags leer, nachts voll, am Wochenende voller, davor eine Schlange
   const alle = (h, tag) => { const { ms } = s.aufUhr(h, tag); return LOKALE.filter((l) => l.art === 'klub').reduce((n, l) => n + b.gaeste(l.id, ms), 0); }, mi = [um(1, 2)[0], alle(1, 2)], sa = [...um(1, 5), alle(1, 5)];
   assert.ok(mi[1] > 40 * JE && sa[0] > 5 && sa[2] > mi[1] * 1.25, `${mi} ${sa}`);
   assert.ok(b.schlange(lang, nacht) > 5, `Schlange ${b.schlange(lang, nacht)}`);
-  // Nicht wie an der Schnur
-  s.aufUhr(1, 5).zu(lang).weiter(20);
-  const q = [...s.figuren.values()].filter((f) => f.nr !== undefined && b.person(f.nr).zustand === 'schlange');
-  assert.ok(q.length > 3 && new Set(q.map((f) => Math.round(f.y))).size > q.length / 2, `${q.length} in der Schlange`);
+});
+
+test('Vor einem vollen Klub steht die ganze Nacht eine sichtbare Schlange', () => {
+  for (const saat of ['probe', 'a', 'b']) {
+    const s = welt({ saat }), b = s.bewohner, { ms } = s.aufUhr(0.5, 5), lang = LOKALE.filter((l) => l.art === 'klub').map((l) => l.id).sort((x, y) => b.schlange(y, ms) - b.schlange(x, ms))[0], o = KARTEN.stadt.orte[lang];
+    s.aufUhr(23, 4).zu(lang).weiter(10);
+    let sichtbar = 0, gerechnet = 0;
+    // Drei Spielstunden am Stück: Wer nachkommt, stellt sich auch an, statt gleich durch die Tür zu gehen
+    for (let t = 0; t < 6; t++) {
+      s.weiter(10);
+      const q = [...s.figuren.values()].filter((f) => f.nr !== undefined && f.k.ansteht !== undefined && f.k.ansteht !== null && f.k.steht && Math.hypot(f.x - o.x, f.y - o.y) < 330), soll = b.schlange(lang);
+      sichtbar += q.length; gerechnet += soll;
+      assert.ok(q.length >= 6 && q.length >= soll * 0.4, `${saat} ${lang} nach ${t * 10 + 20} s: ${q.length} sichtbar, ${soll} gerechnet`);
+      // Nicht wie an der Schnur
+      assert.ok(new Set(q.map((f) => Math.round(f.y))).size > q.length / 2);
+    }
+    assert.ok(sichtbar >= gerechnet * 0.65, `${saat} ${lang}: im Schnitt ${sichtbar / 6 | 0} sichtbar, ${gerechnet / 6 | 0} gerechnet`);
+  }
 });
 
 test('Figuren erscheinen nur außerhalb des Bildes oder an Türen und springen nicht', () => {
