@@ -114,7 +114,7 @@ export class Leumund {
     this.bande.delete(schwach[0]);
   }
 
-  /** Alle 10 s: Nur wer wirklich zusammen arbeitet, lernt sich kennen. */
+  /** Einmal je Spielstunde: Nur wer wirklich zusammen arbeitet, lernt sich kennen. */
   zusammenSein(leute, streit) {
     const gruppen = new Map(), dazu = (key, f) => { const g = gruppen.get(key); if (g) g.push(f); else gruppen.set(key, [f]); };
     for (const f of leute) {

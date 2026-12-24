@@ -26,7 +26,9 @@ import { EIGENE, TAG, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text
 
 export const INNEN = 4;
 const HOECHSTENS = { personen: 60, wissen: 14, fallen: 3, vorfaelle: 12, buch: 30 };
-const ABSCHNITT = 60;           // so oft entscheidet sich im Verhör etwas
+// Alle Zeiten hängen an TAG, sonst verschiebt eine andere Tageslänge das Gleichgewicht.
+const ABSCHNITT = TAG / 4;      // so oft entscheidet sich im Verhör etwas
+const STUNDE = TAG / 24;
 const NAMEN = { 4: 'Rand', 3: 'Leute', 2: 'Vertraute', 1: 'Innerer Kreis' };
 // Verrat je Spieltag ohne besonderen Grund. Klein, aber nie null.
 const GRUNDCHANCE = { 4: 0.0085, 3: 0.0045, 2: 0.0018, 1: 0.0008 };
@@ -272,8 +274,8 @@ export class Kreise {
     this.uhr += dt;
     if ((this.takt += dt) < 2) return;
     this.takt = 0;
-    const i = this.imperium, jetzt = this.zeit, da = new Set(), eigene = this.#eigene(), gross = Math.floor(this.uhr / 10) !== this.zehner;
-    if (gross) { this.zehner = Math.floor(this.uhr / 10); this.#name.zusammenSein(eigene, this.#streit); }
+    const i = this.imperium, jetzt = this.zeit, da = new Set(), eigene = this.#eigene(), stunde = Math.floor(this.uhr / STUNDE), gross = stunde !== this.stunde;
+    if (gross) { this.stunde = stunde; this.#name.zusammenSein(eigene, this.#streit); }
     for (const f of eigene) {
       const p = this.#person(f);
       da.add(f.id);
@@ -309,7 +311,7 @@ export class Kreise {
       const f = this.#figur(id);
       p.tage++;
       // Gemeinsame Zeit und gemeinsame Taten machen treu, in jedem Kreis.
-      if (f && p.stimmung > 50) this.#loyalPlus(id, 0.02 + (p.naehe > 40 ? 0.04 : 0));
+      if (f && p.stimmung > 50) this.#loyalPlus(id, 0.02 + (p.naehe > 4 * STUNDE ? 0.04 : 0));
       p.naehe = 0;
       this.#gruendeWandeln(id, p);
       if (p.fuerMich) this.#doppelspiel(id, p); else if (!p.leck) this.#versuchung(id, p);
@@ -360,7 +362,7 @@ export class Kreise {
     const nr = ++this.nummer;
     this.#buch.push({ nr, id, kreis: p.kreis, grund, tag: this.tag, schaden: 0, an, dauerhaft });
     if (this.#buch.length > HOECHSTENS.buch) this.#buch.shift();
-    p.leck = { an, grund, rest: dauerhaft ? 99 : 1 + (this.zufall() < 0.3 ? 1 : 0), naechste: this.zeit + 40 + 160 * this.zufall(), buch: nr };
+    p.leck = { an, grund, rest: dauerhaft ? 99 : 1 + (this.zufall() < 0.3 ? 1 : 0), naechste: this.zeit + STUNDE * (4 + 16 * this.zufall()), buch: nr };
     p.enttarnt = false;
   }
 
@@ -387,7 +389,7 @@ export class Kreise {
       p.gesagt.add(`${w.art}:${w.bezug}`);
       if (p.gesagt.size > 30) p.gesagt.delete(p.gesagt.values().next().value);
       if (b) b.schaden += GEWICHT[w.art];
-      if (this.#folgen.length < 20) this.#folgen.push({ an, ...w, wer: id, ab: this.zeit + 30 + 90 * this.zufall() });
+      if (this.#folgen.length < 20) this.#folgen.push({ an, ...w, wer: id, ab: this.zeit + STUNDE * (3 + 9 * this.zufall()) });
     }
   }
 

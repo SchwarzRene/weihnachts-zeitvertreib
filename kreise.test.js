@@ -2,8 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GEWICHT, Kreise } from './kreise.js';
+import { Imperium } from './imperium.js';
 import { Leumund, gerede } from './leumund.js';
 import { Spitzel } from './spitzel.js';
+import { TAG } from './regeln-werte.js';
 import { KARTEN } from './welt.js';
 
 const VIERTEL = ['hafen', 'altstadt', 'markt', 'villen', 'industrie', 'strand', 'siedlung', 'zentrum'];
@@ -33,7 +35,7 @@ class Welt {
   neu(mehr = {}) { const f = { id: `n${++this.nummer}`, art: 'dealer', name: `Person${this.nummer}`, karte: 'stadt', x: 100, y: 100, leben: 100, besitzer: 'ich', merkmale: [], stimmung: 65, waffe: 'keine', werte: { verkauf: 2, kampf: 2, tempo: 2, loyalitaet: 3 }, auftrag: { typ: 'verkaufen', viertel: VIERTEL[this.nummer % 8] }, ...mehr }; this.figuren.set(f.id, f); return f; }
   inKreis(k, mehr) { const f = this.neu(mehr); this.warten(2); for (let i = 4; i > k; i--) assert.equal(this.kreise.befehl('naeherHolen', { figur: f.id }).ok, true); return f; }
   verhaften(f) { this.figuren.delete(f.id); this.haft.push({ id: f.id, name: f.name, art: f.art, aussehen: 'dealer_a', werte: f.werte, merkmale: f.merkmale, erfahrung: 0, lohn: 10, kaution: 200 }); }
-  warten(s, dt = 2) { for (let t = 0; t < s; t += dt) { const tag = Math.floor(this.zeit / 240); this.zeit += dt; this.kreise.tick(dt); if (Math.floor(this.zeit / 240) > tag) this.kreise.neuerTag(); } }
+  warten(s, dt = 2) { for (let t = 0; t < s; t += dt) { const tag = Math.floor(this.zeit / TAG); this.zeit += dt; this.kreise.tick(dt); if (Math.floor(this.zeit / TAG) > tag) this.kreise.neuerTag(); } }
   /** Verrat ohne Würfeln, über den Spielstand. */
   kaufen(f, an = 'polizei', grund = 'angebot') { const s = this.kreise.stand(), p = s.leute.find((x) => x.id === f.id); p.leck = { an, grund, rest: 99, in: 10, buch: ++s.nummer }; s.buch.push({ nr: s.nummer, id: f.id, kreis: p.k, grund, tag: s.tag, schaden: 0, an, dauerhaft: true }); this.kreise = new Kreise(this, s); }
 }
@@ -41,7 +43,7 @@ class Welt {
 test('Kreise: höchstens vier ganz innen, Wissen wächst nach innen, Wegschieben kränkt', () => {
   const w = new Welt(1), innen = [1, 2, 3, 4].map(() => w.inKreis(1)), rand = w.neu(), zwei = w.inKreis(2);
   w.spitzel = { informanten: new Map([['q1', { name: 'Eva' }]]), undicht() {} };
-  w.warten(12);
+  w.warten(TAG / 16);
   assert.equal(w.kreise.befehl('naeherHolen', { figur: zwei.id }).ok, false);
   const arten = (f) => new Set(w.kreise.kennt(f.id).map((x) => x.art));
   assert.deepEqual([...arten(rand)], ['viertel']);
@@ -82,7 +84,7 @@ test('Undicht: nichts davon steht in öffentlichen Feldern oder im Eindruck', ()
 test('Verrat hat Folgen mit Hinweis auf die Mitwisser, und jeder Fall hat einen Grund', () => {
   const w = new Welt(4), f = w.inKreis(1); w.inKreis(2); w.inKreis(1);
   w.kaufen(f, 'krone');
-  w.warten(240 * 12);
+  w.warten(TAG * 12);
   assert.ok(w.kreise.vorfaelle.length >= 3);
   assert.ok(w.kreise.vorfaelle.some((v) => v.mitwisser.includes(f.id)));
   const b = w.kreise.stand().buch;
@@ -97,7 +99,7 @@ test('Falle: schnappt nur beim Verräter zu, danach gesteht er', () => {
     w.kaufen(a);
     for (const f of [a, b]) assert.equal(w.kreise.befehl('falleStellen', { figur: f.id, was: 'lager' }).ok, true);
     w.meldungen.length = 0;
-    w.warten(700);
+    w.warten(TAG * 2.9);
     const treffer = w.meldungen.filter((m) => m.includes('erfunden hast'));
     if (treffer.some((m) => m.includes(b.name + '.')) && !w.kreise.stand().buch.some((x) => x.id === b.id)) falsch++;
     if (!treffer.some((m) => m.includes(a.name + '.'))) continue;
@@ -106,7 +108,7 @@ test('Falle: schnappt nur beim Verräter zu, danach gesteht er', () => {
     assert.ok(antwort.text.includes('gibt es zu'));
     assert.deepEqual(w.kreise.moeglich(a.id).map((m) => m.befehl), ['verzeihen', 'umdrehen']);
     assert.equal(w.kreise.befehl(n % 2 ? 'verzeihen' : 'umdrehen', { figur: a.id }).ok, true);
-    w.warten(500);
+    w.warten(TAG * 2);
   }
   assert.ok(gefangen > 25 && falsch === 0, `${gefangen}/${falsch}`);
 });
@@ -127,7 +129,7 @@ function verhoere(k, mehr = {}, hilfe = () => {}, bei = 'polizei') {
     if (bei === 'polizei') w.verhaften(f); else { w.kreise.festgenommen(f, bei); w.figuren.delete(f.id); }
     w.warten(2);
     hilfe(w, f);
-    for (let t = 0; t < 600 && w.kreise.gefangen.has(f.id); t += 2) w.warten(2);
+    for (let t = 0; t < TAG * 2.5 && w.kreise.gefangen.has(f.id); t += 2) w.warten(2);
     assert.equal(w.kreise.gefangen.size, 0);
     assert.equal(w.haft.length, 0);
     const s = w.kreise.stand(), p = s.leute.find((x) => x.id === f.id);
@@ -158,7 +160,7 @@ test('Freikaufen, befreien, Familie: Folgen für alle', () => {
   const ohne = new Welt(9), h = ohne.neu();
   ohne.kreise = new Kreise(ohne, { verlorene: [{ id: 'x', name: 'Rosa', preis: 900, bis: 0 }] });
   const vorher = h.werte.loyalitaet;
-  ohne.warten(242);
+  ohne.warten(TAG + 2);
   assert.ok(h.werte.loyalitaet < vorher);
   w.kreise = new Kreise(w, { verlorene: [{ id: 'x', name: 'Rosa', preis: 900, bis: 5 }] });
   const l = g.werte.loyalitaet;
@@ -177,7 +179,7 @@ test('Doppelagent füttert den Spitzel mit Falschem', () => {
   for (let n = 0; n < 40; n++) {
     const w = new Welt(n, true), f = w.inKreis(2);
     w.kaufen(f, 'krone');
-    w.warten(240 * 8);
+    w.warten(TAG * 8);
     for (const e of w.spitzel.stand().wissen) { alle++; falsch += !e.e; }
   }
   assert.ok(alle > 20 && falsch === alle, `${falsch}/${alle}`);
@@ -189,14 +191,14 @@ test('Speichern und Laden, Unsinn, leeres Imperium', () => {
   w.inKreis(1); w.inKreis(2); const f = w.inKreis(2), g = w.inKreis(3);
   w.kaufen(f); w.verhaften(g);
   w.kreise.befehl('falleStellen', { figur: f.id, was: 'geld' });
-  w.warten(500);
+  w.warten(TAG * 2);
   const roh = JSON.stringify(w.kreise.stand());
   assert.ok(roh.length < 12000, `${roh.length}`);
   const ohne = (t) => { const s = JSON.parse(t); delete s.nummer; return s; };
   const kopie = new Kreise(w, JSON.parse(roh));
   assert.deepEqual(ohne(JSON.stringify(kopie.stand())), ohne(roh));
   const muell = [null, 5, 'x', [], { leute: 4 }, { leute: [null, { id: 'a', k: 'z', w: [[1, 2], ['__proto__', 'x']], leck: { an: 5 }, m: [5], g: 'x' }], gefangen: [{ id: 'a', bei: 'polizei', bis: 'x', e: { id: 5 } }, { id: 'b' }], fallen: [{ figur: 'a', was: 'toString', viertel: 'hafen' }], folgen: [{ art: 'constructor', an: 'x' }], verlorene: [1], vorfaelle: [{}], buch: [{ grund: 'x' }], tag: NaN }];
-  for (const m of muell) { const x = new Welt(1); x.kreise = new Kreise(x, m); x.warten(500); JSON.stringify(x.kreise.stand()); }
+  for (const m of muell) { const x = new Welt(1); x.kreise = new Kreise(x, m); x.warten(TAG * 2); JSON.stringify(x.kreise.stand()); }
   for (const t of ['naeherHolen', 'wegschieben', 'falleStellen', 'beschuldigen', 'verzeihen', 'umdrehen', 'anwalt', 'freikaufen', 'befreien', 'familieVersorgen']) for (const d of [...muell, { figur: '__proto__' }, { figur: 'ich' }]) assert.equal(w.kreise.befehl(t, d).ok, false);
   assert.equal(w.kreise.befehl('laufen', {}), null);
   for (const id of [null, '__proto__', 'polizei', 'ich', f.id]) assert.ok(Array.isArray(w.kreise.moeglich(id)));
@@ -208,13 +210,13 @@ test('Speichern und Laden, Unsinn, leeres Imperium', () => {
 
 test('Mitwisser einer Tat: verratbar, bleibt nach dem Laden, Loyalität zählt doppelt', () => {
   const w = new Welt(5), f = w.neu({ mitwisser: true });
-  w.warten(12);
+  w.warten(TAG / 16);
   assert.ok(w.kreise.kennt(f.id).some((x) => x.art === 'tat'));
   delete f.mitwisser;
   w.kreise = new Kreise(w, JSON.parse(JSON.stringify(w.kreise.stand())));
   assert.ok(w.kreise.kennt(f.id).some((x) => x.art === 'tat'));
   w.kaufen(f);
-  w.warten(240 * 6);
+  w.warten(TAG * 6);
   assert.ok(w.fahndung >= 22 && w.meldungen.some((m) => m.includes('gräbt')));
   const redet = (loyalitaet, mitwisser) => verhoere(4, { werte: { loyalitaet }, mitwisser }).redet;
   assert.ok(redet(1.2, true) > redet(1.2, false) && redet(5, true) < redet(5, false));
@@ -222,7 +224,7 @@ test('Mitwisser einer Tat: verratbar, bleibt nach dem Laden, Loyalität zählt d
 
 test('Bande: nur wer zusammen arbeitet, dann Freunde, Rivalen und Folgen', () => {
   const w = new Welt(21), leute = Array.from({ length: 24 }, (_, i) => w.neu({ auftrag: { typ: 'verkaufen', viertel: ['markt', 'villen', 'strand'][Math.floor(i / 8)] } })), fern = w.neu({ auftrag: { typ: 'verkaufen', viertel: 'hafen' } });
-  w.warten(240 * 6);
+  w.warten(TAG * 6);
   const paare = leute.slice(1).map((f, i) => [leute[i], f]), arten = paare.map(([a, b]) => w.kreise.verhaeltnis(a.id, b.id));
   assert.ok(arten.some((x) => x === 'freunde' || x === 'paar'), `${arten}`);
   assert.equal(w.kreise.bande(fern.id, leute[0].id), 0);
@@ -234,7 +236,7 @@ test('Bande: nur wer zusammen arbeitet, dann Freunde, Rivalen und Folgen', () =>
   w.warten(2);
   assert.ok(b.stimmung < vorher - 5);
   assert.equal(w.kreise.erinnerungFuer({ art: 'entlassen', nachTagen: 3 }), null);
-  w.warten(240 * 3);
+  w.warten(TAG * 3);
   const e = w.kreise.erinnerungFuer({ art: 'entlassen', nachTagen: 3 });
   assert.equal(e.person, a.name);
   assert.equal(w.kreise.erinnerungNutzen(e.id), true);
@@ -279,14 +281,38 @@ test('Gedächtnis: höchstens 40, Wichtiges bleibt, Texte sind vollständig', ()
   assert.equal(k.erinnern('zeuge', null), true);
 });
 
+test('Im echten Imperium: Verrat, Verhör über das Laden hinweg, Erinnerung', () => {
+  let ms = 1.7e12;
+  const leute = ['n1', 'n2', 'n3'].map((id) => ({ id, name: `Person ${id}`, art: 'laeufer', lohn: 25, werte: { verkauf: 2, kampf: 2, tempo: 2, loyalitaet: 3 }, merkmale: [], stimmung: 65, auftrag: { typ: 'warten' } }));
+  const neu = (stand, saat) => new Imperium({ name: 'Anna', zufall: wuerfeln(saat), jetzt: () => ms, stand: JSON.parse(JSON.stringify(stand)) });
+  const lauf = (i, sekunden) => { for (let t = 0; t < sekunden; t += 0.1) { ms += 100; i.tick(0.1); for (const f of i.listen.eigene) f.stimmung = 65; } };
+  let i = neu({ version: 1, nummer: 100, versteck: 2, leute, konto: { geld: 1e5, bank: 1e5, tag: 3 }, kapitel: 2 }, 1);
+  lauf(i, 3);
+  for (let n = 0; n < 3; n++) assert.equal(i.befehl('naeherHolen', { figur: 'n1' }).ok, true);
+  i.kreise.erinnern('zeuge', { figur: 'p7', name: 'Ute', viertel: 'hafen' });
+  i.festnehmen('n2', 'Test');
+  lauf(i, 3);
+  assert.ok(i.kreise.gefangen.get('n2').bis - i.zeit > TAG * 0.9 && i.moeglich('polizei').some((m) => m.befehl === 'anwalt'));
+  const s = i.stand();
+  s.kreise.leute.find((x) => x.id === 'n1').leck = { an: 'polizei', grund: 'angebot', rest: 99, in: 5, buch: 1 };
+  i = neu(s, 2);
+  assert.ok(i.kreise.undicht('n1') && i.kreise.gefangen.has('n2'));
+  const tag = i.konto.tag;
+  lauf(i, TAG * 2.1);
+  assert.equal(i.konto.tag, tag + 2);
+  assert.ok(!i.kreise.gefangen.has('n2') && !i.haft.some((h) => h.id === 'n2'));
+  assert.ok(i.razzia || i.kreise.vorfaelle.length || i.konto.fahndung > 5, 'Verrat hat Folgen');
+  assert.equal(i.kreise.erinnerungFuer({ art: 'zeuge', nachTagen: 2 }).person, 'Ute');
+});
+
 // --- Balance ---
 
 const TREUE = { 4: 2.6, 3: 3.2, 2: 3.9, 1: 4.4 }, ANZAHL = { 4: 6, 3: 5, 2: 4, 1: 3 };
 function zehnTage(saat, verhaftungen) {
   const w = new Welt(saat), wo = new Map(), welt = wuerfeln(saat * 77 + 5);
   for (const k of [1, 2, 3, 4]) for (let i = 0; i < ANZAHL[k]; i++) wo.set(w.inKreis(k, { werte: { verkauf: 2, kampf: 2, tempo: 2, loyalitaet: Math.min(5, TREUE[k] + welt() * 0.8 - 0.4) }, merkmale: welt() < 0.6 ? [['gierig', 'treu', 'feige', 'mutig', 'verraeter'][Math.floor(welt() * 5)]] : [], stimmung: 50 + welt() * 30 }).id, k);
-  for (let t = 0; t < 10; t++) { if (verhaftungen && t % 4 === 1) { const l = [...w.figuren.values()]; w.verhaften(l[Math.floor(welt() * l.length)]); } w.warten(240, 4); }
-  w.warten(480, 4);
+  for (let t = 0; t < 10; t++) { if (verhaftungen && t % 4 === 1) { const l = [...w.figuren.values()]; w.verhaften(l[Math.floor(welt() * l.length)]); } w.warten(TAG, TAG / 60); }
+  w.warten(TAG * 2, TAG / 60);
   return w.kreise.stand().buch.filter((b) => b.tag < 10);
 }
 
@@ -313,7 +339,7 @@ function suchen(saat, art) {
   const punkte = new Map(leute.map((f) => [f.id, 0])), geprueft = new Map();
   let gesehen = 0, falsch = 0;
   for (let tag = 1; tag <= 12; tag++) {
-    w.warten(240, 4);
+    w.warten(TAG, TAG / 60);
     for (const v of w.kreise.vorfaelle) if (Number(v.id.slice(1)) > gesehen) { gesehen = Number(v.id.slice(1)); for (const id of v.mitwisser) if (punkte.has(id)) punkte.set(id, punkte.get(id) + 1 / v.mitwisser.length); }
     for (const m of w.meldungen.splice(0)) for (const f of leute) {
       if (m.includes('erfunden hast') && m.endsWith(`${f.name}.`)) { w.kreise.befehl('beschuldigen', { figur: f.id }); if (f === taeter) return { tag, falsch }; }
