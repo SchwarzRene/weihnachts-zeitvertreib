@@ -1385,13 +1385,16 @@ export class Buehne {
     if (szene.auto) wichtig.push([ix, iy, 60]);
     if (szene.ziel) wichtig.push([kunst(szene.ziel.x), kunst(szene.ziel.y), 0]);
     const hinter = (d) => wichtig.some(([x, y, rand]) => x > d.x0 - rand && x < d.x0 + d.b + rand && y > d.y0 + 6 && y - rand < d.y0 + d.h - 100 && y * 2 < d.y - 40);
+    // Rund um den Spieler (etwa ein Viertel des Bildes) sind Baumkronen durchscheinend, zum Rand hin wieder dicht
+    const weit = Math.sqrt((this.kb * this.kh * 0.25) / Math.PI);
+    const licht = (d) => 0.42 + 0.58 * klemme((Math.hypot(d.x0 + d.b / 2 - ix, d.y0 + d.h * 0.4 - iy + 17) / weit - 0.75) / 0.35, 0, 1);
     let k = 0;
     for (const d of liste) {
       while (k < beweglich.length && beweglich[k].y < d.y) this.malBeweglich(g, beweglich[k++]);
       const { s } = d;
       if (d.h > 33) {
         const schmal = d.b < 42 && !d.baum, halb = d.haus ? d.haus[0] * 12 : schmal ? 17 : d.b * 0.36, verdeckt = ich && d.y > ich.y + 2 && Math.abs(ix - (d.haus || schmal ? kunst(d.x) : d.x0 + d.b * 0.46)) < halb && iy - 17 > d.y0 - (d.haus ? 0 : 5) && iy > d.y0 + 6;
-        const ziel = verdeckt ? 0.36 : d.haus && d.h > 170 && hinter(d) ? 0.45 : 1;
+        const ziel = verdeckt ? 0.36 : d.baum && ich ? licht(d) : d.haus && d.h > 170 && hinter(d) ? 0.45 : 1;
         if (d.sicht !== ziel) { d.sicht += (ziel - d.sicht) * (1 - Math.exp(-this.dt * 10)); if (Math.abs(d.sicht - ziel) < 0.02) d.sicht = ziel; }
         g.globalAlpha = d.sicht;
       }
