@@ -88,3 +88,19 @@ test('Vorladung: drei Spieltage Zeit, der Rest steht dabei', () => {
   tage(s, 2);
   assert.ok(v.ueberfaellig && v.frist === 0);
 });
+
+test('Absage beim Anheuern: absage steht in der Antwort, sonst nicht', () => {
+  const s = welt(), p = neueFigur(s, 'passant', 'stadt', beiMir(s, 30), { boese: true });
+  s.konto.geld = 5000;
+  const e = s.moeglich(p.id).find((x) => x.befehl === 'anheuern');
+  assert.ok(!e.gesperrt, 'man darf fragen');
+  const r = s.befehl('anheuern', e.daten);
+  assert.deepEqual([r.ok, r.absage], [false, true]); assert.ok(r.text);
+  // Schon vergeben ist auch eine Absage.
+  p.boese = false; s.bewohner.vergeben = () => 'Ben';
+  assert.equal(s.befehl('anheuern', e.daten).absage, true);
+  // Zu wenig Geld ist keine: Da braucht es den Text.
+  s.konto.geld = 0;
+  const arm = s.befehl('anheuern', e.daten);
+  assert.ok(!arm.ok && !arm.absage);
+});
