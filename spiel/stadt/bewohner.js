@@ -16,7 +16,7 @@ import { KARTEN, blockiert, freieSicht, viertelBei } from './welt.js';
 import { umladen } from '../handel/waren.js';
 import { NAMEN } from '../leute/geschichten.js';
 import { wuerfel } from '../geld/bank.js';
-import { MERKMALE, freierPunkt, gehen, neuerKopf, schaue, sprich } from '../regeln/figuren.js';
+import { MERKMALE, freierPunkt, gehen, imGespraech, neuerKopf, schaue, sprich } from '../regeln/figuren.js';
 import { abstand, ganz, istObjekt, klemme, nah, rund, text as saubererText, zahl } from '../regeln/werte.js';
 import { EINWOHNER, LOKALE, Wirte } from './wirte.js';
 import { Mannschaften } from '../leute/mannschaften.js';
@@ -886,6 +886,7 @@ export class Bewohner {
   /** Wie `gehen`, aber in Etappen und nicht genau auf der Ideallinie. */
   laufen(f, dt, ziel, tempo, genau = 16) {
     const { k } = f, { zeit } = this;
+    if (imGespraech(this.imperium, f)) { k.spur = null; return false; }
     if (blockiert('stadt', ziel.x, ziel.y)) ziel = freierPunkt('stadt', ziel.x, ziel.y);
     const d = abstand(f, ziel);
     let z = ziel;

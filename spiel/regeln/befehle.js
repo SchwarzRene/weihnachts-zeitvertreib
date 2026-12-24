@@ -1,12 +1,13 @@
 // Alle Befehle und was man wo gerade tun kann. Jeder Befehl prüft zuerst; mit `test` bleibt es beim Prüfen.
 import { heim, ortsart } from './orte.js';
+import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
 import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
 import { heimFrei } from '../handel/hallen.js';
 import { SORTEN, ALLE_SORTEN, davon, istSorte, mischung, nehmen, passen, umladen } from '../handel/waren.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert, zahl } from './werte.js';
-import { entfernen, freierPunkt, istEigen, ort, sprich, viertelName, viertelVon } from './figuren.js';
+import { entfernen, freierPunkt, imGespraech, istEigen, ort, sieht, sprich, viertelName, viertelVon } from './figuren.js';
 import { abdruecken, aufstehen, schiessen } from './kampf.js';
 import { hitzePlus, stufe } from './polizei.js';
 import { filialPreis, lohnFuer, stadtName, traglast } from './handel.js';
@@ -165,6 +166,20 @@ export const BEFEHLE = {
     if (b) b.name = name;
     return ja(`Gemerkt: ${name}${vermerk ? `, ${vermerk}` : ''}.`);
   },
+  mieteZahlen, lohnZahlen,
+  /** Das offene Fenster hält die Person fest und erneuert alle 10 Sekunden. */
+  ansprechen(s, d, test) {
+    const f = s.figur(d.figur);
+    if (!f || f === s.ich || f.netz || !lebt(f) || !nah(f, s.ich, 220)) return nein('');
+    if (!test) { f.k.gespraechBis = s.zeit + 30; imGespraech(s, f); }
+    return ja();
+  },
+  gespraechEnde(s, d, test) {
+    const f = s.figur(d.figur);
+    if (!f?.k) return nein('');
+    if (!test) f.k.gespraechBis = 0;
+    return ja();
+  },
   hausKaufen: (s, d, test) => s.wohnen.kaufen(d, test), hausVerkaufen: (s, d, test) => s.wohnen.verkaufen(d, test), hausNutzen: (s, d, test) => s.wohnen.nutzen(d, test),
   hausLagern: (s, d, test) => s.wohnen.lagern(d, test), umziehen: (s, d, test) => s.wohnen.umziehen(d, test),
   // Grundhandlungen
@@ -206,6 +221,17 @@ export const BEFEHLE = {
     // Mit Figur: Bote schicken. Ohne: selbst sagen, dann muss man danebenstehen.
     if (d.figur !== undefined) return BEFEHLE.auftrag(s, { figur: d.figur, auftrag: { typ: 'bote', an: d.an, text: d.text } }, test);
     return ausfuehren(s, s.ich, { handlung: 'reden', was: 'botschaft', text: text(d.text, 160), ziel: { figur: `${d.an}:ich` } }, test);
+  },
+  /** Selbst angreifen: ein Schuss oder Stich auf jemanden, der vor einem steht. */
+  angreifen(s, d, test) {
+    const z = s.figur(d.figur), { ich } = s, w = WAFFEN[ich.waffe];
+    if (!z || !(z.art === 'rivale' || z.art === 'raeuber' || (z.netz && z.art === 'spieler')) || !lebt(z)) return nein('Auf diese Person greift niemand an.');
+    if (z.netz && s.imKlan(z.netz)) return nein('Klanbrüder greift man nicht an.');
+    if (ich.waffe === 'keine') return nein('Du hast keine Waffe in der Hand.');
+    if (!sieht(ich, z, w.reichweite)) return nein('Geh näher ran.');
+    if (test) return ja();
+    abdruecken(s, z.x - ich.x, z.y - ich.y, true);
+    return ja();
   },
   waffeGeben(s, d, test) {
     const f = d.figur === 'ich' ? s.ich : eigen(s, d.figur), w = wert(WAFFEN, d.waffe);
@@ -436,13 +462,14 @@ export function befehl(s, typ, daten) {
 const HANDLUNG_ZU = {
   anheuern: 'reden', fragen: 'reden', botschaft: 'reden', drohen: 'reden', einsammeln: 'holen', wareNehmen: 'holen', entnehmen: 'holen', lagerHolen: 'holen', plantageHolen: 'holen', klubKasse: 'holen',
   wareGeben: 'bringen', waffeGeben: 'bringen', lagern: 'bringen', lagerBringen: 'bringen', wareKaufen: 'kaufen', waffeKaufen: 'kaufen', praemie: 'bezahlen', lohn: 'bezahlen', bestechen: 'bezahlen', revierSchmieren: 'bezahlen',
-  informant: 'bezahlen', dienst: 'bezahlen', senderBieten: 'bezahlen', ueberfallen: 'angreifen',
+  angreifen: 'angreifen', informant: 'bezahlen', dienst: 'bezahlen', senderBieten: 'bezahlen', ueberfallen: 'angreifen',
 };
 
 /** Derselbe Knopf als Schritt für eine Liste, oder null, wenn man es selbst tun muss. */
 export function alsSchritt(befehl, d) {
   const z = d.figur ? { figur: d.figur } : null;
   switch (befehl) {
+    case 'angreifen': return z && { handlung: 'angreifen', ziel: z };
     case 'anheuern': return { handlung: 'reden', was: 'anheuern', als: d.als, ziel: z };
     case 'fragen': return z && ({ handlung: 'reden', was: 'fragen', thema: d.thema, betrag: d.betrag, ziel: z });
     case 'einsammeln': return { handlung: 'holen', was: 'geld', ziel: z };
@@ -486,7 +513,10 @@ export function moeglich(s, id) {
       dazu('verkaufenAn', { figur: id }, 'Schnee anbieten');
       for (const [als, name] of Object.entries(BERUF)) dazu('anheuern', { figur: id, als }, `Als ${name} anheuern`);
     }
-  } else if (f?.art === 'rivale' && f.auftrag.typ !== 'angriff') dazu('drohen', { figur: id, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
+  } else if (f?.art === 'rivale' || f?.art === 'raeuber') {
+    if (f.art === 'rivale' && f.auftrag.typ !== 'angriff') dazu('drohen', { figur: id, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
+    dazu('angreifen', { figur: id }, 'Angreifen');
+  }
   else if (f?.art === 'polizist' && !f.k.zivil) dazu('polizeiSchutz', { figur: id, tage: 1 }, 'Begleitschutz für einen Tag');
   else if (platzDaten(id)) { moeglichBau(s, id, dazu); if (s.zustaendig.has(id)) dazu('zustaendig', { ziel: id, figur: null }, 'Selbst darum kümmern'); }
   else if (ort(s.ich.karte, id)) moeglichOrt(s, id, dazu);
@@ -540,6 +570,7 @@ function moeglichFremd(s, f, dazu) {
   const an = f.netz;
   if (f.art !== 'spieler') return;
   dazu('drohen', { an, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
+  if (s.ich.waffe !== 'keine' && !s.imKlan(an)) dazu('angreifen', { figur: f.id }, 'Angreifen');
   if (s.konto.geld >= 1) dazu('uebergeben', { an, geld: Math.min(100, Math.floor(s.konto.geld)) }, 'Geld geben', regler('geld', '$', 100, [s.konto.geld, OHNE_GELD]));
   if (s.konto.ware >= 1) dazu('uebergeben', { an, ware: Math.floor(s.konto.ware) }, 'Ware geben', regler('ware', 'g', 1, [s.konto.ware, OHNE_WARE]));
 }
@@ -548,6 +579,8 @@ function moeglichOrt(s, id, dazu) {
   const { konto } = s;
   if (id === 'versteck') {
     dazu('lagern', { geld: Math.floor(konto.geld), ware: Math.floor(konto.ware) }, 'Alles einlagern');
+    if (s.ich.karte === 'stadt' && s.faellig().some((x) => x.id === 'miete' && x.inTagen < 2)) dazu('mieteZahlen', {}, 'Miete zahlen');
+    for (const w of Object.keys(WAFFEN)) if (w !== s.ich.waffe && (w === 'keine' || s.waffen[w] > 0)) dazu('waffeGeben', { figur: 'ich', waffe: w }, w === 'keine' ? `${WAFFEN[s.ich.waffe].name} ablegen` : `${WAFFEN[w].name} nehmen`);
     const [lager, feld] = lagerBei(s, s.ich.karte), da = Math.floor(lager[feld]), mix = mischung(lager, feld), arten = ALLE_SORTEN.filter((a) => mix[a] >= 1);
     if (da >= 1) dazu('entnehmen', { ware: da }, `Ware mitnehmen (${da} da)`, regler('ware', 'g', da, [da, NICHT_DA], [passen(konto, s.maxWare, mix), ZU_VIEL]));
     if (arten.length > 1) for (const a of arten) dazu('entnehmen', { ware: Math.floor(mix[a]), sorte: a }, `Nur ${SORTEN[a].name} mitnehmen (${Math.floor(mix[a])} da)`);
@@ -614,7 +647,7 @@ export function handlungenFuer(s, figurId) {
     angreifen: [...gegner.map((g) => figur(g, { schritt: { handlung: 'angreifen', ziel: { figur: g.id } } })), ...(stadt ? viertel.filter((v) => v.besitzer && v.besitzer !== 'ich').map((v) => ({ ...v, schritt: { handlung: 'angreifen', ziel: { viertel: v.id } } })) : [])],
     beobachten: [...[...fremde, ...gegner].map((g) => figur(g, { schritt: { handlung: 'beobachten', ziel: { figur: g.id } } })), ...(stadt ? viertel.map((v) => ({ ...v, schritt: { handlung: 'beobachten', ziel: { viertel: v.id } } })) : [])],
   };
-  const grund = { verkaufen: f.art === 'dealer' && f.rolle !== 'fuehrer' ? null : `${f.name} ist kein Dealer.`, angreifen: f.waffe === 'keine' && f.art !== 'kaempfer' ? 'Dafür braucht es eine Waffe.' : null };
+  const grund = { verkaufen: f.art === 'dealer' && f.rolle !== 'fuehrer' ? null : `${f.name} ist kein Dealer.`, angreifen: f.waffe === 'keine' && f.art !== 'kaempfer' ? `${f.name} hat keine Waffe.${s.ich.waffe !== 'keine' || Object.values(s.waffen).some((n) => n > 0) ? ' Gib zuerst eine.' : ''}` : null };
   return HANDLUNGEN.map((handlung) => {
     const l = ziele[handlung].map(({ besitzer: _, ...z }, i) => ({ art: 'figur', ...z, vorschlag: i === 0 })), gesperrt = !lebt(f) ? `${f.name} liegt am Boden.` : grund[handlung] ?? (l.length ? null : 'Gerade kein Ziel in der Nähe.');
     return { handlung, text: TEXTE[handlung], ziele: l, ...(gesperrt && { gesperrt }) };

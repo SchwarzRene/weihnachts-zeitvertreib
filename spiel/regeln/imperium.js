@@ -16,6 +16,8 @@ import { Schutz, streifeTick } from '../leute/schutz.js';
 import { Markt } from '../handel/markt.js';
 import { sortenLaden } from '../handel/waren.js';
 import { Bewohner } from '../stadt/bewohner.js';
+import { geschlecht } from '../leute/baukasten.js';
+import { NAMEN } from '../leute/geschichten.js';
 import { AKTIEN, KRYPTO } from '../geld/boerse.js';
 import { BAUTEN, EIGENE, HEBEL, KLUB, ORT_NAH, PLATZ_FLUG, SCHUTZ, START, TAG, VERSTECK, WAFFEN, dollar, einzahl, ganz, istObjekt, klemme, lebt, nah, rund, text, zahl } from './werte.js';
 import { ALLE_AUSSEHEN, amBordstein, aussehenPruefen, MERKMALE, WERTE, entfernen, freierPunkt, ichBewegen, imWagen, istEigen, neuerKopf, ort, punktIn, stadtviertel, viertelName, viertelVon } from './figuren.js';
@@ -27,6 +29,7 @@ import { einsatzDa, fahndungAbbauen, geplant, geschmiert, hitzePlus, hitzeRunde,
 import { dealerSekunde, geschaefteSekunde, importeSekunde, launePruefen, markttag, produzierenTick, verkaufenTick, zahltag } from './handel.js';
 import { MITTEL, ausfuehren, listeTick, schrittPruefen, spaehen, verfolgenTick } from './handlungen.js';
 import { bandeBietet, depotAufloesen, depotSekunde, depotTag, depotwert, geschaeftSekunde, kryptowert, schichtTick, tischlimit } from './geld.js';
+import { faellig, mieteLaden, mieteTag } from './faellig.js';
 import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from './bauten.js';
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './geschichte.js';
 import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit } from './befehle.js';
@@ -34,6 +37,12 @@ import { druckSenden, fremdeBewegen, gebietRaus, gebietRein, netzRein, partieRei
 
 const BANDENNAMEN = { vipern: 'Vipern', krone: 'Krone', docks: 'Docks', hai: 'des Kredithais' };
 const UNTERWEGS = ['folgen', 'warten', 'bewachen', 'angreifen', 'streife'];
+
+/** Ein Vorname, der zum Aussehen passt: In NAMEN.vor stehen Männer und Frauen abwechselnd. */
+function ersatzName(saat, aussehen) {
+  const i = Math.floor(wuerfel(saat) * NAMEN.vor.length);
+  return NAMEN.vor[i - (i % 2) + (geschlecht(aussehen) === 'w' ? 1 : 0)];
+}
 
 export class Imperium {
   constructor({ name = 'Unbekannt', stand = null, zufall = Math.random, saat = 'solo', jetzt = () => Date.now(), wohnung = null, dreiWaren = false } = {}) {
@@ -103,6 +112,7 @@ export class Imperium {
     sortenLaden(this.konto, k.sorten); sortenLaden(this.konto, k.lagerSorten, 'lagerWare');
     this.konto.zutat = ganz(k.zutat, 0, 1e4, 0);
     this.umsatz = zahl(g.umsatz, 0, 1e13, 0);
+    this.miete = mieteLaden(g.miete, this.konto);
     this.kapitel = ganz(g.kapitel, 1, 99, 1);
     this.dabei = g.dabei === true;   // erst wer im Geschäft ist, hört von Banden, Versteigerungen und Schutzgeld
     this.marktlage = zahl(g.marktlage ?? g.markt, 0.8, 1.25, 1);
@@ -159,8 +169,12 @@ export class Imperium {
   }
 
   #person(r) {
+    const id = typeof r.id === 'string' && /^n\d{1,9}$/.test(r.id) ? r.id : `n${++this.nummer}`, aussehen = aussehenPruefen(r.aussehen);
+    let name = text(r.name, 40) || 'Jemand';
+    // Ältere Stände: Nach der Wache hieß man wie die Wache. Ein neuer, passender Name, bei jedem Laden derselbe.
+    if (name === ort('stadt', 'polizei').name) name = ersatzName(`${this.saat}|${id}`, aussehen);
     return {
-      id: typeof r.id === 'string' && /^n\d{1,9}$/.test(r.id) ? r.id : `n${++this.nummer}`, art: r.art, aussehen: aussehenPruefen(r.aussehen), name: text(r.name, 40) || 'Jemand',
+      id, art: r.art, aussehen, name,
       werte: Object.fromEntries(WERTE.map((w) => [w, zahl(r.werte?.[w], 1, 5, 2)])), merkmale: (Array.isArray(r.merkmale) ? r.merkmale : []).filter((m) => MERKMALE.includes(m)).slice(0, 2), erfahrung: zahl(r.erfahrung, 0, 1e7, 0), lohn: ganz(r.lohn, 0, 1000, 20), ...(text(r.vermerk, 30) && { vermerk: text(r.vermerk, 30) }),
     };
   }
@@ -201,7 +215,7 @@ export class Imperium {
   /** Jemand kommt aus der Haft zurück. */
   zurueck(h) {
     if (this.figuren.get(h.id)?.besitzer === 'ich') return this.figuren.get(h.id);
-    const f = this.#aufstellen({ ...h, karte: 'stadt', ...ort('stadt', 'polizei') }, { besitzer: 'ich', stimmung: 70 });
+    const { x, y } = ort('stadt', 'polizei'), f = this.#aufstellen({ ...h, karte: 'stadt', x, y }, { besitzer: 'ich', stimmung: 70 });
     f.maxLeben = f.leben = Math.round(80 + f.werte.kampf * 10);
     f.frei = this.konto.tag;
     listenBauen(this);
@@ -308,6 +322,7 @@ export class Imperium {
   #neuerTag() {
     this.konto.tag++;
     this.kasseOffen = true;
+    mieteTag(this);
     zahltag(this);
     this.sauberTage = [...this.sauberTage, Math.round(this.sauberHeute)].slice(-5);
     this.sauberHeute = 0;
@@ -325,6 +340,8 @@ export class Imperium {
   // --- Abgeleitete Werte ---
 
   get tagDauer() { return TAG; }
+  /** Was bald Geld kostet, dringendstes zuerst. */
+  faellig() { return faellig(this); }
   /** 0..1, wie viel Puste zum Rennen da ist. */
   get puste() { return this.ich.k.puste ?? 1; }
   /** Spieltage seit Beginn aller Zeiten, für den ganzen Raum gleich; die Nachkommastellen sind die Tageszeit. */
@@ -527,7 +544,7 @@ export class Imperium {
     const auftrag = (a) => { const { nachrichten, vorher, pauseBis, geschafft, ...rest } = a; return rest; };
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
-      version: 2, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
+      version: 2, miete: { ...this.miete }, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
       filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug }, lieferung: runden(this.lieferung),
       klub: runden(this.klub), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
       exklusiv: this.exklusiv && this.exklusiv.bis > zeit ? { viertel: this.exklusiv.viertel, rest: bis(this.exklusiv.bis), faktor: this.exklusiv.faktor } : null,

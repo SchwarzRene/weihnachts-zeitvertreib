@@ -5,6 +5,7 @@ import { WAFFEN } from '../regeln/werte.js';
 import { Buehne } from '../anzeige/buehne.js';
 import { Geldspiele } from '../geld/geldspiele.js';
 import { Imperium } from '../regeln/imperium.js';
+import { Raumzeit, TAKT } from '../regeln/raumzeit.js';
 import { Oberflaeche } from '../anzeige/oberflaeche.js';
 import { FELD, KARTEN, blockiert, weg } from '../stadt/welt.js';
 
@@ -40,10 +41,12 @@ export class Spiel {
     const bilder = this.buehne.laden((anteil) => { this.status.textContent = `Lade Stadt … ${Math.round(anteil * 100)} %`; });
     await bereit;
     const stand = await this.standHolen();
+    this.uhr = new Raumzeit(this.netz);
+    this.uhr.beginnen(stand);
     await bilder;
     this.status.textContent = '';
 
-    this.imperium = new Imperium({ name: this.netz.name, stand, saat: this.raum ?? `solo-${this.netz.name}` });
+    this.imperium = new Imperium({ name: this.netz.name, stand, saat: this.raum ?? `solo-${this.netz.name}`, jetzt: this.uhr.jetzt });
     const befehl = (typ, daten) => this.imperium.befehl(typ, daten);
     this.geldspiele = new Geldspiele(document.getElementById('geldspiele'), { befehl });
     this.oberflaeche = new Oberflaeche(document.getElementById('oberflaeche'), {
@@ -61,7 +64,7 @@ export class Spiel {
     this.netz.beiEreignis = (name, daten, id) => this.imperium.netzRein(name, daten, id);
 
     this.eingabeVerbinden();
-    setInterval(() => this.gebieteTeilen(), 1000);
+    setInterval(() => { this.gebieteTeilen(); this.uhr.pflegen(); }, 1000);
     setInterval(() => this.anzeigen(), 200);
     setInterval(() => this.speichern(), SPEICHERN);
     addEventListener('visibilitychange', () => { if (document.hidden) this.speichern(); });
@@ -80,7 +83,8 @@ export class Spiel {
   }
 
   speichern() {
-    this.netz.ablegen(this.platz, this.imperium.stand());
+    this.netz.ablegen(this.platz, { ...this.imperium.stand(), raumzeit: Math.round(this.uhr.jetzt()) });
+    this.uhr.schreiben();
   }
 
   // --- Jedes Bild ---
@@ -88,6 +92,7 @@ export class Spiel {
   bild(jetzt) {
     const dt = Math.min(0.1, (jetzt - this.letztesBild) / 1000);
     this.letztesBild = jetzt;
+    this.uhr.schlag();
     const { imperium } = this;
     this.mitspielerAnwenden();
     imperium.tick(dt, { ...this.richtung(), vollgas: this.vollgas, rennen: false });
@@ -158,7 +163,7 @@ export class Spiel {
   }
 
   wertAnwenden(name, wert) {
-    if (name.startsWith(VORSATZ)) this.imperium.gebietRein(name.slice(VORSATZ.length), wert);
+    if (name.startsWith(VORSATZ) && name !== TAKT) this.imperium.gebietRein(name.slice(VORSATZ.length), wert);
   }
 
   gebieteTeilen() {

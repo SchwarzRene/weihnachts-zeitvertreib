@@ -376,12 +376,13 @@ function anheuern(s, f, g, als, test) {
   if (!Object.hasOwn(BERUF, als ?? '')) return nein('Als was?');
   if (g?.art !== 'passant') return nein('Diese Person sucht keine Arbeit.');
   const w = g.werte[WERT_FUER[als]], preis = anheuerpreis(s, w), b = beutel(s, f), mehr = { preis, zahlart: 'bar' };
-  if (g.boese) return nein(`${g.name} will mit dir nichts zu tun haben.`, mehr);
+  // Fragen darf man; die Absage kommt erst als Antwort, das Menü zeigt dann nur die Geste.
+  if (g.boese) return test ? ja('', mehr) : nein(`${g.name} will mit dir nichts zu tun haben.`, { ...mehr, absage: true });
   if (s.listen.eigene.length >= s.maxLeute) return nein(`Zu Hause ist nur Platz für ${s.maxLeute} Leute. Bau es aus.`, mehr);
   if (b.geld < preis) return nein(`Handgeld: ${dollar(preis)} bar.`, mehr);
   if (test) return ja('', mehr);
   const weg = s.bewohner.vergeben(g.id);
-  if (weg !== null) return nein(weg ? `${g.name} arbeitet schon für ${weg}.` : `${g.name} wohnt nicht mehr hier.`, mehr);
+  if (weg !== null) return nein(weg ? `${g.name} arbeitet schon für ${weg}.` : `${g.name} wohnt nicht mehr hier.`, { ...mehr, absage: true });
   if (g.mannschaft) return nein(`${g.name} gehört schon zu einer Mannschaft.`, mehr);
   if (g.k.zivil) { s.fahndungPlus(12); g.k.zivil = false; g.k.kauftAb = Infinity; return nein('Eine Dienstmarke blitzt auf. Das war ein Fahnder!'); }
   b.geld = rund(b.geld - preis, 2);

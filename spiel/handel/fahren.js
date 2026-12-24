@@ -55,6 +55,7 @@ function saatZufall(text) {
 }
 
 // Gleiche Form wie logistik.kontrollChance, nur falls die Funktion fehlt
+const FRIST = 3; // Spieltage für eine Vorladung; `frist` in den Daten ist der Rest davon.
 function chanceErsatz({ tempo = 0, limit = 0, fahndung = 0, auffaellig = 0, verdacht = 0, ansehen = 0, gunst = 0, vorladung = false, hitze = 0 }) {
   const zuviel = limit > 0 ? Math.max(0, tempo / limit - 1.05) : 0;
   const p = 0.05 + zuviel * 1.4 + fahndung * 0.0025 + auffaellig * 0.05 + verdacht * 0.002 + hitze * 0.0025 + (vorladung ? 0.25 : 0);
@@ -1133,8 +1134,8 @@ export class Fahren {
     const bussgeld = Math.round(grundpreis * (1 + 0.4 * Math.min(8, this._blitzer)) / 10) * 10;
     this._blitzer++;
     if (this.vorladungen.length >= 8) this.vorladungen[7].bussgeld = Math.min(20000, this.vorladungen[7].bussgeld + bussgeld);
-    else this.vorladungen.push({ id: `v${this._nr++}`, bussgeld, frist: 1, bis: this._tag() + 1, ueberfaellig: false, grund });
-    this._melden(`${grund === 'geblitzt' ? 'Geblitzt!' : `Anzeige: ${grund}.`} ${dollar(bussgeld)} Bußgeld, einen Tag Zeit. Zahlen auf der Wache.`, 'schlecht');
+    else this.vorladungen.push({ id: `v${this._nr++}`, bussgeld, frist: FRIST, bis: this._tag() + FRIST, ueberfaellig: false, grund });
+    this._melden(`${grund === 'geblitzt' ? 'Geblitzt!' : `Anzeige: ${grund}.`} ${dollar(bussgeld)} Bußgeld, ${FRIST} Tage Zeit. Zahlen auf der Wache.`, 'schlecht');
   }
 
   wachRisiko() {
@@ -1306,7 +1307,7 @@ export class Fahren {
     this._fallenPruefen();
     if (this._gunst() && this._bekannt.size < 3) this.fallenAufdecken(3 - this._bekannt.size);
     for (const v of this.vorladungen) {
-      v.frist = klemm(v.bis - jetzt, 0, 1);
+      v.frist = klemm(v.bis - jetzt, 0, FRIST);
       if (v.ueberfaellig || v.frist > 0) continue;
       v.ueberfaellig = true; v.bussgeld = Math.min(20000, Math.round(v.bussgeld * 0.15) * 10);
       this._fahndung(10, 'Vorladung verpasst');
@@ -1771,7 +1772,7 @@ export class Fahren {
     }
     for (const roh of feld(s.verborgen).slice(-MAX_VERBORGEN)) { const b = paket(roh); if (b) this.verborgen.push({ ...b, im: roh.im === 'wasser' ? 'wasser' : 'erde' }); }
     this.taten.laden(s.taten);
-    for (const v of feld(s.vorladungen).slice(0, 8)) if (kennung(v.id, 'v')) this.vorladungen.push({ id: v.id, bussgeld: ganz(v.bussgeld, 20000), frist: klemm(zahl(v.frist), 0, 1), bis: Math.min(zahl(v.bis), this._tag() + 1), ueberfaellig: v.ueberfaellig === true, grund: text(v.grund) });
+    for (const v of feld(s.vorladungen).slice(0, 8)) if (kennung(v.id, 'v')) this.vorladungen.push({ id: v.id, bussgeld: ganz(v.bussgeld, 20000), frist: klemm(zahl(v.frist), 0, FRIST), bis: Math.min(zahl(v.bis), this._tag() + FRIST), ueberfaellig: v.ueberfaellig === true, grund: text(v.grund) });
     for (const h of feld(s.helfer).slice(0, MAX_BUENDEL)) if (this.buendel.has(h.id) && (h.phase === 'hin' || h.phase === 'weg')) this._helfer.push({ id: h.id, figur: h.figur, phase: h.phase, zeit: ganz(h.zeit, 1000), vorher: h.vorher && typeof h.vorher === 'object' ? h.vorher : null });
     this.kanister = s.kanister === true;
     this._blitzer = ganz(s.blitzer, 100); this._blitzerTag = ganz(s.blitzerTag, 1e6);
