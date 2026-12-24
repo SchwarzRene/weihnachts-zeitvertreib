@@ -6,6 +6,7 @@ import { atmen } from './rennen.js';
 import { zustaendigLaden, zustaendigRunde } from './zustaendig.js';
 import { KARTEN, blockiert, startpunkt } from '../stadt/welt.js';
 import { Logistik } from '../handel/logistik.js';
+import { heimPlatz } from '../handel/hallen.js';
 import { Fahren } from '../handel/fahren.js';
 import { Finanzen, wuerfel } from '../geld/bank.js';
 import { Rivalen } from '../leute/rivalen.js';
@@ -379,6 +380,9 @@ export class Imperium {
   entscheiden(nr) { return entscheiden(this, nr); }
   wahlSchliessen() { this._wahl = null; }
   abholen() { const a = this._ausgabe; this._ausgabe = []; return a; }
+
+  /** Platz zu Hause in Raumeinheiten: { belegt, platz } */
+  heimPlatz() { return heimPlatz(this); }
 
   // --- Für die Regelmodule und die Nachbarn (logistik, fahren, bank, rivalen, spitzel) ---
 

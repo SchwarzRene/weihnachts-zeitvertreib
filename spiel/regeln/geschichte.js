@@ -8,7 +8,7 @@ import { hitzePlus, razziaPlanen, stufe } from './polizei.js';
 import { geschenktePerson } from './handlungen.js';
 import { gunstGeben } from './befehle.js';
 import { eigeneBauten, fertig } from './bauten.js';
-import { geben } from '../handel/waren.js';
+import { heimDazu } from '../handel/hallen.js';
 
 const ja = (text = '') => ({ ok: true, text });
 const nein = (text) => ({ ok: false, text });
@@ -224,7 +224,7 @@ function wirken(s, w, { person, viertel, ereignis }) {
   if (w.bank) konto.bank = Math.max(0, rund(konto.bank + betrag(w.bank, konto.bank), 2));
   if (w.ware) {
     const n = betrag(w.ware, konto.ware + konto.lagerWare);
-    if (n >= 0) geben(konto, { schnee: n }, 'lagerWare'); else { const a = Math.min(Math.floor(konto.ware), -n); konto.ware -= a; konto.lagerWare = Math.max(0, konto.lagerWare + n + a); }
+    if (n >= 0) heimDazu(s, { schnee: n }); else { const a = Math.min(Math.floor(konto.ware), -n); konto.ware -= a; konto.lagerWare = Math.max(0, konto.lagerWare + n + a); }
   }
   if (w.ruf) konto.ruf = Math.max(0, konto.ruf + w.ruf);
   if (w.fahndung) konto.fahndung = klemme(konto.fahndung + w.fahndung, 0, 100);

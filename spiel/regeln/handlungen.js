@@ -8,6 +8,7 @@ import { wuetend } from './kampf.js';
 import { dealerMax, lohnFuer, naechstesLager, traglast, verkauft } from './handel.js';
 import { bestechen, freiesFeld, lagerBei, revierSchmieren } from './befehle.js';
 import { AUF_EINMAL, LIEFERANTEN, vorgabe } from '../handel/markt.js';
+import { HALLEN, heimFrei } from '../handel/hallen.js';
 import { SORTEN, davon, geben, istSorte, mischung, nachbuchen, nehmen, passen, paketText, umladen } from '../handel/waren.js';
 import { KARTEN } from '../stadt/welt.js';
 import { hitzeBei, hitzePlus, polizist, stufe } from './polizei.js';
@@ -27,9 +28,11 @@ export const WERT_FUER = { dealer: 'verkauf', kaempfer: 'kampf', laeufer: 'tempo
 /** Prüft und kürzt einen Schritt aus Oberfläche oder Spielstand. */
 export function schrittPruefen(roh) {
   if (!istObjekt(roh) || !HANDLUNGEN.includes(roh.handlung) || !istObjekt(roh.ziel)) return null;
-  const art = ['figur', 'ort', 'platz', 'viertel', 'feld'].find((a) => typeof roh.ziel[a] === 'string' && roh.ziel[a].length <= 40);
+  // Holen und Bringen in einer Halle: wie bei einem Lager, und zwar genau dort, nicht am nächsten Steg.
+  const halle = Object.hasOwn(HALLEN, roh.ziel.ort ?? '') && ['holen', 'bringen'].includes(roh.handlung) && (roh.was ?? 'ware') === 'ware', hin = halle ? { platz: roh.ziel.ort } : roh.ziel;
+  const art = ['figur', 'ort', 'platz', 'viertel', 'feld'].find((a) => typeof hin[a] === 'string' && hin[a].length <= 40);
   if (!art) return null;
-  const s = { handlung: roh.handlung, ziel: { [art]: art === 'ort' ? ortsart(roh.ziel.ort) : roh.ziel[art], ...(art === 'ort' && Object.hasOwn(KARTEN, roh.ziel.karte ?? '') && { karte: roh.ziel.karte }) } };
+  const s = { handlung: roh.handlung, ziel: { [art]: art === 'ort' ? ortsart(hin.ort) : hin[art], ...(art === 'ort' && Object.hasOwn(KARTEN, roh.ziel.karte ?? '') && { karte: roh.ziel.karte }) } };
   for (const n of ['was', 'als', 'zweck', 'thema', 'viertel']) if (typeof roh[n] === 'string') s[n] = roh[n].slice(0, 30);
   if (istSorte(roh.sorte)) s.sorte = roh.sorte;
   if (roh.menge !== undefined) s.menge = ganz(roh.menge, 1, 100000, 1);
@@ -42,6 +45,7 @@ export function schrittPruefen(roh) {
 function zielVon(s, f, ziel) {
   if (ziel.figur) { const g = ziel.figur === 'ich' ? s.ich : s.figur(ziel.figur); return g ? { punkt: g, g, weite: NAH, name: g.name } : null; }
   if (ziel.feld) { const l = s.markt.felder.get(ziel.feld); return l ? { punkt: { x: l.x, y: l.y, karte: l.karte }, weite: 190, name: l.name, feld: l } : null; }
+  if (Object.hasOwn(HALLEN, ziel.platz ?? '')) return f.karte === 'stadt' ? { punkt: { ...KARTEN.stadt.orte[ziel.platz], karte: 'stadt' }, weite: ORT_NAH + 20, name: HALLEN[ziel.platz].name, halle: true } : null;
   if (ziel.ort) { const karte = ziel.karte ?? (ort(f.karte, ziel.ort) ? f.karte : 'stadt'), o = ortFuer(s, karte, ziel.ort, f); return o ? { punkt: { ...o, karte }, weite: ORT_NAH, name: o.name } : null; }
   const haus = ziel.platz && s.wohnen.meine(ziel.platz);
   if (haus) { const t = tuerDaten(ziel.platz); return { punkt: { x: t.x, y: t.y, karte: 'stadt' }, weite: ORT_NAH + 20, name: haus.name, haus }; }
@@ -140,7 +144,10 @@ const VERBEN = {
     let n = Math.min(st.menge ?? Infinity, Math.floor(davon(b, st.sorte)));
     if (n < 1) return nein('Keine Ware dabei.');
     if (z.haus) return insHaus(s, z.haus, st, b, 'ware', n, test);
-    if (st.ziel.ort === 'versteck') { if (test) return ja(); const [lager, nachFeld] = lagerBei(s, f.karte); umladen(b, lager, n, { sorte: st.sorte, nachFeld }); return ja(`${n} Pakete eingelagert.`); }
+    if (st.ziel.ort === 'versteck') {
+      if (f.karte === 'stadt') n = Math.min(n, heimFrei(s, st.sorte ?? mischung(b)));
+      if (n < 1) return nein('Zu Hause ist kein Platz mehr.');
+      if (test) return ja(); const [lager, nachFeld] = lagerBei(s, f.karte); umladen(b, lager, n, { sorte: st.sorte, nachFeld }); return ja(`${n} Pakete eingelagert.`); }
     if (st.ziel.platz) {
       if (test) return ja();
       const vorher = b.ware;
@@ -197,7 +204,7 @@ const VERBEN = {
       return ja(`${n} Pakete mitgenommen.`);
     }
     if (st.ziel.platz) {
-      const mix = st.sorte ? { [st.sorte]: 1 } : s.logistik.mischungVon?.(st.ziel.platz), n = Math.min(platzFuer(s, f, mix), st.menge ?? (f === s.ich || z.wagen ? Infinity : brauchtWare(s, f)), Math.floor((st.sorte && s.logistik.vorrat ? s.logistik.vorrat(st.ziel.platz, st.sorte) : z.wagen ? z.wagen.ware ?? z.wagen.ladung : s.logistik.bestand.get(st.ziel.platz)) ?? 0));
+      const mix = st.sorte ? { [st.sorte]: 1 } : s.logistik.mischungVon?.(st.ziel.platz), n = Math.min(platzFuer(s, f, mix), st.menge ?? (f === s.ich || z.wagen ? Infinity : brauchtWare(s, f) || (z.halle ? Infinity : 0)), Math.floor((z.wagen ? z.wagen.ware ?? z.wagen.ladung : s.logistik.vorrat?.(st.ziel.platz, st.sorte) ?? s.logistik.bestand.get(st.ziel.platz)) ?? 0));
       if (n < 1) return nein('Nichts zu holen.');
       if (test) return ja();
       const vorher = b.ware, w = nachbuchen(b, vorher, ganz(s.logistik.entnehmen?.(st.ziel.platz, n, st.sorte, b), 0, n, 0));
@@ -550,6 +557,8 @@ export function listeTick(s, f, dt) {
   if (k.kasse) return zurKasse(s, f, dt);
   const st = a.schritte[a.i ?? 0];
   if (!st) return listenEnde(s, f, dt);
+  const heimbringen = f.karte === 'stadt' && st.handlung === 'bringen' && st.ziel.ort === 'versteck' && (st.was ?? 'ware') === 'ware';
+  if (heimbringen && davon(f, st.sorte) >= 1 && heimFrei(s, st.sorte ?? mischung(f)) < 1) { k.ausgewichen = true; return ausweichen(s, f, dt, st.sorte); }
   if (a.ausKasse && !k.kasseWar && !reicht(s, f, st)) { k.kasse = true; return; }
   const z = zielVon(s, f, st.ziel);
   k.seit ??= s.zeit;
@@ -563,13 +572,35 @@ export function listeTick(s, f, dt) {
     if (!hinkommen(s, f, dt, z.punkt, tempoVon(f), 48, st.mittel ?? a.mittel)) return;
     if (z.g?.art === 'passant') z.g.k.redetBis = Math.max(z.g.k.redetBis ?? 0, s.zeit + 3);
   }
-  const r = ausfuehren(s, f, st);
+  // Ist die Ware schon im Ausweichlager gelandet, ist der Schritt erledigt.
+  const r = k.ausgewichen && heimbringen && davon(f, st.sorte) < 1 ? ja() : ausfuehren(s, f, st);
+  k.ausgewichen = false;
+  // Passte zu Hause nicht alles, bleibt der Schritt stehen und der Rest kommt ins Lager.
+  if (heimbringen && r.ok && !st.menge && davon(f, st.sorte) >= 1) return;
   // Stehende Aufträge (verkaufen, bewachen ...) haben die Liste ersetzt.
   if (f.auftrag !== a) return;
   if (r.ok) a.geschafft = (a.geschafft ?? 0) + 1;
   const still = a.art === 'runde' || a.art === 'vorarbeiter';
   weiter(still ? '' : st.was === 'fragen' || !r.ok ? `${f.name}: ${r.text}` : '');
   if (still) k.ruhe = s.zeit + 0.7;
+}
+
+/** Das nächste eigene Lager (Gebäude oder Haus) mit Platz. */
+function freiesLager(s, was) {
+  const orte = [];
+  for (const id of s.bauten.keys()) if (s.logistik.eigener?.(id) && s.logistik.frei(id) >= 2) orte.push([id, vorPlatz(id)]);
+  for (const [id, h] of s.wohnen.eigene()) if (h.nutzung === 'versteck' && s.wohnen.passt(id, was) >= 1) orte.push([id, tuerDaten(id)]);
+  return orte.sort((x, y) => abstand(x[1], s.heim) - abstand(y[1], s.heim))[0]?.[0] ?? null;
+}
+
+/** Zu Hause ist kein Platz: ins nächste eigene Lager damit, sonst zu Hause warten und Bescheid sagen. */
+function ausweichen(s, f, dt, sorte) {
+  const { k } = f, platz = freiesLager(s, sorte ?? mischung(f)), ziel = platz ? zielVon(s, f, { platz }) : null;
+  k.seit = undefined;
+  if (!hinkommen(s, f, dt, ziel?.punkt ?? heim(s), tempoVon(f), 48, f.auftrag.mittel)) return;
+  if (ziel) { ausfuehren(s, f, { handlung: 'bringen', was: 'ware', sorte, ziel: { platz } }); k.voll = false; return; }
+  f.animation = 'stehen';
+  if (!k.voll) { k.voll = true; s.melden(`${f.name} wartet: Zu Hause und in deinen Lagern ist kein Platz.`, 'schlecht'); }
 }
 
 function zurKasse(s, f, dt) {
@@ -588,10 +619,18 @@ function listenEnde(s, f, dt) {
   if (a.art === 'runde') { a.i = 0; for (const x of a.schritte) if (x.handlung === 'kaufen' && HAENDLER.includes(x.ziel.ort)) x.ziel = { ort: haendler(s, f) }; if (!a.schritte.length) k.ruhe = s.zeit + 4; rundeFertig(s, f); return; }
   if (a.danach === 'zurueck') {
     if (!nachKarte(s, f, dt, 'stadt')) return;
+    const traegt = f.art !== 'dealer';
+    if (traegt && f.ware >= 1 && heimFrei(s, mischung(f)) < 1) return ausweichen(s, f, dt);
     if (!hinkommen(s, f, dt, heim(s), tempoVon(f), 48, a.mittel)) return;
-    const geld = Math.floor(f.geld), ware = f.art === 'dealer' ? 0 : Math.floor(f.ware);
+    if (traegt) {
+      const n = Math.min(Math.floor(f.ware), heimFrei(s, mischung(f)));
+      a.heimWare = (a.heimWare ?? 0) + umladen(f, s.konto, n, { nachFeld: 'lagerWare' });
+      if (f.ware >= 1) return;              // der Rest kommt gleich ins nächste Lager
+      nehmen(f, f.ware);
+    }
+    const geld = Math.floor(f.geld), ware = a.heimWare ?? 0;
+    a.heimWare = 0;
     s.konto.lagerGeld = rund(s.konto.lagerGeld + geld, 2); f.geld = rund(f.geld - geld, 2);
-    if (f.art !== 'dealer') { umladen(f, s.konto, Math.floor(f.ware), { nachFeld: 'lagerWare' }); nehmen(f, f.ware); }
     for (const [w, n] of Object.entries(f.kiste ?? {})) s.waffen[w] += n;
     f.kiste = undefined;
     s.melden(`${f.name} ist zurück: ${a.geschafft ?? 0} von ${a.schritte.length} erledigt${geld ? `, ${dollar(geld)} abgeliefert` : ''}${ware ? `, ${ware >= 10 ? `${String(ware / 10).replace('.', ',')} kg` : `${ware * 100} g`} im Lager` : ''}.`, a.geschafft ? 'gut' : 'info');

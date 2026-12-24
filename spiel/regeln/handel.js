@@ -1,4 +1,5 @@
 // Verkauf, Importe, Löhne, Stimmung.
+import { heimDazu } from '../handel/hallen.js';
 import { KLUB, STAEDTE, WEGE, abstand, dollar, ganz, klemme, lebt, nah, rund } from './werte.js';
 import { entfernen, freierPunkt, gehen, hat, hinkommen, nachKarte, imWagen, mitBeruf, ort, punktIn, sprich, tempoVon, viertelVon, vorPlatz } from './figuren.js';
 import { einflussBewegen } from './gebiete.js';
@@ -121,7 +122,7 @@ export function importeSekunde(s) {
 
 function liefern(s, art, w) {
   const { konto } = s, name = WEGE[art].name;
-  const vorrat = konto.lagerWare + [...(s.logistik.bestand?.values() ?? [])].reduce((a, b) => a + b, 0), voll = vorrat > w.menge * 4;
+  const l = s.logistik, vorrat = konto.lagerWare + [...(l.bestand?.values() ?? []), ...(l.wartend?.values() ?? []), ...(l.anbord ?? []).map((e) => e.menge)].reduce((a, b) => a + b, 0), voll = vorrat > w.menge * 4;
   // Der Preis hängt am Vorrat in Übersee, den sich alle teilen.
   const angebot = s.markt.einkauf('uebersee', w.menge), stueck = Math.max(1, angebot.preis * (w.stueck / 14));
   let n = voll ? 0 : Math.min(angebot.moeglich, Math.floor((konto.lagerGeld * 0.6) / stueck));
@@ -131,8 +132,8 @@ function liefern(s, art, w) {
   konto.lagerGeld = rund(Math.max(0, konto.lagerGeld - n * stueck), 2);
   const risiko = klemme(0.05 + konto.fahndung / 400 - (s.gunst.militaer > 0 ? 0.12 : 0) - s.gunst.politik * 0.015, 0.01, 0.3);
   if (!w.bahn && s.zufall() < risiko) { const weg = Math.ceil(n * 0.5); n -= weg; s.melden(`${name} kontrolliert: ${weg} Pakete beschlagnahmt.`, 'schlecht'); }
-  if (n > 0 && s.logistik.ankunft?.(w.bahn ? 'landebahn' : WEGE[art].ort, n) === true) s.melden(`${name} ist da: ${n} Pakete warten auf einen Laster.`, 'gut');
-  else { geben(konto, { schnee: n }, 'lagerWare'); s.melden(`${name} ist da: ${n} Pakete liegen bei dir zu Hause.`, 'gut'); }
+  // Wohin die Ware geht, sagt die Logistik selbst.
+  if (n > 0 && s.logistik.ankunft?.(w.bahn ? 'landebahn' : WEGE[art].ort, n, null, true) !== true) heimDazu(s, { schnee: n });
 }
 
 export function geschaefteSekunde(s) {
