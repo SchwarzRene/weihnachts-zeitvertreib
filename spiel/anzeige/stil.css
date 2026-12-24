@@ -276,10 +276,6 @@ button.zeile:hover { background: rgba(255, 252, 240, .8); }
 .tippe { display: flex; gap: 10px; align-items: center; font-weight: 600; }
 .tippe .ic { width: 28px; height: 28px; color: var(--rot); }
 .satz { font: 700 19px/1.35 var(--schild); overflow-wrap: anywhere; }
-.schrittliste { display: grid; gap: 4px; }
-.schrittliste li { display: flex; border-radius: 4px; background: rgba(255, 252, 240, .6); border: 1.5px solid var(--linie); }
-.schrittliste li.dran { border-color: var(--tinte); background: #fffaf0; }
-.schrittliste li > button:first-child { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; border: 0; background: none; text-align: left; padding: 4px 10px; line-height: 1.2; }
 .reiter { display: flex; border: 2px solid var(--tinte); border-radius: 5px; overflow: hidden; }
 .reiter button { flex: 1 1 auto; min-height: 44px; padding: 4px 8px; border: 0; background: #fffaf0; font-weight: 700; line-height: 1.15; }
 .reiter button + button { border-left: 1.5px solid var(--tinte); }
@@ -609,15 +605,6 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 @media (max-height: 480px) { .faehrt .minikarte { bottom: calc(var(--unten) + 68px); } }
 
 /* Rennen: äußerer Ring am Steuerkreis und die Puste */
-.steuerkreis::after { content: ''; position: absolute; inset: -10px; border: 2px dashed rgba(255, 242, 210, .45); border-radius: 50%; pointer-events: none; }
-.steuerkreis.rennt { border-color: var(--senf); }
-.steuerkreis.rennt::after { border: 4px solid var(--senf); }
-.faehrt .steuerkreis::after { display: none; }
-.puste { position: absolute; left: 50%; bottom: calc(var(--unten) + 72px); width: 140px; height: 8px; margin-left: -70px; padding: 1px; border: 1.5px solid #06262b; border-radius: 5px; background: rgba(11, 45, 51, .8); overflow: hidden; pointer-events: none; }
-.puste i { display: block; height: 100%; border-radius: 3px; background: var(--hell); transform-origin: left; transition: transform .2s linear; }
-.puste.knapp i { background: #ff8a5c; }
-@media (max-width: 760px) and (min-height: 481px) { .puste { width: 72px; margin-left: -30px; height: 7px; bottom: calc(var(--unten) + 112px); } }
-@media (max-height: 480px) { .puste { width: 104px; margin-left: -52px; bottom: calc(var(--unten) + 6px); } }
 
 .zeile small.warn { color: #8a2213; font-weight: 700; }
 
@@ -642,7 +629,8 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .kaesten small { color: #5c4029; font-size: 14px; }
 .kaesten b { font-size: 18px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
-.kartenknopf { width: 100%; min-height: 76px; display: flex; align-items: center; justify-content: center; gap: 14px; border: 2px solid var(--tinte); border-radius: 6px; background: linear-gradient(#1a6871, var(--blech)); color: var(--hell); font: 700 23px var(--schild); box-shadow: 0 3px 0 var(--tinte); }
+.zielknoepfe { display: flex; gap: 10px; }
+.kartenknopf { flex: 1; min-width: 0; min-height: 76px; display: flex; align-items: center; justify-content: center; gap: 14px; border: 2px solid var(--tinte); border-radius: 6px; background: linear-gradient(#1a6871, var(--blech)); color: var(--hell); font: 700 23px var(--schild); box-shadow: 0 3px 0 var(--tinte); }
 .kartenknopf .ic { width: 36px; height: 36px; color: #ffd27a; --loch: var(--blech); }
 .kartenknopf:active { transform: translateY(3px); box-shadow: none; }
 
@@ -712,5 +700,60 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
   .tatleiste .reaktionen .knopf { min-height: 50px; padding: 3px 1px; font-size: 12.5px; }
 }
 @media (max-height: 480px) { .oberflaeche:has(.blatt) .tatleiste { display: none; } .kontrolle.tatleiste { left: 148px; right: calc(var(--rand) + 252px); width: auto; transform: none; bottom: var(--unten); } .tatleiste .reaktionen .knopf { min-height: 46px; padding: 2px; flex-direction: column; gap: 0; font-size: 13px; } }
-/* Rennen ist abgeschaltet */
-.steuerkreis::after { display: none; }
+
+/* Auftrag als Kette: von oben nach unten, am Ende zurück oder von vorn */
+.kette { display: grid; margin: 0; padding: 0; list-style: none; }
+.kette > li { position: relative; padding-bottom: 10px; }
+.kette > li:not(:last-child)::before { content: ''; position: absolute; left: 20px; top: 40px; bottom: 0; width: 3px; background: var(--tinte); }
+.kette > li:not(:last-child)::after { content: ''; position: absolute; left: 15.5px; bottom: 0; border: 6px solid transparent; border-top: 8px solid var(--tinte); border-bottom: 0; }
+.kette .schritt { display: flex; align-items: center; gap: 4px; }
+.kette .satz, .kette .ende { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; line-height: 1.25; text-align: left; }
+.kette button.satz { flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
+.kette .satz > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.kette .ortzeichen { flex: none; position: relative; z-index: 1; width: 42px; height: 42px; }
+.kette .dran .schritt { border-radius: 5px; background: #fffaf0; }
+.kette .dran .ortzeichen, .kette .jetzt .ortzeichen { background: var(--senf); }
+.kette .fertig { opacity: .55; }
+.kette .einzelheiten { display: grid; gap: 10px; margin: 6px 0 8px 52px; }
+.kette .dazu .ortzeichen { border: 2px dashed var(--tinte); background: none; color: var(--tinte); }
+.kette .ende { padding: 0; }
+.kette.kreis .ende .ortzeichen { background: #d5e0b0; color: var(--tinte); --loch: #d5e0b0; }
+.ablauf { display: grid; gap: 8px; justify-items: start; }
+.ablauf .kette .satz, .ablauf .kette .ende { font-weight: 400; min-height: 36px; }
+.ablauf .kette .jetzt .satz { font-weight: 700; }
+.ablauf .kette .ortzeichen { width: 34px; height: 34px; }
+.ablauf .kette .ortzeichen .ic { width: 20px; height: 20px; }
+.ablauf .kette > li::before { left: 16px !important; top: 34px !important; }
+.ablauf .kette > li::after { left: 11.5px !important; }
+
+/* Was der Auftrag kostet, bleibt beim Scrollen stehen */
+.kosten { position: sticky; bottom: -1px; z-index: 3; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; margin: 0; padding: 9px 12px; border: 2px solid #56753a; border-radius: 5px; background: #e6eccb; font-variant-numeric: tabular-nums; }
+.kosten > small { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.kosten > b { font: 700 21px/1.2 var(--schild); }
+.kosten > em { grid-column: 1 / -1; font-style: normal; font-size: 15px; }
+.kosten.fehlt { border-color: var(--rot); background: #f8cdb8; color: #7a1c0e; }
+.kosten.fehlt > em { display: flex; align-items: center; gap: 7px; font-weight: 700; }
+.kosten.fehlt .ic { flex: none; width: 20px; height: 20px; color: var(--rot); }
+
+.vermerk { font-style: italic; }
+.zeile small.vermerk { color: #24514f; font-weight: 700; }
+.kartenname { position: absolute; z-index: 5; transform: translateX(-50%); padding: 0 5px; border-radius: 3px; background: rgba(43, 26, 16, .82); color: #fff6e0; font: 700 13px/17px var(--text); white-space: nowrap; pointer-events: none; }
+.marke-karte.halle { background: var(--bank); color: #fff6e0; --loch: var(--bank); border-radius: 5px; z-index: 4; }
+.marke-karte.halle.voll { background: var(--senf); color: var(--tinte); --loch: var(--senf); }
+.platzanzeige { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.platzanzeige .balken { grid-column: 1 / -1; }
+.platzanzeige.voll b { color: #8a2213; }
+.platzanzeige.voll .balken i { background: var(--rot); }
+.rolle.art-mannschaft { --rolle: #7a4a8c; }
+.rolle.art-spieler { --rolle: #26324c; }
+.truppzeile { border-bottom: 1.5px solid var(--linie); }
+.truppzeile .zeile { border-bottom: 0; }
+.stufen { display: flex; align-items: center; gap: 12px; padding: 0 4px 8px; }
+.stufen .rund { border: 2px solid var(--tinte); background: #fffaf0; }
+.stufen > b { min-width: 74px; text-align: center; font: 700 22px var(--schild); }
+.stufen small { font: 400 14px var(--text); }
+.waechter { display: grid; gap: 8px; }
+.waechter p { display: flex; align-items: center; gap: 8px; margin: 0; }
+.kosten.keine { position: static; padding: 5px 12px; border-width: 1.5px; }
+.knopf.klein { min-height: 38px; padding: 4px 12px; font-size: 15px; justify-self: start; width: auto; }
+.feldzeile input[type=text] { min-height: 46px; padding: 6px 10px; font: inherit; border: 2px solid var(--tinte); border-radius: 5px; background: #fffaf0; }

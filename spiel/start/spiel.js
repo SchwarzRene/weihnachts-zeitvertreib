@@ -113,7 +113,7 @@ export class Spiel {
       karte, kamera: auto ?? ich, figuren, ich: ich.id, auto, auswahl: this.auswahl, ziel: this.ziel,
       autos: stadt ? fahren.autos : null, buendel: fahren.buendel, traegt: !!fahren.traegt, zeugen: this.zeugen(karte), fahrzeuge: stadt ? logistik.fahrzeuge : null,
       strassen: logistik.strassen, sperren: stadt ? logistik.sperren : [],
-      zug: stadt ? logistik.zug : null, schranken: stadt ? logistik.schranken : null, unfaelle: stadt ? logistik.unfaelle : null, gebiete: imperium.gebiete, bauten: imperium.bauten,
+      zug: stadt ? logistik.zug : null, ankuenfte: stadt ? logistik.ankuenfte : null, schranken: stadt ? logistik.schranken : null, unfaelle: stadt ? logistik.unfaelle : null, gebiete: imperium.gebiete, bauten: imperium.bauten,
       haeuser: imperium.haeuser, fenster: stadt ? imperium.bewohner?.fenster : null, felder: imperium.markt?.felder, tageszeit: imperium.konto.tageszeit, effekte: this.effekte,
     };
   }

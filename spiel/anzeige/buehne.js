@@ -1407,6 +1407,7 @@ export class Buehne {
     for (const f of werteListe(szene.autos)) if (f.id !== szene.auto?.id && this.sichtbar(f.x, f.y, 140)) beweglich.push(this.wagen(f));
     if (szene.auto) beweglich.push(this.wagen(szene.auto));
     if (szene.zug && karte.gleis.length) [szene.zug, ...(szene.zug.wagen ?? [])].forEach((z, i) => { if (this.sichtbar(z.x, z.y, 260)) beweglich.push(this.wagen({ id: `zug${i}`, zug: true, x: z.x, y: z.y, winkel: z.winkel, art: i ? z.art ?? 'gueterwagen' : 'lok' })); });
+    for (const a of werteListe(szene.ankuenfte)) if (a.art !== 'zug' && this.sichtbar(a.x, a.y, 320)) { const hoch = this.flughoehe(a); beweglich.push({ y: hoch > 6 ? 1e9 : a.y + 24, ankunft: a, hoch }); }
     this.schranken(beweglich, szene);
     for (const u of werteListe(szene.unfaelle)) if (this.sichtbar(u.x, u.y, 140)) beweglich.push({ y: u.y + 30, unfall: u });
     for (const s of werteListe(szene.sperren)) if (this.sichtbar(s.x, s.y, 140)) beweglich.push({ y: s.y, s: this.sprite('strassensperre'), x: s.x });
@@ -1468,10 +1469,61 @@ export class Buehne {
     } else if (d.leute) this.malFigur(g, d.leute);
     else if (d.schranke !== undefined) this.malSchranke(g, d);
     else if (d.unfall) this.malUnfall(g, d.unfall);
+    else if (d.ankunft) this.malAnkunft(g, d.ankunft, d.hoch);
     else if (d.wagen) this.malWagen(g, d);
     else {
       if (!d.nurSchild) for (let i = 0; i < (d.reihen ?? 1); i++) this.malSprite(g, d.s, d.x + (i - ((d.reihen ?? 1) - 1) / 2) * (d.schritt ?? 0), d.y);
       if (d.platz && d.bau) this.bauzustand(g, d);
+    }
+  }
+
+  // ---------- Ankunft von Booten und Flugzeugen ----------
+
+  /** Höhe über dem Boden in Kunstpixeln: sinkt beim Anflug, bleibt beim Ausladen null, steigt nach dem Anrollen. */
+  flughoehe(a) {
+    if (a.art !== 'flugzeug' || a.phase === 'laedt') return 0;
+    this.phasen ??= new Map();
+    let p = this.phasen.get(a.id);
+    if (!p || p.phase !== a.phase) { if (this.phasen.size > 40) this.phasen.clear(); this.phasen.set(a.id, p = { phase: a.phase, dauer: a.rest || 1 }); }
+    const rest = klemme(a.rest / (a.dauer || p.dauer || 1), 0, 1), u = a.phase === 'kommt' ? klemme((rest - 0.3) / 0.7, 0, 1) : klemme((0.6 - rest) / 0.6, 0, 1);
+    return Math.round(150 * u * u);
+  }
+
+  // Das Bild trägt seinen Schatten schon in sich. Im Flug lösen sich beide voneinander.
+  flugbilder() {
+    return this.gemerkt('flugbilder', () => {
+      const s = this.sprite('flugzeug'), rumpf = leinwand(s.w, s.h), schatten = leinwand(s.w, s.h), r = rumpf.getContext('2d'), d = schatten.getContext('2d');
+      r.drawImage(s.bild, s.x, s.y, s.w, s.h, 0, 0, s.w, s.h);
+      const p = r.getImageData(0, 0, s.w, s.h);
+      for (let i = 3; i < p.data.length; i += 4) if (p.data[i] < 230) p.data[i] = 0;
+      r.putImageData(p, 0, 0);
+      d.drawImage(rumpf, 0, 0); d.globalCompositeOperation = 'source-in'; d.fillStyle = PALETTE.umriss[0]; d.fillRect(0, 0, s.w, s.h);
+      return { rumpf, schatten };
+    });
+  }
+
+  malAnkunft(g, a, hoch) {
+    const luft = a.art === 'flugzeug', s = this.sprite(luft ? 'flugzeug' : 'boot'), faehrt = a.phase !== 'laedt', w = a.winkel ?? 0, c = Math.cos(w), sn = Math.sin(w), links = c < -0.01;
+    const px = kunst(a.x), py = kunst(a.y), wiegt = !luft && Math.sin(this.zeit * 1.6 + a.x) > 0 ? 1 : 0;
+    const mal = (bild, sx, sy, x, y) => { g.save(); g.translate(x, y); if (links) g.scale(-1, 1); g.drawImage(bild, sx, sy, s.w, s.h, -Math.round(s.w / 2), -Math.round(s.h / 2), s.w, s.h); g.restore(); };
+    if (luft) {
+      const { rumpf, schatten } = this.flugbilder();
+      g.globalAlpha = hoch > 80 ? 0.16 : 0.28; mal(schatten, 0, 0, px + 7 + Math.round(hoch * 0.35), py + 6 + Math.round(hoch * 0.25)); g.globalAlpha = 1;
+      // Staub an den Rädern kurz nach dem Aufsetzen und beim Anrollen
+      if (faehrt && hoch < 3) for (let i = 0; i < 5; i++) { const u = (this.zeit * 1.8 + i / 5) % 1; g.globalAlpha = 0.55 * (1 - u); mittig(g, ellipse(3 + Math.round(u * 7), 2 + Math.round(u * 4), '#cfc8bc'), px - Math.round(c * (24 + u * 46)), py + 12 + (i % 2) * 7 - Math.round(u * 5)); }
+      g.globalAlpha = 1; mal(rumpf, 0, 0, px, py - hoch);
+      if (faehrt && Math.floor(this.zeit * 24) % 2) { g.fillStyle = 'rgba(255,248,224,.75)'; for (const y of [-41, 13]) g.fillRect(px + (links ? -33 : 32), py - hoch + y, 1, 25); }
+    } else {
+      if (faehrt) for (let i = 0; i < 9; i++) { const u = (this.zeit * 1.1 + i / 9) % 1, quer = (i % 2 ? 1 : -1) * (2 + u * 11), x = px - c * (30 + u * 62) - sn * quer, y = py + 11 - sn * (30 + u * 62) + c * quer * 0.6; g.globalAlpha = 0.85 * (1 - u); g.fillStyle = '#f2fbf4'; g.fillRect(Math.round(x), Math.round(y), 3 + Math.round((1 - u) * 7), 2); }
+      g.globalAlpha = 1; mal(s.bild, s.x, s.y, px, py + wiegt);
+      if (faehrt) for (let i = 0; i < 3; i++) { const u = (this.zeit * 0.9 + i / 3) % 1; g.globalAlpha = 0.4 * (1 - u); mittig(g, ellipse(2 + Math.round(u * 4), 2 + Math.round(u * 3), '#8d8a88'), px - (links ? -36 : 36) - Math.round(c * u * 16), py - 8 - Math.round(u * 14)); }
+      g.globalAlpha = 1;
+    }
+    // Ausladen: eine Kiste nach der anderen fliegt im Bogen an Land, dort wächst der Stapel
+    if (!faehrt) {
+      const k = this.sprite('kiste'), land = luft ? 50 : -34, u = (this.zeit * 0.7) % 1, kiste = (x, y) => g.drawImage(k.bild, k.x, k.y, k.w, k.h, Math.round(x) - k.ax, Math.round(y) - k.ay + 10, k.w, k.h), n = klemme(Math.ceil((a.menge || 0) / 40), 1, 4);
+      for (let i = 0; i < n; i++) kiste(px + 44 + (i % 2) * 20, py + land + (i >> 1) * 9);
+      kiste(px + 8 + u * 36, py + land * u - Math.sin(u * Math.PI) * 18);
     }
   }
 
