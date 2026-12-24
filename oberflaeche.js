@@ -393,7 +393,7 @@ export class Oberflaeche {
     this.blitz = teil('blitz');
     this.blitz.setAttribute('aria-hidden', 'true');
     this.wurzel = wurzel;
-    wurzel.append(vorrat, this.hud, this.minikarte(), this.steuerkreis(), this.meldungen, this.dialog, this.alarm, this.blitz);
+    wurzel.append(vorrat, this.hud, this.minikarte(), this.steuerkreis(), this.pusteBalken(), this.meldungen, this.dialog, this.alarm, this.blitz);
     // Status und Einladen gehören start.js, stehen aber in unserer Anzeige
     this.leiste = document.getElementById('leiste');
     if (this.leiste) wurzel.append(this.leiste);
@@ -434,6 +434,7 @@ export class Oberflaeche {
     if (netzInfo) this.netz = { ...netzInfo, spieler: netzInfo.spieler ?? [] };
     this.angriffeMerken();
     this.schritteWeiter();
+    this.rennTipp();
     this.kundenMerken();
     this.bereicheOeffnen(erstes);
     const v = this.viertelAn(imperium.ich.x, imperium.ich.y);
@@ -930,6 +931,7 @@ export class Oberflaeche {
     if (!this.imp) return;
     this.hudMalen();
     this.miniMalen();
+    this.pusteMalen();
     this.alarmMalen();
     const b = this.blatt;
     angleichen(this.dialog, b ? [this.rahmen(b)] : []);
@@ -1135,6 +1137,38 @@ export class Oberflaeche {
 
   // ----- Steuerkreis -----
 
+  // ----- Rennen -----
+
+  pusteBalken() {
+    this.puste = document.createElement('div');
+    this.puste.className = 'puste';
+    this.puste.hidden = true;
+    this.puste.setAttribute('aria-hidden', 'true');
+    this.puste.append(document.createElement('i'));
+    return this.puste;
+  }
+
+  /** Nur zu sehen, solange die Puste nicht voll ist. */
+  pusteMalen() {
+    const { puste, fahren } = this.imp, da = Number.isFinite(puste) && puste < 0.995 && !fahren?.auto;
+    this.puste.hidden = !da;
+    if (!da) return;
+    this.puste.classList.toggle('knapp', puste < 0.25);
+    this.puste.firstChild.style.transform = `scaleX(${klemmen(puste, 0, 1).toFixed(3)})`;
+  }
+
+  /** Ein einziger Hinweis nach dem ersten längeren Fußweg. Wer schon gerannt ist, braucht ihn nicht. */
+  rennTipp() {
+    const { ich, puste, fahren } = this.imp;
+    if (!Number.isFinite(puste) || (this.renntipp ??= this.merker('renntipp', false))) return;
+    const alt = this.fussweg ??= { x: ich.x, y: ich.y, weit: 0 }, d = Math.hypot(ich.x - alt.x, ich.y - alt.y);
+    alt.x = ich.x; alt.y = ich.y;
+    if (!fahren?.auto && d < 200) alt.weit += d; // größere Sprünge sind Türen und Reisen
+    if (!ich.rennt && alt.weit < 1500) return;
+    this.merken('renntipp', this.renntipp = true);
+    if (!ich.rennt) this.meldung({ text: `${matchMedia('(pointer: coarse)').matches ? 'Drück den Kreis ganz nach außen' : 'Halte die Umschalttaste'}, um zu rennen. Weit kommst du nicht, und es fällt auf.` });
+  }
+
   steuerkreis() {
     const kreis = document.createElement('div'), knopf = document.createElement('i');
     kreis.className = 'steuerkreis';
@@ -1146,10 +1180,13 @@ export class Oberflaeche {
       let x = (e.clientX - r.left - max) / max, y = (e.clientY - r.top - max) / max;
       const l = Math.hypot(x, y);
       if (l > 1) { x /= l; y /= l; }
-      this.stick = l < 0.18 ? STILL : { dx: x, dy: y };
+      // Ganz außen wird gerannt. Etwas Spiel, damit es am Rand nicht flackert.
+      const rennen = l > (this.stick.rennen ? 0.86 : 0.92) && !this.imp?.fahren?.auto;
+      this.stick = l < 0.18 ? STILL : { dx: x, dy: y, rennen };
+      kreis.classList.toggle('rennt', rennen);
       knopf.style.transform = `translate(${x * max * 0.6}px, ${y * max * 0.6}px)`;
     };
-    const los = (e) => { if (e.pointerId !== finger) return; finger = null; this.stick = STILL; knopf.style.transform = ''; kreis.classList.remove('an'); };
+    const los = (e) => { if (e.pointerId !== finger) return; finger = null; this.stick = STILL; knopf.style.transform = ''; kreis.classList.remove('an', 'rennt'); };
     kreis.addEventListener('pointerdown', (e) => { if (finger !== null) return; finger = e.pointerId; kreis.setPointerCapture(finger); kreis.classList.add('an'); setzen(e); e.preventDefault(); });
     kreis.addEventListener('pointermove', (e) => { if (e.pointerId === finger) setzen(e); });
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) kreis.addEventListener(t, los);
@@ -1849,7 +1886,7 @@ export class Oberflaeche {
   hilfeAnsicht() {
     const z = (zeichen, titel, t) => h('div.hilfezeile', { key: titel }, ic(zeichen), h('p', null, h('b', null, `${titel}. `), t));
     return { titel: 'So geht es', zeichen: 'hilfe', inhalt: [
-      z('folgen', 'Laufen', 'W A S D, Pfeiltasten oder der Kreis unten links.'), z('ziel', 'Antippen', 'Personen, Häuser und Autos antippen zeigt, was dort geht.'),
+      z('folgen', 'Laufen', 'W A S D, Pfeiltasten oder der Kreis unten links.'), z('fliehen', 'Rennen', 'Umschalttaste halten oder den Kreis ganz nach außen drücken. Die Puste reicht nur kurz, und wer rennt, fällt auf.'), z('ziel', 'Antippen', 'Personen, Häuser und Autos antippen zeigt, was dort geht.'),
       z('leute', 'Selbst oder schicken', 'Alles, was du selbst tun kannst, kann auch jemand für dich tun: Person antippen, Handlung wählen, Ziel antippen, Los.'),
       z('bar', 'Bargeld', 'Trägst du bei dir. Dafür bekommst du Ware, Leute und Gefälligkeiten. Es kann geraubt werden.'), z('bank', 'Bankgeld', 'Ist sauber und sicher. Häuser, Laster und Aktien gibt es nur dafür. Deine Geschäfte waschen Bargeld.'),
       z('fahndung', 'Polizei', 'Je mehr in einem Viertel passiert, desto genauer schaut sie hin. Wie genau, erfährst du nur, wenn du fragst.'), z('versteck', 'Zuhause', 'Hier liegt dein Geld sicherer als in der Tasche. Viel Ware im Haus bringt aber deine Familie in Gefahr.'),
