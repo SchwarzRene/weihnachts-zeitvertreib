@@ -1,7 +1,7 @@
 // Der Manager (innen und im Spielstand: Vorarbeiter) plant laufend für die Leute, die ihm zugewiesen sind: nachkaufen,
 // bevor Dealer leer sind, nach deren Tempo verteilen, Geld holen, bevor zu viel herumliegt, und alles heimbringen.
 // Er nimmt nur, wer frei ist: Was der Spieler selbst befiehlt, geht immer vor.
-import { HALLEN } from '../handel/hallen.js';
+import { HALLEN, halleDa } from '../handel/hallen.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
 import { abstand, istObjekt, lebt, rund, text } from './werte.js';
 import { angebot, auftragSetzen } from './handlungen.js';
@@ -28,7 +28,7 @@ export function managerLaden(g) {
 }
 
 const meinPlatz = (s, id) => s.bauten.get(id)?.besitzer === 'ich';
-const quelleGibtEs = (s, q) => ['egal', 'kontakt', 'versteck'].includes(q) || Object.hasOwn(HALLEN, q) || meinPlatz(s, q);
+const quelleGibtEs = (s, q) => ['egal', 'kontakt', 'versteck'].includes(q) || (Object.hasOwn(HALLEN, q) && halleDa(s, q)) || meinPlatz(s, q);
 const zielGibtEs = (s, z) => z === 'versteck' || s.wohnen.meine(z)?.nutzung === 'versteck';
 
 /** managerRegeln { figur, leute?, quelle?, ausgeben?, reserve?, ziel? }: Was fehlt, bleibt, wie es ist. */
@@ -114,7 +114,7 @@ function quelle(s, m, w, n, geldUnterwegs) {
   if (q === 'egal') {
     // Was schon mir gehört, kostet nichts.
     if (daheim >= n * 0.6) return holen({ ort: 'versteck' }, daheim);
-    const lager = [...Object.keys(HALLEN), ...[...s.bauten.keys()].filter((id) => meinPlatz(s, id))].find((id) => vorratIn(s, id) >= n * 0.6);
+    const lager = [...Object.keys(HALLEN).filter((id) => halleDa(s, id)), ...[...s.bauten.keys()].filter((id) => meinPlatz(s, id))].find((id) => vorratIn(s, id) >= n * 0.6);
     if (lager) return holen({ platz: lager }, vorratIn(s, lager));
   }
   const rest = restHeute(s, m), bar = Math.max(0, Math.floor(s.konto.lagerGeld - r.reserve)) + w.geld + geldUnterwegs, mal = aufschlag(m);
