@@ -979,3 +979,17 @@ test('Partie: ältere Räume und Spielstände behalten ihre Uhr', () => {
   const c = new Imperium({ name: 'Cem', saat: 'y', jetzt: () => jetzt }), d = new Imperium({ name: 'Cem', saat: 'y', stand: JSON.parse(JSON.stringify(c.stand())), jetzt: () => jetzt });
   assert.ok(d.gebietRaus().some((e) => e.id === 'partie'));
 });
+
+test('Schießen ohne Zielen trifft Banden vorne, nie von selbst die Polizei', async () => {
+  const { zielVoraus } = await import('../spiel/regeln/kampf.js');
+  const { neueFigur } = await import('../spiel/regeln/figuren.js');
+  const s = new Imperium({ name: 'Rosa', saat: 'schuss', jetzt: () => 1.8e12 }), { ich } = s;
+  for (const f of [...s.figuren.values()]) if (f !== ich) s.figuren.delete(f.id);
+  Object.assign(ich, { waffe: 'pistole', richtung: 'rechts' });
+  neueFigur(s, 'polizist', 'stadt', { x: ich.x + 30, y: ich.y }, { besitzer: 'polizei', waffe: 'pistole' });
+  assert.equal(zielVoraus(s), null);
+  const r = neueFigur(s, 'rivale', 'stadt', { x: ich.x + 50, y: ich.y }, { besitzer: 'vipern' });
+  assert.equal(zielVoraus(s), r);
+  ich.richtung = 'links';
+  assert.equal(zielVoraus(s), null);
+});

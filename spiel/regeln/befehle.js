@@ -5,7 +5,7 @@ import { KARTEN } from '../stadt/welt.js';
 import { LIEFERANTEN } from '../handel/markt.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert } from './werte.js';
 import { entfernen, freierPunkt, istEigen, ort, sprich, viertelName, viertelVon } from './figuren.js';
-import { aufstehen, schiessen } from './kampf.js';
+import { abdruecken, aufstehen, schiessen } from './kampf.js';
 import { hitzePlus, stufe } from './polizei.js';
 import { filialPreis, lohnFuer, stadtName } from './handel.js';
 import { HANDLUNGEN, MITTEL, auftragSetzen, ausfuehren, rundeAlsListe, schrittPruefen, waffeAnlegen } from './handlungen.js';
@@ -345,6 +345,7 @@ export const BEFEHLE = {
   // Unterwegs
   schiessen(s, d) {
     if (!s.angreifbar && s.zeit >= s.schutzBis) return nein('');
+    if (d.voraus === true) return { ok: abdruecken(s, d.nurZiel === true) !== 'warte', text: '' };
     if (typeof d.x !== 'number' || typeof d.y !== 'number' || !Number.isFinite(d.x + d.y)) return nein('');
     const r = schiessen(s, d.x, d.y);
     return { ok: r !== 'warte', text: '' };

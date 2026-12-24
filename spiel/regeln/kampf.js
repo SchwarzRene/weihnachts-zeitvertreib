@@ -334,6 +334,8 @@ export function notwehr(s, f, dt) {
   return true;
 }
 
+const BLICK = { links: [-1, 0], rechts: [1, 0], oben: [0, -1], unten: [0, 1] };
+
 /** Angriff des Spielers auf einen Punkt; die nächste Figur am Zielpunkt wird anvisiert. */
 export function schiessen(s, x, y) {
   const { ich } = s, w = WAFFEN[ich.waffe];
@@ -360,6 +362,29 @@ export function schiessen(s, x, y) {
     schussZeugen(s, ich, null, true);
   }
   return 'daneben';
+}
+
+/** Wohin der Spieler ohne Zielen schießt: Angreifer zuerst, sonst eine Bande in Blickrichtung. Nie Polizei oder Mitspieler, die nichts getan haben. */
+export function zielVoraus(s) {
+  const { ich } = s, weite = WAFFEN[ich.waffe].reichweite, feind = naechsterFeind(s, ich, weite);
+  if (feind) return feind;
+  const [bx, by] = BLICK[ich.richtung] ?? BLICK.unten;
+  let ziel = null, d = weite;
+  for (const f of s.figuren.values()) {
+    if ((f.art !== 'rivale' && f.art !== 'raeuber') || f.karte !== ich.karte || !lebt(f)) continue;
+    const e = abstand(f, ich);
+    if (e < d && (f.x - ich.x) * bx + (f.y - ich.y) * by > e * 0.5 && sieht(ich, f, weite)) { d = e; ziel = f; }
+  }
+  return ziel;
+}
+
+/** Schuss ohne Mausziel (Leertaste, Knopf). Mit `nurZiel` fällt kein Schuss ins Leere. */
+export function abdruecken(s, nurZiel = false) {
+  const { ich } = s, ziel = zielVoraus(s), [bx, by] = BLICK[ich.richtung] ?? BLICK.unten;
+  if (ziel) return schiessen(s, ziel.x, ziel.y);
+  if (nurZiel) return 'warte';
+  const weite = Math.min(300, WAFFEN[ich.waffe].reichweite);
+  return schiessen(s, ich.x + bx * weite, ich.y + by * weite);
 }
 
 /** Steht man still und wird angegriffen, wehrt man sich langsam von selbst (wichtig auf dem Handy). */

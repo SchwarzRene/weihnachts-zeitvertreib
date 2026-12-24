@@ -125,6 +125,7 @@ export class Spiel {
     });
     this.oberflaeche.aktualisieren(imperium, { bereit: netz.bereit, status: this.status.textContent, raum: this.raum, spieler });
     if (this.geldspiele.offen) this.geldspiele.aktualisieren(imperium);
+    this.schiessKnopf.hidden = ich.waffe === 'keine' || !!imperium.fahren.auto || !!this.geldspiele.offen || !!this.zielWahl;
   }
 
   // --- Mitspieler ---
@@ -226,6 +227,15 @@ export class Spiel {
     if (nah && nah.d < 3 * FELD) this.melden(imperium.befehl('einsteigen', { auto: nah.a.id }));
   }
 
+  /** Schießen auf die ausgewählte Person, sonst auf den nächsten Gegner. */
+  feuern(halten) {
+    const { imperium } = this, { ich } = imperium, f = this.auswahl ? imperium.figur(this.auswahl) : null;
+    if (ich.waffe === 'keine' || imperium.fahren.auto) return;
+    const gewaehlt = f && f !== ich && f.karte === ich.karte && f.besitzer !== 'ich';
+    if (gewaehlt && Math.hypot(f.x - ich.x, f.y - ich.y) < 420) this.melden(imperium.befehl('schiessen', { x: f.x, y: f.y }));
+    else this.melden(imperium.befehl('schiessen', { voraus: true, nurZiel: halten }));
+  }
+
   melden(antwort) {
     if (antwort?.text) this.oberflaeche.meldung({ text: antwort.text, art: antwort.ok ? 'info' : 'schlecht' });
   }
@@ -235,6 +245,8 @@ export class Spiel {
       if (this.geldspiele.offen || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input, textarea, select')) return;
       if (e.key === 'Shift') this.vollgas = true;
       if (e.code === 'KeyE' && !e.repeat) this.auto();
+      // Leertaste schießt; nur wer mit der Tastatur auf einem Knopf steht, drückt damit den Knopf
+      if (e.code === 'Space' && !e.target.matches?.('button:focus-visible')) { e.preventDefault(); this.feuern(e.repeat); return; }
       if (!TASTEN[e.code]) return;
       e.preventDefault();
       this.gedrueckt.add(e.code);
@@ -246,10 +258,18 @@ export class Spiel {
     addEventListener('blur', () => { this.gedrueckt.clear(); this.vollgas = false; });
 
     this.canvas.addEventListener('click', (e) => this.tippen(e.clientX, e.clientY));
-    // Rechte Maustaste schießt dorthin. Auf dem Handy geht das über das Menü der Person.
-    this.canvas.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      this.melden(this.imperium.befehl('schiessen', this.buehne.zuWelt(e.clientX, e.clientY)));
-    });
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Knopf fürs Handy: halten schießt weiter, solange ein Gegner da ist
+    const knopf = this.schiessKnopf = document.createElement('button');
+    let takt = 0;
+    const los = () => { clearInterval(takt); knopf.classList.remove('gedrueckt'); };
+    knopf.type = 'button'; knopf.className = 'schiessknopf'; knopf.hidden = true;
+    knopf.setAttribute('aria-label', 'Schießen');
+    knopf.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/></svg>';
+    knopf.addEventListener('pointerdown', (e) => { e.preventDefault(); los(); knopf.classList.add('gedrueckt'); this.feuern(false); takt = setInterval(() => this.feuern(true), 100); });
+    for (const n of ['pointerup', 'pointercancel', 'pointerleave', 'contextmenu']) knopf.addEventListener(n, (e) => { e.preventDefault(); los(); });
+    addEventListener('blur', los);
+    document.getElementById('oberflaeche').after(knopf);
   }
 }
