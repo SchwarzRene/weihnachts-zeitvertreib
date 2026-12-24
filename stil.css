@@ -612,3 +612,5 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .puste.knapp i { background: #ff8a5c; }
 @media (max-width: 760px) and (min-height: 481px) { .puste { width: 72px; margin-left: -30px; height: 7px; bottom: calc(var(--unten) + 112px); } }
 @media (max-height: 480px) { .puste { width: 104px; margin-left: -52px; bottom: calc(var(--unten) + 6px); } }
+
+.zeile small.warn { color: #8a2213; font-weight: 700; }

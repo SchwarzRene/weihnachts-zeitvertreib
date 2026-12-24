@@ -241,6 +241,8 @@ const GRUPPEN = {
 };
 // Nur falls eine Möglichkeit kein `zahlart` mitbringt
 const NUR_BANK = new Set(['bauen', 'ausbauen', 'strasseAusbauen', 'lasterKaufen', 'autoKaufen', 'reparieren', 'bussgeldZahlen']);
+// Ein halber Satz, was man sich damit einhandelt
+const FOLGEN = { wirtDruck: 'Wirkt schnell, kostet Vertrauen und macht die Polizei aufmerksam.' };
 const NACHFRAGEN = new Set(['beschuldigen', 'entlassen', 'verkaufen', 'lasterVerkaufen', 'ueberfallen', 'informantEntlassen', 'wirtKuendigen', 'wirtDruck', 'mannschaftAufloesen', 'hausVerkaufen']);
 const ORTE = {
   versteck: ['versteck', 'Das Haus deiner Familie. Hier schläfst du, hier liegt dein Erspartes.'],
@@ -347,7 +349,7 @@ const MENUE = [
   ['karte', 'karte', 'Karte', '1', () => true],
   ['leute', 'leute', 'Leute', '2', (o) => o.leute().length > 0 || o.trupps().length > 0],
   ['auftraege', 'auftrag', 'Ziele', '3', () => true],
-  ['besitz', 'besitz', 'Besitz', '4', (o) => o.imp.konto.bank >= 1500 || o.bauten().length > 0 || o.meineLaster().length > 0 || o.felder().length > 0 || o.haeuser().length > 0],
+  ['besitz', 'besitz', 'Besitz', '4', (o) => o.imp.konto.bank >= 1500 || o.bauten().length > 0 || o.meineLaster().length > 0 || o.felder().length > 0 || o.haeuser().length > 0 || o.kundschaft().length > 0],
   ['reden', 'reden', 'Reden', 't', (o) => o.netz.spieler.length > 0],
   ['gehoert', 'ohr', 'Gehört', '5', (o) => o.wissen().length > 0 || o.imp.spitzel?.informanten?.size > 0],
   ['wege', 'boot', 'Wege', '6', (o) => o.imp.konto.ware + o.imp.konto.lagerWare >= 15 || o.imp.wege?.boot > 0 || o.imp.wege?.flugzeug > 0],
@@ -1226,8 +1228,8 @@ export class Oberflaeche {
         this.sicher = null;
         this.waehlen(a, id);
       },
-    }, ic(a.zeichen ?? eigen(HANDLUNGEN, a.handlung)?.zeichen ?? (a.daten?.waffe && Z[a.daten.waffe] ? a.daten.waffe : BEFEHL_ZEICHEN[a.befehl])),
-    h('span', null, h('b', null, sicher ? 'Wirklich? Noch einmal tippen' : text(a.text, 110)), grund && h('small', null, grund)),
+    }, ic(a.zeichen ?? (a.befehl?.startsWith('wirt') ? eigen(BEFEHL_ZEICHEN, a.befehl) : null) ?? eigen(HANDLUNGEN, a.handlung)?.zeichen ?? (a.daten?.waffe && Z[a.daten.waffe] ? a.daten.waffe : BEFEHL_ZEICHEN[a.befehl])),
+    h('span', null, h('b', null, sicher ? 'Wirklich? Noch einmal tippen' : text(a.text, 110)), eigen(FOLGEN, a.befehl) && h('small', { key: 'folge' }, FOLGEN[a.befehl]), grund && h('small', { key: 'grund' }, grund)),
     a.preis > 0 && h('span.preis', { klasse: bank ? 'bank' : 'bar', title: bank ? 'Bezahlt wird vom Bankkonto' : 'Bezahlt wird bar' }, ic(bank ? 'bank' : 'bar'), dollar(a.preis)));
   }
 
@@ -1466,6 +1468,19 @@ export class Oberflaeche {
   }
 
   // ----- Wirte -----
+
+  /** Lokale, die man beliefert, und der eigene Klub. */
+  kundschaft() { return [...(this.imp.bewohner?.wirte?.lokale?.values() ?? [])].filter((l) => l.wer === 'ich' || this.eigenesLokal(l.id)); }
+
+  kundschaftListe() {
+    const l = this.kundschaft();
+    return l.length > 0 && [h('h3', { key: 'wh' }, 'Lokale, die du belieferst'), h('div.liste', { key: 'wl' }, l.map(({ id, art, gebot, gefehlt }) => {
+      const z = this.imp.bewohner.zustand(id), voll = text(z.satz, 200).split('. ')[0];
+      return h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'ort', id }) }, h('span.ortzeichen', null, ic(eigen(ORTE, art)?.[0] ?? 'besteck')),
+        h('span.text', null, h('b', null, this.ortName(id)), h('small', null, `${voll}, ${z.bestand < 1 ? 'keine Ware mehr da' : z.bestand === 1 ? 'noch ein Paket' : `noch ${n0(z.bestand)} Pakete`}`), (gebot > 0 || gefehlt > 0) && h('small.warn', { key: 'w' }, gebot > 0 ? 'Jemand anderes bietet mit' : 'Verärgert, Ware hat gefehlt')),
+        z.offen > 0 && h('span.plakette.gut', { key: 'p', title: 'Liegt für dich bereit' }, ic('bar'), dollar(z.offen)));
+    }))];
+  }
 
   eigenesLokal(id) { return id === 'klub' && this.imp.klub?.stufe > 0; }
 
@@ -1752,6 +1767,7 @@ export class Oberflaeche {
       (lager || felder.length > 0) && this.wahl('Bereich', { haus: 'Gebäude', ...(lager && { laster: 'Laster', plan: 'Fahrplan' }), ...(felder.length && { feld: 'Felder' }) }, seite, (w) => { b.seite = w; }),
       seite === 'haus' && [
         this.haeuser().length > 0 && h('div.liste', { key: 'hl' }, this.haeuser().map((id) => { const x = this.imp.haeuser.get(id); return h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'ort', id }) }, h('span.ortzeichen', null, ic(x.zuhause ? 'versteck' : 'wohnhaus')), h('span.text', null, h('b', null, this.hausName(this.haus(id))), h('small', null, x.zuhause ? 'Hier wohnst du' : eigen(NUTZUNGEN, x.nutzung) ?? 'Steht leer'))); })),
+        this.kundschaftListe(),
         this.karte().tueren?.some((t) => t.kaeuflich) && this.knopf('wohnhaus', 'Häuser zu verkaufen', () => this.oeffnen({ art: 'karte', filter: { kaufen: true } }), { klasse: 'breit' }),
         g.length > 0 && h('p.summe', { key: 's' }, h('span', null, `Bringt ${dollar(summe.e)} am Tag`), h('b', null, `wäscht ${dollar(summe.w)}`)),
         h('div.liste', { key: 'l' }, g.map(([id, x]) => h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'platz', id }) }, this.bauBild(x.art), h('span.text', null, h('b', null, this.ortName(id)), h('small', null, x.fertigIn > 0 ? `Im Bau, noch ${dauer(x.fertigIn)}` : MIT_LAGER.has(x.art) && log ? `Stufe ${x.stufe}, ${n0(log.bestand?.get(id))} Pakete` : `Stufe ${x.stufe}`)), x.schaden > 0.05 && h('span.plakette.schlecht', { key: 'p' }, 'Beschädigt')))),
