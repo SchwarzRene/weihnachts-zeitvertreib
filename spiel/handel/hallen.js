@@ -14,6 +14,13 @@ export const HALLEN = {
 };
 /** An den drei Stegen gibt es erst eine Halle, wenn man sie gebaut hat. Flugplatz und Bahnhof haben eigene Gebäude. */
 export const halleDa = (s, id) => !HALLEN[id]?.preis || (s?.wege?.hallen?.includes(id) ?? true);
+/**
+ * Wo jemand Ware abholen kann: nur in Hallen, die man selbst gebaut hat. Flugplatz und Bahnhof zählen erst,
+ * wenn dort wirklich etwas für einen ankommt oder liegt.
+ */
+export const halleGenutzt = (s, id) => halleDa(s, id) && (Boolean(HALLEN[id]?.preis) || (id === 'flugplatz' && s.wege?.flugzeug > 0) || (s.logistik?.vorrat?.(id) ?? 0) >= 1);
+/** Bestellung per Boot: Preis je Paket (100 g), kleinste Menge. Nach oben zählt nur der Platz in der Halle. */
+export const BOOTSPREIS = 14, BOOT_AB = 20;
 export const STEGE = Object.keys(HALLEN).filter((id) => HALLEN[id].preis);
 /** Der Steg, an dem die eigenen Boote anlegen; null, solange keine Halle steht. */
 export const zielhafen = (s) => { const da = STEGE.filter((id) => halleDa(s, id)); return da.includes(s?.wege?.hafen) ? s.wege.hafen : da[0] ?? null; };
@@ -71,6 +78,9 @@ export function linienLage(linie, t) {
   }
   return null;
 }
+
+/** Sekunden, bis die Linie das nächste Mal anlegt. */
+export function bisAnlegen(linie, t) { const s = (((t + linie.versatz) % linie.umlauf) + linie.umlauf) % linie.umlauf; return s < linie.kommt ? linie.kommt - s : linie.umlauf - s + linie.kommt; }
 
 export const linieZur = (halle) => LINIEN.find((l) => l.halle === halle) ?? null;
 

@@ -13,7 +13,7 @@ export const ARTEN = {
 };
 const BEFEHLE = {
   verkauf: 'verkaufenAn', wirte: 'beliefern wirtKasse wirtDruck wirtKuendigen', grosshandel: 'grosshandel grosshandelAnnehmen grosshandelAblehnen', arbeit: 'trinkgeld arbeiten schichtAbbrechen', klub: 'klubKasse',
-  auftraege: 'entscheiden', beute: 'ueberfallen angreifen schiessen drohen einsammeln zugUeberfallen feldUeberfall', ware: 'wareKaufen einkaufen zutatKaufen', waffen: 'waffeKaufen',
+  auftraege: 'entscheiden', beute: 'ueberfallen angreifen schiessen drohen einsammeln zugUeberfallen feldUeberfall', ware: 'wareKaufen bootBestellen einkaufen zutatKaufen', waffen: 'waffeKaufen',
   transport: 'flugPlanen zugFahren zugFracht lasterKaufen lademeisterSchmieren reisen unfallAnweisung', lohn: 'lohnZahlen lohn praemie', anwerben: 'anheuern befoerdern mannschaftWerben mannschaftGruenden mannschaftVerlegen', miete: 'mieteZahlen',
   bauen: 'bauen ausbauen reparieren halleBauen wegAusbauen klubAusbauen versteckAusbauen filiale strasseAusbauen verkaufen', haus: 'hausKaufen hausVerkaufen umziehen',
   autos: 'autoKaufen autoVerkaufen autoReparieren autoAbschleppen abschleppen kanisterKaufen tanken', felder: 'feldKaufen feldPachten feldAbgeben feldAusbauen feldArbeiter feldBestellen feldErnten feldVersorgen dorfHelfen',

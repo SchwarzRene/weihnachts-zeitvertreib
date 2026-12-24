@@ -136,3 +136,5 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Wachen gehen Streife:** ganze Gruppen und einzelne Wachen gehen eine Runde um das, was sie beschützen.
 - [x] **Waffen für Gruppen:** im Fenster der Mannschaft, aus dem eigenen Vorrat (`mannschaftWaffe { figur, waffe }`). Wer geht, gibt sie zurück.
 - [x] **Reagieren:** Wachen und Bewaffnete laufen zu Schüssen in der Nähe und sehen nach. Wird jemand aus der Gruppe angegriffen, schlagen alle zurück. Unbewaffnete Verkäufer bringen sich in Sicherheit.
+- [x] **Ware holen** kann eine Mannschaft nur zu Hause und in Hallen, die man selbst gebaut hat. Flugplatz und Güterbahnhof stehen erst in der Auswahl, wenn dort Ware liegt oder ein eigenes Flugzeug landet.
+- [x] **Am Steg bestellen:** An jeder eigenen Halle am Wasser bestellt man 2 bis 20 kg für 14 $ je 100 g (`bootBestellen { ort, menge }`). Das nächste Boot bringt sie, Träger laden sie in die Halle.
