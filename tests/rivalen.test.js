@@ -394,7 +394,11 @@ async function strasse({ saat = 'q', stand = null, bande = 'vipern', dealer = fa
   const w = {
     i, v, texte, trupps, wachen, r: i.rivalen, get e() { return i.rivalen.revier.get(`${bande}|${v}`); }, vergehen(s) { t += s * 1000; i.zeit += s; },
     laufen(sek, bis = () => false) { for (let k = 0; k < sek * 10 && !bis(); k++) { t += 100; i.konto.tageszeit = 0.5; i.tick(0.1, { dx: 0, dy: 0 }); i.naechstesEreignis = 1e9; for (const a of i.abholen()) if (a.typ === 'meldung') texte.push(a.text); } },
-    neben() { const g = wachen()[0], z = dealer ? w.d : i.ich; z.karte = 'stadt'; z.x = g.x + 2; z.y = g.y; return z; },
+    neben() {
+      const g = wachen()[0], z = dealer ? w.d : i.ich;
+      // Eine Wache kann gerade über der Viertelgrenze stehen, dort wäre der Verkauf nicht ihre Sache
+      if (w.r.viertelBei(g.x + 2, g.y) !== v) Object.assign(g, i.punktIn(v));
+      z.karte = 'stadt'; z.x = g.x + 2; z.y = g.y; return z; },
     verkaufen(geld = 100) { i.konto.tageszeit = 0.5; const z = w.neben(); w.r.verkaufGesehen({ x: z.x, y: z.y, figur: dealer ? z.id : 'ich', menge: 1, geld }); },
     // Vom Verkauf bis zu dem Moment, in dem die Bande reagiert hat
     stufe(soll) { if (w.e) w.e.frist = 0; for (let k = 0; k < 4 && w.e?.stufe !== soll; k++) { w.verkaufen(); w.laufen(250, () => w.e?.stufe === soll || !w.r.gaenge.length); } assert.equal(w.e?.stufe, soll, w.texte.join(' | ')); w.laufen(0.2); },
