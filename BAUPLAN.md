@@ -382,6 +382,12 @@ Die bisherige Stadt (116x95 Felder, 9 Viertel) ist so groß wie **ein** Reich. D
 - **Weitere Häuser nutzen** (eine Wahl je Haus): vermieten (kleines sauberes Einkommen), Leute unterbringen (mehr Platz für Mannschaft), Versteck (Ware und Geld verteilen, unauffällig, wenig Platz), Unterschlupf (Aufwachen, Untertauchen bei Fahndung).
 - **Stufen des Zuhauses:** Hütte -> Haus -> Stadthaus -> Villa mit Tor und Wachen. Größer heißt mehr Platz, Ansehen und Schutz, aber auch Fragen, woher das Geld kommt, wenn kein sauberes Einkommen da ist. Der bisherige Ausbau des Zuhauses gilt je Haus.
 
+## Was man sieht
+
+- **Kleiner Ausschnitt:** Man sieht nur die Umgebung der eigenen Figur (am Steuer etwas mehr), auf jedem Schirm etwa gleich viel, höchstens rund 28x18 Felder. Kein Herauszoomen beim Spielen. Was außerhalb passiert, sieht man nicht, auch keine Streifenwagen: Man hört höchstens eine Sirene und ihre ungefähre Richtung, wenn sie nah ist.
+- **Minikarte** in einer Ecke, immer an (auf dem Handy klein, antippen öffnet die große Karte): ganze Stadt oder Umgebung, eigene Figur, eigene Leute, Häuser, Ziele und Reviere. **Polizei, Rivalen und Mitspieler stehen nicht darauf**, außer eigene Leute sehen sie gerade oder ein Informant hat es gemeldet (dann als verblassender Punkt mit Uhrzeit, der auch falsch sein kann). Dasselbe gilt für die große Karte.
+- **Späher** (`auftrag bewachen` an einer Ecke) erweitern so das Wissen: Wer Leute an den richtigen Stellen hat, sieht die Polizei früher kommen.
+
 ## Ausbaustufen
 
 **Stufe 1 (jetzt): eine Stadt, spielbar.** Alles bisher Beschriebene verbunden, getestet und online. Bis dahin kommen keine neuen Systeme dazu.
