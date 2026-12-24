@@ -35,7 +35,7 @@ import { faellig, mieteLaden, mieteTag } from './faellig.js';
 import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from './bauten.js';
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './geschichte.js';
 import { auftragKosten, listenZeiten } from './auftraege.js';
-import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit } from './befehle.js';
+import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit, warteliste } from './befehle.js';
 import { druckSenden, fremdeBewegen, gebietRaus, gebietRein, netzRein, partieRein, sicht, sichtRein, spielername } from './netz.js';
 
 const BANDENNAMEN = { vipern: 'Vipern', krone: 'Krone', docks: 'Docks', hai: 'des Kredithais' };
@@ -221,6 +221,9 @@ export class Imperium {
       else if (a.typ === 'liste') {
         const schritte = (Array.isArray(a.schritte) ? a.schritte : []).slice(0, 40).map(schrittPruefen).filter(Boolean), art = ['runde', 'vorarbeiter', 'manager'].includes(a.art) && f.art === 'laeufer' ? a.art : undefined;
         if (schritte.length || art === 'vorarbeiter') f.auftrag = { typ: 'liste', ...(art && { art }), ...(art === 'manager' && { von: String(a.von).slice(0, 20) }), schritte, i: ganz(a.i, 0, schritte.length, 0), wiederholen: a.wiederholen === true, danach: ['zurueck', 'warten', 'folgen'].includes(a.danach) ? a.danach : 'zurueck', ausKasse: a.ausKasse === true, ...(MITTEL.includes(a.mittel) && { mittel: a.mittel }), ...(a.verteilt === true && { verteilt: true }), pause: zahl(a.pause, 0, 30 * TAG, 0), ...listenZeiten(a, this.zeit) };
+        // Was danach weiterlaufen soll (Verkaufen, Wache ...), übersteht das Laden.
+        const v = istObjekt(a.vorher) && f.auftrag.typ === 'liste' ? auftragPruefen(this, f, a.vorher) : null;
+        if (v && typeof v !== 'string' && v.typ !== 'liste') f.auftrag.vorher = v;
       } else { const b = auftragPruefen(this, f, a); if (typeof b !== 'string') f.auftrag = a.typ === 'warten' && a.halt === true ? { ...b, halt: true } : b; }
     }
   }
@@ -476,6 +479,7 @@ export class Imperium {
   einsatzstufe(id) { return stufe(this, id); }
   einsatzDa(x, y) { einsatzDa(this, x, y); }
   managerBericht(figurId) { return managerBericht(this, figurId); }
+  warteschlange(figurId) { return warteliste(this, figurId); }
   laerm(x, y, staerke) { laerm(this, x, y, staerke); }
   revierGeschmiert(id) { return geschmiert(this, id); }
   /** Ohne Angabe stammt Produziertes aus den Laboren im Ausland. */
@@ -577,7 +581,7 @@ export class Imperium {
   stand() {
     const { zeit, konto, ich } = this, runden = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? rund(v, 4) : v])), bis = (t) => Math.max(0, Math.round(t - zeit));
     const person = (f) => ({ id: f.id, art: f.art, aussehen: f.aussehen, name: f.name, werte: runden(f.werte), merkmale: f.merkmale, erfahrung: rund(f.erfahrung), lohn: f.lohn, ...(f.vermerk && { vermerk: f.vermerk }) });
-    const auftrag = (a) => { const { nachrichten, vorher, geschafft, ...rest } = a; return rest; };
+    const auftrag = (a) => { const { nachrichten, vorher, geschafft, ...rest } = a; return vorher && a.typ === 'liste' ? { ...rest, vorher: auftrag(vorher) } : rest; };
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
       version: 2, miete: { ...this.miete }, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,

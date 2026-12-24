@@ -1,5 +1,6 @@
 // Alle Befehle und was man wo gerade tun kann. Jeder Befehl prüft zuerst; mit `test` bleibt es beim Prüfen.
 import { neueRegeln, regelnSetzen, teamGross } from './manager.js';
+import { anhaengen, streichen, warteschlange } from './warteschlange.js';
 import { heim, ortsart } from './orte.js';
 import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
@@ -275,6 +276,17 @@ export const BEFEHLE = {
     sprich(s, f, 'entlassen');
     entfernen(s, f);
     return ja(`${f.name} geht seiner Wege.`);
+  },
+  anhaengen(s, d, test) {
+    const f = eigen(s, d.figur);
+    if (!f) return nein('Das ist keiner von deinen Leuten.');
+    if (!lebt(f)) return nein(`${f.name} liegt am Boden.`);
+    const a = auftragPruefen(s, f, { typ: 'liste', schritte: [d.schritt] });
+    return typeof a === 'string' ? nein(a) : anhaengen(s, f, a, test);
+  },
+  streichen(s, d, test) {
+    const f = eigen(s, d.figur);
+    return f ? streichen(s, f, d.nr, test) : nein('Das ist keiner von deinen Leuten.');
   },
   auftrag(s, d, test) {
     const f = eigen(s, d.figur);
@@ -732,18 +744,34 @@ export function handlungenFuer(s, figurId) {
 export function taetigkeit(s, figurId) {
   const f = eigen(s, figurId);
   if (!f) return '';
-  const a = f.auftrag, n = f.name, zielname = (z) => (z.figur ? (z.figur === 'ich' ? 'dir' : s.figur(z.figur)?.name ?? 'jemandem') : z.ort ? ort(f.karte, z.ort)?.name ?? z.ort : z.platz ? s.bauname(z.platz) : viertelName(z.viertel));
+  const a = f.auftrag, n = f.name;
   if (!lebt(f)) return `${n} liegt am Boden und braucht Hilfe.`;
   if (f.k.flieht > s.zeit) return `${n} ${f.karte === 'stadt' ? 'flieht zu dir nach Hause' : 'flieht in den Unterschlupf'}.`;
   if (a.typ === 'liste') {
     const st = a.schritte[a.i ?? 0];
     if (a.pauseBis > s.zeit) return `${n} wartet auf die nächste Runde.`;
-    if (st?.handlung === 'warten') return `${n} wartet${st.bis ? `, bis ${zielname(st.ziel)} alles verkauft hat` : ''}.`;
+    if (st?.handlung === 'warten') return `${n} ${schrittSatz(s, f, st)}.`;
     if (a.art === 'vorarbeiter' && !st) return `${n} plant die nächste Runde.`;
     if (!st) return `${n} ist auf dem Rückweg.`;
-    const z = zielname(st.ziel), t = { kaufen: `kauft ein: ${z}`, bringen: `bringt ${st.was === 'geld' ? 'Geld' : Object.hasOwn(WAFFEN, st.was ?? '') ? 'eine Waffe' : 'Ware'} zu ${z}`, holen: `holt ${st.was === 'geld' ? 'Geld' : 'Ware'} ab: ${z}`, bezahlen: `bezahlt ${z}`, reden: `spricht mit ${z}`, verkaufen: `verkauft an ${z}`, beschuetzen: `geht zu ${z}`, angreifen: `greift an: ${z}`, beobachten: `beobachtet ${z}` }[st.handlung];
+    const t = schrittSatz(s, f, st);
     const rest = a.schritte.length - (a.i ?? 0) - 1;
     return `${n} ${t}${rest > 0 ? `, dann noch ${rest} ${rest === 1 ? 'Schritt' : 'Schritte'}` : a.wiederholen ? ', dann von vorn' : a.danach === 'zurueck' ? ', dann zurück' : ''}.`;
   }
-  return `${n} ${{ folgen: 'begleitet dich', warten: 'wartet auf Anweisungen', verkaufen: `verkauft im Viertel ${viertelName(a.viertel)}`, bewachen: a.figur ? `passt auf ${s.figuren.get(a.figur)?.name ?? 'jemanden'} auf` : 'hält Wache', angreifen: `greift an: ${a.viertel ? viertelName(a.viertel) : s.figur(a.figur)?.name ?? ''}`, produzieren: a.platz ? `arbeitet: ${s.bauname(a.platz)}` : 'arbeitet auf der Plantage', verfolgen: `beschattet ${s.figur(a.figur)?.name ?? 'jemanden'}`, mitfahren: 'fährt im Laster mit', fuehren: 'führt eine Mannschaft', streife: `geht Streife: ${viertelName(a.viertel)}` }[a.typ] ?? 'tut nichts'}.`;
+  return `${n} ${dauerSatz(s, a)}.`;
+}
+
+const zielname = (s, f, z) => (z.figur ? (z.figur === 'ich' ? 'dir' : s.figur(z.figur)?.name ?? 'jemandem') : z.ort ? ort(f.karte, z.ort)?.name ?? z.ort : z.platz ? s.bauname(z.platz) : viertelName(z.viertel));
+/** Ein Listenschritt in Worten, ohne den Namen davor. */
+function schrittSatz(s, f, st) {
+  const z = zielname(s, f, st.ziel);
+  if (st.handlung === 'warten') return `wartet${st.bis ? `, bis ${z} alles verkauft hat` : ''}`;
+  return { kaufen: `kauft ein: ${z}`, bringen: `bringt ${st.was === 'geld' ? 'Geld' : Object.hasOwn(WAFFEN, st.was ?? '') ? 'eine Waffe' : 'Ware'} zu ${z}`, holen: `holt ${st.was === 'geld' ? 'Geld' : 'Ware'} ab: ${z}`, bezahlen: `bezahlt ${z}`, reden: `spricht mit ${z}`, verkaufen: `verkauft an ${z}`, beschuetzen: `geht zu ${z}`, angreifen: `greift an: ${z}`, beobachten: `beobachtet ${z}` }[st.handlung] ?? `ist bei ${z}`;
+}
+/** Ein Dauerauftrag in Worten. */
+const dauerSatz = (s, a) => ({ folgen: 'begleitet dich', warten: 'wartet auf Anweisungen', verkaufen: `verkauft im Viertel ${viertelName(a.viertel)}`, bewachen: a.figur ? `passt auf ${s.figuren.get(a.figur)?.name ?? 'jemanden'} auf` : 'hält Wache', angreifen: `greift an: ${a.viertel ? viertelName(a.viertel) : s.figur(a.figur)?.name ?? ''}`, produzieren: a.platz ? `arbeitet: ${s.bauname(a.platz)}` : 'arbeitet auf der Plantage', verfolgen: `beschattet ${s.figur(a.figur)?.name ?? 'jemanden'}`, mitfahren: 'fährt im Laster mit', fuehren: 'führt eine Mannschaft', streife: `geht Streife: ${viertelName(a.viertel)}` }[a.typ] ?? 'tut nichts');
+
+/** imperium.warteschlange(figurId): was die Person gerade tut und danach vorhat. */
+export function warteliste(s, figurId) {
+  const f = eigen(s, figurId);
+  return warteschlange(s, f, (st) => schrittSatz(s, f, st), (a) => dauerSatz(s, a));
 }
