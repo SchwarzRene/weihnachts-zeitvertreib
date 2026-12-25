@@ -26,7 +26,7 @@ export function sichtungenSekunde(s) {
     const key = `stoert:${id}:${v}`;
     if (!f.stoert || (s.gesehen.get(key) ?? 0) > zeit) continue;
     s.gesehen.set(key, zeit + 180);
-    s.melden(`Ein Dealer von ${p.name} steht in deinem Viertel ${viertelName(v)}! Vertreib ihn.`, 'schlecht');
+    s.melden(`Ein Dealer von ${p.name} steht in deinem Viertel ${viertelName(v)}!${s.listen.eigene.some((x) => x.vertreibt) ? '' : ' Vertreib ihn, oder erlaub es deinen Wachen: Wache antippen, „Fremde Dealer angreifen“.'}`, 'schlecht');
   }
   // Was ein Informant sagt, ist nur ein Viertel und kann falsch sein.
   for (const e of s.spitzel.wissen) {

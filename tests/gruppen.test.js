@@ -116,3 +116,47 @@ test('Wird einer angegriffen, schlagen alle zurück; wer umfällt, ist erst nach
   s.weiter(45);
   assert.equal(a.m.n, n - 1);
 });
+
+/** Ein Dealer von Ben steht `weit` neben `p`, das Viertel gehört mir. */
+function fremderDealer(s, p, weit = 150, klan) {
+  s.sichtRein('B', 'Ben', { n: 'Ben', ...(klan && { k: klan }), f: [['ich', 0, 0, 0, 200, 200, 0, 0, 100, 0, ''], ['f7', 1, 0, 0, Math.round(p.x + weit), Math.round(p.y), 0, 0, 100, 0, 'Udo']] });
+  return s.fremde.get('B').figuren[1];
+}
+const treffer = (s) => s.netzRaus().filter((e) => e.name === 'treffer' && e.daten.figur === 'f7').length;
+const meins = (s, v) => Object.assign(s.gebiete.get(v), { besitzer: 'ich', einfluss: 60 });
+
+for (const typ of ['folgen', 'warten', 'streife']) test(`Wache (${typ}): fremde Dealer erst angreifen, wenn der Schalter an ist`, () => {
+  const s = neu(), f = anheuern(s, 'kaempfer'), p = s.punktIn('hafen');
+  meins(s, 'hafen'); s.schutzBis = s.zeit + 999; f.waffe = 'pistole';
+  s.ich.x = p.x; s.ich.y = p.y; f.x = p.x + 40; f.y = p.y;
+  s.befehl('auftrag', { figur: f.id, auftrag: typ === 'streife' ? { typ, viertel: 'hafen' } : { typ } });
+  const lauf = (klan) => { let n = 0; for (let i = 0; i < 12; i++) { fremderDealer(s, p, 150, klan); s.weiter(0.5); n += treffer(s); } return n; };
+  assert.equal(lauf(), 0);
+  assert.ok(s.moeglich(f.id).some((a) => a.befehl === 'vertreiben' && a.daten.an === true));
+  assert.ok(s.befehl('vertreiben', { figur: f.id, an: true }).ok);
+  assert.ok(lauf() > 0);
+  // Überlebt das Speichern
+  assert.equal(neu(JSON.parse(JSON.stringify(s.stand()))).figuren.get(f.id).vertreibt, true);
+  // Freunde im selben Klan bleiben verschont, ebenso alle nach dem Ausschalten
+  s.krieg.clear(); s.klan = 'Rot'; lauf('Rot'); assert.equal(lauf('Rot'), 0);
+  s.klan = ''; assert.ok(s.befehl('vertreiben', { figur: f.id, an: false }).ok);
+  lauf(); assert.equal(lauf(), 0);
+});
+
+test('Wachmannschaft: der Schalter des Führers gilt für alle, Kämpfende sind für andere zu sehen', () => {
+  const s = neu(), g = gruppe(s);
+  meins(s, 'hafen'); hin(s, g);
+  const lauf = () => { let n = 0; for (let i = 0; i < 16; i++) { fremderDealer(s, s.ich, 160); s.weiter(0.5); n += treffer(s); } return n; };
+  assert.equal(lauf(), 0);
+  assert.equal(g.m.einsatz, null);
+  assert.ok(s.befehl('vertreiben', { figur: g.f.id, an: true }).ok);
+  assert.ok(lauf() > 0);
+  assert.equal(g.m.einsatz?.art, 'angriff');
+  assert.ok(s.sicht().f.some((z) => /^g\d/.test(z[0]) && z[1] === 2));
+});
+
+test('Dealer und Läufer haben den Schalter nicht', () => {
+  const s = neu(), f = anheuern(s, 'dealer');
+  assert.equal(s.befehl('vertreiben', { figur: f.id, an: true }).ok, false);
+  assert.ok(!s.moeglich(f.id).some((a) => a.befehl === 'vertreiben'));
+});

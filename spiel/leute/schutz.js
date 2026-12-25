@@ -5,7 +5,7 @@ import { viertelBei, zufallspunkt } from '../stadt/welt.js';
 import { heim, ortFuer, ORTSANGABE } from '../regeln/orte.js';
 import { NAH, ORT_NAH, TAG, abstand, dollar, ganz, istObjekt, lebt, nah, rund, zahl } from '../regeln/werte.js';
 import { freierPunkt, gehen, hat, hinkommen, nachKarte, sieht, sprich, tempoVon, viertelName, viertelVon } from '../regeln/figuren.js';
-import { kaempfen, naechsterFeind } from '../regeln/kampf.js';
+import { kaempfen, naechsterFeind, naechsterStoerer, vertreibenMelden } from '../regeln/kampf.js';
 import { hitzePlus, polizist } from '../regeln/polizei.js';
 import { abziehen } from '../regeln/gefahr.js';
 import { bestechen } from '../regeln/befehle.js';
@@ -73,7 +73,7 @@ export function streifeTick(s, f, dt) {
   const { k, auftrag: a } = f;
   if (f.karte !== 'stadt') { nachKarte(s, f, dt, 'stadt'); return; }
   let g = k.gegner ? s.figur(k.gegner) : null;
-  if (g && (!lebt(g) || !nah(f, g, 420))) g = k.gegner = null;
+  if (g && (!lebt(g) || !nah(f, g, 420) || (g.netz && !g.feind && !(f.vertreibt && g.stoert)))) g = k.gegner = null;
   if (f.leben < f.maxLeben * 0.25 && s.zeit - k.treffer < 8) k.flieht = s.zeit + 12;
   if (k.flieht > s.zeit) { k.gegner = null; gehen(s, f, dt, heim(s), tempoVon(f) * 1.2, 60); return; }
   if (g) return kaempfen(s, f, dt, g);
@@ -81,6 +81,7 @@ export function streifeTick(s, f, dt) {
     k.denken = s.zeit + 0.8 + s.zufall() * 0.4;
     umsehen(s, f);
     if (!k.gegner && !hat(f, 'feige')) k.gegner = naechsterFeind(s, f, 220)?.id ?? null;
+    if (!k.gegner && f.vertreibt && !(k.flieht > s.zeit)) { const z = naechsterStoerer(s, f, 370); if (z) { k.gegner = z.id; vertreibenMelden(s, f, z); } }
     if (k.gegner) return;
   }
   if (k.ruhe > s.zeit) { f.animation = 'stehen'; return; }

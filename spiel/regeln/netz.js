@@ -26,7 +26,9 @@ export function sicht(s) {
     return z;
   };
   const andere = s.listen.eigene.filter((f) => !imWagen(f));
-  const f = [zeile(s.ich), ...andere.map(zeile)], daten = { n: s.name, ...(s.klan && { k: s.klan }), ...(s.ich.spruch && { s: s.ich.spruch.slice(0, 80) }), ...(s.fahren.auto && { a: 1 }), f };
+  // Wer von einer Gruppe gerade kämpft, muss beim anderen zu sehen sein, sonst zählen dort weder Treffer noch Gegenwehr
+  const gruppe = [...(s.bewohner?.mannschaften.gesichter.values() ?? [])].filter((g) => g.m.einsatz && !g.geht && lebt(g.f)).slice(0, 8).map((g) => ({ ...g.f, art: 'kaempfer' }));
+  const f = [zeile(s.ich), ...andere.map(zeile), ...gruppe.map(zeile)], daten = { n: s.name, ...(s.klan && { k: s.klan }), ...(s.ich.spruch && { s: s.ich.spruch.slice(0, 80) }), ...(s.fahren.auto && { a: 1 }), f };
   while (JSON.stringify(daten).length > 3400 && f.length > 1) f.pop();
   return daten;
 }
@@ -79,7 +81,7 @@ function erlaubt(s, vonId, art, menge, fenster, n = 1) {
 const EREIGNIS = {
   treffer(s, d, vonId, name) {
     const f = d.figur === 'ich' ? s.ich : s.figuren.get(d.figur), w = Object.hasOwn(WAFFEN, d.waffe ?? '') ? WAFFEN[d.waffe] : null;
-    if (!f || !w || (f !== s.ich && !istEigen(f)) || s.imKlan(vonId) || !inDerNaehe(s, vonId, f, w.reichweite + 160)) return;
+    if (!f || !w || (f !== s.ich && !istEigen(f) && !f.mannschaft) || s.imKlan(vonId) || !inDerNaehe(s, vonId, f, w.reichweite + 160)) return;
     const schaden = zahl(d.schaden, 0, w.schaden * 1.5, 0);
     if (!schaden || !erlaubt(s, vonId, 'schaden', 150, 1, schaden)) return;
     if (!((s.krieg.get(vonId) ?? 0) > s.zeit)) s.melden(`${name} greift an!`, 'schlecht');

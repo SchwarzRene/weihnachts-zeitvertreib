@@ -160,7 +160,7 @@ function festnahmen(s) {
 
 export function verhaften(s, f, grund = '') {
   s.melden(`${f.name} wurde verhaftet${grund ? ` (${grund})` : ''}. Auf der Wache kannst du Kaution zahlen.`, 'schlecht');
-  if (s.haft.length < 12) s.haft.push({ id: f.id, name: f.name, art: f.art, aussehen: f.aussehen, werte: { ...f.werte }, merkmale: [...f.merkmale], erfahrung: f.erfahrung, lohn: f.lohn, ...(f.vermerk && { vermerk: f.vermerk }), ...(f.vorarbeiter && { manager: { ...f.manager } }), kaution: Math.round(150 + f.erfahrung + 60 * Math.max(f.werte.verkauf, f.werte.kampf)) });
+  if (s.haft.length < 12) s.haft.push({ id: f.id, name: f.name, art: f.art, aussehen: f.aussehen, werte: { ...f.werte }, merkmale: [...f.merkmale], erfahrung: f.erfahrung, lohn: f.lohn, ...(f.vermerk && { vermerk: f.vermerk }), ...(f.vertreibt && { vertreibt: true }), ...(f.vorarbeiter && { manager: { ...f.manager } }), kaution: Math.round(150 + f.erfahrung + 60 * Math.max(f.werte.verkauf, f.werte.kampf)) });
   entfernen(s, f);
 }
 

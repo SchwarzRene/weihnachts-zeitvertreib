@@ -44,6 +44,19 @@ export function naechsterFeind(s, f, weite) {
   return bester && (d < 60 || freieSicht(f.karte, f, bester)) ? bester : null;
 }
 
+/** Nächster Dealer eines anderen Spielers in einem Viertel von mir. Nur wer den Auftrag dazu hat, geht auf ihn los. */
+export function naechsterStoerer(s, f, weite) {
+  let bester = null, d = weite;
+  for (const p of s.fremde.values()) for (const g of p.figuren) if (g.stoert && g.karte === f.karte && lebt(g) && abstand(f, g) < d) { d = abstand(f, g); bester = g; }
+  return bester;
+}
+export function vertreibenMelden(s, f, g) {
+  const key = `vertreibt:${g.netz}`;
+  if ((s.gesehen.get(key) ?? 0) > s.zeit) return;
+  s.gesehen.set(key, s.zeit + 60);
+  s.melden(`${f.name} geht auf den Dealer von ${s.fremde.get(g.netz)?.name ?? 'jemand anderem'} los.`, 'info');
+}
+
 /** Nächste wehrhafte Person von mir, die ein Feind angreifen würde. */
 export function naechsterVonMir(s, f, weite) {
   let bester = null, d = weite;
@@ -270,7 +283,7 @@ const flieheAb = (f) => f.maxLeben * (hat(f, 'mutig') ? 0.1 : hat(f, 'feige') ? 
 export function kaempferTick(s, f, dt) {
   const { k, auftrag: a } = f;
   let g = k.gegner ? s.figur(k.gegner) : null;
-  if (g && (!lebt(g) || !g.feind || !nah(f, g, 420))) g = k.gegner = null;
+  if (g && (!lebt(g) || !(g.feind || (f.vertreibt && g.stoert)) || !nah(f, g, 420))) g = k.gegner = null;
   if (a.typ === 'angreifen') return angreifenTick(s, f, dt, g);
   let anker;
   if (a.typ === 'folgen') anker = s.ich;
@@ -280,7 +293,10 @@ export function kaempferTick(s, f, dt) {
   if (anker.karte && anker.karte !== f.karte) { f.animation = 'stehen'; return; }
   if (s.zeit >= k.denken) {
     k.denken = s.zeit + 0.35 + s.zufall() * 0.2;
-    if (!g && (f.art === 'kaempfer' || f.waffe !== 'keine') && f.leben > flieheAb(f) * 1.2) { g = naechsterFeind(s, f, 270); k.gegner = g?.id ?? null; }
+    if (!g && (f.art === 'kaempfer' || f.waffe !== 'keine') && f.leben > flieheAb(f) * 1.2) {
+      g = naechsterFeind(s, f, 270) ?? (f.vertreibt ? naechsterStoerer(s, f, 370) : null); k.gegner = g?.id ?? null;
+      if (g?.stoert && !g.feind) vertreibenMelden(s, f, g);
+    }
   }
   if (g && f.leben < flieheAb(f)) {
     k.gegner = null;

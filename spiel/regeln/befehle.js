@@ -172,6 +172,15 @@ export const BEFEHLE = {
     if (b) b.name = name;
     return ja(`Gemerkt: ${name}${vermerk ? `, ${vermerk}` : ''}.`);
   },
+  /** Schalter je Wache, bei einer Wachmannschaft gilt der ihres Führers: fremde Dealer in meinen Vierteln angreifen. */
+  vertreiben(s, d, test) {
+    const f = eigen(s, d.figur);
+    if (!f) return nein('Das ist keiner von deinen Leuten.');
+    if (f.art !== 'kaempfer' && !s.bewohner.mannschaften.wacht(f.id)) return nein('Das machen nur Wachen.');
+    if (test) return ja();
+    if (d.an === true) f.vertreibt = true; else delete f.vertreibt;
+    return ja(d.an === true ? 'Fremde Dealer in deinen Vierteln werden jetzt angegriffen.' : 'Fremde Dealer werden in Ruhe gelassen.');
+  },
   mieteZahlen, lohnZahlen,
   /** Das offene Fenster hält die Person fest und erneuert alle 10 Sekunden. */
   ansprechen(s, d, test) {
@@ -673,6 +682,7 @@ function moeglichIch(s, dazu) {
 function moeglichEigen(s, f, dazu) {
   const figur = f.id;
   dazu('umbenennen', { figur }, 'Umbenennen');
+  if (f.art === 'kaempfer' || s.bewohner.mannschaften.wacht(figur)) dazu('vertreiben', { figur, an: !f.vertreibt }, f.vertreibt ? 'Fremde Dealer in Ruhe lassen' : 'Fremde Dealer angreifen');
   if (f.art === 'kaempfer' || f.waffe !== 'keine') dazu('auftrag', { figur, auftrag: { typ: 'streife' } }, 'Streife gehen');
   if (!lebt(f) || f.leben < f.maxLeben * 0.95) dazu('versorgen', { figur }, 'Verarzten');
   if (f.forderung) { const wieviel = f.art === 'dealer' ? `${f.forderung} %` : `${f.forderung} $ am Tag`; dazu('lohn', { figur, annehmen: true }, `Forderung annehmen (${wieviel})`); dazu('lohn', { figur, annehmen: false }, 'Forderung ablehnen'); }

@@ -189,7 +189,7 @@ export class Imperium {
     if (name === ort('stadt', 'polizei').name) name = ersatzName(`${this.saat}|${id}`, aussehen);
     return {
       id, art: r.art, aussehen, name,
-      werte: Object.fromEntries(WERTE.map((w) => [w, zahl(r.werte?.[w], 1, 5, 2)])), merkmale: (Array.isArray(r.merkmale) ? r.merkmale : []).filter((m) => MERKMALE.includes(m)).slice(0, 2), erfahrung: zahl(r.erfahrung, 0, 1e7, 0), lohn: ganz(r.lohn, 0, 1000, 20), ...(text(r.vermerk, 30) && { vermerk: text(r.vermerk, 30) }),
+      werte: Object.fromEntries(WERTE.map((w) => [w, zahl(r.werte?.[w], 1, 5, 2)])), merkmale: (Array.isArray(r.merkmale) ? r.merkmale : []).filter((m) => MERKMALE.includes(m)).slice(0, 2), erfahrung: zahl(r.erfahrung, 0, 1e7, 0), lohn: ganz(r.lohn, 0, 1000, 20), ...(text(r.vermerk, 30) && { vermerk: text(r.vermerk, 30) }), ...(r.vertreibt === true && { vertreibt: true }),
     };
   }
 
@@ -583,7 +583,7 @@ export class Imperium {
 
   stand() {
     const { zeit, konto, ich } = this, runden = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? rund(v, 4) : v])), bis = (t) => Math.max(0, Math.round(t - zeit));
-    const person = (f) => ({ id: f.id, art: f.art, aussehen: f.aussehen, name: f.name, werte: runden(f.werte), merkmale: f.merkmale, erfahrung: rund(f.erfahrung), lohn: f.lohn, ...(f.vermerk && { vermerk: f.vermerk }) });
+    const person = (f) => ({ id: f.id, art: f.art, aussehen: f.aussehen, name: f.name, werte: runden(f.werte), merkmale: f.merkmale, erfahrung: rund(f.erfahrung), lohn: f.lohn, ...(f.vermerk && { vermerk: f.vermerk }), ...(f.vertreibt && { vertreibt: true }) });
     const auftrag = (a) => { const { nachrichten, vorher, geschafft, ...rest } = a; return vorher && a.typ === 'liste' ? { ...rest, vorher: auftrag(vorher) } : rest; };
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {

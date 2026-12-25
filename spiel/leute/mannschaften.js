@@ -12,7 +12,7 @@ import { KARTEN } from '../stadt/welt.js';
 import { vomAsphalt } from '../stadt/fussweg.js';
 import { freierPunkt, gehen, hinkommen, nachKarte, tempoVon, vorPlatz } from '../regeln/figuren.js';
 import { auftragSetzen } from '../regeln/handlungen.js';
-import { kaempfen, naechsterFeind } from '../regeln/kampf.js';
+import { kaempfen, naechsterFeind, naechsterStoerer, vertreibenMelden } from '../regeln/kampf.js';
 import { team } from '../regeln/manager.js';
 import { polizist } from '../regeln/polizei.js';
 import { STRASSE, TAG, WAFFEN, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text as sauber, zahl } from '../regeln/werte.js';
@@ -217,7 +217,7 @@ export class Mannschaften {
       const { tag } = this.bewohner.uhr;
       if (this.#tag !== tag) { if (this.#tag !== null) this.#zahltag(); this.#tag = tag; }
       this.#rollen();
-      for (const m of this.liste.values()) { this.#arbeiten(m); if (m.einsatz && zeit > m.einsatz.bis) this.#vorbei(m); }
+      for (const m of this.liste.values()) { this.#arbeiten(m); this.#vertreiben(m); if (m.einsatz && zeit > m.einsatz.bis) this.#vorbei(m); }
       this.#zeigen();
       this.#faerben();
     }
@@ -367,6 +367,18 @@ export class Mannschaften {
       const neu = m.einsatz?.art !== 'angriff';
       if (neu || !lebt(s.figur(m.einsatz.gegner) ?? { leben: 0 })) m.einsatz = { art: 'angriff', x: von.x, y: von.y, gegner: von.id, bis: this.bewohner.zeit + 25, ende: this.bewohner.zeit + 90 };
       if (neu) s.melden?.(`${this.#fuehrer(m)?.name ?? 'Deine Leute'}: ${eigene ? 'Wir werden angegriffen' : f === s.ich ? 'Der Chef wird angegriffen' : `${f.name} wird angegriffen`}!${this.#wehrhaft(m) ? ' Wir wehren uns.' : ' Wir haben keine Waffen!'}`, 'schlecht');
+    }
+  }
+  wacht(figur) { return [...this.liste.values()].some((m) => m.art === 'wache' && m.fuehrer === figur); }
+  /** Wachen, die es dürfen, gehen auf Dealer anderer Spieler in meinem Viertel los. */
+  #vertreiben(m) {
+    const f = this.#fuehrer(m), s = this.imperium;
+    if (m.einsatz || m.art !== 'wache' || !f?.vertreibt) return;
+    for (const g of [f, ...[...this.gesichter.values()].filter((x) => x.m === m && !x.geht && !x.f.verletzt).map((x) => x.f)]) {
+      const z = lebt(g) && naechsterStoerer(s, g, 400);
+      if (!z) continue;
+      m.einsatz = { art: 'angriff', x: z.x, y: z.y, gegner: z.id, bis: this.bewohner.zeit + 25, ende: this.bewohner.zeit + 60 };
+      return vertreibenMelden(s, f, z);
     }
   }
   /** Ein Schuss in der Stadt: Wer aufpasst oder bewaffnet ist, läuft hin und sieht nach. */

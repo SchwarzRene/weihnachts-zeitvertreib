@@ -368,7 +368,7 @@ const SCHRITTE = { ...HANDLUNGEN, warten: { zeichen: 'uhr', name: 'Warten' } };
 // Zwischenschritte auf dem Weg zum fertigen Auftrag
 const UNTERWEGS = new Set(['los', 'ziel', 'wer', 'handlung', 'schicken', 'dort', 'personen']);
 // Diese Befehle haben eigene Knöpfe und stehen nicht noch einmal in der Liste
-const MIT_KNOPF = new Set(['mannschaftPlus', 'mannschaftMinus', 'mannschaftRufen', 'mannschaftHeim', 'mannschaftQuelle', 'mannschaftWaffe', 'umbenennen']);
+const MIT_KNOPF = new Set(['mannschaftPlus', 'mannschaftMinus', 'mannschaftRufen', 'mannschaftHeim', 'mannschaftQuelle', 'mannschaftWaffe', 'umbenennen', 'vertreiben']);
 const SUMMEN = [0, 100, 200, 500, 1000, 2000, 3000, 5000, 10000, 20000, 50000, 100000];
 const WARTEZEITEN = [0.5, 1, 2, 3, 4, 6, 8, 12, 24];
 const ABSTAENDE = [1, 2, 3, 4, 6, 8, 12, 24, 48];
@@ -1630,6 +1630,7 @@ export class Oberflaeche {
       h('div.taten', { key: 'jetzt' }, eilig.map((a) => this.tat(a, f.id)), kann && this.knopf(HANDLUNGEN[kann.handlung].zeichen, koennen[1], () => this.planen({ figur: f.id, handlung: kann.handlung }), { klasse: 'breit' }),
         !f.vorarbeiter && this.knopf('folgen', 'Losschicken', () => this.oeffnen({ art: 'schicken', figur: f.id }), { klasse: 'haupt breit', 'aria-label': `${name} losschicken` })),
       trupp && this.truppZeile(trupp),
+      this.vertreibenTeil(f),
       f.art === 'kaempfer' && !trupp && h('div.waechter', { key: 'wache' }, h('p', null, ic('wache'), h('b', null, schutz || 'Passt gerade auf niemanden auf')),
         h('div.reihe', null, this.knopf('wache', 'Aufpassen auf …', () => this.planen({ figur: f.id, handlung: 'beschuetzen' })), streife && this.knopf('runde', 'Streife', () => this.punktWaehlen(`Wo soll ${name} Streife gehen? Tippe auf ein Viertel.`, (z) => { if (z.viertel && this.tun('auftrag', { figur: f.id, auftrag: { typ: 'streife', viertel: z.viertel } }).ok !== false) this.zurueckMitAntwort(); }, ['viertel'])))),
       h('details', { key: 'mehr' }, h('summary', null, 'Mehr'), bericht && [h('h3', { key: 'weg' }, 'Sein eigener Weg'), this.schlangeTeil(f)],
@@ -1752,6 +1753,12 @@ export class Oberflaeche {
     return h('div.stufen', { key: 'stufen', role: 'group', 'aria-label': 'Größe der Mannschaft' }, knopf(weniger, 'minus', 'Eine Person weniger'), h('b', null, n0(m.n), h('small', null, m.n === 1 ? ' Person' : ' Leute')), knopf(mehr, 'plus', `Eine Person mehr${mehr?.preis > 0 ? ` für ${dollar(mehr.preis)}` : ''}`), mehr?.preis > 0 && h('small', { key: 'p' }, `+1 kostet ${dollar(mehr.preis)}`));
   }
 
+  /** Schalter bei Wachen: von allein auf Dealer anderer Spieler losgehen oder nicht. */
+  vertreibenTeil(f) {
+    const a = this.moeglich(f.id).find((x) => x.befehl === 'vertreiben');
+    return a && h('div.vertreiben', { key: 'vertreiben' }, this.haken('Fremde Dealer angreifen', !!f.vertreibt, () => this.tun('vertreiben', a.daten)), h('small', null, 'In deinen Vierteln, ohne dass du etwas sagst.'));
+  }
+
   mannschaftAnsicht(b) {
     const m = this.trupps().find((x) => x.id === b.id);
     if (!m) return { titel: 'Aufgelöst', zeichen: 'runde', inhalt: h('p', null, 'Diese Mannschaft gibt es nicht mehr.') };
@@ -1765,6 +1772,7 @@ export class Oberflaeche {
         : h('p.warnzeile', { key: 'chef' }, ic('warnung'), 'Niemand führt sie. Lange bleiben sie so nicht.'),
       stufen,
       eigene.length > 0 && h('div.reihe', { key: 'ruf' }, eigene.map((a) => this.knopf(a.befehl === 'mannschaftRufen' ? 'folgen' : 'versteck', a.befehl === 'mannschaftRufen' ? 'Rufen' : 'Zurückschicken', () => (a.gesperrt ? this.meldung({ text: text(a.gesperrt, 80), art: 'schlecht' }) : this.tun(a.befehl, a.daten)), { 'aria-disabled': a.gesperrt ? 'true' : null }))),
+      m.art === 'wache' && da && this.vertreibenTeil(f),
       m.art === 'wache' && da && f.art === 'kaempfer' && this.knopf('wache', 'Etwas bestimmtes beschützen', () => this.planen({ figur: f.id, handlung: 'beschuetzen' }), { klasse: 'breit' }),
       waffen.length > 0 && h('label.feldzeile', { key: 'waffen' }, h('span', null, `Waffen: ${m.waffen ? `${m.waffen} von ${m.n}` : 'keine'}`), h('select', { value: m.waffen ? m.waffe : 'keine', onchange: (e) => { const a = waffen.find((x) => x.daten.waffe === e.target.value); if (!a) return; if (a.gesperrt) this.meldung({ text: text(a.gesperrt, 80), art: 'schlecht' }); else this.tun(a.befehl, a.daten); this.malen(); } }, waffen.map((a) => h('option', { key: a.daten.waffe, value: a.daten.waffe }, a.daten.waffe === 'keine' ? 'Keine Waffen von dir' : text(a.text, 50))))),
       waffen.some((a) => a.daten.waffe === m.waffe && !a.gesperrt && m.waffen > 0) && this.knopf(m.waffe, 'Den Rest auch ausrüsten', () => this.tun('mannschaftWaffe', { figur: f.id, waffe: m.waffe }), { klasse: 'breit' }),
