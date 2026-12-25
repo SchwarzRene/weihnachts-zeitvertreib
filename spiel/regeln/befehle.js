@@ -4,6 +4,7 @@ import { anhaengen, streichen, warteschlange } from './warteschlange.js';
 import { heim, ortsart } from './orte.js';
 import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
+import { jagdBezahlen } from './jagd.js';
 import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
 import { AUSBAU, BOOT_AB, HALLEN, OHNE_HALLE, STEGE, STUFEN, bootLadung, bootsPreis, fahrtWeg, fahrtZeiten, halleDa, hallenPlatz, heimFrei, stegStufe, zielhafen } from '../handel/hallen.js';
@@ -216,6 +217,7 @@ export const BEFEHLE = {
     const a = wert(BESTECHUNG, d.ziel);
     return a ? ausfuehren(s, s.ich, { handlung: 'bezahlen', ziel: { ort: a.ort } }, test) : nein('Wen denn?');
   },
+  polizeiJagd: (s, d, test) => jagdBezahlen(s, bestechen(s, 'polizei', { geld: Infinity }, true).preis, test),
   revierSchmieren: selbst((d) => ({ handlung: 'bezahlen', was: 'revier', viertel: d.viertel, ziel: { ort: 'polizei' } })),
   ueberfallen: selbst((d) => ({ handlung: 'angreifen', ziel: { ort: d.ort } })),
   praemie: selbst((d) => ({ handlung: 'bezahlen', betrag: d.betrag ?? 50, ziel: { figur: d.figur } })),
@@ -743,6 +745,7 @@ function moeglichOrt(s, id, dazu) {
     if (s.klub.stufe) dazu('klubKasse', {}, `Kasse abholen (${dollar(Math.floor(s.klub.kasse))})`);
     if (s.klub.stufe < 3) dazu('klubAusbauen', {}, s.klub.stufe ? `Klub ausbauen auf Stufe ${s.klub.stufe + 1}` : 'Klub kaufen');
   } else if (id === 'polizei') {
+    dazu('polizeiJagd', {}, 'Fremde Dealer holen lassen');
     dazu('bestechen', { ziel: 'polizei' }, 'Den Wachleiter bezahlen');
     for (const v of s.gebiete.keys()) if (s.listen.eigene.some((f) => f.art === 'dealer' && f.auftrag.viertel === v)) dazu('revierSchmieren', { viertel: v }, `Revier ${viertelName(v)} schmieren`);
     dazu('polizeiSchutz', { figur: 'ich', tage: 1 }, 'Begleitschutz für einen Tag');

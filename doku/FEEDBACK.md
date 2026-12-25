@@ -148,3 +148,4 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Fremde Dealer erkennen:** „Dealer von …“ über dem Kopf, im eigenen Viertel rot mit Meldung und angreifbar (`f.stoert` in `spiel/regeln/sichtungen.js`).
 - [x] **Manager bleibt nach der Haft Manager.** Vorher stand danach alles still.
 - [x] **Wachen und fremde Dealer:** Bei jeder Wache und jeder Wachmannschaft gibt es den Schalter „Fremde Dealer angreifen“ (am Anfang aus). Ist er an, gehen sie in eigenen Vierteln von allein auf Dealer anderer Spieler los. Klanfreunde bleiben verschont.
+- [x] **Wache bezahlen gegen fremde Dealer:** Auf der Polizeiwache „Fremde Dealer holen lassen“. Einen Spieltag lang nimmt die Polizei Dealer anderer Spieler in eigenen Vierteln fest, verjagt einfallende Banden und schont eigene Leute. Der andere kann sich mit eigenem Geld bei der Wache schützen oder Kaution zahlen (`spiel/regeln/jagd.js`).

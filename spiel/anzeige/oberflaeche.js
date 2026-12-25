@@ -221,7 +221,7 @@ const FAHRZEUGE = { lieferwagen: 'Lieferwagen', laster: 'Laster', tarnlaster: 'E
 const ZUSTAND = { faehrt: 'fährt', wartet: 'wartet', kontrolle: 'wird kontrolliert', flucht: 'auf der Flucht', laedt: 'lädt', unfall: 'hatte einen Unfall' };
 const BEFEHL_ZEICHEN = {
   anheuern: 'leute', entlassen: 'entlassen', einsammeln: 'einsammeln', wareGeben: 'ware', lohn: 'geld', wareKaufen: 'ware', lagern: 'versteck',
-  entnehmen: 'einsammeln', bestechen: 'schmieren', ueberfallen: 'angreifen', schiessen: 'angreifen', reisen: 'flugzeug', sagen: 'reden', botschaft: 'bote', klan: 'klan',
+  entnehmen: 'einsammeln', bestechen: 'schmieren', polizeiJagd: 'polizei', ueberfallen: 'angreifen', schiessen: 'angreifen', reisen: 'flugzeug', sagen: 'reden', botschaft: 'bote', klan: 'klan',
   drohen: 'warnung', befoerdern: 'ruf', bauen: 'hammer', ausbauen: 'hoch', reparieren: 'hammer', verkaufen: 'geld', waschen: 'waschen',
   lasterKaufen: 'laster', lasterVerkaufen: 'geld', fahren: 'laster', umleiten: 'ueber', anhalten: 'halt', weiterfahren: 'weiter', abwerfen: 'abwerfen', fliehen: 'fliehen',
   schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', halleBauen: 'lager', bootBestellen: 'boot', stegAusbauen: 'hammer', hafenWaehlen: 'boot', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
@@ -252,7 +252,7 @@ const THEMENGRUPPEN = {
   Auskünfte: ['fragen', 'informant', 'informantBezahlen', 'informantEntlassen', 'ausspaehen', 'kundenFragen'],
   'Geld und Ware': ['einsammeln', 'wareGeben', 'wareNehmen', 'waffeGeben', 'lohn', 'praemie', 'uebergeben', 'verkaufenAn', 'einkaufen', 'beliefern', 'wirtKasse', 'wirtKuendigen', 'grosshandel', 'grosshandelAnnehmen', 'grosshandelAblehnen', 'grossverkauf', 'flugPlanen', 'waschen', 'kredithai'],
   Vertrauen: ['naeherHolen', 'wegschieben', 'falleStellen', 'beschuldigen', 'verzeihen', 'umdrehen'],
-  Gefälligkeiten: ['bestechen', 'dienst', 'schmieren', 'revierSchmieren', 'friedenAnbieten', 'senderBieten', 'helfen', 'dorfHelfen'],
+  Gefälligkeiten: ['polizeiJagd', 'bestechen', 'dienst', 'schmieren', 'revierSchmieren', 'friedenAnbieten', 'senderBieten', 'helfen', 'dorfHelfen'],
   'Drohen und angreifen': ['drohen', 'wirtDruck', 'ueberfallen', 'angreifen', 'feldUeberfall'],
   Ausbau: ['ausbauen', 'feldAusbauen', 'klubAusbauen', 'versteckAusbauen', 'wegAusbauen', 'strasseAusbauen'],
   Mannschaft: ['mannschaftGruenden', 'mannschaftWerben', 'mannschaftVerlegen', 'mannschaftAufloesen'],
@@ -2156,9 +2156,11 @@ export class Oberflaeche {
   feldName(id) { return text(this.feld(id)?.name ?? 'Feld', 30); }
 
   wacheHinweis() {
-    const { konto: k, ich } = this.imp;
+    const { konto: k, ich, gunst: g } = this.imp;
     const dabei = [ich.waffe !== 'keine' && 'eine Waffe', k.ware > 0 && 'Ware', k.geld > 2000 && 'viel Bargeld'].filter(Boolean);
-    return dabei.length > 0 && h('p.warnzeile', { key: 'w' }, ic('warnung'), `Du hast ${dabei.join(' und ')} dabei. Am Eingang wird manchmal durchsucht, leg das vorher ab.`);
+    const fuer = (n) => `noch ${dauer(n)} Minuten`;
+    return [g?.jagd > 0 ? h('p.leise', { key: 'g' }, `Die Wache arbeitet für dich (${fuer(g.jagd)}): Fremde Dealer werden aus deinen Vierteln geholt.`) : g?.polizei > 0 && h('p.leise', { key: 'g' }, `Die Wache schaut bei deinen Leuten weg (${fuer(g.polizei)}).`),
+      dabei.length > 0 && h('p.warnzeile', { key: 'w' }, ic('warnung'), `Du hast ${dabei.join(' und ')} dabei. Am Eingang wird manchmal durchsucht, leg das vorher ab.`)];
   }
 
   /** Die Oberfläche verrät nie, ob jemand anderes mehr zahlt. */

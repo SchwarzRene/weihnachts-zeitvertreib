@@ -35,6 +35,7 @@ import { faellig, mieteLaden, mieteTag } from './faellig.js';
 import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from './bauten.js';
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './geschichte.js';
 import { auftragKosten, listenZeiten } from './auftraege.js';
+import { jagdSekunde } from './jagd.js';
 import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit, warteliste } from './befehle.js';
 import { druckSenden, fremdeBewegen, gebietRaus, gebietRein, netzRein, partieRein, sicht, sichtRein, spielername } from './netz.js';
 
@@ -133,7 +134,7 @@ export class Imperium {
     this.schichten = ganz(g.schichten, 0, 1e6, 0); this.bestochen = ganz(g.bestochen, 0, 1e6, 0); this.tote = ganz(g.tote, 0, 1e6, 0);
     this.filialen = ganz(g.filialen, 0, 500, 0); this.versteck = ganz(g.versteck, 0, VERSTECK.length - 1, 0); this.baurabatt = zahl(g.baurabatt, 0, 0.5, 0); this.gewaschenHeute = zahl(g.gewaschenHeute, 0, 1e12, 0);
     this.waffen = Object.fromEntries(['messer', 'pistole', 'mp'].map((w) => [w, ganz(g.waffen?.[w], 0, 9999, 0)]));
-    this.gunst = { polizei: zahl(g.gunst?.polizei, 0, 3600, 0), militaer: zahl(g.gunst?.militaer, 0, 3600, 0), politik: ganz(g.gunst?.politik, 0, 5, 0) };
+    this.gunst = { polizei: zahl(g.gunst?.polizei, 0, 3600, 0), militaer: zahl(g.gunst?.militaer, 0, 3600, 0), politik: ganz(g.gunst?.politik, 0, 5, 0), jagd: zahl(g.gunst?.jagd, 0, 3 * TAG, 0) };
     this.wege = { boot: ganz(g.wege?.boot, 0, 3, 0), flugzeug: ganz(g.wege?.flugzeug, 0, 3, 0), hallen: [], stufen: {}, hafen: null, naechste: 0, menge: 0 };
     this.lieferung = { boot: zahl(g.lieferung?.boot, 0, 600, 60), flugzeug: zahl(g.lieferung?.flugzeug, 0, 600, 60) };
     this.klub = { stufe: ganz(g.klub?.stufe, 0, KLUB.length, 0), kasse: zahl(g.klub?.kasse, 0, 1e5, 0) };
@@ -339,6 +340,7 @@ export class Imperium {
       default:
         this.gunst.polizei = Math.max(0, this.gunst.polizei - 1);
         this.gunst.militaer = Math.max(0, this.gunst.militaer - 1);
+        jagdSekunde(this);
         for (const [b, n] of this.wut) this.wut.set(b, Math.max(0, rund(n - 0.05, 2)));
         if (lebt(ich) && this.zeit - ich.k.treffer > 6) ich.leben = Math.min(ich.maxLeben, ich.leben + (this.nahe('versteck') ? 6 : 2));
         for (const v of [...this.vermisst]) if (this.zeit >= v.ab) { this.vermisst.splice(this.vermisst.indexOf(v), 1); if (!this.listen.eigene.some((f) => f.name === v.name)) this.melden(`${v.name} ist nicht zurückgekommen.`, 'schlecht'); }

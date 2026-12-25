@@ -160,3 +160,36 @@ test('Dealer und Läufer haben den Schalter nicht', () => {
   assert.equal(s.befehl('vertreiben', { figur: f.id, an: true }).ok, false);
   assert.ok(!s.moeglich(f.id).some((a) => a.befehl === 'vertreiben'));
 });
+
+test('Wache bezahlen: Fremde Dealer werden geholt, nur aus meinen Vierteln, und eigene geschont', () => {
+  const s = neu(), p = s.punktIn('hafen'), wache = s.punktIn('zentrum');
+  assert.ok(wache);
+  s.nahe = () => true; s.konto.geld = 1e5;
+  assert.match(s.befehl('polizeiJagd', {}).text, /eigenes Viertel/);
+  const lauf = (klan) => { let n = 0; for (let i = 0; i < 500; i++) { fremderDealer(s, p, 0, klan); s.weiter(1); n += s.netzRaus().filter((e) => e.name === 'anzeige' && e.daten.figur === 'f7').length; } return n; };
+  meins(s, 'hafen'); s.schutzBis = s.zeit + 9999;
+  const vorher = s.konto.geld, r = s.befehl('polizeiJagd', {});
+  assert.ok(r.ok); assert.equal(s.konto.geld, Math.round((vorher - r.preis) * 100) / 100);
+  assert.ok(s.gunst.jagd === 480 && s.gunst.polizei >= 480);
+  assert.equal(neu(JSON.parse(JSON.stringify(s.stand()))).gunst.jagd, 480);
+  assert.ok(lauf() > 0);
+  assert.equal(s.gunst.jagd, 0);      // nach einem Spieltag ist Schluss
+  assert.equal(lauf(), 0);
+  s.gunst.jagd = 480; s.klan = 'Rot'; assert.equal(lauf('Rot'), 0);
+  s.klan = ''; s.gunst.jagd = 480; s.gebiete.get('hafen').besitzer = null; assert.equal(lauf(), 0);
+});
+
+test('Anzeige von einem anderen Spieler: gilt nur in seinem Viertel, eigenes Geld bei der Wache hilft', () => {
+  const s = neu(), p = s.punktIn('hafen'), auf = () => { const f = anheuern(s, 'dealer'); f.x = p.x; f.y = p.y; f.karte = 'stadt'; return f; };
+  const f = auf(), los = (x) => { s.raten?.clear(); s.netzRein('anzeige', { an: 'Rosa', figur: x.id }, 'B'); };
+  fremderDealer(s, p, 900);
+  los(f); assert.equal(s.haft.length, 0);                       // nicht sein Viertel
+  s.gebiete.get('hafen').besitzer = 'Ben';
+  s.gunst.polizei = 100; let geschuetzt = 0;
+  for (let i = 0; i < 40 && !s.haft.length; i++) { los(f); geschuetzt += s.haft.length ? 0 : 1; }
+  assert.ok(geschuetzt > 0);
+  s.gunst.polizei = 0;
+  if (!s.haft.length) los(f);
+  assert.equal(s.haft.length, 1);
+  assert.ok(s.netzRaus().some((e) => e.name === 'festgenommen'));
+});

@@ -5,6 +5,7 @@ import { ALLE_AUSSEHEN, aussehenPruefen, imWagen, istEigen, viertelVon } from '.
 import { schadenAn } from './kampf.js';
 import { fundRein } from './tat.js';
 import { verlieren } from './gebiete.js';
+import { anzeigeRein } from './jagd.js';
 import { platzDaten } from './bauten.js';
 import { heimDazu } from '../handel/hallen.js';
 import { mischung, sortenLaden, umladen } from '../handel/waren.js';
@@ -120,6 +121,9 @@ const EREIGNIS = {
   },
   // Jemand hat etwas auf meinem Grund hinterlassen, und es wurde gefunden; ob der Grund wirklich meiner ist, prüft tat.js
   fund(s, d, vonId, name) { if (erlaubt(s, vonId, 'fund', 2, 480)) fundRein(s, d, name); },
+  // Die Wache arbeitet für einen anderen Spieler, in dessen Viertel mein Dealer steht
+  anzeige(s, d, vonId) { if (erlaubt(s, vonId, 'anzeige', 1, 40)) anzeigeRein(s, d.figur, vonId); },
+  festgenommen(s, d, vonId, name) { if (erlaubt(s, vonId, 'festgenommen', 1, 40)) s.melden(`Die Polizei hat einen Dealer von ${name} aus deinem Viertel geholt.`, 'gut'); },
   gebot(s, d, vonId, name) { if (erlaubt(s, vonId, 'gebot', 40, 60)) fremdesGebot(s, name, d); },
 };
 
