@@ -242,7 +242,7 @@ export const BEFEHLE = {
       if (r === 'warte') return nein('Einen Moment noch.');
       return ja(r === 'daneben' ? 'Daneben!' : zieht ? `Du ziehst: ${w.name}.` : waffe === 'keine' ? `${name} hat einen Schlag abbekommen.` : '');
     }
-    if (!z || !(z.art === 'rivale' || z.art === 'raeuber' || (z.netz && z.art === 'spieler')) || !lebt(z)) return nein('Auf diese Person greift niemand an.');
+    if (!z || !(z.art === 'rivale' || z.art === 'raeuber' || z.netz) || !lebt(z)) return nein('Auf diese Person greift niemand an.');
     if (z.netz && s.imKlan(z.netz)) return nein('Klanbrüder greift man nicht an.');
     if (waffe === 'keine') return nein('Du hast keine Waffe.');
     if (!sieht(ich, z, w.reichweite)) return nein('Geh näher ran.');
@@ -695,7 +695,7 @@ function moeglichEigen(s, f, dazu) {
 
 function moeglichFremd(s, f, dazu) {
   const an = f.netz;
-  if (f.art !== 'spieler') return;
+  if (f.art !== 'spieler') { if (zurHand(s) !== 'keine' && !s.imKlan(an)) dazu('angreifen', { figur: f.id }, 'Angreifen'); return; }
   dazu('drohen', { an, betrag: 200 }, 'Schutzgeld verlangen (200 $)');
   if (zurHand(s) !== 'keine' && !s.imKlan(an)) dazu('angreifen', { figur: f.id }, 'Angreifen');
   if (s.konto.geld >= 1) dazu('uebergeben', { an, geld: Math.min(100, Math.floor(s.konto.geld)) }, 'Geld geben', regler('geld', '$', 100, [s.konto.geld, OHNE_GELD]));

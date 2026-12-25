@@ -179,7 +179,7 @@ export class Imperium {
     this.ich.k = neuerKopf(this);
     this.schutzBis = this.zeit + (this.neu ? 0 : SCHUTZ);
     this.figuren.set('ich', this.ich);
-    this.haft = (Array.isArray(g.haft) ? g.haft : []).filter((x) => istObjekt(x) && EIGENE.includes(x.art)).slice(0, 12).map((x) => ({ ...this.#person(x), kaution: ganz(x.kaution, 1, 1e6, 200) }));
+    this.haft = (Array.isArray(g.haft) ? g.haft : []).filter((x) => istObjekt(x) && EIGENE.includes(x.art)).slice(0, 12).map((x) => ({ ...this.#person(x), kaution: ganz(x.kaution, 1, 1e6, 200), ...(x.art === 'laeufer' && istObjekt(x.manager) && { manager: managerLaden(x.manager) }) }));
   }
 
   #person(r) {
@@ -235,6 +235,8 @@ export class Imperium {
     const { x, y } = ort('stadt', 'polizei'), f = this.#aufstellen({ ...h, karte: 'stadt', x, y }, { besitzer: 'ich', stimmung: 70 });
     f.maxLeben = f.leben = Math.round(80 + f.werte.kampf * 10);
     f.frei = this.konto.tag;
+    // Ein Manager macht nach der Haft da weiter, wo er war
+    if (h.manager && f.art === 'laeufer') { f.vorarbeiter = true; f.manager = managerLaden(h.manager); f.auftrag = { typ: 'liste', art: 'vorarbeiter', schritte: [], wiederholen: true }; }
     listenBauen(this);
     return f;
   }

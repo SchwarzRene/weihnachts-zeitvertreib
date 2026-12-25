@@ -1602,7 +1602,7 @@ export class Oberflaeche {
   gruppenpunkt(f) { return f?.ring && !f.feind && h('i.gruppenpunkt', { key: 'gp', style: `background:${f.ring}` }); }
 
   personKopf(f, unten) {
-    const rolle = f.vorarbeiter ? 'Manager' : !this.eigene(f) && this.eigene(this.figur(f.chef)) ? 'Mitglied' : this.eigene(f) && this.fuehrt(f) ? 'Führt Mannschaft' : f.art === 'rivale' ? `Gehört zu: ${this.besitzerName(f.besitzer)}` : f.art === 'spieler' ? (f.klan ? `Klan ${text(f.klan, 16)}` : 'Mitspieler') : eigen(ROLLEN, f.art) ?? '';
+    const rolle = f.vorarbeiter ? 'Manager' : f.netzId && f.art === 'dealer' ? `Fremder Dealer von ${text(this.imp.fremde.get(f.netzId)?.name, 16)}` : !this.eigene(f) && this.eigene(this.figur(f.chef)) ? 'Mitglied' : this.eigene(f) && this.fuehrt(f) ? 'Führt Mannschaft' : f.art === 'rivale' ? `Gehört zu: ${this.besitzerName(f.besitzer)}` : f.art === 'spieler' ? (f.klan ? `Klan ${text(f.klan, 16)}` : 'Mitspieler') : eigen(ROLLEN, f.art) ?? '';
     return h('div.person', { key: 'person' }, this.portrait(f), h('div', null, h('strong', null, this.gruppenpunkt(f), text(f.name, 28)), h('small', null, rolle, f.chef && this.figur(f.chef) ? `, gehört zu ${text(this.figur(f.chef).name, 20)}` : ''), unten));
   }
 
@@ -1711,7 +1711,7 @@ export class Oberflaeche {
 
   fremdeAnsicht(f) {
     const liste = this.moeglich(f.id), zeuge = liste.filter((a) => a.befehl.startsWith('zeuge')), angriff = liste.filter((a) => a.befehl === 'angreifen').map((a) => (f.art === 'passant' ? { ...a, schickbar: false } : a)), alle = liste.filter((a) => !zeuge.includes(a) && a.befehl !== 'angreifen'), b = this.beziehung(f.id), leumund = f.leumund ?? this.imp.fremde?.get?.(f.id)?.leumund;
-    const schicken = this.schickReihe({ figur: f.id }, alle, f.art === 'spieler' ? ['reden', 'bringen', 'beobachten', 'angreifen'] : ['raeuber', 'rivale'].includes(f.art) ? ['beobachten', 'angreifen'] : ['reden', 'bezahlen', 'beobachten']);
+    const schicken = this.schickReihe({ figur: f.id }, alle, f.art === 'spieler' ? ['reden', 'bringen', 'beobachten', 'angreifen'] : f.netzId || ['raeuber', 'rivale'].includes(f.art) ? ['beobachten', 'angreifen'] : ['reden', 'bezahlen', 'beobachten']);
     return { titel: text(f.name, 24), zeichen: eigen({ polizist: 'polizei', soldat: 'kaserne', haendler: 'pistole', kontakt: 'ware' }, f.art) ?? 'reden', inhalt: [
       this.personKopf(f, b && h('small.beziehung', { key: 'b' }, `Die Person ${b}.`)),
       zeuge.length > 0 && h('div', { key: 'zeuge' }, this.taten(zeuge, f.id)),
@@ -2055,7 +2055,8 @@ export class Oberflaeche {
   verkaufHinweis(v) {
     const w = this.viertel(v)?.wohlstand, h1 = this.weiss('hitze', v);
     const n = this.leute().filter((f) => f.auftrag?.viertel === v || f.auftrag?.schritte?.some((s) => s.ziel?.viertel === v)).length;
-    return `${w >= 3 ? 'Reiche Kundschaft, hohe Preise.' : w === 2 ? 'Ordentliche Kundschaft.' : 'Wenig Geld, viele Kunden.'} ${h1 ? `Die Polizei ist hier ${this.hitzeWort(h1.wert)}, gehört ${this.alter(h1.zeit)}.` : 'Wie die Polizei hier drauf ist, weißt du nicht.'}${n ? ` Hier ${n === 1 ? 'verkauft schon jemand' : `verkaufen schon ${n}`} für dich, das fällt schneller auf.` : ''}`;
+    const wem = this.sichtbarerBesitzer(this.imp.gebiete.get(v)?.besitzer, v), warnung = !wem || wem === 'ich' ? '' : this.imp.istBande(wem) ? `Hier verkaufen ${this.besitzerName(wem)}. Sehen sie dich, greifen sie bald an. ` : `Das Viertel gehört ${this.besitzerName(wem)}. Deine Dealer sind dort als fremd zu erkennen und können angegriffen werden. `;
+    return `${warnung}${w >= 3 ? 'Reiche Kundschaft, hohe Preise.' : w === 2 ? 'Ordentliche Kundschaft.' : 'Wenig Geld, viele Kunden.'} ${h1 ? `Die Polizei ist hier ${this.hitzeWort(h1.wert)}, gehört ${this.alter(h1.zeit)}.` : 'Wie die Polizei hier drauf ist, weißt du nicht.'}${n ? ` Hier ${n === 1 ? 'verkauft schon jemand' : `verkaufen schon ${n}`} für dich, das fällt schneller auf.` : ''}`;
   }
 
   handlungAnsicht(b) {

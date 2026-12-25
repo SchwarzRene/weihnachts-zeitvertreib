@@ -1150,3 +1150,20 @@ test('Zielen: genau trifft oft, daneben nie, Rennen macht ungenau', async () => 
   assert.equal(quote(0, 1, 60), 0);
   ich.rennt = false; assert.ok(streuung(s) > 0);
 });
+
+test('Fremde Dealer in meinem Viertel: gemeldet, markiert und angreifbar, im Klan nicht', () => {
+  const s = ruhig(neu(20, { name: 'Ada' })), v = [...s.gebiete.keys()].find((id) => s.gebiete.get(id).besitzer === null), p = s.punktIn(v);
+  Object.assign(s.gebiete.get(v), { besitzer: 'ich', einfluss: 60 });
+  Object.assign(s.ich, { x: p.x, y: p.y, waffe: 'pistole' });
+  const sicht = (k) => s.sichtRein('B', 'Ben', { n: 'Ben', ...(k && { k }), f: [['ich', 0, 0, 0, p.x + 900, p.y, 0, 0, 100, 0, ''], ['f7', 1, 0, 0, Math.round(p.x + 40), Math.round(p.y), 0, 0, 100, 0, 'Udo']] });
+  sicht(); s.weiter(2);
+  const d = s.fremde.get('B').figuren[1];
+  assert.equal(d.stoert, true);
+  assert.equal(s.abholen().filter((m) => m.typ === 'meldung' && /Dealer von Ben/.test(m.text)).length, 1);
+  assert.ok(s.moeglich(d.id).some((a) => a.befehl === 'angreifen' && !a.gesperrt), JSON.stringify(s.moeglich(d.id)));
+  for (let i = 0; i < 40; i++) { s.befehl('angreifen', { figur: d.id }); s.weiter(0.5); sicht(); }
+  assert.ok(s.netzRaus().some((e) => e.name === 'treffer' && e.daten.figur === 'f7'));
+  s.klan = 'Rot'; sicht('Rot'); s.weiter(2);
+  assert.equal(d.stoert, false);
+  assert.ok(!s.moeglich(d.id).some((a) => a.befehl === 'angreifen'));
+});

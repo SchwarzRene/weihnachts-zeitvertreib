@@ -1350,7 +1350,7 @@ export class Buehne {
       const s = this.schritt(f);
       if (!this.sichtbar(s.x, s.y, 90)) continue;
       const fremd = f.besitzer && !['ich', 'vipern', 'krone', 'polizei'].includes(f.besitzer);
-      this.leute.push({ f, s, x: s.x, y: s.y, fremd, ring: f.feind ? FEIND : f.ring && !fremd ? f.ring : f.besitzer === 'ich' ? EIGEN : fremd ? '#6f92b8' : null });
+      this.leute.push({ f, s, x: s.x, y: s.y, fremd, ring: f.feind || f.stoert ? FEIND : fremd && f.art === 'dealer' ? '#ff9a3c' : f.ring && !fremd ? f.ring : f.besitzer === 'ich' ? EIGEN : fremd ? '#6f92b8' : null });
     }
     if (this.bildnr % 200 === 0) for (const [id, s] of this.gang) if (s.bild < this.bildnr - 200) this.gang.delete(id);
     for (const { f, x, y, ring } of this.leute) {
@@ -2124,7 +2124,7 @@ export class Buehne {
         if (a > 0) { g.fillStyle = f.feind ? FEIND : a > 0.5 ? '#6fdc6a' : a > 0.25 ? '#ffc93c' : '#ff6a4d'; g.beginPath(); g.roundRect(x - b / 2, y - 5.5, Math.max(4, b * a), 4, 2); g.fill(); }
         y -= 8;
       }
-      if (f.name && (gewaehlt || l.fremd || (f.feind && verletzt) || (selbst && l.s.ruhe > 4))) { this.stelle(g, this.schild(f.name, { farbe: f.feind ? '#ffb0a6' : l.fremd ? '#bfe4ff' : f.besitzer === 'ich' ? '#ffe9a8' : '#fff', groesse: 13 }), x, y); y -= 16; }
+      if (f.name && (gewaehlt || l.fremd || (f.feind && verletzt) || (selbst && l.s.ruhe > 4))) { this.stelle(g, this.schild(l.fremd && f.netz && f.art === 'dealer' ? `${f.stoert ? '! ' : ''}Dealer von ${szene.namen?.get(f.netz)?.name ?? 'jemandem'}` : f.name, { farbe: f.feind || f.stoert ? '#ffb0a6' : l.fremd ? '#bfe4ff' : f.besitzer === 'ich' ? '#ffe9a8' : '#fff', groesse: 13 }), x, y); y -= 16; }
       if (f.waffe && f.waffe !== 'keine' && !(selbst && szene.traegt) && (f.besitzer === 'ich' || f.feind || gewaehlt)) g.drawImage(this.waffenbild(f.waffe), x + 11 * gr, Y(l.y - 34), 18 * gr, 18 * gr);
       if (f.spruch) this.stelle(g, this.schild(f.spruch, { art: 'blase', groesse: 13 }), x, y - 1);
     }

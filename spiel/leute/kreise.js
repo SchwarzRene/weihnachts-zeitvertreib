@@ -474,7 +474,7 @@ export class Kreise {
 
   /** Dasselbe Format wie imperium.haft, damit zurueck() es versteht. */
   #eintrag(f) {
-    return { id: f.id, name: saubererText(f.name, 30), art: EIGENE.includes(f.art) ? f.art : 'laeufer', aussehen: saubererText(f.aussehen, 20), werte: Object.fromEntries(['verkauf', 'kampf', 'tempo', 'loyalitaet'].map((w) => [w, zahl(f.werte?.[w], 1, 5, 2)])), merkmale: liste(f.merkmale).filter((m) => typeof m === 'string').slice(0, 4), erfahrung: zahl(f.erfahrung, 0, 1e6, 0), lohn: zahl(f.lohn, 0, 1e6, 0), kaution: 0 };
+    return { id: f.id, ...(f.vorarbeiter && { manager: { ...f.manager } }), name: saubererText(f.name, 30), art: EIGENE.includes(f.art) ? f.art : 'laeufer', aussehen: saubererText(f.aussehen, 20), werte: Object.fromEntries(['verkauf', 'kampf', 'tempo', 'loyalitaet'].map((w) => [w, zahl(f.werte?.[w], 1, 5, 2)])), merkmale: liste(f.merkmale).filter((m) => typeof m === 'string').slice(0, 4), erfahrung: zahl(f.erfahrung, 0, 1e6, 0), lohn: zahl(f.lohn, 0, 1e6, 0), kaution: 0 };
   }
 
   #verhoer(id, g) {

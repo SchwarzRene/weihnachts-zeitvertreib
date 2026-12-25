@@ -395,6 +395,8 @@ async function strasse({ saat = 'q', stand = null, bande = 'vipern', dealer = fa
     i, v, texte, trupps, wachen, r: i.rivalen, get e() { return i.rivalen.revier.get(`${bande}|${v}`); }, vergehen(s) { t += s * 1000; i.zeit += s; },
     laufen(sek, bis = () => false) { for (let k = 0; k < sek * 10 && !bis(); k++) { t += 100; i.konto.tageszeit = 0.5; i.tick(0.1, { dx: 0, dy: 0 }); i.naechstesEreignis = 1e9; for (const a of i.abholen()) if (a.typ === 'meldung') texte.push(a.text); } },
     neben() {
+      // Nach einem Angriff müssen sich die Wachen erst beruhigen
+      if (!wachen().length) { i.alarm.clear(); for (const f of i.figuren.values()) f.feind = false; }
       const g = wachen()[0], z = dealer ? w.d : i.ich;
       // Eine Wache kann gerade über der Viertelgrenze stehen, dort wäre der Verkauf nicht ihre Sache
       if (w.r.viertelBei(g.x + 2, g.y) !== v) Object.assign(g, i.punktIn(v));
@@ -409,7 +411,7 @@ async function strasse({ saat = 'q', stand = null, bande = 'vipern', dealer = fa
   return w;
 }
 
-test('Revier: zusehen und melden, warnen, fordern, Ware nehmen, zuletzt Waffen', async () => {
+test('Revier: zusehen und melden, warnen, fordern, dann angreifen', async () => {
   for (const bande of ['vipern', 'krone']) {
     const w = await strasse({ bande });
     w.verkaufen();
@@ -422,14 +424,13 @@ test('Revier: zusehen und melden, warnen, fordern, Ware nehmen, zuletzt Waffen',
     w.stufe(2);
     assert.equal(w.i.entscheidung.wahl.length, 3);
     w.waehlen('Hier aufhören');
-    w.i.konto.ware = 9;
     w.stufe(3);
-    w.waehlen('Die halbe Ware');
-    assert.equal(w.i.konto.ware, 4);
+    assert.equal(w.i.entscheidung, null, 'jetzt wird nicht mehr geredet');
+    assert.deepEqual([w.trupps.length, w.trupps[0][0], w.trupps[0][1].figur, w.trupps[0][2]], [1, bande, 'ich', 2]);
+    assert.ok(w.i.alarm.get(w.v) > w.i.zeit, 'auch die Wachen gehen los');
     w.stufe(4);
-    assert.equal(w.trupps.length, 0);
-    w.waehlen('Drauf');
-    assert.deepEqual([w.trupps.length, w.trupps[0][1].figur], [1, 'ich']);
+    assert.equal(w.trupps[1][2], 3);
+    assert.ok(w.i.moeglich(w.wachen()[0]?.id ?? 'klub').length >= 0);
   }
 });
 
@@ -440,25 +441,24 @@ test('Revier: Dealer werden selbst gestellt und auf Wunsch abgezogen', async () 
   w.d.auftrag = { typ: 'verkaufen', viertel: w.v };
   assert.match(w.waehlen('Hier aufhören').text, new RegExp(w.d.name));
   assert.equal(w.d.auftrag.typ, 'warten');
-  w.d.ware = 8;
   w.stufe(3);
-  assert.equal(w.d.ware, 4);
-  assert.ok(w.texte.some(t => t.includes('400 g')), w.texte.join());
-  w.d.ware = 0; w.d.leben = 100;
-  w.e.stufe = 2;
-  w.stufe(3);
-  assert.ok(w.d.leben >= 30 && w.d.leben < 100);
+  assert.equal(w.trupps[0][1].figur, w.d.id);
+  assert.ok(w.texte.some(t => t.includes(`greifen ${w.d.name} an`)), w.texte.join());
 });
 
 test('Revier: Unbemerkt, nachts, in Frieden und in anderen Vierteln passiert nichts', async () => {
   const w = await strasse(), z = w.neben(), hier = { x: z.x, y: z.y, figur: 'ich', menge: 1, geld: 50 }, ruhig = () => assert.equal(w.r.gaenge.length, 0);
-  w.i.konto.tageszeit = 0.95; w.r.verkaufGesehen(hier); ruhig();
+  // Nachts sehen sie nur halb so weit
+  w.i.konto.tageszeit = 0.95;
+  const da = w.wachen().map(f => [f, f.x, f.y]); for (const [f] of da) { f.x = z.x + 200; f.y = z.y; }
+  w.r.verkaufGesehen(hier); ruhig();
+  for (const [f, x, y] of da) Object.assign(f, { x, y });
   w.i.konto.tageszeit = 0.5;
   const alle = w.wachen(); for (const f of alle) f.karte = 'weg';
   for (const f of alle) w.i.figuren.delete(f.id);
   w.r.verkaufGesehen(hier); ruhig();
   for (const f of alle) { f.karte = 'stadt'; w.i.figuren.set(f.id, f); }
-  for (const wem of ['ich', null, 'docks', 'Ben']) { w.i.gebiete.get(w.v).besitzer = wem; w.r.verkaufGesehen(hier); ruhig(); }
+  for (const wem of ['ich', null, 'Ben']) { w.i.gebiete.get(w.v).besitzer = wem; w.r.verkaufGesehen(hier); ruhig(); }
   w.i.gebiete.get(w.v).besitzer = 'vipern';
   w.r.st.g.vipern.f[w.r.ich] = w.r.st.zug + 30; w.r.verkaufGesehen(hier); ruhig();
   delete w.r.st.g.vipern.f[w.r.ich];
@@ -509,7 +509,7 @@ test('Revier: Reden, Strafe und Abkühlen führen zurück, Neulinge werden nur g
   w.stufe(1); w.stufe(2);
   const { zufall } = w.i; w.i.zufall = () => 0; w.waehlen('Reden'); w.i.zufall = zufall; assert.equal(w.e.stufe, 1);
   w.stufe(2); w.waehlen('Hier'); w.stufe(3);
-  const bar = w.i.konto.geld; w.waehlen('Strafe'); assert.ok(w.i.konto.geld < bar); assert.equal(w.e.stufe, 1);
+  const bar = w.i.konto.geld; w.neben(); assert.ok(w.i.befehl('revierStrafe', { gruppe: 'vipern', viertel: w.v }).ok); assert.ok(w.i.konto.geld < bar); assert.equal(w.e.stufe, 1);
   w.e.seit -= 2 * TAG; w.laufen(2); assert.equal(w.e, undefined);
   w.i.dabei = false;
   for (let k = 0; k < 3; k++) { if (w.e) w.e.frist = 0; w.verkaufen(); w.laufen(200, () => w.e?.frist > w.i.zeit); assert.equal(w.e.stufe, 1); w.i.dabei = false; }
@@ -551,4 +551,25 @@ test('Revier: 12 Saaten mit zufälligen Antworten laufen ohne Absturz', async ()
   }
   assert.ok(hoechste >= 3, `höchste Stufe ${hoechste}`);
 });
+test('Einfall: Banden kommen hin und wieder in mein Viertel, aber nicht bei Frieden', async () => {
+  const w = await strasse({ dealer: true }), i = w.i, meins = i.rivalen.viertel.find(x => !i.istBande(i.gebiete.get(x.id)?.besitzer)).id;
+  Object.assign(i.gebiete.get(meins), { besitzer: 'ich', einfluss: 60 });
+  Object.assign(w.d, i.punktIn(meins), { auftrag: { typ: 'verkaufen', viertel: meins } });
+  w.laufen(2); assert.equal(w.trupps.length, 0, 'nicht gleich am Anfang');
+  w.r.einfallAb = 0; w.r.einfall();
+  assert.equal(w.trupps.length, 1);
+  assert.equal(w.trupps[0][1].figur, w.d.id);
+  assert.ok(i.istBande(w.trupps[0][0]) && w.r.einfallAb > i.zeit + 150);
+  for (const g of ['vipern', 'krone', 'docks']) w.r.st.g[g].f[w.r.ich] = w.r.st.zug + 30;
+  w.r.einfallAb = 0; w.r.einfall(); assert.equal(w.trupps.length, 1);
+});
+
+test('Ein Trupp schlägt den Dealer und nimmt ihm Geld ab', async () => {
+  const w = await strasse({ dealer: true }), i = w.i; delete i.truppe;
+  Object.assign(w.d, { geld: 200, leben: 100, waffe: 'keine' });
+  assert.equal(i.truppe('vipern', { figur: w.d.id }, 2), 2);
+  w.laufen(90, () => w.d.leben < 100);
+  assert.ok(w.d.leben < 100 && w.d.geld < 200, `${w.d.leben} ${w.d.geld}`);
+});
+
 const dealerLebt = w => !w.d || (w.i.figuren.has(w.d.id) && w.d.leben > 0);

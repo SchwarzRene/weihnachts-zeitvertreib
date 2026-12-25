@@ -116,7 +116,7 @@ export class Spiel {
     for (const { figuren: fremde = [] } of imperium.fremde.values()) for (const f of fremde) if (f.karte === karte) figuren.push(f);
     const stadt = karte === 'stadt';
     return {
-      karte, kamera: auto ?? ich, figuren, ich: ich.id, auto, auswahl: this.auswahl, ziel: this.ziel,
+      karte, kamera: auto ?? ich, figuren, namen: imperium.fremde, ich: ich.id, auto, auswahl: this.auswahl, ziel: this.ziel,
       autos: stadt ? fahren.autos : null, buendel: fahren.buendel, traegt: !!fahren.traegt, zeugen: this.zeugen(karte), fahrzeuge: stadt ? logistik.fahrzeuge : null,
       strassen: logistik.strassen, sperren: stadt ? logistik.sperren : [],
       zug: stadt ? logistik.zug : null, ankuenfte: stadt ? logistik.ankuenfte : null, hallen: imperium.wege.hallen, schranken: stadt ? logistik.schranken : null, unfaelle: stadt ? logistik.unfaelle : null, gebiete: imperium.gebiete, bauten: imperium.bauten,

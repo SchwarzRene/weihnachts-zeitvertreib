@@ -5,7 +5,7 @@ import { WAFFEN, abstand, dollar, ganz, klemme, lebt, nah, rund, zahl } from './
 import { entfernen, freierPunkt, gehen, imWagen, neueFigur, ort, punktIn, sprich, tempoVon, viertelDaten, viertelName, viertelVon, vorPlatz } from './figuren.js';
 import { platzDaten } from './bauten.js';
 import { geben, umladen } from '../handel/waren.js';
-import { bandeSchlaegtZu, ausrauben, kaempfen, naechsterVonMir } from './kampf.js';
+import { bandeSchlaegtZu, ausrauben, kaempfen, naechsterVonMir, schadenAn } from './kampf.js';
 import { eingreifen } from './polizei.js';
 
 /** Trupps starten außer Sicht, aber nicht am anderen Ende der Welt. */
@@ -107,6 +107,13 @@ function stellen(s, f, dt, z) {
   }
   if (s.zeit - k.droht < 2) return;
   if (z.waffe !== 'keine') { k.gegner = z.id; return; }
+  // Eine Bande nimmt nicht nur, sie schlägt auch zu
+  if (f.art === 'rivale' && f.besitzer !== 'hai') {
+    schadenAn(s, z, 30, f);
+    // Einmal reicht: Die anderen aus dem Trupp jagen ihn nicht weiter
+    for (const g of [...s.figuren.values()]) if (g !== f && g.art === 'rivale' && g.auftrag.typ === 'angriff' && g.auftrag.figur === z.id) abziehen(s, g);
+    if (!lebt(z)) return abziehen(s, f);
+  }
   ausrauben(s, f, z);
   abziehen(s, f);
 }

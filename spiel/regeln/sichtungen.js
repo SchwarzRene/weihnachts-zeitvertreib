@@ -1,7 +1,7 @@
 // Was die Karten zeigen dürfen: Polizei, Rivalen und Mitspieler, die eigene Leute sehen oder ein Informant gemeldet hat.
 import { KARTEN } from '../stadt/welt.js';
 import { TAG, abstand, lebt } from './werte.js';
-import { imWagen } from './figuren.js';
+import { imWagen, viertelName, viertelVon } from './figuren.js';
 
 const WEITE = 400, SPAEHER = 640, BLEIBT = TAG / 2, HOECHSTENS = 80;
 const ARTEN = { polizist: 'polizist', soldat: 'soldat', rivale: 'rivale' };
@@ -18,6 +18,16 @@ export function sichtungenSekunde(s) {
   for (const f of s.figuren.values()) if (Object.hasOwn(ARTEN, f.art) && lebt(f)) sieht(f.id, ARTEN[f.art], f);
   for (const w of s.logistik.fahrzeuge.values()) if (w.art === 'streife' || w.art === 'militaer') sieht(w.id, w.art, { x: w.x, y: w.y, karte: 'stadt' });
   for (const p of s.fremde.values()) for (const f of p.figuren) if (f.art === 'spieler' && lebt(f)) sieht(f.id, 'spieler', f, { name: p.name });
+  // Dealer anderer Spieler in einem Viertel von mir
+  for (const [id, p] of s.fremde) for (const f of p.figuren) {
+    if (f.art !== 'dealer') continue;
+    const v = f.karte === 'stadt' && lebt(f) && !s.imKlan(id) ? viertelVon(f) : null;
+    f.stoert = Boolean(v) && s.gebiete.get(v)?.besitzer === 'ich' && augen.some((a) => a.karte === 'stadt' && abstand(a, f) < a.weite);
+    const key = `stoert:${id}:${v}`;
+    if (!f.stoert || (s.gesehen.get(key) ?? 0) > zeit) continue;
+    s.gesehen.set(key, zeit + 180);
+    s.melden(`Ein Dealer von ${p.name} steht in deinem Viertel ${viertelName(v)}! Vertreib ihn.`, 'schlecht');
+  }
   // Was ein Informant sagt, ist nur ein Viertel und kann falsch sein.
   for (const e of s.spitzel.wissen) {
     if (!e.ja || !Object.hasOwn(GEMELDET, e.thema) || zeit - e.zeit > 5 || m.has(`info:${e.id}`)) continue;

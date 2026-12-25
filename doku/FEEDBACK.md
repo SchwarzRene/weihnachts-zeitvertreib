@@ -143,3 +143,7 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Die Fahrt dauert** eine bis fünf Minuten, je nach Menge.
 - [x] **Höchstens 2 kg auf einmal tragen:** Wer mehr holen soll, läuft hin und her, bis alles da ist. Kommt der Bus nicht, geht man nach gut einer Minute zu Fuß.
 - [x] **Manager-Fenster und Warteschlange:** einstellen, wen er führt, woher er Ware holt und was er ausgeben darf; bei jeder Person sehen und streichen, was sie noch vorhat.
+- [x] **Fremdes Viertel ist nicht mehr leicht:** Banden (auch die Docks) warnen einmal, verlangen dann einen Anteil und greifen danach jeden an, der weiter verkauft, dich und deine Dealer. Auch nachts, da sehen sie nur halb so weit (`verkaufGesehen`, `losschlagen` in `spiel/leute/rivalen.js`).
+- [x] **Einfälle:** Etwa einmal am Spieltag kommt eine Bande in ein Viertel von dir (`einfall`), wütende öfter. Frieden schützt davor.
+- [x] **Fremde Dealer erkennen:** „Dealer von …“ über dem Kopf, im eigenen Viertel rot mit Meldung und angreifbar (`f.stoert` in `spiel/regeln/sichtungen.js`).
+- [x] **Manager bleibt nach der Haft Manager.** Vorher stand danach alles still.

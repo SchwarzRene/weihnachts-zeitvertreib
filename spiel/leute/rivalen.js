@@ -19,7 +19,6 @@ import { KARTEN, freieSicht } from '../stadt/welt.js';
 import { AUSSCHUETTUNG, FIRMEN, dollar, firmenname, firmenwert, uebernahmepreis, wuerfel } from '../geld/bank.js';
 import { AKTIEN, pleiteSeit } from '../geld/boerse.js';
 import { TAG } from '../regeln/werte.js';
-import { umladen } from '../handel/waren.js';
 
 export const ZUG = 10;                       // Sekunden
 const SICHERN = 12, NACHHOLEN = 3;           // Züge
@@ -46,14 +45,13 @@ const ERTRAG = 62;                           // je Zug für ein volles Viertel b
 const GEWINN = Object.fromEntries(AKTIEN.map(a => [a.id, AUSSCHUETTUNG[a.klasse] * ZUG / 3600])); // Ausschüttung je Zug, ab 10 % wie bei den Spielern
 const FIRMEN_MAX = 4;                        // an so vielen Firmen ist eine Bande höchstens beteiligt
 const SATT = 100000, PRASSEN = 0.002;        // was darüber in der Kasse liegt, wird je Zug zu diesem Teil verprasst
-const REVIERBANDEN = ['vipern', 'krone'];    // wer beim Verkaufen in seinem Viertel zusieht und etwas dagegen tut
+const REVIERBANDEN = ['vipern', 'krone', 'docks'];    // wer beim Verkaufen in seinem Viertel zusieht und etwas dagegen tut
 const BLICK = 320, REDEWEITE = 60;           // px
 const ANTEIL = 0.2, ABKUEHLEN = 2 * TAG;     // Anteil am Verkauf; nach so langer Ruhe sinkt der Ärger um eine Stufe
-const GEDULD = { 1: 60, 2: TAG / 4, 3: TAG / 4, 4: TAG };  // so viele Sekunden nach jeder Stufe schauen sie weg
+const GEDULD = { 1: 45, 2: 30, 3: 60, 4: 60 };  // so viele Sekunden nach jeder Stufe schauen sie weg
 const BAUERTRAG = { wohnhaus: 15, laden: 35, hotel: 165 };
 
 const grenze = (n, a, b) => Math.min(b, Math.max(a, n));
-const gewicht = n => n < 10 ? `${n * 100} g` : `${String(n / 10).replace('.', ',')} kg`;
 const zahl = (n, sonst = 0) => typeof n === 'number' && Number.isFinite(n) ? n : sonst;
 const rund = n => Math.round(n * 100) / 100;
 const istBande = id => typeof id === 'string' && Object.hasOwn(BANDEN, id);
@@ -630,7 +628,7 @@ export class Rivalen {
   neuerTag() {}
 
   // --- Verkaufen im Gebiet einer Bande ---
-  // Zusehen und melden, dann 1 Warnung, 2 Forderung, 3 Ware weg oder Prügel, 4 letzte Drohung, erst danach Waffen.
+  // Zusehen und melden, dann 1 Warnung, 2 Forderung. Wer dann noch verkauft, wird angegriffen (3), danach mit mehr Leuten (4).
 
   get zeit() { return zahl(this.imperium.zeit); }
   revierLaden(liste) {
@@ -663,7 +661,8 @@ export class Rivalen {
   }
   spricht(f, text) { f.spruch = text; f.k.spruchBis = this.zeit + 4; }
   viertelBei(x, y) { return this.stadt.viertel.find(v => v.id !== 'umland' && x >= v.x && x < v.x + v.b && y >= v.y && y < v.y + v.h)?.id; }
-  hatRevier(g, v) { return this.imperium.gebiete?.get(v)?.besitzer === g && !this.gruppen.get(g).frieden && !(imBuendnis(this.st, g) && imBuendnis(this.st, this.ich)); }
+  vertraegt(g) { return this.gruppen.get(g).frieden > 0 || (imBuendnis(this.st, g) && imBuendnis(this.st, this.ich)); }
+  hatRevier(g, v) { return this.imperium.gebiete?.get(v)?.besitzer === g && !this.vertraegt(g); }
   wachenIn(g, v) { return [...this.imperium.figuren.values()].filter(f => f.art === 'rivale' && f.besitzer === g && f.auftrag?.typ === 'wache' && f.auftrag.viertel === v && f.leben > 0 && !f.feind && f.k); }
   /** Der Verkäufer, solange er noch in dem Viertel zu Fuß unterwegs ist. */
   verkaeufer(figur, v) {
@@ -679,9 +678,12 @@ export class Rivalen {
     if (!REVIERBANDEN.includes(g) || !this.hatRevier(g, v)) return;
     const e = this.revier.get(`${g}|${v}`);
     if (e?.deal) { e.deal.offen = rund(e.deal.offen + Math.max(0, zahl(geld)) * ANTEIL); return; }
-    if (imp.nacht || e?.frist > this.zeit || this.gaenge.some(a => a.g === g && a.v === v)) return;
-    const f = this.wachenIn(g, v).find(w => Math.hypot(w.x - x, w.y - y) < BLICK && freieSicht('stadt', w, { x, y }));
+    if (e?.frist > this.zeit || this.gaenge.some(a => a.g === g && a.v === v)) return;
+    const f = this.wachenIn(g, v).find(w => Math.hypot(w.x - x, w.y - y) < (imp.nacht ? BLICK / 2 : BLICK) && freieSicht('stadt', w, { x, y }));
     if (!f) return;
+    if (e?.stufe >= 2 && imp.dabei) { e.stufe++; return this.losschlagen(e, figur); }
+    // Nach der ersten Warnung kommt er gleich selbst
+    if (e?.stufe === 1 && imp.dabei) { this.gaenge.push({ art: 'bote', g, v, f: f.id, figur, bis: this.zeit + 90 }); return; }
     // Er meldet es weit weg vom Verkäufer: Bis dahin kann man ihn noch abfangen
     const ziel = Array.from({ length: 6 }, () => imp.punktIn(v)).reduce((a, b) => (Math.hypot(b.x - x, b.y - y) > Math.hypot(a.x - x, a.y - y) ? b : a));
     this.gaenge.push({ art: 'melden', g, v, f: f.id, figur, ziel, ab: this.zeit + 4, bis: this.zeit + 90 });
@@ -694,8 +696,9 @@ export class Rivalen {
   revierTick() {
     const { zeit } = this;
     if (this.gaenge.length) this.gaenge = this.gaenge.filter(a => this.hatRevier(a.g, a.v) && this.gang(a, zeit));
-    if (!(zeit >= (this.revierAb ?? 0)) || !this.revier.size) return;
+    if (!(zeit >= (this.revierAb ?? 0))) return;
     this.revierAb = zeit + 1;
+    this.einfall();
     for (const [key, e] of this.revier) {
       if (this.imperium.gebiete?.get(e.v)?.besitzer !== e.g) { this.revier.delete(key); continue; }
       if (e.deal) { if (zeit >= e.deal.ab) this.abrechnen(e); } else if (zeit - e.seit >= ABKUEHLEN) { e.stufe--; e.seit = zeit; }
@@ -740,38 +743,45 @@ export class Rivalen {
     e.stufe = this.imperium.dabei ? Math.min(4, e.stufe + 1) : 1;
     e.seit = zeit; e.frist = zeit + (this.imperium.dabei ? GEDULD[e.stufe] : TAG / 2);
     this.revier.set(key, e);
-    const geblieben = () => this.verkaeufer(figur, v);      // Weggehen statt antworten zählt als Nachgeben
     if (e.stufe === 1) {
       this.spricht(f, 'Hier verkaufen nur wir.');
-      this.sagen(`${name} (${ort}): Hier verkaufen nur wir. Geh woanders hin oder komm nachts.`);
+      this.sagen(`${name} (${ort}): Hier verkaufen nur wir. Geh woanders hin, sonst gibt es Ärger.`);
     } else if (e.stufe === 2) {
       this.spricht(f, 'Teilen oder gehen.');
-      this.fragen(e, f, 'Teilen oder gehen', `${name} wollen ${ANTEIL * 100} % von allem, was du in ${ort} verkaufst.`, [
+      this.fragen(e, f, 'Teilen oder gehen', `${name} wollen ${ANTEIL * 100} % von allem, was du in ${ort} verkaufst. Verkaufst du einfach weiter, greifen sie an.`, [
         this.wahlAnteil(e),
         { text: `Reden (${Math.round(this.redeChance(g) * 100)} % Aussicht)`, tun: () => this.reden(e) },
         { text: 'Hier aufhören', tun: () => this.abziehen(e) },
       ]);
-    } else if (e.stufe === 3) {
-      this.spricht(f, 'Wir hatten dich gewarnt.');
-      if (figur !== 'ich') { this.sagen(this.nehmen(f, z)); return; }
-      const nehmen = () => this.nehmen(f, z);
-      this.fragen(e, f, 'Gewarnt warst du', `${name} stellen dich in ${ort}.`, [
-        ...(this.imperium.konto.ware >= 1 ? [{ text: 'Die halbe Ware hergeben', tun: nehmen }] : []),
-        this.wahlStrafe(e),
-        { text: 'Weigern', tun: () => this.pruegel(z) },
-      ], () => geblieben() && this.sagen(nehmen()));
-    } else {
-      this.spricht(f, 'Letzte Chance.');
-      const waffen = () => {
-        const n = this.imperium.truppe?.(g, { figur }, 2, { waffe: 'pistole' });
-        return n ? `${name} schicken Bewaffnete. Verschwinde aus ${ort}.` : `${name} ziehen ab. Für heute.`;
-      };
-      this.fragen(e, f, 'Letzte Drohung', `${name} haben genug. Einigt euch oder verschwinde aus ${ort}, sonst holen sie Waffen.`, [
-        this.wahlAnteil(e), this.wahlStrafe(e),
-        { text: 'Hier aufhören', tun: () => this.abziehen(e) },
-        { text: 'Drauf ankommen lassen', tun: waffen },
-      ], () => geblieben() && this.sagen(waffen()));
-    }
+    } else this.losschlagen(e, figur);
+  }
+
+  /** Reden ist vorbei: Die Wachen im Viertel gehen los, und ein Trupp sucht den Verkäufer. */
+  losschlagen(e, figur) {
+    const imp = this.imperium, name = BANDEN[e.g].name, ich = figur === 'ich';
+    Object.assign(e, { stufe: Math.min(4, Math.max(3, e.stufe)), seit: this.zeit, frist: this.zeit + GEDULD[4] });
+    imp.alarm?.set(e.v, this.zeit + 30);
+    imp.truppe?.(e.g, { figur }, e.stufe - 1);
+    this.sagen(`${name} greifen ${ich ? 'dich' : imp.figuren.get(figur)?.name ?? 'deinen Dealer'} an! Verschwinde aus ${this.viertelname(e.v)}, wehr dich oder biete ihnen einen Anteil.`);
+  }
+
+  /** Hin und wieder kommt eine Bande in ein Viertel von dir und geht auf deine Dealer oder dich los. */
+  einfall() {
+    const imp = this.imperium, wurf = () => imp.zufall?.() ?? Math.random();
+    this.einfallAb ??= this.zeit + TAG * (0.5 + 0.5 * wurf());
+    if (this.zeit < this.einfallAb) return;
+    this.einfallAb = this.zeit + 20;
+    if (!imp.dabei) return;
+    const meins = f => { const v = f.karte === 'stadt' && f.leben > 0 && !f.imFahrzeug && this.viertelBei(f.x, f.y); return v && imp.gebiete?.get(v)?.besitzer === 'ich' ? v : null; };
+    const ziele = [...imp.figuren.values()].filter(f => f.besitzer === 'ich' && f.art === 'dealer' && f.auftrag?.typ === 'verkaufen' && meins(f)).map(f => [f.id, meins(f)]);
+    if (imp.angreifbar && meins(imp.ich)) ziele.push(['ich', meins(imp.ich)]);
+    const wut = g => zahl(imp.wut?.get(g)), banden = REVIERBANDEN.filter(g => [...(imp.gebiete?.values() ?? [])].some(x => x.besitzer === g) && !this.vertraegt(g)).sort((a, b) => wut(b) - wut(a));
+    if (!ziele.length || !banden.length) return;
+    // Meist kommt die wütendste Bande, je wütender, desto öfter
+    const g = banden[wurf() < 0.6 ? 0 : Math.floor(wurf() * banden.length)], [figur, v] = ziele[Math.floor(wurf() * ziele.length)];
+    if (!imp.truppe?.(g, { figur }, wut(g) > 40 ? 3 : 2)) return;
+    this.einfallAb = this.zeit + TAG * (0.8 + 0.8 * wurf()) * (1 - wut(g) / 200);
+    this.sagen(`${BANDEN[g].name} fallen in ${this.viertelname(v)} ein! Sie haben es auf ${figur === 'ich' ? 'dich' : imp.figuren.get(figur).name} abgesehen.`);
   }
 
   fragen(e, f, titel, text, wahl, ablauf) {
@@ -779,7 +789,6 @@ export class Rivalen {
     this.imperium._wahl = { quelle: 'revier', id, titel, text, bild: f.aussehen, wahl, bis: this.zeit + 45, ablauf };
   }
   wahlAnteil(e) { return { text: `${ANTEIL * 100} % abgeben`, tun: () => this.anteilZusagen(e) }; }
-  wahlStrafe(e) { const preis = this.strafpreis(); return { text: 'Strafe zahlen', preis, zahlart: 'bar', tun: () => this.versoehnen(e, preis) }; }
   strafpreis() { return Math.round(grenze(100 + 0.02 * zahl(this.imperium.vermoegen), 100, 5000) / 10) * 10; }
   redeChance(g) { return grenze(0.45 + haltung(this.st, this.lage, g, this.ich) / 400, 0.15, 0.7); }
 
@@ -805,23 +814,6 @@ export class Rivalen {
     for (const f of weg) this.imperium.befehl?.('auftrag', { figur: f.id, auftrag: { typ: 'warten' } });
     return `Du verkaufst nicht mehr in ${this.viertelname(e.v)}.${weg.length ? ` ${weg.map(f => f.name).join(', ')} ${weg.length > 1 ? 'warten' : 'wartet'} auf neue Arbeit.` : ''}`;
   }
-  /** Die halbe Ware, sonst eine Abreibung. */
-  nehmen(f, z) {
-    const ich = z === this.imperium.ich, quelle = ich ? this.imperium.konto : z, n = Math.ceil(Math.floor(zahl(quelle.ware)) / 2);
-    if (n < 1) return this.pruegel(z);
-    umladen(quelle, f, n);
-    this.fliehen(z);
-    return `${BANDEN[f.besitzer].name} nehmen ${ich ? 'dir' : z.name} ${gewicht(n)} ab. Beim nächsten Mal bringen sie Waffen mit.`;
-  }
-  pruegel(z) {
-    const ich = z === this.imperium.ich;
-    z.leben = Math.max(Math.min(z.leben, 30), z.leben - 30);
-    z.k.treffer = this.zeit;
-    this.fliehen(z);
-    return `${ich ? 'Du wirst' : `${z.name} wird`} verprügelt. Beim nächsten Mal bringen sie Waffen mit.`;
-  }
-  fliehen(z) { if (z !== this.imperium.ich) { z.k.flieht = this.zeit + 40; z.stimmung = Math.max(0, zahl(z.stimmung) - 8); } }
-
   /** Zieht den Anteil von Bargeld und Versteck ab. */
   abrechnen(e) {
     const { konto } = this.imperium, name = BANDEN[e.g].name, betrag = Math.round(e.deal.offen);

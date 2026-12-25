@@ -367,6 +367,7 @@ test('Mehr als 2 kg holen: hin und her, bis alles da ist', () => {
     const s = neu(3), f = laeufer(s);
     s.wege.hallen = ['bootssteg', 'bootssteg_2'];
     s.logistik.ankunft('gueterbahnhof', 100);
+    s.logistik.bahnraubAb = 1e9;
     gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', danach: 'zurueck', schritte: [{ handlung: 'holen', was: 'ware', ziel: { ort: 'gueterbahnhof' }, ...wie }, { handlung: 'bringen', was: 'ware', ziel: { ort: 'bootssteg' } }] } }));
     const soll = wie.menge ?? 100;
     let gaenge = 0, war = 0, meist = 0;
@@ -380,6 +381,7 @@ test('Mehr als 2 kg holen: hin und her, bis alles da ist', () => {
 test('Nach Hause holen: mehrere Gänge auch ohne eigenen Schritt fürs Abliefern', () => {
   const s = neu(4), f = laeufer(s);
   s.logistik.ankunft('gueterbahnhof', 50);
+  s.logistik.bahnraubAb = 1e9;
   gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', danach: 'zurueck', schritte: [{ handlung: 'holen', was: 'ware', ziel: { ort: 'gueterbahnhof' }, menge: 38 }] } }));
   bisZu(s, () => f.auftrag.typ !== 'liste', 900);
   assert.equal(s.konto.lagerWare, 38);

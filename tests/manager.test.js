@@ -52,14 +52,15 @@ test('Ein Manager, 2 Läufer, 4 Dealer, 5 Spieltage ohne Eingabe: Dealer selten 
   s.weiter(TAG * 5, (k) => {
     if (k % 25) return;
     schritte++;
-    if (s.zeit > 120) for (const x of d) { if (!s.figuren.has(x.id)) continue; blicke++; if (x.ware < 1) leer++; }
+    // Sitzt der Manager in Haft, steht der Laden still, bis jemand Kaution zahlt
+    if (s.zeit > 120 && s.figuren.has(m.id)) for (const x of d) { if (!s.figuren.has(x.id)) continue; blicke++; if (x.ware < 1) leer++; }
     const r = m.manager;
     proTag.set(r.tag, r.einkauf);
     minGeld = Math.min(minGeld, s.konto.lagerGeld);
   });
   const quote = leer / blicke, b = s.managerBericht(m.id);
-  // Jeder trägt nur 2 kg auf einmal, deshalb geht es nicht ganz ohne Lücken
-  assert.ok(quote < 0.3, `${(quote * 100) | 0} % der Zeit leer, ${b.problem}`);
+  // Jeder trägt nur 2 kg auf einmal, und Banden fallen ein: Ganz ohne Lücken geht es nicht (acht Saaten: 0 bis 37 %)
+  assert.ok(quote < 0.42, `${(quote * 100) | 0} % der Zeit leer, ${b.problem}`);
   assert.ok(Math.max(...proTag.values()) <= 6000, JSON.stringify([...proTag]));
   assert.ok([...proTag.values()].reduce((a, x) => a + x, 0) > 0, 'er hat eingekauft');
   assert.ok(s.umsatz > 2000, `Umsatz ${s.umsatz}`);
@@ -107,4 +108,18 @@ test('Zwei Manager planen niemanden doppelt, Regeln und alte Vorarbeiter werden 
   assert.equal(t.managerBericht(l[0].id).regeln.ausgeben, 2000);
   assert.ok(!s.befehl('managerRegeln', { figur: m.id, ausgeben: -1 }).ok);
   assert.ok(!s.befehl('managerRegeln', { figur: a[0], reserve: 1 }).ok);
+});
+
+test('Ein Manager bleibt nach der Haft Manager, auch über den Spielstand', async () => {
+  const { verhaften } = await import('../spiel/regeln/polizei.js');
+  const s = welt('haft'), { m } = mannschaft(s);
+  assert.ok(s.befehl('managerRegeln', { figur: m.id, ausgeben: 4000 }).ok);
+  verhaften(s, m);
+  assert.equal(s.managerBericht(m.id), null);
+  const eintrag = JSON.parse(JSON.stringify(s.stand())).haft.find((h) => h.id === m.id);
+  assert.equal(eintrag.manager.ausgeben, 4000);
+  const f = s.zurueck(s.haft.splice(s.haft.findIndex((h) => h.id === m.id), 1)[0]);
+  assert.equal(s.managerBericht(f.id).regeln.ausgeben, 4000);
+  s.weiter(30);
+  assert.ok(f.auftrag.schritte.length || f.auftrag.art === 'vorarbeiter');
 });
