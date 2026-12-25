@@ -12,24 +12,24 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 **Aufträge** (regeln/)
 - [x] Geschickte Läufer gehen erst zu mir nach Hause und dann ans Ziel. Sie gehen direkt.
 - [x] Nach einem Einkauf bringt der Läufer die Ware nach Hause ins Lager, wenn nichts anderes gesagt ist.
-- [ ] Arbeiten im Eckladen Esperanza geht nicht (man steht davor und muss nichts tun).
-- [ ] Prämie für „Geld plus Ware“: Liste wird immer länger.
-- [ ] Schnee anbieten: immer man selbst, keine Nachfrage „ich oder Dealer“.
+- [x] Arbeiten im Eckladen Esperanza geht nicht (man steht davor und muss nichts tun).
+- [x] Prämie für „Geld plus Ware“: Liste wird immer länger.
+- [x] Schnee anbieten: immer man selbst, keine Nachfrage „ich oder Dealer“.
 - [x] Polizei in der Nähe greift ein, wenn auf mich geschossen wird. Mit viel Ware neben einem Polizisten droht eine Kontrolle.
 - [x] Vipern und Krone reagieren, wenn sie mich in ihrem Gebiet verkaufen sehen: erst Warnung, dann Folgen.
-- [ ] Alles etwas langsamer und am Anfang schwerer: Verkauf ist nicht so leicht, Kunden nehmen weniger, Miete hat einen festen Termin.
+- [x] Alles etwas langsamer und am Anfang schwerer: Verkauf ist nicht so leicht, Kunden nehmen weniger, Miete hat einen festen Termin.
 
 **Menü** (oberflaeche.js)
-- [ ] Karte auf dem Handy ganz im Bild und richtig bedienbar.
+- [x] Karte auf dem Handy ganz im Bild und richtig bedienbar.
 - [x] Bar, Bank und Vermögen immer oben links. Ware immer oben rechts, auch „0 g“.
-- [ ] Mengen mit Schieberegler: Geld mitnehmen, Ware mitnehmen, kaufen (mit Preis für die gewählte Menge).
+- [x] Mengen mit Schieberegler: Geld mitnehmen, Ware mitnehmen, kaufen (mit Preis für die gewählte Menge).
 - [x] Eigenes Zuhause auf jeder Karte, das der anderen klar anders oder gar nicht.
-- [ ] Minikarte: kleine Gesichter der eigenen Leute statt roter Punkte.
+- [x] Minikarte: kleine Gesichter der eigenen Leute statt roter Punkte.
 - [x] Bei einer Person sieht man Geld und Ware, die sie dabeihat.
-- [ ] Leute übersichtlich nach Aufgabe: Läufer, Dealer, Beschützer, Arbeiter.
+- [x] Leute übersichtlich nach Aufgabe: Läufer, Dealer, Beschützer, Arbeiter.
 - [x] Lager zu Hause auf einen Blick.
 - [x] Fällige Dinge am Rand („Miete in 2 Tagen“), antippen und bezahlen.
-- [ ] Absage beim Anheuern: kein Text, die Person schüttelt den Kopf und das Fenster geht zu. Überall weniger Text.
+- [x] Absage beim Anheuern: kein Text, die Person schüttelt den Kopf und das Fenster geht zu. Überall weniger Text.
 - [x] Kurze Anleitung im Startmenü. Bank und „Wie wehre ich mich?“ müssen verständlich sein.
 - [x] Nachrichten an Freunde kommen an (prüfen mit zwei Spielern).
 - [x] Hinweis, wenn es eine neue Version gibt, mit Knopf zum Neuladen.
@@ -53,9 +53,9 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
   - Ob sie gefunden wird, hängt vom Ort ab: wie viele Leute vorbeikommen, wie gut versteckt, Hitze im Viertel. Im Park meldet es bald jemand, im Wald vielleicht nie. Liegt sie bei einem Mitspieler, fällt der Verdacht zuerst auf ihn.
   - Wer fehlt, wird vermisst: Familie sucht, fragt herum, geht zur Polizei. Die Person bleibt tot, für alle im Raum und nach dem Laden.
   - Keine Wunden, kein Blut, keine Belohnung für die Tat. Kinder gibt es im Spiel nicht.
-- [ ] **Abläufe bauen:** Auf der bildschirmfüllenden Karte Orte antippen, je Ort eine Handlung wählen, das ergibt eine Kette, die man wiederholen kann (Haus: Geld holen, Kontakt: kaufen, Dealer: 500 g bringen, von vorn). Frühere Abläufe stehen zum Wiederverwenden bereit.
-- [ ] **Warteschlange:** Bei jeder Person sieht man, was sie tut und als Nächstes tun wird, kann streichen und anhängen.
-- [ ] **Auto:** weicher fahren, Zusammenstöße mit Gewicht, wer jemanden überfährt, hat einen Toten und Zeugen. Tank, der Geld kostet, und Tankstellen.
+- [x] **Abläufe bauen:** Auf der bildschirmfüllenden Karte Orte antippen, je Ort eine Handlung wählen, das ergibt eine Kette, die man wiederholen kann (Haus: Geld holen, Kontakt: kaufen, Dealer: 500 g bringen, von vorn). Frühere Abläufe stehen zum Wiederverwenden bereit. Zu finden bei der Person unter „Losschicken“, „Ablauf auf der Karte bauen“. Vor dem Losschicken prüft man die Mengen.
+- [x] **Warteschlange:** Bei jeder Person sieht man, was sie tut und als Nächstes tun wird, kann streichen und anhängen.
+- [x] **Auto:** weicher fahren, Zusammenstöße mit Gewicht, wer jemanden überfährt, hat einen Toten und Zeugen. Tank, der Geld kostet, und Tankstellen.
 - [ ] **Häuser betreten:** Innenansicht mit Zuhause, Laden, Klub, Bar.
 
 ## Schnittstellen (Regeln und Menü)
@@ -122,7 +122,7 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 
 ### Nachtrag 25. Dezember
 - [x] Karte auf kleinen Handys: Laufkreis lag über dem Knopf „Karte“, Reiter abgeschnitten, Fenster im Querformat unten abgeschnitten.
-- [ ] **Vom Selbermachen zum Manager:** Am Anfang schickt man jeden selbst (Läufer holt Ware, bringt sie zum Dealer, der verkauft, ein anderer holt das Geld). Später stellt man einen **Manager** ein (der bisherige „Vorarbeiter“), der das von allein erledigt: einkaufen, verteilen, Geld einsammeln, nach Hause oder ins Lager bringen. Man sagt ihm nur, welche Leute, woher die Ware, wie viel Geld er ausgeben darf und wohin das Geld soll.
+- [x] **Vom Selbermachen zum Manager:** Am Anfang schickt man jeden selbst (Läufer holt Ware, bringt sie zum Dealer, der verkauft, ein anderer holt das Geld). Später stellt man einen **Manager** ein (der bisherige „Vorarbeiter“), der das von allein erledigt: einkaufen, verteilen, Geld einsammeln, nach Hause oder ins Lager bringen. Man sagt ihm nur, welche Leute, woher die Ware, wie viel Geld er ausgeben darf und wohin das Geld soll.
 - [x] **Selbst angreifen:** Bei jeder Person steht „… angreifen“, auch bei eigenen Leuten. Das Opfer braucht keine Waffe. Zeugen, Leiche und Folgen wie bei allen Taten; stirbt jemand von den eigenen Leuten, sinkt die Stimmung der anderen.
 - [x] **Entlassen** steht direkt im Kopf bei der Person, mit einer Nachfrage.
 - [x] **Hafenhalle bauen:** Am Bootssteg baut man erst eine eigene Halle, dann können Boote anlegen. Sie steht sichtbar links neben dem Steg. Wer schon ein Boot oder Ware dort hat, hat sie bereits.

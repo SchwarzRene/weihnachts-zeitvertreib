@@ -445,6 +445,11 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .kartendetail { position: absolute; z-index: 8; left: 14px; bottom: 14px; width: 390px; max-height: min(62%, 560px); padding: 12px 14px; overflow-y: auto; background: var(--korn), var(--papier); border: 2px solid var(--tinte); border-radius: 6px; box-shadow: 0 8px 26px rgba(20, 8, 0, .45); animation: auf .16s ease-out; }
 .kartendetail > .rund { float: right; margin: -8px -10px 0 0; }
 .kartendetail > div { display: grid; gap: 9px; }
+.marke-karte.stopp { width: 24px; height: 24px; margin: -12px 0 0 -12px; background: var(--rot); color: #fff; font-weight: 700; font-size: 14px; z-index: 7; pointer-events: none; }
+.wegliste { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.wegliste li { display: flex; align-items: center; gap: 8px; }
+.wegliste li > b { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--rot); color: #fff; font-size: 14px; }
+.wegliste li > span { flex: 1; min-width: 0; }
 .kartendetail h3 { margin: 0; display: flex; gap: 7px; }
 .hitzezeile { display: flex; gap: 9px; align-items: flex-start; }
 .hitzezeile b, .hitzezeile small { display: block; }
@@ -513,6 +518,11 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
   .blatt.niedrig { max-height: 50%; }
   .blatt.blatt-los, .blatt.blatt-platz, .blatt.blatt-gehoert, .blatt.blatt-besitz, .blatt.blatt-leute { max-height: 76%; }
   .kartendetail { left: 0; right: 0; bottom: 0; width: auto; max-height: 52%; border-width: 2px 0 0; border-radius: 10px 10px 0 0; }
+  /* Beim Bauen eines Ablaufs liegt die Karte über dem Fenster, sonst wäre ihr unterer Rand nie zu sehen */
+  .kartendetail.weg { position: relative; flex: none; display: block; max-height: 50%; }
+  .kartendetail.weg > .rund { float: none; position: absolute; top: 4px; right: 4px; margin: 0; }
+  .kartendetail.weg .reihe { position: sticky; bottom: -12px; padding: 6px 0; margin-bottom: -6px; background: var(--papier); }
+  .kartendetail.weg .handlungen.klein { grid-template-columns: repeat(3, 1fr); }
   .handlung { min-height: 68px; }
   .portrait:not(.klein) { width: 64px; height: 64px; }
   .inhalt { padding: 11px 12px; gap: 10px; }

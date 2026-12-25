@@ -1672,6 +1672,7 @@ export class Oberflaeche {
     return { titel: `${name} losschicken`, zeichen: 'folgen', inhalt: [
       this.zielKnoepfe(() => this.punktWaehlen(frage, (ziel) => this.dorthin(f, ziel), ['figur', 'ort', 'platz', 'viertel']),
         () => this.oeffnen({ art: 'personen', figur: f.id, frage: `Zu wem soll ${name}?`, fertig: (ziel) => this.dorthin(f, ziel) })),
+      this.knopf('runde', 'Ablauf auf der Karte bauen', () => this.wegBauen(this.neuerPlan(f.id, { wiederholen: true }))),
       zuletzt.length > 0 && [h('h3', { key: 'hz' }, 'Zuletzt'), h('div.liste', { key: 'z' }, zuletzt.map((x, i) => zeile(`z${i}`, x, text(x.text, 90) || `${x.schritte.slice(0, 3).map((s) => this.schrittText(s)).join(', dann ')}${x.wiederholen ? (x.alle > 0 ? `, alle ${stunden(x.alle)}` : ', immer wieder') : ''}`)))],
       b.vor.length > 0 && [h('h3', { key: 'hv' }, 'Vorschläge'), h('div.liste', { key: 'v' }, b.vor.filter((s) => !s.ziel.figur || this.figur(s.ziel.figur)).map((s, i) => zeile(`v${i}`, { schritte: [s] }, this.schrittText(s))))],
     ] };
@@ -1996,6 +1997,7 @@ export class Oberflaeche {
         offen && h('div.einzelheiten', { key: 'e' }, this.schrittTeil(plan, s, f),
           mehrere && h('div.reihe', { key: 'r' }, this.knopf('hoch', 'Früher', () => schieben(i, -1), { disabled: i === 0 }), this.knopf('runter', 'Später', () => schieben(i, 1), { disabled: i === l.length - 1 })))); }),
         l.length < 12 && h('li.dazu', { key: 'dazu' }, h('button.satz', { type: 'button', onclick: () => this.oeffnen({ art: 'handlung', plan }) }, h('span.ortzeichen', null, ic('plus')), h('span', null, 'Und dann?'))),
+        l.length < 12 && h('li.dazu', { key: 'karte' }, h('button.satz', { type: 'button', onclick: () => this.wegBauen(plan) }, h('span.ortzeichen', null, ic('karte')), h('span', null, 'Auf der Karte antippen'))),
         !plan.anhaengen && h('li.ende', { key: 'ende' }, h('span.ortzeichen', null, ic(plan.wiederholen ? 'runde' : 'versteck')), h('span', null, plan.wiederholen ? (plan.alle > 0 ? `Alle ${stunden(plan.alle)} von vorn` : 'Gleich wieder von vorn') : gross(DANACH[plan.danach])))),
       !plan.anhaengen && this.wahl('Wie oft', { einmal: 'Einmal', immer: 'Immer wieder', ...(this.mitWarten() && { alle: 'Alle … Stunden' }) }, oft, (w) => { plan.wiederholen = w !== 'einmal'; plan.alle = w === 'alle' ? plan.alle || 6 : 0; }),
       oft === 'alle' && this.schieber('Neuer Start alle', plan.alle, { stufen: ABSTAENDE, einheit: 'h' }, (w) => { plan.alle = w; }),
@@ -2489,7 +2491,10 @@ export class Oberflaeche {
 
     const viertel = namen.map(({ v, besitzer }) => h('div.viertel', { key: v.id, klasse: `${besitzer} ${b.wahl?.id === v.id ? 'gewaehlt' : ''}`, style: `${pos(v.x * skala, v.y * skala)};width:${(v.b * skala).toFixed(1)}px;height:${(v.h * skala).toFixed(1)}px` }));
     const schilder = namen.map((n) => h('div.viertelname', { key: `n-${n.v.id}`, style: `${pos(n.mx, n.my)};font-size:${n.schrift.toFixed(1)}px` }, h('span', null, n.zeilen.map((z) => h('span', null, z))), n.hitze && h('i.hitze', { klasse: `h${n.hitze.wert}` }, this.hitzeWort(n.hitze.wert))));
+    const stopps = (b.weg?.schritte ?? []).map((s, i) => ({ i, p: this.schrittPunkt(s.ziel) })).filter((s) => s.p);
+    for (const { i, p } of stopps) { const gleich = stopps.filter((s) => s.i < i && Math.hypot(s.p.x - p.x, s.p.y - p.y) * skala < 20).length; marken.push(h('span.marke-karte.stopp', { key: `stopp-${i}`, style: pos(p.x * skala + 16 + gleich * 20, p.y * skala - 56 * skala - 16) }, i + 1)); }
     const wege = this.meineLaster().filter((f) => f.route?.length).map((f) => h('polyline', { key: f.id, points: [{ x: f.x, y: f.y }, ...f.route].map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(' '), class: b.wahl?.id === f.id ? 'an' : '' }));
+    if (stopps.length > 1) wege.push(h('polyline', { key: 'ablauf', points: [...stopps, ...(b.weg.wiederholen ? [stopps[0]] : [])].map(({ p }) => `${Math.round(p.x)},${Math.round(p.y)}`).join(' '), class: 'an', 'stroke-width': 3 / skala, style: `stroke-width:${(3 / skala).toFixed(0)};stroke-dasharray:${(8 / skala).toFixed(0)} ${(5 / skala).toFixed(0)}` }));
     const filtern = (g) => { const neu = !an(g); if (modus || b.filter && g in b.filter) b.filter = { ...b.filter, [g]: neu }; if (!modus) { this.kartenfilter[g] = neu; this.merken('kartenfilter', this.kartenfilter); } this.malen(); };
     return { titel: modus?.frage ?? k.name ?? 'Karte', zeichen: modus ? 'ziel' : 'karte', klasse: 'breit', inhalt: [
       h('div.kartenrahmen', { key: `k-${kid}` },
@@ -2499,7 +2504,7 @@ export class Oberflaeche {
             h('canvas', { key: 'c', 'aria-hidden': 'true', ref: (el) => kartenbild(el, k, Math.min(10, Math.floor(2400 / k.breite))) }), viertel,
             h('svg.wege', { key: 'w', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, wege), marken, schilder)),
         h('div.zoom', { key: 'z' }, [['plus', 'Näher', () => this.karteZoomen(b, W, H, 1.6)], ['minus', 'Weiter weg', () => this.karteZoomen(b, W, H, 1 / 1.6)], ['folgen', 'Zu mir', () => { b.skala = Math.max(b.skala, m.anfang); this.malen(); this.karteMitte(b, imp.ich); }]].map(([z, name, los]) => h('button.rund', { key: z, type: 'button', 'aria-label': name, title: name, onclick: los }, ic(z))))),
-      b.wahl && h('div.kartendetail', { key: 'd' }, h('button.rund', { key: 'zu', type: 'button', 'aria-label': 'Auswahl schließen', onclick: () => { b.wahl = null; this.malen(); } }, ic('zu')), b.wahl.art === 'haufen' ? this.haufenDetail(b) : this.kartendetail(b)),
+      b.weg && b.wahl?.art !== 'haufen' ? h('div.kartendetail.weg', { key: 'd' }, b.stopp && h('button.rund', { key: 'zu', type: 'button', 'aria-label': 'Anderen Ort wählen', onclick: () => { b.stopp = null; this.malen(); } }, ic('zu')), this.wegDetail(b)) : b.wahl && h('div.kartendetail', { key: 'd' }, h('button.rund', { key: 'zu', type: 'button', 'aria-label': 'Auswahl schließen', onclick: () => { b.wahl = null; this.malen(); } }, ic('zu')), b.wahl.art === 'haufen' ? this.haufenDetail(b) : this.kartendetail(b)),
     ] };
   }
 
@@ -2570,6 +2575,47 @@ export class Oberflaeche {
     this.malen();
     const [nx, ny] = rand(b.skala);
     el.scrollLeft = wx * b.skala + nx - x; el.scrollTop = wy * b.skala + ny - y;
+  }
+
+  // ----- Einen Ablauf auf der Karte bauen: Ort antippen, Handlung wählen, nächster Ort -----
+
+  wegBauen(plan) {
+    const frage = `Ablauf für ${text(this.figur(plan.figur)?.name, 18)}`;
+    this.oeffnen({ art: 'karte', weg: plan, modus: { frage, arten: ['figur', 'ort', 'platz', 'viertel'], fertig: (ziel) => {
+      const b = this.blatt;
+      b.wahl = null; b.stopp = ziel.figur === plan.figur ? null : ziel;
+      this.malen();
+    } } });
+  }
+
+  /** Wo ein Schritt auf dieser Karte liegt, sonst null. */
+  schrittPunkt(z) {
+    if (!z) return null;
+    const f = z.figur && this.figur(z.figur), v = z.viertel && this.karte().viertel.find((x) => x.id === z.viertel);
+    const p = f ? (f.karte === this.karteId() ? f : null) : v ? { x: v.x + v.b / 2, y: v.y + v.h / 2 } : z.platz ? this.halle(z.platz) ?? (this.karteId() === 'stadt' ? this.platz(z.platz) : null) : this.ortPunkt(z.ort);
+    return p && { x: p.x, y: p.y };
+  }
+
+  wegDetail(b) {
+    const plan = b.weg, l = plan.schritte, f = this.figur(plan.figur);
+    if (!f) return h('p.leise', { key: 'weg' }, 'Die Person ist nicht mehr hier.');
+    if (b.stopp) {
+      const nimm = (handlung, was) => { if (l.length < 12) l.push(this.vorbelegen(handlung, b.stopp, was ? { was } : {})); b.stopp = null; this.malen(); };
+      const wahl = this.handlungenBei(f, b.stopp).flatMap((x) => (['holen', 'bringen'].includes(x) ? (x === 'holen' && (b.stopp.platz || this.halle(b.stopp.ort)) ? ['ware'] : ['geld', 'ware']).map((was) => [x, was, was === 'geld' ? 'geld' : 'ware', `${was === 'geld' ? 'Geld' : 'Ware'} ${x}`]) : [[x, null, HANDLUNGEN[x].zeichen, HANDLUNGEN[x].name]]));
+      return h('div', { key: 'stopp' }, h('h3', null, gross(this.zielText(b.stopp))),
+        wahl.length ? h('div.handlungen.klein', { key: 'w' }, wahl.map(([x, was, zeichen, name]) => h('button.handlung', { key: name, type: 'button', onclick: () => nimm(x, was) }, ic(zeichen), h('span', null, name)))) : h('p.leise', { key: 'n' }, 'Hier kann die Person nichts tun.'));
+    }
+    const fertig = () => {
+      plan.stelle = -1;
+      if (this.stapel.at(-1)?.plan === plan) return this.zurueck();
+      this.stapel = this.stapel.filter((x) => !UNTERWEGS.has(x.art));
+      this.zeigen({ art: 'los', plan });
+    };
+    return h('div', { key: 'kette' }, l.length ? h('ol.wegliste', { key: 'l' }, l.map((s, i) => h('li', { key: i }, h('b', null, i + 1), h('span', null, gross(this.schrittText(s))),
+      h('button.rund', { type: 'button', 'aria-label': 'Schritt entfernen', onclick: () => { l.splice(i, 1); this.malen(); } }, ic('zu'))))) : h('p', { key: 'n' }, 'Tippe an, wo es zuerst hingeht.'),
+      (l.length === 1 || l.length >= 12) && h('p.leise', { key: 'm' }, l.length < 12 ? 'Tippe den nächsten Ort an.' : 'Mehr als zwölf Schritte merkt sich niemand.'),
+      l.length > 0 && !plan.anhaengen && this.haken('Danach von vorn', plan.wiederholen, (an) => { plan.wiederholen = an; }),
+      l.length > 0 && h('div.reihe', { key: 'r' }, this.knopf('weiter', 'Mengen prüfen und los', fertig, { klasse: 'haupt' })));
   }
 
   // ----- Minikarte -----
