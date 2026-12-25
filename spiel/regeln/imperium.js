@@ -36,6 +36,7 @@ import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './geschichte.js';
 import { auftragKosten, listenZeiten } from './auftraege.js';
 import { jagdSekunde } from './jagd.js';
+import { pauseTick } from './pause.js';
 import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit, warteliste } from './befehle.js';
 import { druckSenden, fremdeBewegen, gebietRaus, gebietRein, netzRein, partieRein, sicht, sichtRein, spielername } from './netz.js';
 
@@ -218,6 +219,7 @@ export class Imperium {
     // Aufträge erst jetzt: Sie verweisen auf andere Leute.
     for (const r of liste) {
       const f = this.figuren.get(r.id), a = r.auftrag;
+      if (f && r.pause === true) f.pause = true;
       if (!f || !istObjekt(a)) continue;
       if (a.typ === 'mitfahren' && this.logistik.fahrzeuge?.has(a.fahrzeug)) f.auftrag = { typ: 'mitfahren', fahrzeug: a.fahrzeug };
       else if (a.typ === 'liste') {
@@ -299,6 +301,7 @@ export class Imperium {
       case 'polizist': case 'soldat': return polizistTick(this, f, dt);
       default:
     }
+    if (f.pause) return pauseTick(this, f, dt);
     const { typ } = f.auftrag;
     if ((f.art !== 'kaempfer' || !UNTERWEGS.includes(typ)) && typ !== 'angreifen' && notwehr(this, f, dt)) { k.amPlatz = false; return; }
     if (typ === 'liste') listeTick(this, f, dt);
@@ -597,7 +600,7 @@ export class Imperium {
       gebiete: Object.fromEntries([...this.gebiete].map(([id, g]) => [id, { b: g.besitzer, e: rund(g.einfluss, 1), a: rund(g.anteil, 1) }])), hitze: Object.fromEntries([...this.hitze].map(([id, h]) => [id, [rund(h, 1), stufe(this, id)]])),
       reviere: Object.fromEntries([...this.reviere].map(([id, r]) => [id, { mal: r.mal, bis: bis(r.bis), streng: bis(r.streng) }])), bauten: Object.fromEntries([...this.bauten].map(([id, b]) => [id, runden(b)])),
       ich: { karte: ich.karte, x: rund(ich.x), y: rund(ich.y), leben: Math.max(1, rund(ich.leben)), waffe: ich.waffe, aussehen: ich.aussehen, kampf: ich.werte.kampf, verkauf: ich.werte.verkauf },
-      leute: eigene.map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y), leben: Math.max(1, rund(f.leben)), maxLeben: f.maxLeben, waffe: f.waffe, ware: Math.floor(f.ware), ...(f.sorten && { sorten: f.sorten }), geld: rund(f.geld, 2), stimmung: rund(f.stimmung), ...(f.forderung && { forderung: f.forderung }), ...(f.vorab > 0 && { vorab: f.vorab }), ...(f.vorarbeiter && { vorarbeiter: true, manager: f.manager }), ...(f.kiste && { kiste: f.kiste }), ...(f.mitwisser && { mitwisser: true }), ...(f.frei && { frei: f.frei }), auftrag: auftrag(f.auftrag) })),
+      leute: eigene.map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y), leben: Math.max(1, rund(f.leben)), maxLeben: f.maxLeben, waffe: f.waffe, ware: Math.floor(f.ware), ...(f.sorten && { sorten: f.sorten }), geld: rund(f.geld, 2), stimmung: rund(f.stimmung), ...(f.forderung && { forderung: f.forderung }), ...(f.vorab > 0 && { vorab: f.vorab }), ...(f.vorarbeiter && { vorarbeiter: true, manager: f.manager }), ...(f.kiste && { kiste: f.kiste }), ...(f.pause && { pause: true }), ...(f.mitwisser && { mitwisser: true }), ...(f.frei && { frei: f.frei }), auftrag: auftrag(f.auftrag) })),
       quellen: [...this.figuren.values()].filter((f) => f.art === 'passant' && this.spitzel.informanten?.has(f.id)).map((f) => ({ ...person(f), karte: f.karte, x: rund(f.x), y: rund(f.y) })),
       haft: this.haft, auftraege: { fertig: [...this.erledigt], vorlagen: this.vorlagen, endlos: this.endlos, zaehler: this.auftragZaehler },
       logistik: this.logistik.stand(), markt: this.markt.stand(), fahren: this.fahren.stand(), finanzen: this.finanzen.stand(), rivalen: this.rivalen.stand(), spitzel: this.spitzel.stand(), kreise: this.kreise.stand(), bewohner: this.bewohner.stand(), schutz: this.schutz.stand(),

@@ -5,6 +5,7 @@ import { heim, ortsart } from './orte.js';
 import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
 import { jagdBezahlen } from './jagd.js';
+import { zurueckziehen } from './pause.js';
 import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
 import { AUSBAU, BOOT_AB, HALLEN, OHNE_HALLE, STEGE, STUFEN, bootLadung, bootsPreis, fahrtWeg, fahrtZeiten, halleDa, hallenPlatz, heimFrei, stegStufe, zielhafen } from '../handel/hallen.js';
@@ -158,6 +159,7 @@ export const auftragPruefen = (s, f, a) => { const g = istObjekt(a) ? wert(AUFTR
 const klanName = (x) => text(x, 16);
 
 export const BEFEHLE = {
+  zurueckziehen,
   zustaendig,
   polizeiSchutz: (s, d, test) => s.schutz.befehl(d, test),
   umbenennen(s, d, test) {
@@ -803,6 +805,7 @@ export function taetigkeit(s, figurId) {
   if (!f) return '';
   const a = f.auftrag, n = f.name;
   if (!lebt(f)) return `${n} liegt am Boden und braucht Hilfe.`;
+  if (f.pause) return `${n} ist zurückgezogen und wartet bei dir zu Hause.`;
   if (f.k.flieht > s.zeit) return `${n} ${f.karte === 'stadt' ? 'flieht zu dir nach Hause' : 'flieht in den Unterschlupf'}.`;
   if (a.typ === 'liste') {
     const st = a.schritte[a.i ?? 0];

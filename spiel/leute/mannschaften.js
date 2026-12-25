@@ -228,7 +228,7 @@ export class Mannschaften {
   #markt() { const s = this.imperium; return [s.markt, s.maerkte, s.handel, s.kundschaft].find((x) => typeof x?.absatz === 'function') ?? null; }
 
   #arbeiten(m) {
-    if (!m.n) return;
+    if (!m.n || this.#fuehrer(m)?.pause) return;
     const s = this.imperium, k = s.konto, kraft = this.#kraft(m);
     // Bei viel Hitze wird tagsüber festgenommen, im Schnitt so viele wie früher auf einen Schlag am Zahltag.
     const heiss = zahl(s.hitze?.get?.(m.ort), 0, 100, 0);
@@ -315,7 +315,7 @@ export class Mannschaften {
   /** Wo diese Person gerade ist oder hinwill. */
   #wo(m, platz) {
     const f = this.#fuehrer(m);
-    if (f && f.auftrag?.typ === 'folgen') { const w = platz * 2.399, r = 34 + 9 * platz; return { x: f.x + Math.cos(w) * r, y: f.y + Math.sin(w) * r, karte: f.karte }; }
+    if (f && (f.auftrag?.typ === 'folgen' || f.pause)) { const w = platz * 2.399, r = 34 + 9 * platz; return { x: f.x + Math.cos(w) * r, y: f.y + Math.sin(w) * r, karte: f.karte }; }
     if (m.art === 'wache') { const l = this.#rundgang(m); return l[platz % l.length]; }
     const h = m.holt, p = this.#stelle(m, platz), q = h?.platz === platz && this.#quellePunkt(m.quelle);
     if (!q) return p;
@@ -373,7 +373,7 @@ export class Mannschaften {
   /** Wachen, die es dürfen, gehen auf Dealer anderer Spieler in meinem Viertel los. */
   #vertreiben(m) {
     const f = this.#fuehrer(m), s = this.imperium;
-    if (m.einsatz || m.art !== 'wache' || !f?.vertreibt) return;
+    if (m.einsatz || m.art !== 'wache' || !f?.vertreibt || f.pause) return;
     for (const g of [f, ...[...this.gesichter.values()].filter((x) => x.m === m && !x.geht && !x.f.verletzt).map((x) => x.f)]) {
       const z = lebt(g) && naechsterStoerer(s, g, 400);
       if (!z) continue;
@@ -385,7 +385,7 @@ export class Mannschaften {
   schuss(x, y) {
     const { zeit } = this.bewohner;
     for (const m of this.liste.values()) {
-      if (m.einsatz || !this.#wehrhaft(m) || !this.#inDerNaehe(m, { x, y }, GEHOER)) continue;
+      if (m.einsatz || this.#fuehrer(m)?.pause || !this.#wehrhaft(m) || !this.#inDerNaehe(m, { x, y }, GEHOER)) continue;
       m.einsatz = { art: 'schuss', x, y, gegner: null, bis: zeit + 22, ende: zeit + 90 };
       if (zeit < (m.meldenAb ?? 0)) continue;
       m.meldenAb = zeit + 60; m.einsatz.gemeldet = true;
@@ -470,7 +470,7 @@ export class Mannschaften {
     }
     if (g.geht) { g.raus ??= b.randpunkt(f, id.length + b.zufall() * 6) ?? { x: f.x + 900, y: f.y }; gehe(g.raus, 66, 30); return; }
     if (m.einsatz && this.#imEinsatz(g, dt, gehe)) return;
-    const chef = this.#fuehrer(m), folgt = chef?.auftrag?.typ === 'folgen';
+    const chef = this.#fuehrer(m), folgt = chef?.auftrag?.typ === 'folgen' || chef?.pause;
     if (folgt || m.holt?.platz === platz) {
       const wo = this.#wo(m, platz), ziel = folgt ? wo : wo.ziel ?? wo;
       k.ziel = null;

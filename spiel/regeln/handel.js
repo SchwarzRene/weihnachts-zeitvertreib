@@ -203,7 +203,7 @@ export function launePruefen(s) {
     if (!lebt(f) || imWagen(f)) continue;
     const { k } = f;
     f.stimmung += klemme(42 + f.werte.loyalitaet * 6 + Math.min(8, s.konto.ruf / 80) - groll(s, f) - f.stimmung, -0.5, 0.6);
-    if (f.art === 'dealer' && f.auftrag.typ === 'verkaufen' && f.ware < 1) f.stimmung -= 0.7;
+    if (f.art === 'dealer' && f.auftrag.typ === 'verkaufen' && !f.pause && f.ware < 1) f.stimmung -= 0.7;
     if (f.leben < f.maxLeben && s.zeit - k.treffer > 12) f.leben = Math.min(f.maxLeben, f.leben + 8);
     f.stimmung = rund(klemme(f.stimmung, 0, 100), 2);
     const soll = lohnFuer(s, f);

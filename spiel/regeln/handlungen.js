@@ -501,17 +501,22 @@ const STEHEND = ['folgen', 'warten', 'verkaufen', 'bewachen', 'angreifen', 'prod
 
 /** false: Polizei, Unfall oder Zugfahrt halten die Person fest, der alte Auftrag gilt weiter. */
 export function auftragSetzen(s, f, a) {
-  const { k } = f;
   if (f.auftrag.typ === 'mitfahren') s.logistik.befehl('mitfahren', { fahrzeug: f.auftrag.fahrzeug, figur: null });
   else if (!s.logistik.reiseAbbrechen(f.id) && f.imFahrzeug) return false;
-  k.reise = null;
   if (a.typ === 'liste') a.vorher = STEHEND.includes(f.auftrag.typ) && f.auftrag.typ !== 'angreifen' ? f.auftrag : f.auftrag.vorher ?? null;
   if (a.vorher?.vorher) a.vorher = null;
   f.auftrag = a;
   beschuetztSetzen(s, f);
+  delete f.pause;      // ein neuer Auftrag holt jeden aus der Pause
+  kopfLeeren(f);
+  return true;
+}
+/** Vergisst Weg, Ziel und Platz. Der Auftrag selbst bleibt. */
+export function kopfLeeren(f) {
+  const { k } = f;
+  k.reise = null;
   Object.assign(k, { ziel: null, gegner: null, runde: null, ecke: null, lager: null, ruhe: 0, seit: undefined, versuch: undefined, kasse: false, kasseWar: false, amPlatz: false, platz: undefined, warteplatz: null });
   k.pfad.length = 0; k.pfadZeit = 0;
-  return true;
 }
 
 /** Fertige Listen: Runde, Zahlrunde und Bote sind nur Schreibweisen für `liste`. */

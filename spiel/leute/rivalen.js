@@ -773,7 +773,7 @@ export class Rivalen {
     this.einfallAb = this.zeit + 20;
     if (!imp.dabei) return;
     const meins = f => { const v = f.karte === 'stadt' && f.leben > 0 && !f.imFahrzeug && this.viertelBei(f.x, f.y); return v && imp.gebiete?.get(v)?.besitzer === 'ich' ? v : null; };
-    const ziele = [...imp.figuren.values()].filter(f => f.besitzer === 'ich' && f.art === 'dealer' && f.auftrag?.typ === 'verkaufen' && meins(f)).map(f => [f.id, meins(f)]);
+    const ziele = [...imp.figuren.values()].filter(f => f.besitzer === 'ich' && f.art === 'dealer' && f.auftrag?.typ === 'verkaufen' && !f.pause && meins(f)).map(f => [f.id, meins(f)]);
     if (imp.angreifbar && meins(imp.ich)) ziele.push(['ich', meins(imp.ich)]);
     const wut = g => zahl(imp.wut?.get(g)), banden = REVIERBANDEN.filter(g => [...(imp.gebiete?.values() ?? [])].some(x => x.besitzer === g) && !this.vertraegt(g)).sort((a, b) => wut(b) - wut(a));
     if (!ziele.length || !banden.length) return;

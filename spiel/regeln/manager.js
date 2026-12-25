@@ -85,7 +85,7 @@ export function restHeute(s, m) {
   return Math.max(0, r.ausgeben - r.einkauf);
 }
 
-const frei = (g) => lebt(g) && !imWagen(g) && g.auftrag.typ === 'warten' && !g.auftrag.halt;
+const frei = (g) => lebt(g) && !g.pause && !imWagen(g) && g.auftrag.typ === 'warten' && !g.auftrag.halt;
 /** Was noch auf irgendeiner Liste eines Managers steht: Dorthin geht niemand zweimal. */
 function unterwegs(s, ausser) {
   const da = new Set();
@@ -177,7 +177,7 @@ export function planen(s, m) {
   a.i = 0; a.schritte = []; a.mittel = 'egal';
   if (!quelleGibtEs(s, r.quelle)) r.quelle = 'egal';
   if (!zielGibtEs(s, r.ziel)) r.ziel = 'versteck';
-  const leute = team(s, m), dealer = leute.filter((d) => d.art === 'dealer' && d.karte === 'stadt' && lebt(d) && !imWagen(d)), laeufer = leute.filter((g) => g.art === 'laeufer');
+  const leute = team(s, m), dealer = leute.filter((d) => d.art === 'dealer' && d.karte === 'stadt' && lebt(d) && !imWagen(d) && !d.pause), laeufer = leute.filter((g) => g.art === 'laeufer');
   for (const d of dealer) if (frei(d)) auftragSetzen(s, d, { typ: 'verkaufen', viertel: posten(s, d) });
   const vergeben = unterwegs(s, m);
   const offen = dealer.filter((d) => d.auftrag.typ === 'verkaufen' && !vergeben.has(d.id)).map((d) => {

@@ -169,7 +169,7 @@ export function razziaPlanen(s, ziel = null, wartezeit = 90 + s.zufall() * 130) 
   if (s.razzia) return false;
   if (!ziel) {
     const h = (f) => s.hitze.get(f.auftrag.viertel) ?? 0;
-    const leute = s.listen.eigene.filter((f) => f.art === 'dealer' && f.karte === 'stadt' && lebt(f)).sort((a, b) => h(b) - h(a));
+    const leute = s.listen.eigene.filter((f) => f.art === 'dealer' && !f.pause && f.karte === 'stadt' && lebt(f)).sort((a, b) => h(b) - h(a));
     ziel = leute.length && s.zufall() < 0.65 ? leute[0].id : 'versteck';
   }
   const viertel = ziel === 'versteck' ? viertelVon({ ...s.wohnen.adresspunkt, karte: 'stadt' }) : s.figuren.get(ziel)?.auftrag.viertel ?? '';
@@ -182,7 +182,7 @@ function razziaSekunde(s) {
   if (!r) {
     if (s.zeit < s.razziaAb || !s.listen.eigene.length) return;
     let heiss = 0;
-    for (const f of s.listen.eigene) if (f.art === 'dealer') heiss = Math.max(heiss, (s.hitze.get(f.auftrag.viertel) ?? 0) - (geschmiert(s, f.auftrag.viertel) ? 30 : 0));
+    for (const f of s.listen.eigene) if (f.art === 'dealer' && !f.pause) heiss = Math.max(heiss, (s.hitze.get(f.auftrag.viertel) ?? 0) - (geschmiert(s, f.auftrag.viertel) ? 30 : 0));
     const druck = Math.max(konto.fahndung - (s.gunst.polizei > 0 ? 90 : 55), heiss - 65);
     if (druck > 0 && s.zufall() < 0.004 * (1 + druck / 10)) razziaPlanen(s);
     // Ein volles Haus fällt auf: Darum lohnt sich ein eigenes Lager.
@@ -234,7 +234,7 @@ export function zivilTick(s, f, dt) {
   if (!k.opfer || !lebt(s.figuren.get(k.opfer))) {
     if (s.zeit < (k.suche ?? 0)) return false;
     k.suche = s.zeit + 3;
-    k.opfer = s.listen.eigene.find((d) => d.art === 'dealer' && lebt(d) && d.auftrag.viertel === k.viertel)?.id ?? null;
+    k.opfer = s.listen.eigene.find((d) => d.art === 'dealer' && !d.pause && lebt(d) && d.auftrag.viertel === k.viertel)?.id ?? null;
   }
   const d = s.figuren.get(k.opfer);
   if (d?.karte !== 'stadt') return false;

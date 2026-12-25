@@ -66,7 +66,7 @@ export function gebieteSekunde(s) {
   for (const id of s.gebiete.keys()) lage.set(id, { angreifer: 0, schuetzer: 0, bande: null, stuermer: 0, dealer: 0 });
   for (const f of s.figuren.values()) {
     const typ = f.auftrag.typ;
-    if (f.karte !== 'stadt' || !lebt(f) || typ === 'mitfahren' || (f.besitzer !== 'ich' && !(typ === 'angriff' && f.auftrag.viertel))) continue;
+    if (f.karte !== 'stadt' || !lebt(f) || typ === 'mitfahren' || f.pause || (f.besitzer !== 'ich' && !(typ === 'angriff' && f.auftrag.viertel))) continue;
     const l = lage.get(viertelVon(f));
     if (!l) continue;
     if (typ === 'angriff') { l.angreifer++; l.bande = f.besitzer; } else if (f.art === 'kaempfer') { l.schuetzer++; if (typ === 'angreifen') l.stuermer++; } else if (f.art === 'dealer' && f.rolle !== 'fuehrer') l.dealer++;
