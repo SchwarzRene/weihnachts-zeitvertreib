@@ -56,7 +56,7 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Abläufe bauen:** Auf der bildschirmfüllenden Karte Orte antippen, je Ort eine Handlung wählen, das ergibt eine Kette, die man wiederholen kann (Haus: Geld holen, Kontakt: kaufen, Dealer: 500 g bringen, von vorn). Frühere Abläufe stehen zum Wiederverwenden bereit. Zu finden bei der Person unter „Losschicken“, „Ablauf auf der Karte bauen“. Vor dem Losschicken prüft man die Mengen.
 - [x] **Warteschlange:** Bei jeder Person sieht man, was sie tut und als Nächstes tun wird, kann streichen und anhängen.
 - [x] **Auto:** weicher fahren, Zusammenstöße mit Gewicht, wer jemanden überfährt, hat einen Toten und Zeugen. Tank, der Geld kostet, und Tankstellen.
-- [ ] **Häuser betreten:** Innenansicht mit Zuhause, Laden, Klub, Bar.
+- [x] **Häuser betreten:** Innenansicht mit Zuhause, Laden, Klub, Bar, Diner, Restaurant, Kino, Kirche, Kasino, Bank. Wer vor der Tür steht und den Ort öffnet, sieht hinein: Wirt, Gäste nach echtem Andrang, zu Hause eigene Leute, Geld und Kisten. Gemalt in `spiel/anzeige/innen.js`, darin herumlaufen kann man nicht.
 
 ## Schnittstellen (Regeln und Menü)
 

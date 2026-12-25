@@ -4,6 +4,7 @@
 // was sich unterscheidet. So bleiben Fokus, Klicks und Scrollposition fünfmal pro Sekunde heil.
 // Fremde Texte landen immer in Textknoten, nie in innerHTML.
 import * as welt from '../stadt/welt.js';
+import { innenMalen, zimmerZu } from './innen.js';
 import { ARTEN as TRUPPS, GROESSE } from '../leute/mannschaften.js';
 import { FIGUREN } from '../leute/geschichten.js';
 import { gerede } from '../leute/leumund.js';
@@ -1819,7 +1820,7 @@ export class Oberflaeche {
     }
     const zug = alle.filter((a) => a.befehl === 'umziehen'), nutzen = alle.filter((a) => a.befehl === 'hausNutzen'), rest = alle.filter((a) => !zug.includes(a) && !nutzen.includes(a));
     const wahl = Object.fromEntries([...(x.nutzung ? [[x.nutzung, eigen(NUTZUNGEN, x.nutzung) ?? text(x.nutzung, 24)]] : []), ...nutzen.map((a) => [a.daten.nutzung, eigen(NUTZUNGEN, a.daten.nutzung) ?? text(a.text, 30)])]);
-    return { titel: this.hausName(t), zeichen: 'wohnhaus', inhalt: [h('p.satz', { key: 's' }, x.zuhause ? 'Hier wohnst du mit deiner Familie.' : bietet), wo,
+    return { titel: this.hausName(t), zeichen: 'wohnhaus', inhalt: [this.innenTeil(id), h('p.satz', { key: 's' }, x.zuhause ? 'Hier wohnst du mit deiner Familie.' : bietet), wo,
       (x.ware > 0 || x.geld > 0) && h('p.bestand', { key: 'v' }, h('span', null, ic('bar'), dollar(x.geld)), h('span', null, ic('ware'), `${gewicht(x.ware)}`)),
       !x.zuhause && Object.keys(wahl).length > 0 && [h('h3', { key: 'nh' }, 'Was soll hier sein?'), h('div.ortswahl', { key: 'nutzung', role: 'group', 'aria-label': 'Was soll hier sein?' }, Object.entries(wahl).map(([w, name]) => h('button.knopf', { key: w, type: 'button', 'aria-pressed': String(w === x.nutzung), onclick: () => {
         const a = nutzen.find((y) => y.daten.nutzung === w);
@@ -2079,13 +2080,34 @@ export class Oberflaeche {
     const schicken = this.schickReihe({ ort: id }, alle, id === 'versteck' ? ['bringen', 'holen', 'beschuetzen'] : id === 'kontakt' || id === 'waffen' ? ['kaufen'] : Object.hasOwn(SENDER, id) ? ['bezahlen'] : []);
     const extra = id === 'polizei' ? this.wacheHinweis() : id === 'versteck' ? this.lagerTafel() : null;
     return { titel: id === 'versteck' ? this.ortName(id) : o?.name ?? 'Ort', zeichen, inhalt: [
-      !alle.length && !wirt && h('p.spruch', { key: 's' }, spruch), extra,
+      this.innenTeil(id), !alle.length && !wirt && h('p.spruch', { key: 's' }, spruch), extra,
       Object.hasOwn(SENDER, id) && this.senderTeil(id),
       this.lieferantTeil(id), wirt,
       alle.length ? this.sache({ id, liste: alle.filter((a) => a.befehl !== 'senderMeldung'), mehr: schicken }) : !wirt && !Object.hasOwn(SENDER, id) && h('p.leise', { key: 'n' }, 'Hier gibt es gerade nichts zu tun.'),
       o && this.abstand(o) > 140 && this.knopf('folgen', 'Hingehen', () => this.hingehen(id), { klasse: 'breit' }),
       !alle.length && schicken,
     ] };
+  }
+
+  /** Wer vor der Tür steht, sieht hinein: das Zimmer mit Wirt und Gästen, zu Hause mit den eigenen Leuten, Geld und Ware. */
+  innenTeil(id) {
+    const { imp } = this, { ich, konto: k } = imp, daheim = id === 'versteck', t = this.haus(daheim ? imp.heim?.tuer : id), p = daheim ? this.ortPunkt(id) : t ?? this.ortPunkt(id);
+    if (!p || imp.fahren?.auto || this.abstand(p) > 140) return null;
+    const art = zimmerZu(t ? Object.keys(HAUSARTEN).find((a) => HAUSARTEN[a] === this.hausArt(t)) : daheim ? 'huette' : ortsart(id));
+    if (!art) return null;
+    const nacht = k.tageszeit < 0.25 || k.tageszeit > 0.8, x = imp.haeuser?.get?.(id), wohnung = !!t || daheim, lage = { art, nacht };
+    if (wohnung) {
+      Object.assign(lage, { ware: daheim ? k.lagerWare : x?.ware, geld: daheim ? k.lagerGeld : x?.geld });
+      lage.leute = [ich, ...this.leute().filter((f) => f.karte === ich.karte && Math.hypot(f.x - p.x, f.y - p.y) < 260)].map((f) => f.aussehen);
+    } else {
+      const w = imp.bewohner, wirt = w?.wirte?.lokale?.get(id)?.wirt, stunde = k.tageszeit * 24;
+      const voll = Object.hasOwn(GAESTEPLAETZE, art) ? (w?.gaeste(id) ?? 0) / GAESTEPLAETZE[art] : art === 'kasino' ? 0.6 : stunde > 8 && stunde < 21 ? 0.4 : 0;
+      const keim = [...String(id)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7), gaeste = Math.min(9, Math.ceil(voll * 9));
+      lage.leute = [wirt?.aussehen ?? 'haendler', ich.aussehen, ...Array.from({ length: gaeste }, (_, i) => `passant_${'abcdefghijklmnop'[(keim + i * 5) % 16]}`)];
+    }
+    // Ein neues Bild gibt es nur, wenn sich drinnen etwas ändert
+    const stufe = (n) => Math.round(Math.log2(1 + (n > 0 ? n : 0))), key = `innen-${id}-${art}-${nacht}-${stufe(lage.ware)}-${stufe(lage.geld)}-${lage.leute.join()}`;
+    return h('canvas.innen', { key, role: 'img', 'aria-label': 'So sieht es drinnen aus', ref: (el) => innenMalen(el, lage, () => innenMalen(el, lage)) });
   }
 
   /** Was zu Hause liegt und wer dort wohnt, auf einen Blick. */
