@@ -154,5 +154,6 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Laden verständlich:** Laden und Hotel zeigen zuerst, was sie am Tag verdienen und waschen, mit Knopf zum Waschen. Das Verstecken von Ware ist zugeklappt darunter (`geschaeftTeil`).
 - [x] **Geldautomaten:** In jedem zweiten Viertel einer (`automaten` in `spiel/stadt/welt.js`), 500 $ je Automat und Spieltag. Auch Leute können dort oder bei der Bank Geld holen und nach Hause bringen.
 - [x] **Wache greift ein:** Wer vor einer Wache angreift, wird festgenommen, auch eigene Leute, die dort jemanden angreifen (`wacheGreiftEin`, `wacheJagtMich` in `spiel/regeln/polizei.js`). Notwehr ist erlaubt.
+- [x] **Wache für die Laster bezahlen:** „Laster durchwinken lassen“ an jeder Wache. Streifen halten Laster dann viel seltener an, auch Sperren winken oft durch. Beim ersten Mal selbst, danach bringt auf Wunsch jeden Tag jemand das Geld (`lasterBezahlen` in `spiel/regeln/jagd.js`).
 - [x] **Dealer ohne Waffen, Beschützer als Begleitung:** Waffen gibt es nur für Mannschaften von Beschützern. Sie begleiten auf Wunsch eine Mannschaft von Dealern, einer geht mit zur Ware (`mannschaftBegleiten`, `mit` in `spiel/leute/mannschaften.js`).
 - [x] **Angreifer rennen nicht endlos:** Räuber und Banden müssen nach einem Sprint lange verschnaufen (`AB_FREMD` in `spiel/regeln/rennen.js`).

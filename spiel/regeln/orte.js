@@ -6,10 +6,10 @@ import { abstand } from './werte.js';
 export const ORTSANGABE = { hafen: 'am Hafen', altstadt: 'in der Altstadt', markt: 'im Marktviertel', villen: 'auf dem Villenhügel', industrie: 'im Industrieviertel', strand: 'am Strand', siedlung: 'in der Siedlung', zentrum: 'im Zentrum', umland: 'im Umland',
   palmengrund: 'im Palmengrund', bucht: 'an der Yachtbucht', golf: 'auf dem Golfhügel', park: 'im Parkviertel', torres: 'in Las Torres', campus: 'an der Universität', nordend: 'im Nordend', flughafen: 'am Flughafen',
   ostend: 'im Ostend', barrio: 'im Barrio Esperanza', ostufer: 'am Ostufer', ostkai: 'am Ostkai' };
-const MEHRFACH = { laden: /^(laden|eckladen(_\d+)?)$/, kontakt: /^kontakt(_\d+)?$/, waffen: /^waffen(_\d+)?$/, bootssteg: /^bootssteg(_\d+)?$/, wache: /^(polizei|wache(_\d+)?)$/ };
+const MEHRFACH = { laden: /^(laden|eckladen(_\d+)?)$/, kontakt: /^kontakt(_\d+)?$/, waffen: /^waffen(_\d+)?$/, bootssteg: /^bootssteg(_\d+)?$/, polizei: /^(polizei|wache(_\d+)?)$/ };
 const LISTEN = new Map();
-/** eckladen_4 -> laden, kontakt_2 -> kontakt; alles andere bleibt, wie es ist. */
-export const ortsart = (id) => (typeof id === 'string' ? ['laden', 'kontakt', 'waffen', 'bootssteg'].find((a) => MEHRFACH[a].test(id)) ?? id : id);
+/** eckladen_4 -> laden, kontakt_2 -> kontakt, wache_3 -> polizei; alles andere bleibt, wie es ist. */
+export const ortsart = (id) => (typeof id === 'string' ? ['laden', 'kontakt', 'waffen', 'bootssteg', 'polizei'].find((a) => MEHRFACH[a].test(id)) ?? id : id);
 
 function gleiche(karte, art) {
   const key = `${karte}|${art}`;

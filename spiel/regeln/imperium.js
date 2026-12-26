@@ -35,7 +35,7 @@ import { faellig, mieteLaden, mieteTag } from './faellig.js';
 import { bauWeg, bauname, bautenSekunde, bauwert, platzDaten, waschgrenze } from './bauten.js';
 import { auftraegeAnlegen, auftraegePruefen, entscheiden, ereignisSekunde, kannZahlen, raubFrage, steuerpruefung, zaehlen } from './geschichte.js';
 import { auftragKosten, listenZeiten } from './auftraege.js';
-import { jagdSekunde } from './jagd.js';
+import { jagdSekunde, lasterBezahlen } from './jagd.js';
 import { pauseTick } from './pause.js';
 import { auftragPruefen, befehl, bestechen, handlungenFuer, moeglich, revierSchmieren, taetigkeit, warteliste } from './befehle.js';
 import { druckSenden, fremdeBewegen, gebietRaus, gebietRein, netzRein, partieRein, sicht, sichtRein, spielername } from './netz.js';
@@ -135,7 +135,7 @@ export class Imperium {
     this.schichten = ganz(g.schichten, 0, 1e6, 0); this.bestochen = ganz(g.bestochen, 0, 1e6, 0); this.tote = ganz(g.tote, 0, 1e6, 0);
     this.filialen = ganz(g.filialen, 0, 500, 0); this.versteck = ganz(g.versteck, 0, VERSTECK.length - 1, 0); this.baurabatt = zahl(g.baurabatt, 0, 0.5, 0); this.gewaschenHeute = zahl(g.gewaschenHeute, 0, 1e12, 0);
     this.waffen = Object.fromEntries(['messer', 'pistole', 'mp'].map((w) => [w, ganz(g.waffen?.[w], 0, 9999, 0)]));
-    this.gunst = { polizei: zahl(g.gunst?.polizei, 0, 3600, 0), militaer: zahl(g.gunst?.militaer, 0, 3600, 0), politik: ganz(g.gunst?.politik, 0, 5, 0), jagd: zahl(g.gunst?.jagd, 0, 3 * TAG, 0) };
+    this.gunst = { polizei: zahl(g.gunst?.polizei, 0, 3600, 0), militaer: zahl(g.gunst?.militaer, 0, 3600, 0), politik: ganz(g.gunst?.politik, 0, 5, 0), jagd: zahl(g.gunst?.jagd, 0, 3 * TAG, 0), laster: zahl(g.gunst?.laster, 0, 2 * TAG, 0), lasterKennt: ganz(g.gunst?.lasterKennt, 0, 1, 0) };
     this.wege = { boot: ganz(g.wege?.boot, 0, 3, 0), flugzeug: ganz(g.wege?.flugzeug, 0, 3, 0), hallen: [], stufen: {}, hafen: null, naechste: 0, menge: 0 };
     this.lieferung = { boot: zahl(g.lieferung?.boot, 0, 600, 60), flugzeug: zahl(g.lieferung?.flugzeug, 0, 600, 60) };
     this.klub = { stufe: ganz(g.klub?.stufe, 0, KLUB.length, 0), kasse: zahl(g.klub?.kasse, 0, 1e5, 0) };
@@ -523,7 +523,7 @@ export class Imperium {
   }
   preisFuer(st) {
     const tasche = { geld: Infinity }, wer = { polizei: 'polizei', kaserne: 'militaer', rathaus: 'politik' }[st.ziel.ort];
-    const r = st.was === 'revier' ? revierSchmieren(this, st.viertel, tasche, true) : wer ? bestechen(this, wer, tasche, true) : null;
+    const r = st.was === 'laster' ? lasterBezahlen(this, this.ich, tasche, true) : st.was === 'revier' ? revierSchmieren(this, st.viertel, tasche, true) : wer ? bestechen(this, wer, tasche, true) : null;
     return r?.preis ?? 50;
   }
   razziaPlanen(ziel, wartezeit) {

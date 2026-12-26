@@ -401,11 +401,11 @@ export class Logistik {
     if (s?.art === 'militaer') return this.imp.gunst?.militaer > 0 ? 0.25 : 1;
     const { fahndung, ansehen } = this.imp.konto;
     const viertel = f.viertel ?? this.#viertel(f);
-    const besetzt = s && this.#einsatzstufe(viertel) >= 4;
+    const besetzt = s && this.#einsatzstufe(viertel) >= 4, bezahlt = !besetzt && !f.reise && this.imp.gunst?.laster > 0;
     // Lieferverkehr wird viel öfter herausgewunken wie Privatwagen
-    return klemme((f.reise ? 1 : 5) * kontrollChance({
+    return klemme((f.reise ? 1 : bezahlt ? 0.75 : 5) * kontrollChance({
       fahndung, ansehen, laune: s?.laune, auffaellig: art.auffaellig, verdacht: this.verdacht.get(f.ziel),
-      gunst: besetzt ? 0 : this.imp.gunst?.polizei, hitze: s ? this.#hitze(viertel) : 0,
+      gunst: besetzt || bezahlt ? 0 : this.imp.gunst?.polizei, hitze: s ? this.#hitze(viertel) : 0,
     }) * this.#deckung(f), 0.01, 0.95);
   }
 
@@ -414,7 +414,7 @@ export class Logistik {
     let faktor = this.schmierpreis * (LAUNEN[jaeger?.laune]?.preis ?? 1);
     if (f.gefahr === 'kontrolle') {
       faktor *= 1 + this.#hitze(f.viertel) / 50;
-      if (this.imp.gunst?.polizei > 0) faktor *= 0.5;
+      if (this.imp.gunst?.polizei > 0 || this.imp.gunst?.laster > 0) faktor *= 0.5;
       if (f.sperre) faktor *= 1.5;
       if (jaeger?.art === 'militaer' || (f.sperre && this.#einsatzstufe(f.sperre.viertel) >= 4)) faktor *= 2;
     }
@@ -1256,7 +1256,7 @@ export class Logistik {
       if (f.zustand !== 'faehrt' || f.gefahr || !f.ladung) return;
       const neu = this.sperren.find((e) => abstand(e, f) < 330 && !(f.durch === e && this.zeit < f.durchBis) && this.#fuehrtDurch(f, e));
       if (!neu) return;
-      if (this.#dienst('durchfahrt', f, neu.viertel)) {
+      if (this.#dienst('durchfahrt', f, neu.viertel) || (!f.reise && this.imp.gunst?.laster > 0 && this.#einsatzstufe(neu.viertel) < 4 && this.imp.zufall() < 0.7)) {
         f.durch = neu;
         f.durchBis = this.zeit + 60;
         this.imp.melden('An der Sperre winkt dich jemand durch. Gut investiertes Geld.', 'gut');

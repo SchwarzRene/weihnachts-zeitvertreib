@@ -221,6 +221,7 @@ export const BEFEHLE = {
     return a ? ausfuehren(s, s.ich, { handlung: 'bezahlen', ziel: { ort: a.ort } }, test) : nein('Wen denn?');
   },
   polizeiJagd: (s, d, test) => jagdBezahlen(s, bestechen(s, 'polizei', { geld: Infinity }, true).preis, test),
+  lasterSchutz: selbst(() => ({ handlung: 'bezahlen', was: 'laster', ziel: { ort: 'polizei' } })),
   revierSchmieren: selbst((d) => ({ handlung: 'bezahlen', was: 'revier', viertel: d.viertel, ziel: { ort: 'polizei' } })),
   ueberfallen: selbst((d) => ({ handlung: 'angreifen', ziel: { ort: d.ort } })),
   praemie: selbst((d) => ({ handlung: 'bezahlen', betrag: d.betrag ?? 50, ziel: { figur: d.figur } })),
@@ -563,7 +564,7 @@ export function befehl(s, typ, daten) {
 
 const HANDLUNG_ZU = {
   anheuern: 'reden', fragen: 'reden', botschaft: 'reden', drohen: 'reden', einsammeln: 'holen', wareNehmen: 'holen', entnehmen: 'holen', lagerHolen: 'holen', plantageHolen: 'holen', klubKasse: 'holen',
-  wareGeben: 'bringen', waffeGeben: 'bringen', lagern: 'bringen', lagerBringen: 'bringen', wareKaufen: 'kaufen', waffeKaufen: 'kaufen', praemie: 'bezahlen', lohn: 'bezahlen', bestechen: 'bezahlen', revierSchmieren: 'bezahlen',
+  wareGeben: 'bringen', waffeGeben: 'bringen', lagern: 'bringen', lagerBringen: 'bringen', wareKaufen: 'kaufen', waffeKaufen: 'kaufen', praemie: 'bezahlen', lohn: 'bezahlen', bestechen: 'bezahlen', lasterSchutz: 'bezahlen', revierSchmieren: 'bezahlen',
   angreifen: 'angreifen', verkaufenAn: 'verkaufen', informant: 'bezahlen', dienst: 'bezahlen', senderBieten: 'bezahlen', ueberfallen: 'angreifen',
 };
 
@@ -584,6 +585,7 @@ export function alsSchritt(befehl, d) {
     case 'informant': return z && { handlung: 'bezahlen', zweck: 'informant', betrag: d.lohnProTag, ziel: z };
     case 'senderBieten': return { handlung: 'bezahlen', zweck: 'sender', betrag: d.betrag, ziel: { ort: d.sender === 'pirat' ? 'pirat' : 'radio' } };
     case 'bestechen': return { handlung: 'bezahlen', ziel: { ort: BESTECHUNG[d.ziel].ort } };
+    case 'lasterSchutz': return { handlung: 'bezahlen', was: 'laster', ziel: { ort: 'polizei' } };
     case 'revierSchmieren': return { handlung: 'bezahlen', was: 'revier', viertel: d.viertel, ziel: { ort: 'polizei' } };
     case 'beliefern': return d.taeglich ? null : { handlung: 'bringen', was: 'ware', ...(d.menge && { menge: d.menge }), ziel: { ort: d.ort } };
     case 'wirtKasse': return { handlung: 'holen', was: 'geld', ziel: { ort: d.ort } };
@@ -647,7 +649,8 @@ export function moeglich(s, id) {
   const frei = s.listen.eigene.some((g) => lebt(g));
   for (const e of liste) {
     if (Object.hasOwn(HANDLUNG_ZU, e.befehl)) e.handlung ??= HANDLUNG_ZU[e.befehl];
-    const st = frei && e.handlung ? schrittPruefen(alsSchritt(e.befehl, e.daten) ?? {}) : null;
+    // Die Wache nimmt Geld für die Laster erst von meinen Leuten, wenn ich einmal selbst da war
+    const st = frei && e.handlung && (e.befehl !== 'lasterSchutz' || s.gunst.lasterKennt) ? schrittPruefen(alsSchritt(e.befehl, e.daten) ?? {}) : null;
     e.schickbar = Boolean(st);
     if (st) e.schritt = st;
   }
@@ -749,6 +752,7 @@ function moeglichOrt(s, id, dazu) {
     if (s.klub.stufe < 3) dazu('klubAusbauen', {}, s.klub.stufe ? `Klub ausbauen auf Stufe ${s.klub.stufe + 1}` : 'Klub kaufen');
   } else if (id === 'polizei') {
     dazu('polizeiJagd', {}, 'Fremde Dealer holen lassen');
+    if ([...s.logistik.fahrzeuge.values()].some((x) => x.besitzer === 'ich' && !x.reise)) dazu('lasterSchutz', {}, 'Laster durchwinken lassen');
     dazu('bestechen', { ziel: 'polizei' }, 'Den Wachleiter bezahlen');
     for (const v of s.gebiete.keys()) if (s.listen.eigene.some((f) => f.art === 'dealer' && f.auftrag.viertel === v)) dazu('revierSchmieren', { viertel: v }, `Revier ${viertelName(v)} schmieren`);
     dazu('polizeiSchutz', { figur: 'ich', tage: 1 }, 'Begleitschutz für einen Tag');

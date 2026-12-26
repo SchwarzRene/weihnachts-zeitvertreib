@@ -140,7 +140,7 @@ export class Schutz {
   skandal() {
     const { s } = this, v = viertelVon(s.ich);
     this.sperre = s.zeit + SPERRE;
-    s.gunst.polizei = 0;
+    s.gunst.polizei = s.gunst.laster = 0;
     s.fahndungPlus(25); s.ansehenPlus(-15);
     if (s.ich.karte === 'stadt') hitzePlus(s, v, 20);
     this.#ende('Skandal! Dein bezahlter Polizist ist aufgeflogen. Alle Zeitungen schreiben darüber.', 'schlecht');

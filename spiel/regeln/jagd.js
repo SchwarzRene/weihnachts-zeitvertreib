@@ -4,7 +4,7 @@ import { imWagen, viertelVon } from './figuren.js';
 import { abziehen } from './gefahr.js';
 import { geschmiert, polizist, verhaften } from './polizei.js';
 
-const JE_SEKUNDE = 1 / 60, HOECHSTENS = 3 * TAG;
+const JE_SEKUNDE = 1 / 60, HOECHSTENS = 3 * TAG, LUFT = 0.2 * TAG;
 const ja = (text, mehr) => ({ ok: true, text, ...mehr }), nein = (text, mehr) => ({ ok: false, text, ...mehr });
 const mein = (s, v) => s.gebiete.get(v)?.besitzer === 'ich';
 
@@ -24,8 +24,30 @@ export function jagdBezahlen(s, wachleiter, test) {
   return ja('Einen Spieltag lang holt die Polizei fremde Dealer aus deinen Vierteln. Deine Leute lässt sie eher in Ruhe.', mehr);
 }
 
+/**
+ * Damit die Streifen meine Laster in Ruhe lassen. Beim ersten Mal muss ich selbst hin, danach nimmt die Wache das Geld auch von meinen Leuten.
+ * `b` ist die Tasche, aus der bezahlt wird. Der Preis steigt nicht durchs Bezahlen selbst, sonst lohnte sich ein täglicher Bote nicht.
+ */
+export function lasterBezahlen(s, f, b, test) {
+  const n = [...s.logistik.fahrzeuge.values()].filter((x) => x.besitzer === 'ich' && !x.reise).length;
+  const preis = Math.round(((150 + 60 * n + Math.min(1500, s.konto.ruf)) * (1 - 0.3 * s.konto.ansehen / 100)) / 10) * 10, mehr = { preis, zahlart: 'bar' };
+  if (!n) return nein('Dafür brauchst du erst einen Laster.');
+  if (f !== s.ich && !s.gunst.lasterKennt) return nein('Die Wache kennt deine Leute nicht. Geh das erste Mal selbst hin.', mehr);
+  if (s.gunst.laster > TAG / 2) return nein('Für heute ist schon bezahlt.', mehr);
+  if (b.geld < preis) return nein(`Kostet ${dollar(preis)} bar.`, mehr);
+  if (test) return ja('', mehr);
+  b.geld = rund(b.geld - preis, 2);
+  s.zaehlen('bestochen', 1, { wer: 'polizei' });
+  // Etwas mehr als ein Tag: So reißt es nicht ab, wenn der Bote einmal länger braucht
+  s.gunst.laster = TAG + LUFT;
+  const neu = f === s.ich && !s.gunst.lasterKennt;
+  if (f === s.ich) s.gunst.lasterKennt = 1;
+  return ja(`Einen Spieltag lang winkt die Polizei deine Laster meistens durch.${neu ? ' Ab jetzt kannst du auch jemanden mit dem Geld schicken.' : ''}`, mehr);
+}
+
 /** Einmal pro Sekunde, solange bezahlt ist. */
 export function jagdSekunde(s) {
+  if (s.gunst.laster > 0 && !(s.gunst.laster = Math.max(0, s.gunst.laster - 1))) s.melden('Das Geld für die Wache ist aufgebraucht. Deine Laster werden wieder öfter angehalten.', 'info');
   if (!(s.gunst.jagd > 0)) return;
   s.gunst.jagd = Math.max(0, s.gunst.jagd - 1);
   if (!s.gunst.jagd) s.melden('Dein Geld für die Wache ist aufgebraucht. Fremde Dealer holt sie jetzt nicht mehr.', 'info');

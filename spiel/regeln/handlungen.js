@@ -13,6 +13,7 @@ import { aufschlag, managerVon, planen, restHeute, schwund } from './manager.js'
 import { SORTEN, davon, geben, istSorte, mischung, nachbuchen, nehmen, passen, paketText, umladen } from '../handel/waren.js';
 import { istAutomat } from '../geld/bank.js';
 import { KARTEN } from '../stadt/welt.js';
+import { lasterBezahlen } from './jagd.js';
 import { hitzeBei, hitzePlus, polizist, stufe } from './polizei.js';
 import { STUNDE, abseits, beiMir, wartenPruefen, wartenTick } from './auftraege.js';
 
@@ -253,6 +254,7 @@ const VERBEN = {
   bezahlen(s, f, st, z, test) {
     if (z.feld) return amFeld(s, f, 'feldVersorgen', { feld: st.ziel.feld, was: st.was ?? 'wasser', menge: st.menge }, test);
     if (st.ziel.ort) {
+      if (st.was === 'laster' && st.ziel.ort === 'polizei') return lasterBezahlen(s, f, beutel(s, f), test);
       if (st.was === 'revier') return revierSchmieren(s, st.viertel, beutel(s, f), test);
       const wer = { polizei: 'polizei', kaserne: 'militaer', rathaus: 'politik' }[st.ziel.ort];
       if (wer) return bestechen(s, wer, beutel(s, f), test);
@@ -584,11 +586,13 @@ function warenpreis(s, f, x) {
   const n = x.menge ?? Math.min(AUF_EINMAL, platzFuer(s, f)), id = s.markt.lieferantBei(x.ziel.ort, x.ziel.karte ?? 'stadt', x.sorte), q = id ? angebot(s, id, n, Infinity) : null;
   return q?.menge >= n ? q.summe * 1.04 : s.einkaufspreis * 1.04 * n;
 }
+/** Auf dem Amt steht der Preis fest, egal welcher Betrag auf der Liste steht. */
+export const amtlich = (x) => ['polizei', 'kaserne', 'rathaus'].includes(x.ziel.ort);
 function brauchtGeld(s, f) {
   let n = 0;
   for (const x of offene(f)) {
     if (x.handlung === 'kaufen') n += x.ziel.ort === 'waffen' ? (WAFFEN[x.was]?.preis ?? 0) * (x.menge ?? 1) : warenpreis(s, f, x);
-    else if (x.handlung === 'bezahlen') n += x.betrag ?? s.preisFuer(x);
+    else if (x.handlung === 'bezahlen') { const p = s.preisFuer(x); n += !amtlich(x) && x.betrag !== undefined ? x.betrag : p + Math.min(300, p * 0.25); }   // unterwegs kann es teurer werden, der Rest kommt zurück
     else if (x.handlung === 'reden' && x.was === 'anheuern') n += 200;
     else if (x.handlung === 'reden') n += x.betrag && x.was === 'fragen' ? x.betrag : 0;
   }
