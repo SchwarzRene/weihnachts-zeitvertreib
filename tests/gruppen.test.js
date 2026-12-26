@@ -193,3 +193,43 @@ test('Anzeige von einem anderen Spieler: gilt nur in seinem Viertel, eigenes Gel
   assert.equal(s.haft.length, 1);
   assert.ok(s.netzRaus().some((e) => e.name === 'festgenommen'));
 });
+
+test('Waffen nur für Beschützer; alte Waffen von Dealern kommen zurück', () => {
+  const s = neu(), a = gruppe(s, 'verkauf', 3);
+  s.waffen.pistole = 4;
+  const r = s.befehl('mannschaftWaffe', { figur: a.f.id, waffe: 'pistole' });
+  assert.equal(r.ok, false); assert.match(r.text, /nur Beschützer/);
+  assert.equal(s.moeglich(a.f.id).some((x) => x.befehl === 'mannschaftWaffe'), false);
+  const alt = JSON.parse(JSON.stringify(s.stand())); alt.waffen.pistole = 1;
+  Object.assign(alt.bewohner.mannschaften[0], { 11: 'pistole', 12: 3 });
+  const b = neu(alt); b.weiter(2.5);
+  assert.deepEqual([b.waffen.pistole, [...b.bewohner.mannschaften.liste.values()][0].waffen], [4, 0]);
+});
+
+test('Beschützer begleiten Dealer: gehen mit, ziehen mit um, helfen, übersteht das Speichern', () => {
+  const s = neu(), d = gruppe(s, 'verkauf', 3), w = gruppe(s, 'wache', 4);
+  for (const mit of ['m99', w.m.id, null, 5]) assert.equal(s.befehl('mannschaftBegleiten', { figur: w.f.id, mit }).ok, false);
+  assert.equal(s.befehl('mannschaftBegleiten', { figur: d.f.id, mit: d.m.id }).ok, false);
+  assert.ok(s.moeglich(d.f.id).some((x) => x.befehl === 'mannschaftBegleiten' && x.daten.figur === w.f.id && !x.gesperrt));
+  assert.ok(s.befehl('mannschaftBegleiten', { figur: w.f.id, mit: d.m.id }).ok);
+  hin(s, w); s.weiter(30);
+  const mitte = (l) => ({ x: l.reduce((n, g) => n + g.x, 0) / l.length, y: l.reduce((n, g) => n + g.y, 0) / l.length });
+  const m = mitte(d.da());
+  assert.equal(w.da().length, 4);
+  assert.ok(w.da().every((g) => Math.hypot(g.x - m.x, g.y - m.y) < 330), JSON.stringify(w.da().map((g) => Math.round(Math.hypot(g.x - m.x, g.y - m.y)))));
+  // Einer geht mit dem Träger zur Ware
+  s.konto.lagerWare = 100; assert.ok(s.befehl('mannschaftQuelle', { figur: d.f.id, ort: 'versteck' }).ok);
+  let nah = 1e9; for (let i = 0; i < 12; i++) { s.weiter(1); const t = d.da().find((g) => g.id.startsWith(`g${d.m.nr}_${d.m.holt?.platz}_`)), g = w.da().find((x) => x.id.startsWith(`g${w.m.nr}_0_`)); if (t && g) nah = Math.hypot(t.x - g.x, t.y - g.y); }
+  assert.ok(nah < 120, `Träger ${Math.round(nah)} px weg`);
+  // Angriff auf einen Dealer: Die Beschützer kommen
+  const feind = [...s.figuren.values()].find((g) => g.art === 'rivale'), opfer = d.da()[1];
+  Object.assign(feind, { x: opfer.x + 120, y: opfer.y, karte: 'stadt', feind: true, leben: 60, waffe: 'keine' });
+  schadenAn(s, opfer, 5, feind);
+  assert.equal(w.m.einsatz?.art, 'angriff');
+  const b = neu(JSON.parse(JSON.stringify(s.stand()))), [bd, bw] = [...b.bewohner.mannschaften.liste.values()];
+  assert.equal(bw.mit, bd.id);
+  assert.ok(b.befehl('mannschaftVerlegen', { mannschaft: bd.id, ort: 'zentrum' }).ok); b.weiter(2.2);
+  assert.equal(bw.ort, 'zentrum');
+  assert.ok(b.befehl('mannschaftAufloesen', { mannschaft: bd.id }).ok); b.weiter(2.2);
+  assert.equal(bw.mit, '');
+});

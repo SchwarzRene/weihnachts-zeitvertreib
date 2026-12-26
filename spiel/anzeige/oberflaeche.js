@@ -372,7 +372,7 @@ const SCHRITTE = { ...HANDLUNGEN, warten: { zeichen: 'uhr', name: 'Warten' } };
 // Zwischenschritte auf dem Weg zum fertigen Auftrag
 const UNTERWEGS = new Set(['los', 'ziel', 'wer', 'handlung', 'schicken', 'dort', 'personen']);
 // Diese Befehle haben eigene Knöpfe und stehen nicht noch einmal in der Liste
-const MIT_KNOPF = new Set(['mannschaftPlus', 'mannschaftMinus', 'mannschaftRufen', 'mannschaftHeim', 'mannschaftQuelle', 'mannschaftWaffe', 'umbenennen', 'vertreiben']);
+const MIT_KNOPF = new Set(['mannschaftPlus', 'mannschaftMinus', 'mannschaftRufen', 'mannschaftHeim', 'mannschaftQuelle', 'mannschaftWaffe', 'mannschaftBegleiten', 'umbenennen', 'vertreiben']);
 const SUMMEN = [0, 100, 200, 500, 1000, 2000, 3000, 5000, 10000, 20000, 50000, 100000];
 const WARTEZEITEN = [0.5, 1, 2, 3, 4, 6, 8, 12, 24];
 const ABSTAENDE = [1, 2, 3, 4, 6, 8, 12, 24, 48];
@@ -1774,6 +1774,16 @@ export class Oberflaeche {
       da > 0 && this.knopf('versteck', gross(`${wen}zurückziehen${kopf(da)}`), los(true), { klasse: 'breit' }));
   }
 
+  /** Beschützer gehen mit einer Mannschaft von Dealern. Einstellen lässt sich das von beiden Seiten. */
+  begleitTeil(m, f) {
+    const alle = this.moeglich(f.id).filter((a) => a.befehl === 'mannschaftBegleiten'), los = (a) => { if (a?.gesperrt) this.meldung({ text: text(a.gesperrt, 80), art: 'schlecht' }); else if (a) this.tun(a.befehl, a.daten); this.malen(); };
+    if (m.art === 'wache') return alle.length > 1 ? h('label.feldzeile', { key: 'mit' }, h('span', null, 'Welche Dealer begleiten?'), h('select', { value: m.mit || '', onchange: (e) => los(alle.find((a) => a.daten.mit === e.target.value)) }, alle.map((a) => h('option', { key: a.daten.mit || 'x', value: a.daten.mit }, text(a.text, 50))))) : h('p.leise', { key: 'mit' }, 'Gibt es eine Mannschaft von Dealern, können sie diese begleiten.');
+    if (m.art !== 'verkauf') return null;
+    const dabei = this.trupps().filter((x) => x.mit === m.id), name = (id) => text(this.figur(id)?.name ?? 'Beschützer', 24);
+    return h('section', { key: 'mit' }, h('h3', null, 'Beschützer'), h('p.leise', null, dabei.length ? `Begleitet von: ${dabei.map((x) => name(x.fuehrer)).join(', ')}.` : `Dealer tragen keine Waffen. ${alle.length ? 'Schick ihnen Beschützer mit.' : 'Gründe eine Mannschaft von Beschützern, die sie begleitet.'}`),
+      alle.filter((a) => !dabei.some((x) => x.fuehrer === a.daten.figur)).map((a) => this.knopf('wache', `Mitschicken: ${name(a.daten.figur)}`, () => los(a), { key: a.daten.figur, klasse: 'breit' })));
+  }
+
   /** Schalter bei Wachen: von allein auf Dealer anderer Spieler losgehen oder nicht. */
   vertreibenTeil(f) {
     const a = this.moeglich(f.id).find((x) => x.befehl === 'vertreiben');
@@ -1798,6 +1808,7 @@ export class Oberflaeche {
       waffen.length > 0 && h('label.feldzeile', { key: 'waffen' }, h('span', null, `Waffen: ${m.waffen ? `${m.waffen} von ${m.n}` : 'keine'}`), h('select', { value: m.waffen ? m.waffe : 'keine', onchange: (e) => { const a = waffen.find((x) => x.daten.waffe === e.target.value); if (!a) return; if (a.gesperrt) this.meldung({ text: text(a.gesperrt, 80), art: 'schlecht' }); else this.tun(a.befehl, a.daten); this.malen(); } }, waffen.map((a) => h('option', { key: a.daten.waffe, value: a.daten.waffe }, a.daten.waffe === 'keine' ? 'Keine Waffen von dir' : text(a.text, 50))))),
       waffen.some((a) => a.daten.waffe === m.waffe && !a.gesperrt && m.waffen > 0) && this.knopf(m.waffe, 'Den Rest auch ausrüsten', () => this.tun('mannschaftWaffe', { figur: f.id, waffe: m.waffe }), { klasse: 'breit' }),
       quellen.length > 0 && h('label.feldzeile', { key: 'quelle' }, h('span', null, 'Holt Ware von'), h('select', { value: quelle ?? '', onchange: (e) => { const a = quellen.find((q) => q.daten.ort === e.target.value); if (a) this.tun(a.befehl, a.daten); } }, !quellen.some((q) => q.daten.ort === quelle) && h('option', { key: 'leer', value: quelle ?? '' }, 'Bitte wählen'), quellen.map((a) => h('option', { key: a.daten.ort, value: a.daten.ort, disabled: !!a.gesperrt }, this.ortName(a.daten.ort))))),
+      da && this.begleitTeil(m, f),
       verkauf && quelle === null && h('p.warnzeile', { key: 'ohne' }, ic('warnung'), 'Ohne Lager haben sie nichts zu verkaufen.'),
       this.sache({ id: m.id, satz: text(z?.satz, 200), bedarf: [!stufen && ['Leute', m.n / GROESSE], ['Stimmung', m.stimmung / 100], ...(verkauf ? [['Ware', z?.bedarf?.ware ?? 0]] : [])].filter(Boolean), liste: this.moeglich(m.id).filter((a) => !MIT_KNOPF.has(a.befehl)),
         mehr: m.art !== 'feld' && this.knopf('karte', 'Viertel auf der Karte wählen', () => this.punktWaehlen('Wohin soll die Mannschaft? Tippe auf ein Viertel.', (ziel) => { if (ziel.viertel && this.tun('mannschaftVerlegen', { mannschaft: m.id, ort: ziel.viertel }).ok !== false) this.zurueckMitAntwort(); }, ['viertel']), { klasse: 'breit' }) }),
@@ -1823,7 +1834,8 @@ export class Oberflaeche {
     const daten = { figur: f.id, art: b.trupp, ort: b.ort }, r = this.imp.bewohner?.befehl?.('mannschaftGruenden', daten, true) ?? { ok: false, text: 'Das geht gerade nicht.' };
     return { titel: 'Mannschaft gründen', zeichen: 'runde', inhalt: [
       this.personKopf(f, h('small', { key: 'u' }, `Führt bis zu ${GROESSE} Leute. Eine Person ist gleich dabei.`)),
-      h('h3', { key: 'h1' }, 'Was sollen sie tun?'), this.wahl('Aufgabe', { verkauf: 'Verkaufen', wache: 'Aufpassen', feld: 'Feldarbeit' }, b.trupp, (w) => { b.trupp = w; }),
+      h('h3', { key: 'h1' }, 'Was sollen sie tun?'), this.wahl('Aufgabe', { verkauf: 'Verkaufen', wache: 'Beschützen', feld: 'Feldarbeit' }, b.trupp, (w) => { b.trupp = w; }),
+      h('p.leise', { key: 'wh' }, { verkauf: 'Dealer tragen keine Waffen. Beschützer können sie begleiten.', wache: 'Beschützern kannst du Waffen geben. Sie bewachen ein Viertel oder begleiten deine Dealer.', feld: 'Sie arbeiten auf deinen Feldern und tragen keine Waffen.' }[b.trupp]),
       h('h3', { key: 'h2' }, 'Wo?'), h('div.ortswahl', { key: 'orte', role: 'group', 'aria-label': 'Wo?' }, orte.map((id) => h('button.knopf', { key: id, type: 'button', 'aria-pressed': String(id === b.ort), onclick: () => { b.ort = id; this.malen(); } }, this.truppOrt(id)))),
       h('p.kassenzettel', { key: 'k' }, h('span', null, `Lohn je Person ${dollar(TRUPPS[b.trupp].lohn)} am Tag`), h('b', null, r.preis > 0 && `${dollar(r.preis)} in bar`)),
     ], fuss: this.absenden('Gründen', r, () => { if (this.tun('mannschaftGruenden', daten).ok !== false) this.zurueckMitAntwort(); }) };
