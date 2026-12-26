@@ -120,6 +120,7 @@ export class Spiel {
       autos: stadt ? fahren.autos : null, buendel: fahren.buendel, traegt: !!fahren.traegt, zeugen: this.zeugen(karte), fahrzeuge: stadt ? logistik.fahrzeuge : null,
       strassen: logistik.strassen, sperren: stadt ? logistik.sperren : [],
       zug: stadt ? logistik.zug : null, ankuenfte: stadt ? logistik.ankuenfte : null, hallen: imperium.wege.hallen, schranken: stadt ? logistik.schranken : null, unfaelle: stadt ? logistik.unfaelle : null, gebiete: imperium.gebiete, bauten: imperium.bauten,
+      hinweise: imperium.loecher.filter((l) => l.karte === imperium.ich.karte).map((l) => ({ x: l.x, y: l.y + 40, text: 'Dein Geld' })),
       haeuser: imperium.haeuser, fenster: stadt ? imperium.bewohner?.fenster : null, felder: imperium.markt?.felder, tageszeit: imperium.konto.tageszeit, effekte: this.effekte,
     };
   }
@@ -219,7 +220,7 @@ export class Spiel {
 
   hingehen(id) {
     const { imperium } = this, karte = KARTEN[imperium.ich.karte];
-    const punkt = karte.orte[id] ?? karte.bauplaetze?.find((b) => b.id === id) ?? karte.tueren?.find((t) => t.id === id) ?? imperium.figuren.get(id);
+    const punkt = karte.orte[id] ?? karte.bauplaetze?.find((b) => b.id === id) ?? karte.tueren?.find((t) => t.id === id) ?? imperium.loecher.find((l) => l.id === id && l.karte === imperium.ich.karte) ?? imperium.figuren.get(id);
     if (!punkt) return;
     this.oberflaeche.schliessen();
     this.laufenZu(punkt);

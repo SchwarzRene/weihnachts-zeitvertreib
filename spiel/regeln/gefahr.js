@@ -1,5 +1,5 @@
 // Räuber, Bandenwachen in den Vierteln und Angriffstrupps. Was die Banden vorhaben, entscheidet rivalen.js.
-import { geldOrt, geldOrte, geldRaus } from './geldlager.js';
+import { geldOrt, geldOrte, geldRaus, heimBeute, heimOffen } from './geldlager.js';
 import { heim } from './orte.js';
 import { rennen } from './rennen.js';
 import { WAFFEN, abstand, dollar, ganz, klemme, lebt, nah, rund, zahl } from './werte.js';
@@ -33,7 +33,7 @@ export function raeuberSchicken(s, zielId, anzahl) {
 }
 
 /** 0..3: Wie sehr es sich für die Polizei lohnt, bei dir zu Hause nachzusehen. In der ersten halben Stunde bleibt die Familie verschont. */
-export const heimdruck = (s) => (s.zeit < 1800 ? 0 : klemme((s.konto.lagerGeld + s.konto.lagerWare * 40 - 6000) / 20000, 0, 3));
+export const heimdruck = (s) => (s.zeit < 1800 ? 0 : klemme((s.konto.lagerGeld * 0.2 + heimOffen(s) + s.konto.lagerWare * 40 - 6000) / 20000, 0, 3));
 
 /** Wie viele auf eine Tür aufpassen: Leute mit Waffe oder Beschützer daneben, dazu ganze Mannschaften. */
 export const wachenAn = (s, p) => s.listen.eigene.filter((f) => (f.art === 'kaempfer' || f.waffe !== 'keine') && f.karte === 'stadt' && lebt(f) && f.rolle !== 'fuehrer' && nah(f, p, 380)).length + (s.bewohner?.mannschaften.wachenBei(p) ?? 0);
@@ -112,8 +112,8 @@ function einbruchTick(s, f, dt) {
     s.melden(geld || ware ? `Am alten Ort wurde eingebrochen: ${dollar(geld)} und ${ware} Pakete fehlen.` : 'In deiner alten Wohnung wurde die Tür aufgebrochen. Gefunden haben sie nur Staub.', 'info');
     return abziehen(s, f, 60);
   }
-  const { konto } = s, geld = Math.floor(konto.lagerGeld * 0.25), ware = Math.floor(konto.lagerWare * 0.25);
-  konto.lagerGeld = rund(konto.lagerGeld - geld, 2); umladen(konto, f, ware, { feld: 'lagerWare' });
+  const { konto } = s, geld = heimBeute(s, 0.15, 0.6), ware = Math.floor(konto.lagerWare * 0.25);
+  umladen(konto, f, ware, { feld: 'lagerWare' });
   f.geld += geld;
   s.melden(`Bei dir zu Hause wurde eingebrochen: ${dollar(geld)} und ${(ware / 10).toLocaleString('de-DE')} kg fehlen. Lass dein Zuhause beschützen.`, 'schlecht');
   for (const g of bande()) abziehen(s, g, 60);

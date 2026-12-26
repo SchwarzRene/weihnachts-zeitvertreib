@@ -585,7 +585,7 @@ export const AUFTRAEGE = [
   },
   {
     id: 'erste_waesche', kapitel: 2, titel: 'Geld, das man zeigen darf', sprecher: null,
-    text: 'Zu Hause liegen Scheine in jeder Schublade, die du niemandem erklären kannst, am wenigsten deiner Mutter. Dein Laden macht aus heißem Geld langsam sauberes, und ein Teil bleibt dabei hängen. Lass 1.000 Dollar durchlaufen. Nicht drängeln, das fällt auf.',
+    text: 'Zu Hause liegen Scheine in jeder Schublade, die du niemandem erklären kannst, am wenigsten deiner Mutter. Ein Laden macht aus heißem Geld sauberes, und ein Teil bleibt dabei hängen. Wasch 1.000 Dollar, das geht bei dir zu Hause. Nicht drängeln, das fällt auf.',
     abschluss: 'Auf dem Kontoauszug sieht es aus wie Arbeit. Du ertappst dich dabei, wie du es selbst glaubst.',
     ziel: { typ: 'gewaschen', wert: 1000 }, lohn: { geld: 200, ruf: 10 }, danach: 'erster_laden',
   },

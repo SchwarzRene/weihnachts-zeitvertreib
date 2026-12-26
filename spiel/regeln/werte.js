@@ -20,16 +20,16 @@ export const WEGE = {
   boot: { name: 'Boot', ort: 'bootssteg', dauer: 180, stueck: 6.5, stufen: [{ preis: 1500, menge: 40 }, { preis: 7000, menge: 90 }, { preis: 25000, menge: 180 }] },
   flugzeug: { name: 'Flugzeug', ort: 'flugplatz', dauer: 240, stueck: 9, stufen: [{ preis: 12000, menge: 120 }, { preis: 40000, menge: 260 }, { preis: 120000, menge: 500 }] },
 };
-// einnahme und waesche je Spieltag auf Stufe 1 bei Wohlstand 1
+// tage = Bauzeit in Spieltagen, ein Umbau dauert halb so lang. einnahme und waesche je Spieltag auf Stufe 1 bei Wohlstand 1
 export const BAUTEN = {
-  wohnhaus: { name: 'Wohnhaus', preis: 1500, zeit: 30, einnahme: 210, waesche: 0, ansehen: 1 },
-  laden: { name: 'Laden', preis: 4000, zeit: 40, einnahme: 510, waesche: 3000, ansehen: 1 },
-  hotel: { name: 'Hotel', preis: 20000, zeit: 60, einnahme: 2400, waesche: 18000, ansehen: 2 },
-  spielplatz: { name: 'Spielplatz', preis: 2000, zeit: 30, einnahme: 0, waesche: 0, ansehen: 6 },
-  schule: { name: 'Schule', preis: 9000, zeit: 60, einnahme: 0, waesche: 0, ansehen: 15 },
-  lager: { name: 'Lager', preis: 5000, zeit: 40, einnahme: 0, waesche: 0, ansehen: 0 },
-  labor: { name: 'Labor', preis: 9000, zeit: 60, einnahme: 0, waesche: 0, ansehen: -1 },
-  landebahn: { name: 'Landebahn', preis: 80000, zeit: 90, einnahme: 0, waesche: 0, ansehen: -5 },
+  wohnhaus: { name: 'Wohnhaus', preis: 1500, tage: 7, einnahme: 210, waesche: 0, ansehen: 1 },
+  laden: { name: 'Laden', preis: 4000, tage: 5, einnahme: 510, waesche: 3000, ansehen: 1 },
+  hotel: { name: 'Hotel', preis: 20000, tage: 10, einnahme: 2400, waesche: 18000, ansehen: 2 },
+  spielplatz: { name: 'Spielplatz', preis: 2000, tage: 3, einnahme: 0, waesche: 0, ansehen: 6 },
+  schule: { name: 'Schule', preis: 9000, tage: 8, einnahme: 0, waesche: 0, ansehen: 15 },
+  lager: { name: 'Lager', preis: 5000, tage: 3, einnahme: 0, waesche: 0, ansehen: 0 },
+  labor: { name: 'Labor', preis: 9000, tage: 5, einnahme: 0, waesche: 0, ansehen: -1 },
+  landebahn: { name: 'Landebahn', preis: 80000, tage: 14, einnahme: 0, waesche: 0, ansehen: -5 },
 };
 export const PLATZ_FLUG = 'b_flug';
 export const STUFE_PREIS = [1, 1.3, 2.2];       // Preis der Stufe als Vielfaches
@@ -39,8 +39,10 @@ export const WASCHVERLUST = 0.15;
 export const EILVERLUST = 0.35;
 export const HEISS_AB = 5000;                   // so viel Bargeld fällt noch nicht auf
 export const KLUB = [{ preis: 5000, proMinute: 90, waesche: 3000 }, { preis: 18000, proMinute: 220, waesche: 10000 }, { preis: 60000, proMinute: 500, waesche: 28000 }];
-// Jede Stufe schafft Platz für mehr Leute und senkt den Verlust bei Razzien.
-export const VERSTECK = [{ preis: 0, leute: 6 }, { preis: 800, leute: 12 }, { preis: 4000, leute: 18 }, { preis: 14000, leute: 25 }, { preis: 45000, leute: 32 }, { preis: 130000, leute: 40 }];
+// Jede Stufe schafft Platz für mehr Leute und mehr Bargeld und senkt den Verlust bei Razzien.
+export const VERSTECK = [{ preis: 0, leute: 6, geld: 10000 }, { preis: 800, leute: 12, geld: 25000 }, { preis: 4000, leute: 18, geld: 60000 }, { preis: 14000, leute: 25, geld: 150000 }, { preis: 45000, leute: 32, geld: 400000 }, { preis: 130000, leute: 40, geld: 1000000 }];
+/** Dauer in Worten: „5 Tagen“, „1 Tag“, „8 Stunden“. */
+export const zeitspanne = (sek, tag = TAG) => { const std = Math.max(1, Math.ceil((sek / tag) * 24)), n = Math.round(std / 24); return std >= 24 ? `${n} Tag${n === 1 ? '' : 'en'}` : `${std} Stunde${std === 1 ? '' : 'n'}`; };
 export const POLITIK_MAX = 5;
 export const FLUGPREIS = 200;
 export const VORARBEITER = 1500;

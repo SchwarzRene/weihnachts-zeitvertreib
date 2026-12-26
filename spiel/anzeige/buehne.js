@@ -1,6 +1,7 @@
 // Zeichnet die Welt als Pixelkunst: Boden in Kacheln, Objekte und Figuren nach Tiefe, Licht, Effekte, Kamera.
 // Alles entsteht in Kunstpixeln (1 = 2 Weltpixel) auf einer kleinen Leinwand und wird ganzzahlig vergrößert; nur Schrift ist fein.
 import { FELD, KARTEN, GEBAEUDE, untergrund, viertelBei, streuwert, rauschen, ampelPhase } from '../stadt/welt.js';
+import { zeitspanne } from '../regeln/werte.js';
 
 const KACHEL = 240, FEIN = 0.5;
 const TAU = Math.PI * 2;
@@ -2109,7 +2110,7 @@ export class Buehne {
 
     for (const d of KARTEN[szene.karte].bauplaetze) {
       const bau = szene.bauten?.get?.(d.id);
-      if (bau?.fertigIn > 0 && this.sichtbar(d.x, d.y - 60)) this.stelle(g, this.schild(`noch ${Math.ceil(bau.fertigIn)} s`, { art: 'tafel', farbe: '#ffb648', groesse: 13 }), X(d.x), Y(d.y - 70), gr);
+      if (bau?.fertigIn > 0 && this.sichtbar(d.x, d.y - 60)) this.stelle(g, this.schild(`noch ${zeitspanne(bau.fertigIn).replace('Tagen', 'Tage')}`, { art: 'tafel', farbe: '#ffb648', groesse: 13 }), X(d.x), Y(d.y - 70), gr);
     }
 
     for (const d of this.wagenliste) {

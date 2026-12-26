@@ -11,7 +11,7 @@ import { gerede } from '../leute/leumund.js';
 import { TEAM } from '../regeln/manager.js';
 import { FAHRZEUGE as LASTERPLATZ } from '../handel/logistik.js';
 import { pausierbar } from '../regeln/pause.js';
-import { BAUTEN, LAGE, STUFE_WIRKUNG, TAG } from '../regeln/werte.js';
+import { BAUTEN, LAGE, STUFE_WIRKUNG, TAG, zeitspanne } from '../regeln/werte.js';
 
 const { KARTEN, FELD } = welt;
 
@@ -227,7 +227,7 @@ const BEFEHL_ZEICHEN = {
   entnehmen: 'einsammeln', bestechen: 'schmieren', lasterSchutz: 'laster', polizeiJagd: 'polizei', ueberfallen: 'angreifen', schiessen: 'angreifen', reisen: 'flugzeug', sagen: 'reden', botschaft: 'bote', klan: 'klan',
   drohen: 'warnung', befoerdern: 'ruf', bauen: 'hammer', ausbauen: 'hoch', reparieren: 'hammer', verkaufen: 'geld', waschen: 'waschen',
   lasterKaufen: 'laster', lasterVerkaufen: 'geld', fahren: 'laster', umleiten: 'ueber', anhalten: 'halt', weiterfahren: 'weiter', abwerfen: 'abwerfen', fliehen: 'fliehen',
-  schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', halleBauen: 'lager', bootBestellen: 'boot', stegVerkaufen: 'verkaufen', stegAbgabe: 'verkaufen', bootAuto: 'boot', geldLagern: 'geld', geldAbholen: 'einsammeln', stegAusbauen: 'hammer', hafenWaehlen: 'boot', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
+  schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', halleBauen: 'lager', bootBestellen: 'boot', stegVerkaufen: 'verkaufen', stegAbgabe: 'verkaufen', bootAuto: 'boot', geldLagern: 'geld', geldAbholen: 'einsammeln', geldVergraben: 'baum', stegAusbauen: 'hammer', hafenWaehlen: 'boot', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
   fragen: 'ohr', informant: 'ohr', informantEntlassen: 'entlassen', informantBezahlen: 'geld', autoVerkaufen: 'geld', vollgas: 'fliehen', arbeiten: 'laden', helfen: 'ansehen', versorgen: 'ansehen', ausspaehen: 'auge', praemie: 'geld', wareNehmen: 'einsammeln', verkaufenAn: 'verkaufen', grossverkauf: 'verkaufen', uebergeben: 'geld', klubKasse: 'geld', klubAusbauen: 'klub', versteckAusbauen: 'hoch', plantageHolen: 'einsammeln', freikaufen: 'geld', filiale: 'flugzeug', auftrag: 'auftrag',
   feldPachten: 'baum', feldKaufen: 'baum', feldBestellen: 'baum', feldErnten: 'einsammeln', feldAbgeben: 'entlassen', feldArbeiter: 'leute', feldUeberfall: 'angreifen', feldAusbauen: 'hammer', dorfHelfen: 'dorf', flugPlanen: 'flugzeug', einkaufen: 'ware', grosshandel: 'verkaufen', beliefern: 'ware', wirtKasse: 'geld', wirtKuendigen: 'entlassen', wirtDruck: 'warnung', hausKaufen: 'wohnhaus', hausVerkaufen: 'geld', hausNutzen: 'wohnhaus', umziehen: 'laster', mannschaftGruenden: 'runde', mannschaftWerben: 'leute', mannschaftVerlegen: 'folgen', mannschaftAufloesen: 'entlassen', kundenFragen: 'ohr', kredithai: 'geld', naeherHolen: 'hoch', beschuldigen: 'warnung', wegschieben: 'runter', falleStellen: 'lupe', anwalt: 'rathaus', befreien: 'fliehen', familieVersorgen: 'wohnhaus', verzeihen: 'reden', umdrehen: 'runde', unfallAnweisung: 'warnung', dienst: 'schmieren', revierSchmieren: 'schmieren', senderBieten: 'geld', senderMeldung: 'radio',
   einsteigen: 'auto', aussteigen: 'folgen', autoKaufen: 'auto', kofferraum: 'ware', bussgeldZahlen: 'bank', bussgeldSchmieren: 'schmieren', kontrolleHalten: 'halt', kontrolleSchmieren: 'schmieren', kontrolleFliehen: 'fliehen',
@@ -327,7 +327,7 @@ const SENDER = { radio: 'welle', pirat: 'pirat' };
 const SENDERNAMEN = { welle: 'Radio Welle', pirat: 'Piratensender' };
 const BAUARTEN = {
   wohnhaus: { bild: 'haus_a', text: 'Miete, die jeden Tag kommt. Klein, aber sicher.' },
-  laden: { bild: 'laden_a', text: 'Verdient jeden Tag von allein und wäscht dein Bargeld. Ware kannst du auch verstecken.' },
+  laden: { bild: 'laden_a', text: 'Verdient jeden Tag von allein und du kannst Bargeld waschen. Ware kannst du auch verstecken.' },
   hotel: { bild: 'hotel', text: 'Volle Zimmer auf dem Papier. Wäscht viel, kostet viel.' },
   spielplatz: { bild: 'spielplatz', text: 'Bringt kein Geld, aber das Viertel mag dich dafür.' },
   schule: { bild: 'schule', text: 'Bringt kein Geld, aber sehr viel Ansehen.' },
@@ -1348,7 +1348,10 @@ export class Oberflaeche {
     if (z) return leiste(`z-${z.id}`, z.rest, z.dauer, `${text(z.name, 30)} hat dich gesehen`, '', kurz(z.figur, { zeugeBezahlen: 'Bezahlen', zeugeDrohen: 'Drohen' }));
     const satz = { graben: 'Du gräbst', vergraben: 'Du gräbst', versenken: 'Du wirfst es ins Wasser', laden: 'Du lädst es ein' }[v?.typ];
     if (satz) return leiste('vorgang', v.rest, v.dauer, satz, 'Bleib stehen.', []);
-    if (!fahren?.traegt) return null;
+    if (!fahren?.traegt) {
+      const loch = !fahren?.auto && (this.imp.loecher ?? []).find((l) => l.karte === ich.karte && weit(l) <= 70);
+      return loch ? leiste('loch', 0, 0, `Hier liegen ${dollar(loch.geld)}`, loch.weg ? 'Jemand hat dir zugesehen. Grab es bald aus.' : 'Dein vergrabenes Geld', kurz(loch.id, { geldAbholen: 'Ausgraben' })) : null;
+    }
     const taten = kurz('ich', { buendelAblegen: 'Ablegen', buendelVergraben: 'Vergraben', buendelVersenken: 'Ins Wasser', buendelLaden: 'Ins Auto' });
     return leiste('traegt', 0, 0, 'Du trägst ein Bündel', taten.find(([a]) => a.hinweis)?.[0].hinweis, taten);
   }
@@ -2236,7 +2239,14 @@ export class Oberflaeche {
     const { konto: k, waffen = {}, maxLeute } = this.imp, da = Object.entries(waffen).filter(([w, n]) => n > 0 && WAFFEN[w]);
     return [this.kasten([['bar', 'Geld', dollar(k.lagerGeld)], ['ware', 'Ware', gewicht(k.lagerWare)], ['pistole', 'Waffen', da.length ? da.map(([w, n]) => `${n} ${w === 'mp' ? 'MP' : WAFFEN[w]}`).join(', ') : 'Keine'], ['leute', 'Leute', `${this.imp.bewohnt ?? this.leute().length}${maxLeute > 0 ? ` von ${maxLeute}` : ''}`]]), p?.platz > 0 && this.platzBalken('Platz zu Hause', p.belegt, p.platz, `${Math.round((p.belegt / p.platz) * 100)} % belegt`),
       this.trupps().length > 0 && h('p.leise', { key: 'betten' }, `Deine Mannschaften (${this.trupps().reduce((n, m) => n + m.n, 0)} Leute) und wer sie führt wohnen woanders. Sie brauchen hier keinen Platz.`),
-      this.heimSchutzTeil(), this.kasseTeil()];
+      this.geldHeimTeil(), this.heimSchutzTeil(), this.kasseTeil()];
+  }
+
+  /** Bargeld zu Hause: was ins Versteck passt und was offen herumliegt. */
+  geldHeimTeil() {
+    const { geldPlatz: platz, geldOffen: offen, konto } = this.imp;
+    return platz > 0 && [this.platzBalken('Geldversteck', konto.lagerGeld, platz, `${dollar(konto.lagerGeld)} von ${dollar(platz)}`, 'geldheim'),
+      offen >= 1 && h('p.warnzeile', { key: 'offen' }, ic('warnung'), `${dollar(offen)} passen nicht hinein und liegen offen herum. Das fällt auf, und Einbrecher nehmen es zuerst. Bau aus, bring es in ein Lager oder vergrab es.`)];
   }
 
   /** Passt jemand auf das Zuhause auf? */
@@ -2252,7 +2262,7 @@ export class Oberflaeche {
     if (!g || !(grenze > 0)) return null;
     return h('section', { key: 'kasse' }, h('h3', null, 'Bargeld waschen'),
       this.haken('Von allein waschen', g.waschen, (an) => this.tun('kasseEinstellen', { waschen: an })),
-      h('p.leise', null, g.waschen ? `Was über ${dollar(g.bleibt)} liegt, kommt über deine Läden auf die Bank. Heute: ${dollar(heute)} von ${dollar(grenze)}.` : 'Alles Bargeld bleibt zu Hause liegen.'),
+      h('p.leise', null, g.waschen ? `Was über ${dollar(g.bleibt)} liegt, kommt über deine Läden auf die Bank. Heute: ${dollar(heute)} von ${dollar(grenze)}.` : `Dein Bargeld bleibt, wo es ist. Willst du etwas auf der Bank, wäschst du es selbst zu Hause. Heute gehen noch ${dollar(Math.max(0, grenze - heute))}.`),
       g.waschen && this.zaehler('Bleibt zu Hause', g.bleibt, { min: 0, max: 1e7, schritt: 500, einheit: '$' }, (w) => this.tun('kasseEinstellen', { bleibt: w })));
   }
 
@@ -2329,14 +2339,14 @@ export class Oberflaeche {
       const wahl = alle.filter((a) => a.befehl === 'bauen');
       return { titel: `Bauplatz ${v?.name ?? ''}`, zeichen: 'hammer', inhalt: [
         h('p.spruch', { key: 's' }, 'Gebaut wird nur mit sauberem Geld von der Bank. Der Notar will wissen, woher es kommt.'),
-        h('div.bauwahl', { key: 'b' }, wahl.map((a) => { const art = a.daten.art, i = this.bauinfo(b.id, art); return h('div.bauart', { key: art }, this.bauBild(art), h('div', null, h('p', null, BAUARTEN[art]?.text ?? ''), this.bauzahlen(i)), this.tat({ ...a, text: bauname(art) }, b.id)); })),
+        h('div.bauwahl', { key: 'b' }, wahl.map((a) => { const art = a.daten.art, i = this.bauinfo(b.id, art); return h('div.bauart', { key: art }, this.bauBild(art), h('div', null, h('p', null, BAUARTEN[art]?.text ?? ''), h('p.leise', null, `Bauzeit: ${zeitspanne(BAUTEN[art].tage * TAG).replace('Tagen', 'Tage')}`), this.bauzahlen(i)), this.tat({ ...a, text: bauname(art) }, b.id)); })),
         !wahl.length && h('p.leise', { key: 'n' }, 'Hier lässt sich gerade nichts bauen.'), this.taten(alle.filter((a) => a.befehl !== 'bauen'), b.id)] };
     }
     const i = this.bauinfo(b.id, g.art, g.stufe), bestand = this.imp.logistik?.bestand?.get(b.id), verdacht = this.imp.logistik?.verdacht?.get(b.id) ?? 0;
     const platz = this.imp.logistik?.frei?.(b.id), lager = mein && MIT_LAGER.has(g.art), fuhrpark = lager && !(g.fertigIn > 0) && !['landebahn', 'labor'].includes(g.art), schicken = mein && this.schickReihe({ platz: b.id }, alle, lager ? ['bringen', 'holen', 'beschuetzen'] : ['beschuetzen']);
-    const satz = !mein ? `Gehört: ${this.besitzerName(g.besitzer)}.` : g.fertigIn > 0 ? `Im Bau, fertig in ${dauer(g.fertigIn)}.` : g.schaden > 0.05 ? 'Beschädigt. Bis zur Reparatur kommt nichts rein.' : verdacht >= 70 ? 'Läuft, aber die Nachbarn reden schon.' : verdacht >= 35 ? 'Läuft. Fällt langsam auf.' : lager ? `${gewicht(bestand)} ${Math.floor(bestand) === 1 ? 'liegt' : 'liegen'} hier.` : 'Läuft ohne Probleme.';
+    const satz = !mein ? `Gehört: ${this.besitzerName(g.besitzer)}.` : g.fertigIn > 0 ? `Im Bau, fertig in ${zeitspanne(g.fertigIn)}.` : g.schaden > 0.05 ? 'Beschädigt. Bis zur Reparatur kommt nichts rein.' : verdacht >= 70 ? 'Läuft, aber die Nachbarn reden schon.' : verdacht >= 35 ? 'Läuft. Fällt langsam auf.' : lager ? `${gewicht(bestand)} ${Math.floor(bestand) === 1 ? 'liegt' : 'liegen'} hier.` : 'Läuft ohne Probleme.';
     return { titel: this.ortName(b.id), zeichen: 'besitz', inhalt: [
-      h('div.gebaeude', { key: 'g' }, this.bauBild(g.art), h('div', null, h('strong', null, `Stufe ${g.stufe}`), mein && this.bauzahlen(i))), mein && this.geldTeil(b.id),
+      h('div.gebaeude', { key: 'g' }, this.bauBild(g.art), h('div', null, h('strong', null, `Stufe ${g.stufe}`), mein && this.bauzahlen(i))), mein && this.geldTeil(b.id), g.umbau > 0 && h('p.gutzeile', { key: 'umbau' }, ic('hammer'), `Umbau auf Stufe ${g.stufe + 1}, fertig in ${zeitspanne(g.umbau)}.`),
       fuhrpark && (g.art === 'lager' ? this.fuellenTeil(b.id, bestand || 0, platz || 0, alle, schicken) : [this.geschaeftTeil(g, i),
         h('details', { key: 'verst' }, h('summary', null, `Ware verstecken: ${gewicht(bestand || 0)} von ${gewicht((bestand || 0) + (platz || 0))}`), this.fuellenTeil(b.id, bestand || 0, platz || 0, alle, schicken))]),
       this.sache({ id: b.id, satz: fuhrpark && !(g.schaden > 0.05) && verdacht < 35 ? null : satz, liste: fuhrpark ? alle.filter((a) => !['lasterKaufen', 'lagerBringen', 'fahrplan'].includes(a.befehl)) : alle, mehr: fuhrpark ? null : schicken, zustaendig: mein && b.id, bedarf: mein ? [['Zustand', 1 - (g.schaden || 0)], lager && !fuhrpark && platz >= 0 && ['Lager gefüllt', (bestand || 0) / Math.max(1, (bestand || 0) + platz)]].filter(Boolean) : [] }),
@@ -2501,9 +2511,13 @@ export class Oberflaeche {
     ] };
   }
 
+  lochOrt(o) { return KARTEN[o.karte].viertel.find((v) => o.x >= v.x && o.y >= v.y && o.x < v.x + v.b && o.y < v.y + v.h)?.name ?? KARTEN[o.karte].name; }
+
   geldOrteTeil() {
-    const l = (this.imp.geldOrte?.() ?? []).filter((o) => o.da >= 1);
-    return l.length > 0 && h('section.buch', { key: 'orte' }, h('h3', null, 'Versteckt'), l.map((o) => h('div.posten', { key: o.id }, h('span', null, this.ortName(o.id)), h('b', null, dollar(o.da)))));
+    const l = (this.imp.geldOrte?.() ?? []).filter((o) => o.da >= 1), loecher = this.imp.loecher ?? [], graben = this.moeglich('ich').filter((a) => a.befehl === 'geldVergraben');
+    return h('section.buch', { key: 'orte' }, h('h3', null, 'Deine Geldverstecke'), l.map((o) => h('div.posten', { key: o.id }, h('span', null, this.ortName(o.id)), h('b', null, dollar(o.da)))),
+      loecher.map((o) => h('div.posten', { key: o.id }, h('span', null, `Vergraben, ${this.lochOrt(o)}`), h('b', null, dollar(o.geld)), o.karte === this.karteId() && this.knopf('folgen', 'Hingehen', () => this.hingehen(o.id), { klasse: 'klein' }))),
+      h('p.leise', { key: 'g' }, 'Vergrabenes Geld findet niemand, außer jemand sieht dir beim Graben zu. Stell dich auf Gras, Sand oder in den Wald.'), graben.length > 0 && this.taten(graben, 'ich'));
   }
 
   leuteAnsicht(b) {
@@ -2763,6 +2777,7 @@ export class Oberflaeche {
       else if (!mein && t.kaeuflich && x?.besitzer == null) dazu('kaufen', 'haus', t.id, t.x, t.y - 40, 'platz kauf', 'wohnhaus', `Zu verkaufen: ${this.hausName(t)}`);
     }
     for (const x of this.hallen()) dazu('besitz', 'ort', x.id, x.x, x.y - 40, `ort halle ${x.ware >= 1 ? 'voll' : ''}`, 'lager', x.name, true);
+    for (const l of imp.loecher ?? []) if (l.karte === kid) dazu('besitz', 'ort', l.id, l.x, l.y - 20, 'ort', 'geld', `Vergraben: ${dollar(l.geld)}`, true);
     const lokale = new Set((k.lokale ?? []).map((l) => l.id));
     const heim = this.zuhause();
     if (heim) dazu('wichtig', 'ort', 'versteck', heim.x, heim.y - 40, 'ort heim', 'versteck', this.ortName('versteck'), true);
@@ -3048,6 +3063,8 @@ export class Oberflaeche {
     }
     if (wahl.art === 'fahrzeug') return this.lasterDetail(this.imp.logistik?.fahrzeuge?.get(wahl.id), b);
     if (wahl.art === 'ort') {
+      const loch = this.imp.loecher?.find((l) => l.id === wahl.id);
+      if (loch) return h('div', { key: loch.id }, h('h3', null, `Vergraben: ${dollar(loch.geld)}`), this.knopf('folgen', 'Hingehen', () => this.hingehen(loch.id), { klasse: 'haupt breit' }));
       const auto = this.imp.fahren?.autos?.get(wahl.id), o = this.karte().orte[wahl.id];
       if (this.halle(wahl.id)) return h('div', { key: wahl.id }, h('h3', null, this.ortName(wahl.id)), this.hallenTeil(this.halle(wahl.id)));
       if (this.feld(wahl.id)) return h('div', { key: wahl.id }, this.feldAnsicht(wahl.id, this.moeglich(wahl.id)).inhalt);

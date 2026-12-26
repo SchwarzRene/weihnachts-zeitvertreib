@@ -224,7 +224,7 @@ export function gebietRein(s, id, wert) {
     // Was mir gehört, weiß ich selbst am besten.
     if (hier?.besitzer === 'ich' && !frisch) { if (besitzer !== 'ich') s.geaendert.add(id); return; }
     if (besitzer === 'ich' && !frisch) return;
-    s.bauten.set(platz, { art: wert.art, stufe: ganz(wert.stufe, 1, 3, 1), besitzer, schaden: zahl(wert.schaden, 0, 1, 0), fertigIn: zahl(wert.fertigIn, 0, 200, 0) });
+    s.bauten.set(platz, { art: wert.art, stufe: ganz(wert.stufe, 1, 3, 1), besitzer, schaden: zahl(wert.schaden, 0, 1, 0), fertigIn: zahl(wert.fertigIn, 0, 1e5, 0) });
     return;
   }
   const g = s.gebiete.get(id);

@@ -154,6 +154,9 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Laden verständlich:** Laden und Hotel zeigen zuerst, was sie am Tag verdienen und waschen, mit Knopf zum Waschen. Das Verstecken von Ware ist zugeklappt darunter (`geschaeftTeil`).
 - [x] **Geldautomaten:** In jedem zweiten Viertel einer (`automaten` in `spiel/stadt/welt.js`), 500 $ je Automat und Spieltag. Auch Leute können dort oder bei der Bank Geld holen und nach Hause bringen.
 - [x] **Wache greift ein:** Wer vor einer Wache angreift, wird festgenommen, auch eigene Leute, die dort jemanden angreifen (`wacheGreiftEin`, `wacheJagtMich` in `spiel/regeln/polizei.js`). Notwehr ist erlaubt.
+- [x] **Bauen dauert Tage:** Lager 3, Laden 5, Wohnhaus 7, Hotel 10 Spieltage (`tage` in `BAUTEN`, `spiel/regeln/werte.js`). Ein Umbau dauert halb so lang, das Haus läuft dabei weiter.
+- [x] **Bargeld behalten:** Von allein gewaschen wird nur, wenn man es einschaltet. Zu Hause passen am Anfang 10.000 $ ins Versteck, mit jedem Ausbau mehr. Was darüber liegt, liegt offen herum.
+- [x] **Geld vergraben:** Auf Gras, Sand oder im Wald (`geldVergraben` in `spiel/regeln/geldlager.js`). Nur wer dabei gesehen wird, verliert es.
 - [x] **Zuhause wird überfallen:** Etwa einmal am Tag kommen Einbrecher dorthin, wo viel liegt und niemand aufpasst (`einbruchSekunde` in `spiel/regeln/gefahr.js`). Beschützer vertreiben sie meistens. Wer lange zu Fuß in einem Bandenviertel steht, wird angegriffen (`erwischt` in `spiel/leute/rivalen.js`).
 - [x] **Geld immer wieder auf 1.500 $:** Das war die Wäsche von allein. Wie viel zu Hause bleibt, stellt man jetzt ein oder schaltet sie ab (`kasseEinstellen`).
 - [x] **Geld im Lager:** Lager, Läden, Hotels, Hallen am Steg und Häuser als Versteck nehmen Bargeld auf, Mannschaften bringen es auf Wunsch dorthin (`spiel/regeln/geldlager.js`).

@@ -1,7 +1,7 @@
 // Gebäude, sauberes Geld, Waschen, Ansehen.
-import { geldPruefen } from './geldlager.js';
+import { geldPruefen, heimOffen } from './geldlager.js';
 import { KARTEN } from '../stadt/welt.js';
-import { BAUTEN, EILVERLUST, HEISS_AB, KLUB, LAGE, PLATZ_FLUG, STUFE_PREIS, STUFE_WIRKUNG, WASCHVERLUST, abstand, dollar, ganz, klemme, lebt, rund, zahl } from './werte.js';
+import { BAUTEN, EILVERLUST, HEISS_AB, KLUB, LAGE, PLATZ_FLUG, STUFE_PREIS, STUFE_WIRKUNG, WASCHVERLUST, abstand, dollar, ganz, klemme, lebt, rund, zahl, zeitspanne } from './werte.js';
 import { heimDazu } from '../handel/hallen.js';
 import { viertelDaten, vorPlatz } from './figuren.js';
 
@@ -38,9 +38,9 @@ export function bauen(s, d, test) {
   if (test) return ja('', { preis, zahlart: 'bank' });
   s.zahlen(preis, 'bank');
   s.baurabatt = 0;
-  s.bauten.set(d.platz, { art: d.art, stufe: 1, besitzer: 'ich', schaden: 0, fertigIn: a.zeit });
+  s.bauten.set(d.platz, { art: d.art, stufe: 1, besitzer: 'ich', schaden: 0, fertigIn: a.tage * s.tagDauer });
   s.geaendert.add(`bau:${d.platz}`);
-  return ja(`Baubeginn: ${a.name}. Fertig in ${a.zeit} Sekunden.`);
+  return ja(`Baubeginn: ${a.name}. Fertig in ${zeitspanne(a.tage * s.tagDauer, s.tagDauer)}.`);
 }
 
 const meins = (s, id) => { const b = typeof id === 'string' ? s.bauten.get(id) : null; return b?.besitzer === 'ich' ? b : null; };
@@ -49,16 +49,17 @@ export function ausbauen(s, d, test) {
   const b = meins(s, d.platz);
   if (!b) return nein('Das gehört dir nicht.');
   if (b.fertigIn > 0) return nein('Hier wird noch gebaut.');
+  if (b.umbau > 0) return nein(`Hier wird schon umgebaut, noch ${zeitspanne(b.umbau, s.tagDauer).replace('Tagen', 'Tage')}.`);
   if (b.stufe >= 3) return nein('Mehr geht nicht.');
   if (b.schaden > 0.01) return nein('Erst reparieren.');
   const preis = preisFuer(s, b.art, d.platz, b.stufe + 1), zu = zuTeuer(s, preis);
   if (zu) return zu;
   if (test) return ja('', { preis, zahlart: 'bank' });
   s.zahlen(preis, 'bank');
-  b.stufe++;
-  // Während des Umbaus läuft das Haus weiter, es gibt keine Bauzeit.
+  // Während des Umbaus läuft das Haus auf der alten Stufe weiter.
+  b.umbau = (BAUTEN[b.art].tage * s.tagDauer) / 2;
   s.geaendert.add(`bau:${d.platz}`);
-  return ja(`${BAUTEN[b.art].name} auf Stufe ${b.stufe} ausgebaut.`);
+  return ja(`Umbau auf Stufe ${b.stufe + 1}: fertig in ${zeitspanne(b.umbau, s.tagDauer)}. Bis dahin läuft alles weiter.`);
 }
 
 export function reparieren(s, d, test) {
@@ -144,6 +145,11 @@ export function bautenSekunde(s) {
       continue;
     }
     if (b.besitzer !== 'ich') continue;
+    if (b.umbau > 0 && (b.umbau = Math.max(0, b.umbau - 1)) === 0) {
+      delete b.umbau;
+      b.stufe = Math.min(3, b.stufe + 1);
+      s.melden(`Fertig umgebaut: ${bauname(s, id)}, jetzt Stufe ${b.stufe}.`, 'gut'); s.geaendert.add(`bau:${id}`);
+    }
     const a = BAUTEN[b.art], wirkung = STUFE_WIRKUNG[b.stufe - 1];
     if (b.schaden >= 0.25) continue;
     if (b.art === 'labor') laborSekunde(s, id, b, wirkung);
@@ -152,12 +158,13 @@ export function bautenSekunde(s) {
     einnahme += (a.einnahme * lage(id) * wirkung * (1 - h / 400)) / s.tagDauer;
   }
   if (einnahme) { s.buch.buchen('gebaeude', einnahme); konto.bank = rund(konto.bank + einnahme, 4); s.sauber(einnahme); }
-  // Was liegen bleibt, bestimmt der Spieler (kasse.bleibt). Der Rest geht durch die Läden auf die Bank.
+  // Nur auf Wunsch (kasse.waschen): Was über kasse.bleibt liegt, geht durch die Läden auf die Bank.
   const rate = !s.kasse.waschen ? 0 : Math.min(konto.lagerGeld - s.kasse.bleibt, waschgrenze(s) / (s.tagDauer * 0.85), Math.max(0, waschgrenze(s) - s.gewaschenHeute));
   if (rate > 0) { konto.lagerGeld = Math.max(0, rund(konto.lagerGeld - rate, 4)); gewaschen(s, rate, WASCHVERLUST); }
   geldPruefen(s);
   konto.ansehen = klemme(konto.ansehen + klemme(ansehen - konto.ansehen, -0.012, 0.03), 0, 100);
-  const heiss = konto.geld + konto.lagerGeld - HEISS_AB;
+  // Was zu Hause ins Versteck passt, sieht niemand. Nur was offen liegt oder in der Tasche steckt, fällt auf.
+  const heiss = konto.geld + heimOffen(s) - HEISS_AB;
   if (heiss > 0) {
     // Wächst nur mit der Größenordnung, sonst wäre Reichtum allein schon das Ende.
     s.fahndungPlus(0.012 * Math.log10(1 + heiss / 1000), 'Bargeld');

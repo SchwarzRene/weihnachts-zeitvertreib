@@ -212,7 +212,9 @@ test('Bauen, waschen und Import', () => {
   const m = s.moeglich('b1').find((x) => x.daten.art === 'laden');
   assert.ok(m && !m.gesperrt && m.zahlart === 'bank' && m.preis > 0);
   gut(s.befehl('bauen', { platz: 'b1', art: 'laden' }));
-  s.weiter(45);
+  assert.ok(s.bauten.get('b1').fertigIn >= 3 * s.tagDauer, 'Bauen dauert Tage');
+  s.bauten.get('b1').fertigIn = 2;
+  s.weiter(3);
   assert.equal(s.bauten.get('b1').fertigIn, 0);
   zu(s, 'versteck');
   gut(s.befehl('waschen', { betrag: 1000 }));
@@ -767,6 +769,7 @@ test('Zuständig: passt auf, repariert, ein neuer Auftrag beendet es, Felder geh
   gut(s.befehl('bauen', { platz: 'b2', art: 'lager' }));
   assert.equal(s.befehl('zustaendig', { ziel: 'b1', figur: f.id }).ok, false);
   assert.equal(s.befehl('zustaendig', { ziel: 'b2', figur: 'ich' }).ok, false);
+  s.bauten.get('b2').fertigIn = 1;
   s.weiter(130);
   const b = s.bauten.get('b2');
   b.schaden = 0.4;

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { Imperium } from '../spiel/regeln/imperium.js';
 import { bautenSekunde } from '../spiel/regeln/bauten.js';
 import { neueFigur, vorPlatz } from '../spiel/regeln/figuren.js';
-import { wachenAn } from '../spiel/regeln/gefahr.js';
-import { KARTEN } from '../spiel/stadt/welt.js';
+import { heimdruck, wachenAn } from '../spiel/regeln/gefahr.js';
+import { heimBeute } from '../spiel/regeln/geldlager.js';
+import { KARTEN, untergrund } from '../spiel/stadt/welt.js';
 
 const zufall = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 function neu(stand, saat = 1) {
@@ -64,7 +65,12 @@ test('Von allein waschen: der eingestellte Betrag bleibt zu Hause, abschalten ge
   const s = neu();
   s.bauten.set('b1', { art: 'hotel', stufe: 3, besitzer: 'ich', schaden: 0, fertigIn: 0 });
   s.konto.lagerGeld = 9000;
-  gut(s.befehl('kasseEinstellen', { bleibt: 7000 }));
+  for (let i = 0; i < 100; i++) bautenSekunde(s);
+  assert.equal(s.konto.lagerGeld, 9000, 'ohne Auftrag wäscht niemand');
+  gut(s.befehl('kasseEinstellen', { waschen: true, bleibt: 7000 }));
+  assert.deepEqual(neu(kopie(s)).kasse, { waschen: true, bleibt: 7000 });
+  const alt = kopie(s); alt.kasse = { waschen: true, bleibt: 3000 };
+  assert.equal(neu(alt).kasse.waschen, false, 'die alte Vorgabe zählt nicht');
   for (let i = 0; i < 480; i++) bautenSekunde(s);
   assert.equal(Math.round(s.konto.lagerGeld), 7000);
   gut(s.befehl('kasseEinstellen', { waschen: false }));
@@ -124,4 +130,58 @@ test('Zu lange im Bandenviertel: erst eine Warnung, dann kommen sie', () => {
   for (let i = 0; i < 200 && !trupps.includes('ich'); i++) { Object.assign(s.ich, { x: p.x, y: p.y, leben: 100 }); s.weiter(1); }
   assert.ok(trupps.includes('ich'));
   assert.ok(s.meldungen.some((t) => /Bleib nicht zu lange/.test(t)));
+});
+
+test('Umbauen dauert Tage, das Haus läuft auf der alten Stufe weiter, auch nach dem Laden', () => {
+  let s = neu(); lager(s); s.einbruchAb = 1e9; s.konto.bank = 1e6;
+  gut(s.befehl('ausbauen', { platz: 'b1' }));
+  assert.equal(s.bauten.get('b1').stufe, 1);
+  assert.ok(s.bauten.get('b1').umbau >= s.tagDauer);
+  assert.equal(s.befehl('ausbauen', { platz: 'b1' }).ok, false);
+  gut(s.befehl('bauen', { platz: 'b2', art: 'wohnhaus' }));
+  s = neu(kopie(s));
+  assert.equal(s.bauten.get('b2').fertigIn, 7 * s.tagDauer);
+  s.bauten.get('b1').umbau = 2; s.weiter(3);
+  assert.deepEqual([s.bauten.get('b1').stufe, s.bauten.get('b1').umbau], [2, undefined]);
+});
+
+test('Zu Hause: Platz wächst mit dem Ausbau, was offen liegt, ist zuerst weg', () => {
+  const s = neu(); s.zeit = 4000; s.konto.lagerWare = 0;
+  s.konto.lagerGeld = 10000;
+  assert.deepEqual([s.geldPlatz, s.geldOffen, heimdruck(s)], [10000, 0, 0]);
+  s.konto.lagerGeld = 30000;
+  assert.equal(s.geldOffen, 20000);
+  assert.ok(heimdruck(s) > 0);
+  assert.equal(heimBeute(s, 0.15, 0.6), 13500);
+  assert.equal(s.konto.lagerGeld, 16500);
+  s.versteck = 2;
+  assert.equal(s.geldOffen, 0);
+});
+
+test('Geld vergraben: nur im Weichen, zählt mit, bleibt im Spielstand, Zeugen holen es sich', () => {
+  let s = neu(); s.einbruchAb = 1e9; s.konto.geld = 9000;
+  const { punkte } = (() => { const l = [], k = KARTEN.stadt; for (let y = 200; y < k.hoehe * 48 - 200 && l.length < 3; y += 400) for (let x = 200; x < k.breite * 48 - 200 && l.length < 3; x += 400) if (untergrund('stadt', x, y) === 'gras') l.push({ x, y }); return { punkte: l }; })();
+  assert.equal(punkte.length, 3);
+  Object.assign(s.ich, KARTEN.stadt.orte.polizei);
+  assert.equal(s.befehl('geldVergraben', { menge: 1000 }).ok, false, 'Pflaster');
+  for (const f of [...s.figuren.values()]) if (f !== s.ich) s.figuren.delete(f.id);
+  Object.assign(s.ich, punkte[0]);
+  const vorher = s.buch.summe();
+  gut(s.befehl('geldVergraben', { menge: 4000 }));
+  assert.equal(s.befehl('geldVergraben', { menge: 1000 }).ok, false, 'dieselbe Stelle');
+  assert.equal(s.buch.summe(), vorher);
+  assert.equal(s.loecher[0].weg, undefined);
+  Object.assign(s.ich, punkte[1]);
+  neueFigur(s, 'passant', 'stadt', { x: s.ich.x + 50, y: s.ich.y });
+  assert.match(gut(s.befehl('geldVergraben', { menge: 2000 })).text, /zugesehen/);
+  s = neu(kopie(s)); s.einbruchAb = 1e9;
+  assert.deepEqual(s.loecher.map((l) => l.geld), [4000, 2000]);
+  s.loecher[1].weg = s.zeit + 1; s.weiter(3);
+  assert.deepEqual(s.loecher.map((l) => l.geld), [4000]);
+  assert.ok(s.meldungen.some((t) => /ausgegraben/.test(t)));
+  assert.equal(s.befehl('geldAbholen', { platz: 'loch1' }).ok, false, 'zu weit weg');
+  Object.assign(s.ich, { x: s.loecher[0].x, y: s.loecher[0].y });
+  assert.ok(s.moeglich('loch1').some((a) => a.befehl === 'geldAbholen' && !a.gesperrt));
+  gut(s.befehl('geldAbholen', { platz: 'loch1' }));
+  assert.deepEqual([s.konto.geld, s.loecher.length], [7000, 0]);
 });

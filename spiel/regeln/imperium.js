@@ -25,7 +25,7 @@ import { ALLE_AUSSEHEN, amBordstein, aussehenPruefen, MERKMALE, WERTE, entfernen
 import { passantTick, passantenPflegen } from './passanten.js';
 import { kaempferTick, liegenTick, listenBauen, notwehr, selbstverteidigung } from './kampf.js';
 import { gebieteSekunde, verlieren } from './gebiete.js';
-import { geldAusserHaus, geldLaden, geldOrte } from './geldlager.js';
+import { geldAusserHaus, geldLaden, geldOrte, heimOffen, heimPlatzGeld, loecherLaden } from './geldlager.js';
 import { wachenAn, raeuberTick, raubSekunde, rivaleTick, truppe, wachenPflegen } from './gefahr.js';
 import { einsatzDa, fahndungAbbauen, geplant, geschmiert, hitzePlus, hitzeRunde, laerm, polizeiSekunde, polizistTick, razziaPlanen, stufe, ueberfallSekunde, verhaften } from './polizei.js';
 import { dealerSekunde, geschaefteSekunde, importeSekunde, launePruefen, markttag, produzierenTick, verkaufenTick, zahltag } from './handel.js';
@@ -89,7 +89,9 @@ export class Imperium {
     this.naechsterRaub = Math.max(this.zeit + this.tagDauer * 0.25, this.tagDauer, zahl(g.raubAb, 0, this.zeit + this.tagDauer * 2, 0)) + this.zufall() * this.tagDauer * 0.7;
     this.einbruchAb = Math.max(this.zeit + 90, this.tagDauer * 2, zahl(g.einbruchAb, 0, this.zeit + this.tagDauer * 2, 0));
     this.geldlager = geldLaden(g.geldlager);
-    this.kasse = { waschen: g.kasse?.waschen !== false, bleibt: ganz(g.kasse?.bleibt, 0, 1e8, 3000) };
+    // Von allein gewaschen wird nur, wer es ausdrücklich einschaltet. `waschen` aus alten Ständen war die Vorgabe und zählt nicht.
+    this.loecher = loecherLaden(g.loecher);
+    this.kasse = { waschen: g.kasse?.vonAllein === true, bleibt: ganz(g.kasse?.bleibt, 0, 1e8, 3000) };
     this.naechstesEreignis = this.zeit + (this.neu ? 75 : 30);
     this.#laden(g);
     this.logistik = new Logistik(this, istObjekt(g.logistik) ? g.logistik : null);
@@ -183,7 +185,7 @@ export class Imperium {
     this.bauten = new Map();
     for (const [id, b] of Object.entries(istObjekt(g.bauten) ? g.bauten : {})) {
       if (!platzDaten(id) || !istObjekt(b) || typeof b.art !== 'string' || !Object.hasOwn(BAUTEN, b.art) || (b.art === 'landebahn') !== (id === PLATZ_FLUG)) continue;
-      this.bauten.set(id, { art: b.art, stufe: ganz(b.stufe, 1, 3, 1), besitzer: b.besitzer === 'ich' || this.istBande(b.besitzer) ? b.besitzer : spielername(b.besitzer), schaden: zahl(b.schaden, 0, 1, 0), fertigIn: zahl(b.fertigIn, 0, 200, 0), ...(b.art === 'labor' && { vorrat: zahl(b.vorrat, 0, 8, 0), fertig: zahl(b.fertig, 0, 1, 0) }), ...(b.produktion === true && { produktion: true }) });
+      this.bauten.set(id, { art: b.art, stufe: ganz(b.stufe, 1, 3, 1), besitzer: b.besitzer === 'ich' || this.istBande(b.besitzer) ? b.besitzer : spielername(b.besitzer), schaden: zahl(b.schaden, 0, 1, 0), fertigIn: zahl(b.fertigIn, 0, 1e5, 0), ...(b.umbau > 0 && { umbau: zahl(b.umbau, 0, 1e5, 0) }), ...(b.art === 'labor' && { vorrat: zahl(b.vorrat, 0, 8, 0), fertig: zahl(b.fertig, 0, 1, 0) }), ...(b.produktion === true && { produktion: true }) });
     }
     this.wohnen = new Haeuser(this, istObjekt(g.haeuser) ? g.haeuser : null, this._wohnung);
     const i = istObjekt(g.ich) ? g.ich : {}, karte = typeof i.karte === 'string' && Object.hasOwn(KARTEN, i.karte) ? i.karte : 'stadt', v = karte === 'stadt' ? this.#vorDerTuer() : startpunkt(karte, this.name);
@@ -422,6 +424,9 @@ export class Imperium {
   /** Wie viele auf mein Zuhause aufpassen. */
   get heimWachen() { return wachenAn(this, { ...this.heim, karte: 'stadt' }); }
   geldOrte() { return geldOrte(this); }
+  /** Wie viel Bargeld zu Hause unsichtbar liegt und wie viel offen herumliegt. */
+  get geldPlatz() { return heimPlatzGeld(this); }
+  get geldOffen() { return heimOffen(this); }
   get maxLeute() { return VERSTECK[this.versteck].leute + this.wohnen.betten; }
   get heim() { return this.wohnen.heim; }
   get heimviertel() { return this.wohnen.heim.viertel; }
@@ -613,8 +618,8 @@ export class Imperium {
     const auftrag = (a) => { const { nachrichten, vorher, geschafft, ...rest } = a; return vorher && a.typ === 'liste' ? { ...rest, vorher: auftrag(vorher) } : rest; };
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
-      version: 2, miete: { ...this.miete }, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
-      filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), buch: this.buch.stand(), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug, hallen: this.wege.hallen, stufen: this.wege.stufen, hafen: this.wege.hafen, gross: this.wege.gross, abgabe: this.wege.abgabe, ...(Object.keys(this.wege.auto).length && { auto: this.wege.auto }), ...(this.wege.flugAus && { flugAus: true }) }, ...(Object.keys(this.geldlager).length && { geldlager: this.geldlager }), kasse: this.kasse, einbruchAb: rund(this.einbruchAb), lieferung: runden(this.lieferung),
+      version: 2, ...(this.loecher.length && { loecher: this.loecher.map((l) => ({ ...l })) }), miete: { ...this.miete }, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
+      filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), buch: this.buch.stand(), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug, hallen: this.wege.hallen, stufen: this.wege.stufen, hafen: this.wege.hafen, gross: this.wege.gross, abgabe: this.wege.abgabe, ...(Object.keys(this.wege.auto).length && { auto: this.wege.auto }), ...(this.wege.flugAus && { flugAus: true }) }, ...(Object.keys(this.geldlager).length && { geldlager: this.geldlager }), kasse: { bleibt: this.kasse.bleibt, vonAllein: this.kasse.waschen }, einbruchAb: rund(this.einbruchAb), lieferung: runden(this.lieferung),
       klub: runden(this.klub), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
       exklusiv: this.exklusiv && this.exklusiv.bis > zeit ? { viertel: this.exklusiv.viertel, rest: bis(this.exklusiv.bis), faktor: this.exklusiv.faktor } : null,
       zustaendig: [...this.zustaendig], depot: this.depot, krypto: this.krypto, hand: this.hand && !this.hand.fertig ? this.hand : null, gesehen: [...this.gesehenBis], folgen: this.folgen,

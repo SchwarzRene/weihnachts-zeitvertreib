@@ -1,7 +1,7 @@
 // Alle Befehle und was man wo gerade tun kann. Jeder Befehl prüft zuerst; mit `test` bleibt es beim Prüfen.
 import { neueRegeln, regelnSetzen, teamGross } from './manager.js';
 import { anhaengen, streichen, warteschlange } from './warteschlange.js';
-import { geldOrt, geldRaus, geldRein } from './geldlager.js';
+import { geldOrt, geldRaus, geldRein, geldVergraben, LOCH } from './geldlager.js';
 import { heim, ortsart } from './orte.js';
 import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
@@ -434,6 +434,7 @@ export const BEFEHLE = {
     return ja(s.kasse.waschen ? `${dollar(s.kasse.bleibt)} bleiben zu Hause. Was darüber liegt, waschen deine Läden.` : 'Dein Bargeld bleibt, wo es ist.');
   },
   /** Bargeld im Lager, in der Halle oder im Laden verstecken. */
+  geldVergraben,
   geldLagern(s, d, test) { return geldUmlegen(s, d, 1, test); },
   geldAbholen(s, d, test) { return geldUmlegen(s, d, -1, test); },
   /** Überschuss an den Großabnehmer: wenig Geld je Paket, dafür auf einen Schlag. */
@@ -521,7 +522,7 @@ export const BEFEHLE = {
     if (test) return ja('', mehr);
     s.zahlen(preis, bar ? 'bar' : 'bank');
     s.versteck++;
-    return ja(`Platz für ${v.leute} Leute, und Razzien finden weniger.`);
+    return ja(`Platz für ${v.leute} Leute und ${dollar(v.geld)}, und Razzien finden weniger.`);
   },
   filiale(s, d, test) {
     const preis = filialPreis(s), mehr = { preis, zahlart: 'bank' };
@@ -675,6 +676,7 @@ export function moeglich(s, id) {
     dazu('angreifen', { figur: id }, 'Angreifen');
   }
   else if (f?.art === 'polizist' && !f.k.zivil) dazu('polizeiSchutz', { figur: id, tage: 1 }, 'Begleitschutz für einen Tag');
+  else if (s.loecher.some((l) => l.id === id)) moeglichGeld(s, id, dazu);
   else if (platzDaten(id)) { moeglichBau(s, id, dazu); moeglichGeld(s, id, dazu); if (s.zustaendig.has(id)) dazu('zustaendig', { ziel: id, figur: null }, 'Selbst darum kümmern'); }
   else if (ort(s.ich.karte, id)) {
     if (STEGE.includes(tuer) && s.ich.karte === 'stadt') {
@@ -747,24 +749,30 @@ function regler(feld, einheit, vorgabe, ...grenzen) {
 function geldUmlegen(s, d, richtung, test) {
   const o = geldOrt(s, d.platz), { konto } = s;
   if (!o || o.haus) return nein('Hier kann kein Geld liegen.');
+  if (o.loch && s.fahren?.auto) return nein('Steig erst aus.');
   if (!nah(s.ich, o.punkt, ORT_NAH + 60)) return nein('Dafür musst du hingehen.');
   const max = Math.floor(richtung > 0 ? Math.min(konto.geld, o.platz - o.da) : o.da), n = ganz(d.menge, 0, max, max);
   if (n < 1) return nein(richtung < 0 ? 'Hier liegt kein Geld.' : konto.geld < 1 ? 'Du hast kein Bargeld dabei.' : 'Mehr Geld passt hier nicht hinein.');
   if (test) return ja();
   if (richtung > 0) geldRein(s, d.platz, n); else geldRaus(s, d.platz, n);
   konto.geld = rund(konto.geld - n * richtung, 2);
-  return ja(`${dollar(n)} ${richtung > 0 ? 'versteckt' : 'mitgenommen'}.`);
+  return ja(`${dollar(n)} ${richtung > 0 ? 'versteckt' : o.loch ? 'ausgegraben' : 'mitgenommen'}.`);
 }
 function moeglichGeld(s, id, dazu) {
   const o = geldOrt(s, id);
   if (!o || o.haus) return;
   const rein = regler('menge', '$', s.konto.geld, [s.konto.geld, OHNE_GELD], [o.platz - o.da, 'Mehr passt hier nicht hinein.']), raus = regler('menge', '$', o.da, [o.da, NICHT_DA]);
   rein.regler.knopf = 'Verstecken'; raus.regler.knopf = 'Mitnehmen';
-  dazu('geldLagern', { platz: id, menge: rein.regler.vorgabe }, 'Geld hier verstecken', rein);
-  if (o.da >= 1) dazu('geldAbholen', { platz: id, menge: raus.regler.vorgabe }, 'Geld mitnehmen', raus);
+  dazu('geldLagern', { platz: id, menge: rein.regler.vorgabe }, o.loch ? 'Noch mehr vergraben' : 'Geld hier verstecken', rein);
+  if (o.da >= 1) dazu('geldAbholen', { platz: id, menge: raus.regler.vorgabe }, o.loch ? 'Geld ausgraben' : 'Geld mitnehmen', raus);
 }
 
 function moeglichIch(s, dazu) {
+  if (s.konto.geld >= 100) {
+    const x = regler('menge', '$', s.konto.geld, [s.konto.geld, OHNE_GELD], [LOCH, 'Mehr passt nicht in ein Loch.']);
+    Object.assign(x.regler, { min: 100, knopf: 'Vergraben' });
+    dazu('geldVergraben', { menge: x.regler.vorgabe }, 'Geld hier vergraben', x);
+  }
   for (const w of Object.keys(WAFFEN)) if (w !== s.ich.waffe && (w === 'keine' || s.waffen[w] > 0)) dazu('waffeGeben', { figur: 'ich', waffe: w }, w === 'keine' ? 'Waffe wegstecken' : `${WAFFEN[w].name} anlegen`);
 }
 
@@ -812,7 +820,7 @@ function moeglichOrt(s, id, dazu) {
     if (arten.length > 1) for (const a of arten) dazu('entnehmen', { ware: Math.floor(mix[a]), sorte: a }, `Nur ${SORTEN[a].name} mitnehmen (${Math.floor(mix[a])} da)`);
     if (konto.lagerGeld >= 1) dazu('entnehmen', { geld: Math.floor(konto.lagerGeld) }, `Geld mitnehmen (${dollar(Math.floor(konto.lagerGeld))} da)`, regler('geld', '$', konto.lagerGeld, [konto.lagerGeld, NICHT_DA]));
     if (s.ich.karte === 'stadt') {
-      if (s.versteck < VERSTECK.length - 1) dazu('versteckAusbauen', {}, `Zuhause ausbauen (Platz für ${VERSTECK[s.versteck + 1].leute} Leute)`);
+      if (s.versteck < VERSTECK.length - 1) dazu('versteckAusbauen', {}, `Zuhause ausbauen (Platz für ${VERSTECK[s.versteck + 1].leute} Leute und ${dollar(VERSTECK[s.versteck + 1].geld)})`);
       if (!s.versteck) dazu('versteckAusbauen', { zahlart: 'bar' }, `Den Nachbarn bar ausbauen lassen (Platz für ${VERSTECK[1].leute} Leute)`);
       const offen = Math.max(0, waschgrenze(s) - s.gewaschenHeute), b = Math.floor(konto.geld + konto.lagerGeld);
       if (waschgrenze(s)) dazu('waschen', { betrag: Math.min(offen, b) }, `Unauffällig waschen (heute noch ${dollar(offen)})`, regler('betrag', '$', Math.min(offen, b), [offen, 'Mehr geht heute nicht.'], [b, 'Mehr Bargeld hast du nicht.']));

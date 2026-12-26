@@ -3,6 +3,7 @@ import { begleiterTick } from '../leute/schutz.js';
 import { heim, ortFuer } from './orte.js';
 import { auffaellig, beiTat, rennen, rennenSekunde, tatMerken } from './rennen.js';
 import { KARTEN } from '../stadt/welt.js';
+import { heimBeute } from './geldlager.js';
 import { ORT_NAH, abstand, dollar, ganz, klemme, lebt, nah, rund } from './werte.js';
 import { entfernen, gehen, imWagen, istEigen, neueFigur, ort, punktIn, sieht, sprich, stadtviertel, viertelVon, waehle } from './figuren.js';
 import { neuerPassant } from './passanten.js';
@@ -218,8 +219,8 @@ function zugriff(s) {
     s.melden(ware || geld ? `Razzia am alten Ort: ${ware} Pakete und ${dollar(geld)} beschlagnahmt.` : 'Die Polizei stand vor deiner alten Tür. Dort weiß niemand, wo du jetzt wohnst.', ware || geld ? 'schlecht' : 'gut');
   } else if (r.ziel === 'versteck') {
     const milde = 1 - 0.12 * s.versteck;
-    const ware = Math.floor(konto.lagerWare * 0.4 * milde), geld = Math.floor(konto.lagerGeld * 0.15 * milde);
-    konto.lagerWare -= ware; konto.lagerGeld -= geld;
+    const ware = Math.floor(konto.lagerWare * 0.4 * milde), geld = heimBeute(s, 0.1 * milde, 0.5 * milde);
+    konto.lagerWare -= ware;
     s.melden(`Razzia bei dir zu Hause: ${ware} Pakete und ${dollar(geld)} beschlagnahmt.`, 'schlecht');
   } else verhaften(s, s.figuren.get(r.ziel));
   konto.fahndung = rund(Math.max(0, konto.fahndung - 30), 2);
