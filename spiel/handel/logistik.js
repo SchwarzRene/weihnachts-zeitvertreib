@@ -25,7 +25,7 @@
 // Drei Sorten (waren.js): `was` ist eine Sorte, eine Mischung oder nur { gras?, lsd? }, dann ist der Rest Schnee.
 // Fehlt es, wird anteilig von allem genommen. Platz zählt nach Raum: Gras 2, Schnee 1, LSD 0,25.
 import { KARTEN, ampelPhase, strassenpunkt, strassenweg, viertelBei } from '../stadt/welt.js';
-import { FAHRT, HALLEN, STEGE, ankuenfteBei, bootLadung, fahrtLage, fahrtWeg, fahrtZeiten, hallenPlatz, halleDa, liegegeld, linieZur, linienLage, stegStufe, zielhafen } from './hallen.js';
+import { FAHRT, HALLEN, STEGE, ankuenfteBei, bootLadung, fahrtLage, fahrtWeg, fahrtZeiten, hallenPlatz, halleDa, heimPlatz, liegegeld, linieZur, linienLage, stegStufe, zielhafen } from './hallen.js';
 import { TAG } from '../regeln/werte.js';
 import { ALLE_SORTEN, SORTEN, geben, istSorte, leer, menge as summe, mischung, mixText, nehmen, raumVon, sortenLaden } from './waren.js';
 
@@ -55,6 +55,7 @@ const VERLOREN = SICHT * 1.15;
 const HANDNAH = 240;
 const PARKSPUR = 22;                 // so weit rückt ein stehender Wagen an den Rand
 const LAENGE = 74;
+const LOHNT_AB = 10;                 // ab so vielen Paketen fährt ein Laster mit fester Route sofort los
 const MAX_FAHRZEUGE = 22;
 const UMKREIS = 2600;               // so weit reicht das Revier einer Wache und der Verkehr um den Spieler herum
 const MAX_FAHRPLAENE = 12;
@@ -70,6 +71,7 @@ let ORDNUNG = null;
 const WEGE = new Map();              // Routen zwischen Zielknoten: Verkehr und Streifen fahren immer wieder dieselben
 const MAX_WEGE = 5000;
 const ANKUNFTSORTE = ['bootssteg', 'flugplatz', 'gueterbahnhof', 'bootssteg_2', 'bootssteg_3'];
+export const HEIM = 'zuhause';         // das eigene Zuhause als Halt für Laster, seine Ware liegt in konto.lagerWare
 const GERUCH = { gras: 1.35, schnee: 1, lsd: 0.12 };   // wie leicht eine Sorte bei einer Kontrolle auffällt
 const FAHRKARTE = 5;
 const FRACHT_MAX = 300;
@@ -612,12 +614,12 @@ export class Logistik {
   anliefern(platz, menge, was, von) { return this.einlagern(platz, menge, was, von); }
 
   vorrat(ort, sorte = null) {
-    const n = this.#topf(ort).get(ort) ?? 0;
+    const n = ort === HEIM ? zahl(this.imp.konto.lagerWare, 0, 1e9, 0) : this.#topf(ort).get(ort) ?? 0;
     return istSorte(sorte) ? Math.floor(this.mischungVon(ort)[sorte] + 1e-6) : n;
   }
 
   /** { gras, schnee, lsd } auf einem Bauplatz oder an einem Ankunftsort */
-  mischungVon(ort) { return mischung({ ware: this.#topf(ort).get(ort), sorten: this.sorten.get(ort) }); }
+  mischungVon(ort) { return ort === HEIM ? mischung(this.imp.konto, 'lagerWare') : mischung({ ware: this.#topf(ort).get(ort), sorten: this.sorten.get(ort) }); }
 
   #topf(ort) { return ANKUNFTSORTE.includes(ort) ? this.wartend : this.bestand; }
 
@@ -631,14 +633,16 @@ export class Logistik {
   #beliefert() { return [...LOKALE.keys()].filter((id) => this.#wirt(id)); }
   #istZiel(ort) { return this.#istQuelle(ort) || !!this.#wirt(ort); }
 
+  #istHeim(ort) { return ort === HEIM && Number.isFinite(this.imp.heim?.x) && !!this.imp.wohnen; }
+
   // Was der Wirt haben will; ohne Wunsch nimmt er alles.
   #wunsch(ort) { return LOKALE.has(ort) ? sorteOder(this.imp.bewohner?.wirte?.wunsch?.(ort)) : null; }
 
   // Ein eigenes Lagergebäude oder eine Halle: Dort kann man holen und bringen.
-  #istLager(platz) { return !!this.eigener(platz) || (Object.hasOwn(HALLEN, platz) && halleDa(this.imp, platz)); }
+  #istLager(platz) { return !!this.eigener(platz) || this.#istHeim(platz) || (Object.hasOwn(HALLEN, platz) && halleDa(this.imp, platz)); }
 
   #raum(ort) {
-    const platz = Object.hasOwn(HALLEN, ort) ? hallenPlatz(this.imp, ort) : ANKUNFTSORTE.includes(ort) ? Infinity : this.kapazitaet(ort);
+    const platz = ort === HEIM ? (this.#istHeim(ort) ? heimPlatz(this.imp).platz : 0) : Object.hasOwn(HALLEN, ort) ? hallenPlatz(this.imp, ort) : ANKUNFTSORTE.includes(ort) ? Infinity : this.kapazitaet(ort);
     return Math.max(0, platz - raumVon(this.mischungVon(ort)));
   }
 
@@ -653,6 +657,7 @@ export class Logistik {
 
   name(ort) {
     if (LOKALE.has(ort)) return LOKALE.get(ort).name;
+    if (ort === HEIM) return 'Zuhause';
     if (Object.hasOwn(HALLEN, ort)) return HALLEN[ort].name;
     if (Object.hasOwn(this.netz.orte, ort)) return this.netz.orte[ort].name ?? ort;
     if (this.#halt(ort)) return this.#halt(ort).name;
@@ -719,6 +724,7 @@ export class Logistik {
     this.#landebahnWarnung();
     this.#anBordTakt();
     for (const plan of this.fahrplaene) this.#fahrplanTakt(plan, dt);
+    for (const f of this.fahrzeuge.values()) if (f.pendelt) this.#pendelTakt(f, dt);
     for (const f of this.fahrzeuge.values()) f.strasse = this.#strassenart(f.mx, f.my);
     this.#sperrenTakt();
     this.#sichtung();
@@ -841,6 +847,7 @@ export class Logistik {
 
   #punkt(ort) {
     if (typeof ort !== 'string') return null;
+    if (ort === HEIM) return this.#istHeim(ort) ? this.imp.heim : null;
     if (LOKALE.has(ort)) return LOKALE.get(ort);
     if (Object.hasOwn(this.netz.orte, ort)) return this.netz.orte[ort];
     if (ort === 'gueterbahnhof') return this.#halt(ort);
@@ -1411,6 +1418,7 @@ export class Logistik {
     const p = this.#punkt(ort);
     if (!p || !this.#planen(f, p, ueber, meiden)) return false;
     if (f.auftrag?.phase === 'bringen') f.auftrag.nach = ort;
+    f.strecke = weglaenge(f);
     f.ziel = ort;
     f.grund = null;
     if (f.zustand !== 'flucht') f.zustand = 'faehrt';
@@ -1435,12 +1443,14 @@ export class Logistik {
   }
 
   #lege(ort, mix) {
+    if (ort === HEIM) return geben(this.imp.konto, mix, 'lagerWare');
     const x = { ware: this.#topf(ort).get(ort) ?? 0, sorten: this.sorten.get(ort) };
     geben(x, mix);
     this.#ablegen(ort, x);
   }
 
   #nimm(ort, n, was = null, raum = Infinity) {
+    if (ort === HEIM) return heraus(this.imp.konto, n, was, raum, 'lagerWare');
     const x = { ware: this.#topf(ort).get(ort) ?? 0, sorten: this.sorten.get(ort) };
     const mix = heraus(x, n, was, raum);
     if (anzahl(mix)) this.#ablegen(ort, x);
@@ -1485,7 +1495,7 @@ export class Logistik {
     let bester = null;
     const start = this.#punkt(plan.von);
     for (const f of this.fahrzeuge.values()) {
-      if (!FAHRZEUGE[f.art] || f.zustand !== 'wartet' || f.auftrag || f.ladung) continue;
+      if (!FAHRZEUGE[f.art] || f.zustand !== 'wartet' || f.auftrag || f.ladung || f.pendelt) continue;
       if (!bester || abstand(f, start) < abstand(bester, start)) bester = f;
     }
     if (!bester) return;
@@ -1493,6 +1503,40 @@ export class Logistik {
     const ueber = plan.verteilt && plan.zaehler % 2 ? this.#umweg(plan.von, nach) : [];
     plan.zaehler = (plan.zaehler + 1) % 1e6;
     if (this.#auftragGeben(bester, plan.von, nach, 1e6, ueber, plan.id, plan.sorte)) plan.rest = plan.abstand;
+  }
+
+  // Ein Laster mit fester Route wartet auf Ware und fährt los, sobald es sich lohnt.
+  #pendelTakt(f, dt) {
+    const p = f.pendelt;
+    if (f.zustand !== 'wartet' || f.auftrag || f.gefahr || f.unfall) { p.seit = 0; return; }
+    if (!this.#istQuelle(p.von) || !this.#istZiel(p.nach)) {
+      f.pendelt = null;
+      this.imp.melden(`Dein Fahrer: ${this.name(p.von)} nach ${this.name(p.nach)} geht nicht mehr. Ich brauche eine neue Route.`, 'schlecht');
+      return;
+    }
+    if (f.ladung) {
+      if (this.frei(p.nach) >= 1) this._fahren({ fahrzeug: f.id, nach: p.nach, fest: true });
+      return;
+    }
+    const da = this.vorrat(p.von, p.sorte ?? this.#wunsch(p.nach)), frei = this.frei(p.nach);
+    if (da < 1 || frei < 1) { p.seit = 0; return; }
+    p.seit += dt;
+    // Unter einem Kilo lohnt sich der Weg erst nach einer Minute
+    if (Math.min(da, frei) >= LOHNT_AB || p.seit > 60) { p.seit = 0; this.#auftragGeben(f, p.von, p.nach, 1e6, [], null, p.sorte); }
+  }
+
+  /** Alle Halte für die Routenwahl: [{ id, name, x, y, menge, frei, quelle, ziel }] */
+  halte() {
+    const l = [...(this.#istHeim(HEIM) ? [HEIM] : []), ...ANKUNFTSORTE.filter((o) => this.vorrat(o) >= 1 || (Object.hasOwn(HALLEN, o) && HALLEN[o].preis && halleDa(this.imp, o))), ...(this.eigener('b_flug') ? ['b_flug'] : []), ...this.#labore(), ...this.#lagerIds(), ...this.#beliefert()];
+    return [...new Set(l)].map((id) => ({ id, name: this.name(id), x: this.#punkt(id)?.x, y: this.#punkt(id)?.y, menge: LOKALE.has(id) ? 0 : Math.floor(this.vorrat(id)), frei: this.frei(id), quelle: !LOKALE.has(id), ziel: LOKALE.has(id) || this.#istLager(id) }));
+  }
+
+  /** Wie weit ein eigener Laster auf dem jetzigen Stück ist: { anteil 0..1, rest in Sekunden }. */
+  fortschritt(id) {
+    const f = this.#laster(id);
+    if (!f?.auftrag || !(f.strecke > 0)) return null;
+    const weit = weglaenge(f);
+    return { anteil: klemme(1 - weit / f.strecke, 0, 1), rest: Math.ceil(weit / (FAHRZEUGE[f.art].tempo * 0.7)) };
   }
 
   #umweg(von, nach) {
@@ -2764,7 +2808,7 @@ export class Logistik {
 
   #eigene() { return [...this.fahrzeuge.values()].filter((f) => FAHRZEUGE[f.art]); }
   // Holen und Abladen geht an Ankunftsorten und in eigenen Gebäuden.
-  #istQuelle(ort) { return ANKUNFTSORTE.includes(ort) || !!this.eigener(ort); }
+  #istQuelle(ort) { return this.#istHeim(ort) || ANKUNFTSORTE.includes(ort) || !!this.eigener(ort); }
 
   // ---------- Befehle ----------
 
@@ -2827,14 +2871,22 @@ export class Logistik {
   }
 
   // `sorte`: nur diese holen; mit voller Ladefläche: nur diese abladen, der Rest bleibt im Wagen.
-  _fahren({ fahrzeug, von, nach, ladung, sorte }) {
+  // `immer`: die Strecke bleibt, der Laster fährt sie von allein, bis man sie ändert.
+  _fahren({ fahrzeug, von, nach, ladung, sorte, immer, fest }) {
     const f = this.#laster(fahrzeug);
     if (!f) return nein('Diesen Laster gibt es nicht.');
     if (f.gefahr || f.unfall || f.zustand === 'laedt') return nein('Das geht gerade nicht.');
     if (!this.#istZiel(nach)) return nein(LOKALE.has(nach) ? 'Mit diesem Wirt gibt es keine Absprache.' : 'Dort kann man nichts abladen.');
     sorte = sorteOder(sorte);
+    if (immer === true && (!this.#istQuelle(von) || von === nach)) return nein('Für eine feste Route braucht es zwei verschiedene Halte.');
     const wunsch = this.#wunsch(nach);
     if (sorte && wunsch && sorte !== wunsch) return nein(`${this.name(nach)} will nur ${SORTEN[wunsch].name}.`);
+    if (fest !== true) f.pendelt = immer === true ? { von, nach, sorte, seit: 60 } : null;
+    if (immer === true && !f.ladung && this.vorrat(von, sorte ?? wunsch) < 1) {
+      this.#frei(f);
+      this.#schicken(f, von);      // schon mal hinfahren und dort warten
+      return ja(`Feste Route steht. Sobald Ware da ist, geht es los: ${this.name(von)}.`);
+    }
     if (f.ladung || von === undefined || von === null) {
       if (sorte && f.ladung && mischung(f, 'ladung')[sorte] < 1) return nein(`Im Laster ist kein ${SORTEN[sorte].name}.`);
       f.auftrag = { von: this.#istQuelle(von) ? von : nach, nach, menge: 0, phase: 'bringen', ueber: [], plan: null, sorte };
@@ -2845,6 +2897,14 @@ export class Logistik {
     if (!this.#istQuelle(von) || von === nach) return nein('Von dort kann man nichts holen.');
     const menge = Math.floor(zahl(ladung, 1, 1e6, 1e6));
     return this.#auftragGeben(f, von, nach, menge, [], null, sorte) ? ja(`Holt ${sorte ? SORTEN[sorte].name : 'Ware'}: ${this.name(von)}, dann ${this.name(nach)}.`) : nein('Dorthin führt keine Straße.');
+  }
+
+  /** Die feste Route vergessen. Was unterwegs ist, wird noch hingebracht. */
+  _routeBeenden({ fahrzeug }) {
+    const f = this.#laster(fahrzeug);
+    if (!f?.pendelt) return nein('Dieser Laster hat keine feste Route.');
+    f.pendelt = null;
+    return ja('Feste Route beendet.');
   }
 
   _umleiten({ fahrzeug, nach, ueber, meiden, sorte }) {
@@ -3223,7 +3283,7 @@ export class Logistik {
       laster: this.#eigene().map((f) => ({
         id: f.id, art: f.art, x: Math.round(f.mx), y: Math.round(f.my), ladung: f.ladung, ...(f.ladungSorten && { ladungSorten: f.ladungSorten }), wache: f.wache ?? this.heimkehrer.find((h) => h.fahrzeug === f.id)?.wache ?? null,
         haelt: f.zustand === 'wartet' && f.grund === 'befehl', unfall: !!f.unfall, papiere: f.papiere,
-        fahrer: [f.fahrer.koennen, f.fahrer.loyal, f.fahrer.mut], muede: Math.round(f.muede), wagenzustand: Math.round(f.wagenzustand),
+        fahrer: [f.fahrer.koennen, f.fahrer.loyal, f.fahrer.mut], muede: Math.round(f.muede), wagenzustand: Math.round(f.wagenzustand), ...(f.pendelt && { pendelt: { von: f.pendelt.von, nach: f.pendelt.nach, sorte: f.pendelt.sorte ?? undefined } }),
         auftrag: f.auftrag && { von: f.auftrag.von, nach: f.auftrag.nach, menge: f.auftrag.menge, phase: f.auftrag.phase, plan: f.auftrag.plan, sorte: f.auftrag.sorte ?? undefined },
       })),
     };
@@ -3312,6 +3372,8 @@ export class Logistik {
         if (!this.#schicken(f, f.auftrag.phase === 'holen' ? a.von : a.nach)) this.#frei(f);
         else if (l.haelt === true) Object.assign(f, { zustand: 'wartet', grund: 'befehl' });
       }
+      const r = objekt(l.pendelt);
+      if (typeof r.von === 'string' && typeof r.nach === 'string' && r.von !== r.nach) f.pendelt = { von: r.von.slice(0, 30), nach: r.nach.slice(0, 30), sorte: sorteOder(r.sorte), seit: 0 };
       f.papiere = l.papiere !== false;
       f.muede = zahl(l.muede, 0, 100, 0);
       f.wagenzustand = zahl(l.wagenzustand, 10, 100, 100);
@@ -3332,6 +3394,7 @@ export class Logistik {
   }
 }
 
+const weglaenge = (f) => { let n = 0, a = { x: f.mx, y: f.my }; for (const b of f.route ?? []) { n += abstand(a, b); a = b; } return n; };
 const STRECKE = bahnstrecke(KARTEN[KARTE]);
 
 // Dieselben Stellen, an denen buehne.js die Streifen malt: an jedem Arm einer Kreuzung aus ruhigen Straßen
@@ -3363,5 +3426,5 @@ function zebrastreifen(karte) {
 
 const LOKALE = new Map((KARTEN[KARTE].lokale ?? []).map((l) => [l.id, l]));
 
-const BEFEHLE = Object.fromEntries(['lasterKaufen', 'lasterVerkaufen', 'fahren', 'umleiten', 'anhalten', 'weiterfahren', 'abwerfen', 'fliehen', 'schmieren',
+const BEFEHLE = Object.fromEntries(['lasterKaufen', 'lasterVerkaufen', 'fahren', 'routeBeenden', 'umleiten', 'anhalten', 'weiterfahren', 'abwerfen', 'fliehen', 'schmieren',
   'mitfahren', 'fahrplan', 'fahrplanLoeschen', 'strasseAusbauen', 'produzieren', 'lagerHolen', 'lagerBringen', 'unfallAnweisung', 'abschleppen', 'zugFahren', 'zugFracht', 'lademeisterSchmieren', 'zugUeberfallen'].map((n) => [n, `_${n}`]));

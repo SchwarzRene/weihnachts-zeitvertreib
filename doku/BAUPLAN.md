@@ -248,6 +248,7 @@ Ware kommt nicht mehr einfach im Versteck an, sie **fährt sichtbar durch die St
 - **Streifenwagen** fahren sichtbar auf den Straßen und sehen begrenzt weit. Kommt ein Laster in Sicht, wird er mit einer Wahrscheinlichkeit angehalten (Verdacht, Fahndung, Tarnung, Verkehr, Bestechung). Das kündigt sich 4 bis 6 s vorher an, damit man reagieren kann.
 - **Umleiten:** Auf der Karte sieht man Laster, geplante Route und gesichtete Streifen. Antippen: anderes Ziel, Zwischenpunkt setzen, anhalten und warten, Ware abwerfen, umkehren. Eine Kontrolle kann man bestehen (leer oder gut getarnt), bezahlen, oder man flieht (Verfolgung, Fahndung steigt).
 - **Fahrplan:** Dauerrouten von Ankunft zu Lager mit Abstand und wechselnden Wegen (`verteilt: true` nimmt abwechselnd Umwege und Ziele, langsamer, unauffälliger).
+- **Feste Route:** `fahren {fahrzeug, von, nach, immer: true}` lässt einen Laster von allein pendeln, sobald Ware da ist, `routeBeenden {fahrzeug}` hört damit auf. `halte()` liefert alle wählbaren Orte, auch `zuhause`.
 
 ```js
 // spiel/stadt/welt.js zusätzlich

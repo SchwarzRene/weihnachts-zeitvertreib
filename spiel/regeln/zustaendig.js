@@ -57,7 +57,7 @@ function abholen(s, ziel, b) {
   if (b.art !== 'lager' || s.logistik.frei(ziel) < 5) return;
   const von = [...s.logistik.wartend].filter(([, n]) => n >= 1).sort((x, y) => y[1] - x[1])[0]?.[0];
   if (!von || [...s.logistik.fahrzeuge.values()].some((w) => w.auftrag?.von === von && w.auftrag.nach === ziel)) return;
-  const w = [...s.logistik.fahrzeuge.values()].find((x) => x.besitzer === 'ich' && x.zustand === 'wartet' && !x.auftrag && !x.gefahr && !x.ladung && !x.unfall && !x.reise);
+  const w = [...s.logistik.fahrzeuge.values()].find((x) => x.besitzer === 'ich' && x.zustand === 'wartet' && !x.auftrag && !x.pendelt && !x.gefahr && !x.ladung && !x.unfall && !x.reise);
   if (w) s.logistik.befehl('fahren', { fahrzeug: w.id, von, nach: ziel });
 }
 

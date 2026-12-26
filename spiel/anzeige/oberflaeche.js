@@ -9,6 +9,7 @@ import { ARTEN as TRUPPS, GROESSE } from '../leute/mannschaften.js';
 import { FIGUREN } from '../leute/geschichten.js';
 import { gerede } from '../leute/leumund.js';
 import { TEAM } from '../regeln/manager.js';
+import { FAHRZEUGE as LASTERPLATZ } from '../handel/logistik.js';
 import { pausierbar } from '../regeln/pause.js';
 import { BAUTEN, LAGE, STUFE_WIRKUNG, TAG } from '../regeln/werte.js';
 
@@ -520,7 +521,8 @@ export class Oberflaeche {
     this.oeffnen({ art: this.platz(id) ? 'platz' : 'ort', id });
   }
 
-  fahrzeugOeffnen(id) { this.oeffnen({ art: 'karte', wahl: { art: 'fahrzeug', id } }); }
+  fahrzeugOeffnen(id) { this.oeffnen(this.meineLaster().some((f) => f.id === id) ? { art: 'laster', id } : { art: 'karte', wahl: { art: 'fahrzeug', id } }); }
+  lasterKarte(id) { this.oeffnen({ art: 'karte', wahl: { art: 'fahrzeug', id } }); }
 
   /** Kurzer Lichtblitz einer Radarfalle. */
   blitzen() {
@@ -1309,7 +1311,7 @@ export class Oberflaeche {
       h('div.oben', null,
         h('span.countdown', { style: `--rest:${klemmen((rest || 0) / ganz, 0, 1).toFixed(2)}` }, rest > 0 ? h('b', null, Math.ceil(rest)) : ic('polizei')),
         h('span.text', null, h('b', null, titel), h('small', null, unten)),
-        f && h('button.klein', { type: 'button', onclick: () => { this.stapel = []; this.blatt = null; this.fahrzeugOeffnen(f.id); } }, ic('karte'), h('span', null, 'Karte'))),
+        f && h('button.klein', { type: 'button', onclick: () => { this.stapel = []; this.blatt = null; this.lasterKarte(f.id); } }, ic('karte'), h('span', null, 'Karte'))),
       taten.length > 0 && h('div.reaktionen', null, taten.map((t) => h('button.knopf', { key: t.befehl, type: 'button', klasse: t.haupt ? 'haupt' : '', onclick: () => this.tun(t.befehl, t.daten) }, ic(BEFEHL_ZEICHEN[t.befehl]), h('span', null, t.kurz)))),
       bedroht.length > (eigene ? 0 : 1) && h('p.mehr', null, bedroht.length - (eigene ? 0 : 1) > 1 ? 'Auch andere Laster werden gerade angehalten.' : 'Noch ein Laster wird gerade angehalten.'))]);
   }
@@ -2093,7 +2095,7 @@ export class Oberflaeche {
   ortAnsicht(b) {
     const id = b.id === this.imp.heim?.tuer ? 'versteck' : b.id, { fahren } = this.imp, wirt = this.wirtTeil(id), alle = this.moeglich(id === 'versteck' && this.karteId() === 'stadt' ? this.imp.heim?.tuer ?? id : id).filter((a) => !wirt || a.befehl !== 'beliefern' || (a.schickbar && !a.daten.taeglich));
     const auto = id === 'auto' ? fahren?.auto : fahren?.autos?.get(id), buendel = fahren?.buendel?.get(id);
-    if (this.halle(id)) return { titel: this.ortName(id), zeichen: 'lager', inhalt: this.hallenTeil(this.halle(id)) };
+    if (this.halle(id)) return { titel: this.ortName(id), zeichen: 'lager', inhalt: [this.hallenTeil(this.halle(id)), this.abholTeil(id)] };
     if (this.feld(id)) return this.feldAnsicht(id, alle);
     if (this.haus(id)) return this.hausAnsicht(id, alle);
     if (auto) return { titel: eigen(FAHRZEUGE, auto.art) ?? 'Auto', zeichen: 'auto', inhalt: this.sache({ id, liste: alle, satz: this.autoSatz(auto) }) };
@@ -2204,15 +2206,117 @@ export class Oberflaeche {
         !wahl.length && h('p.leise', { key: 'n' }, 'Hier lässt sich gerade nichts bauen.'), this.taten(alle.filter((a) => a.befehl !== 'bauen'), b.id)] };
     }
     const i = this.bauinfo(b.id, g.art, g.stufe), bestand = this.imp.logistik?.bestand?.get(b.id), verdacht = this.imp.logistik?.verdacht?.get(b.id) ?? 0;
-    const platz = this.imp.logistik?.frei?.(b.id), lager = mein && MIT_LAGER.has(g.art), schicken = mein && this.schickReihe({ platz: b.id }, alle, lager ? ['bringen', 'holen', 'beschuetzen'] : ['beschuetzen']);
+    const platz = this.imp.logistik?.frei?.(b.id), lager = mein && MIT_LAGER.has(g.art), fuhrpark = lager && !(g.fertigIn > 0) && !['landebahn', 'labor'].includes(g.art), schicken = mein && this.schickReihe({ platz: b.id }, alle, lager ? ['bringen', 'holen', 'beschuetzen'] : ['beschuetzen']);
     const satz = !mein ? `Gehört: ${this.besitzerName(g.besitzer)}.` : g.fertigIn > 0 ? `Im Bau, fertig in ${dauer(g.fertigIn)}.` : g.schaden > 0.05 ? 'Beschädigt. Bis zur Reparatur kommt nichts rein.' : verdacht >= 70 ? 'Läuft, aber die Nachbarn reden schon.' : verdacht >= 35 ? 'Läuft. Fällt langsam auf.' : lager ? `${gewicht(bestand)} ${Math.floor(bestand) === 1 ? 'liegt' : 'liegen'} hier.` : 'Läuft ohne Probleme.';
     return { titel: this.ortName(b.id), zeichen: 'besitz', inhalt: [
       h('div.gebaeude', { key: 'g' }, this.bauBild(g.art), h('div', null, h('strong', null, `Stufe ${g.stufe}`), mein && this.bauzahlen(i))),
-      this.sache({ id: b.id, satz, liste: alle, mehr: schicken, zustaendig: mein && b.id, bedarf: mein ? [['Zustand', 1 - (g.schaden || 0)], lager && platz >= 0 && ['Lager gefüllt', (bestand || 0) / Math.max(1, (bestand || 0) + platz)]].filter(Boolean) : [] }),
+      fuhrpark && this.fuellenTeil(b.id, bestand || 0, platz || 0, alle, schicken),
+      this.sache({ id: b.id, satz: fuhrpark && !(g.schaden > 0.05) && verdacht < 35 ? null : satz, liste: fuhrpark ? alle.filter((a) => !['lasterKaufen', 'lagerBringen', 'fahrplan'].includes(a.befehl)) : alle, mehr: fuhrpark ? null : schicken, zustaendig: mein && b.id, bedarf: mein ? [['Zustand', 1 - (g.schaden || 0)], lager && !fuhrpark && platz >= 0 && ['Lager gefüllt', (bestand || 0) / Math.max(1, (bestand || 0) + platz)]].filter(Boolean) : [] }),
     ] };
   }
 
   bauzahlen(i) { return h('p.bauzahlen', null, i.einnahme > 0 && h('span', { key: 'e' }, ic('geld'), `${dollar(i.einnahme)} am Tag`), i.waesche > 0 && h('span', { key: 'w' }, ic('waschen'), `wäscht ${dollar(i.waesche)}`), i.ansehen > 0 && h('span', { key: 'a' }, ic('ansehen'), `+${i.ansehen} Ansehen`)); }
+
+  // ----- Laster -----
+
+  /** Was der Laster gerade macht, in einem Satz. */
+  lasterSatz(f) {
+    const a = f.auftrag, log = this.imp.logistik, n = (id) => log.name(id);
+    if (f.zustand === 'kontrolle') return 'Wird gerade kontrolliert.';
+    if (f.unfall) return 'Hatte einen Unfall.';
+    if (f.zustand === 'flucht') return 'Auf der Flucht.';
+    if (f.grund === 'befehl') return 'Hält an und wartet auf dich.';
+    if (f.grund === 'voll') return `Wartet, weil kein Platz mehr ist: ${n(a?.nach)}.`;
+    if (a) return a.phase === 'holen' ? `${f.zustand === 'laedt' ? 'Lädt ein' : 'Holt Ware'}: ${n(a.von)}` : `${f.zustand === 'laedt' ? 'Lädt aus' : `Bringt ${gewicht(f.ladung)}`}: ${n(a.nach)}`;
+    if (f.zustand === 'faehrt') return `Fährt zum Parkplatz${typeof f.ziel === 'string' ? `: ${n(f.ziel)}` : ''}`;
+    if (f.pendelt) return log.vorrat(f.pendelt.von) < 1 ? `Wartet auf Ware: ${n(f.pendelt.von)}` : log.frei(f.pendelt.nach) < 1 ? `Wartet auf Platz: ${n(f.pendelt.nach)}` : 'Fährt gleich los.';
+    return `Steht im Viertel ${this.viertelAn(f.x, f.y)?.name ?? 'am Stadtrand'} und hat nichts zu tun.`;
+  }
+
+  lasterListe(l, nach) {
+    return h('div.liste', { key: 'la' }, l.map((f) => h('button.zeile', { key: f.id, type: 'button', onclick: () => this.oeffnen({ art: 'laster', id: f.id, ...(nach && !f.auftrag && !f.pendelt && { nach }) }) }, h('span.ortzeichen', null, ic('laster')),
+      h('span.text', null, h('b', null, FAHRZEUGE[f.art] ?? 'Laster'), h('small', null, this.lasterSatz(f))), f.warnung > 0 ? h('span.plakette.schlecht', { key: 'w' }, 'Kontrolle') : !f.auftrag && !f.pendelt && f.zustand === 'wartet' && h('span.plakette.gut', { key: 'fr' }, 'Frei'))));
+  }
+
+  /** Im Lager: wie voll es ist und die drei Wege, wie Ware hineinkommt. */
+  fuellenTeil(id, bestand, platz, alle, schicken) {
+    const laster = this.meineLaster(), kaufen = alle.filter((a) => a.befehl === 'lasterKaufen'), selbst = alle.filter((a) => a.befehl === 'lagerBringen'), k = this.imp.konto;
+    return h('div.fuellen', { key: 'fuellen' },
+      h('p.summe', { key: 's' }, h('span', null, 'Im Lager'), h('b', null, `${gewicht(bestand)} von ${gewicht(bestand + platz)}`)), this.balken(bestand / Math.max(1, bestand + platz), 'Lager gefüllt'),
+      h('h3', { key: 'h' }, 'Ware herbringen'),
+      laster.length > 0 && [h('p.leise', { key: 'lt' }, 'Tippe auf einen Laster und sag ihm, wo er laden soll.'), this.lasterListe(laster, id)],
+      kaufen.length > 0 && h('details', { key: 'kauf', open: !laster.length }, h('summary', null, laster.length ? 'Noch einen Laster kaufen' : 'Laster kaufen, er fährt für dich hin und her'), this.taten(kaufen, id)),
+      selbst.length > 0 && k.ware >= 1 ? this.taten(selbst, id) : null, schicken);
+  }
+
+  /** An einer Halle: die Laster, die hier laden können. */
+  abholTeil(id) {
+    const laster = this.meineLaster(), halt = this.imp.logistik.halte?.().find((x) => x.id === id);
+    if (!halt?.quelle || !laster.length) return null;
+    return h('div', { key: 'abholen' }, h('h3', null, 'Mit dem Laster abholen'), h('div.liste', null, laster.map((f) => h('button.zeile', { key: f.id, type: 'button', onclick: () => this.oeffnen({ art: 'laster', id: f.id, ...(!f.auftrag && !f.pendelt && { von: id }) }) }, h('span.ortzeichen', null, ic('laster')), h('span.text', null, h('b', null, FAHRZEUGE[f.art] ?? 'Laster'), h('small', null, this.lasterSatz(f)))))));
+  }
+
+  /** Kleine Karte im Laster-Fenster: gewählte Strecke gestrichelt, die Fahrt durchgezogen, der Laster als Punkt. */
+  routeMalen(b) {
+    const el = b.bild, log = this.imp.logistik, f = log?.fahrzeuge?.get(b.id), k = KARTEN.stadt, F = 6;
+    if (!el?.isConnected || !f || !el.clientWidth) return;
+    if (!this.stadtbild) kartenbild(this.stadtbild = document.createElement('canvas'), k, F);
+    const halte = log.halte(), [von, nach] = [f.ladung ? null : b.plan?.von, b.plan?.nach].map((id) => halte.find((x) => x.id === id && Number.isFinite(x.x)));
+    const key = von && nach ? `${Math.round(von.x)},${Math.round(von.y)}|${Math.round(nach.x)},${Math.round(nach.y)}` : '';
+    if (b.wegKey !== key) { b.wegKey = key; b.weg = key ? welt.strassenweg('stadt', { x: von.x, y: von.y }, { x: nach.x, y: nach.y }) : []; }
+    const fahrt = f.route?.length ? [{ x: f.x, y: f.y }, ...f.route] : [], alle = [f, von, nach, ...b.weg, ...fahrt].filter(Boolean), W = k.breite * FELD, H = k.hoehe * FELD;
+    const dicht = Math.min(2, devicePixelRatio || 1), bw = Math.round(el.clientWidth * dicht), bh = Math.round(el.clientHeight * dicht);
+    if (el.width !== bw || el.height !== bh) { el.width = bw; el.height = bh; }
+    const [x0, x1, y0, y1] = [Math.min(...alle.map((p) => p.x)), Math.max(...alle.map((p) => p.x)), Math.min(...alle.map((p) => p.y)), Math.max(...alle.map((p) => p.y))];
+    const s = Math.min(bw / Math.max(1600, x1 - x0 + 900), bh / Math.max(900, y1 - y0 + 900)), lx = klemmen((x0 + x1) / 2 - bw / s / 2, 0, Math.max(0, W - bw / s)), ly = klemmen((y0 + y1) / 2 - bh / s / 2, 0, Math.max(0, H - bh / s));
+    const c = el.getContext('2d'), g = F / FELD, linie = (l, farbe, breite, strich = []) => { if (l.length < 2) return; c.beginPath(); l.forEach((p, i) => c[i ? 'lineTo' : 'moveTo']((p.x - lx) * s, (p.y - ly) * s)); c.setLineDash(strich); c.lineWidth = breite * dicht; c.strokeStyle = farbe; c.stroke(); c.setLineDash([]); };
+    const punkt = (p, r, farbe, wort) => { const x = (p.x - lx) * s, y = (p.y - ly) * s; c.beginPath(); c.arc(x, y, r * dicht, 0, 7); c.fillStyle = farbe; c.fill(); c.lineWidth = 2 * dicht; c.strokeStyle = '#2b1a10'; c.stroke(); if (wort) { c.fillStyle = '#fff6e0'; c.font = `700 ${13 * dicht}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(wort, x, y + dicht); } };
+    c.fillStyle = '#8fc0bd'; c.fillRect(0, 0, bw, bh);
+    c.lineJoin = c.lineCap = 'round';
+    c.drawImage(this.stadtbild, -lx * s, -ly * s, this.stadtbild.width / g * s, this.stadtbild.height / g * s);
+    linie(b.weg, '#1c5c74', 4, [8 * dicht, 7 * dicht]);
+    linie(fahrt, '#fff6e0', 7); linie(fahrt, '#b8361f', 4);
+    if (von) punkt(von, 11, '#1c5c74', '1');
+    if (nach) punkt(nach, 11, '#1c5c74', von ? '2' : '');
+    punkt(f, 8, '#ffc443');
+  }
+
+  /** Ein Laster: was er tut, wo er lädt, wohin er bringt, einmal oder immer. */
+  lasterAnsicht(b) {
+    const log = this.imp.logistik, f = log?.fahrzeuge?.get(b.id);
+    if (!f || f.besitzer !== 'ich') return { titel: 'Laster', zeichen: 'laster', inhalt: h('p', null, 'Diesen Laster gibt es nicht mehr.') };
+    const halte = log.halte(), a = f.auftrag, p = f.pendelt, platz = LASTERPLATZ[f.art]?.platz ?? 0, stand = log.fortschritt(f.id), alle = this.moeglich(f.id);
+    const quellen = halte.filter((x) => x.quelle), ziele = halte.filter((x) => x.ziel), voll = f.ladung > 0;
+    if (!b.plan) {
+      const nach = b.nach ?? p?.nach ?? a?.nach ?? ziele.find((x) => x.id !== 'zuhause' && x.id !== b.von && /^b\d/.test(x.id))?.id ?? ziele[0]?.id;
+      const von = b.von ?? p?.von ?? (a?.von !== a?.nach && a?.von) ?? null;
+      b.plan = { nach, von: von || (quellen.filter((x) => x.id !== nach).sort((x, y) => y.menge - x.menge)[0]?.id ?? null), immer: !!p };
+    }
+    const w = b.plan, von = quellen.find((x) => x.id === w.von), nach = ziele.find((x) => x.id === w.nach);
+    const setzen = (key, id) => { const anders = key === 'von' ? 'nach' : 'von'; if (w[anders] === id) w[anders] = halte.some((x) => x.id === w[key] && (anders === 'von' ? x.quelle : x.ziel)) ? w[key] : null; w[key] = id; this.malen(); };
+    const halt = (x, key) => h('button.halt', { key: x.id, type: 'button', 'aria-pressed': String(w[key] === x.id), onclick: () => setzen(key, x.id) }, h('b', null, text(x.name, 26)), h('small', null, key === 'von' ? (x.menge ? `${gewicht(x.menge)} da` : 'leer') : x.frei >= 1 ? `Platz für ${gewicht(x.frei)}` : 'voll'));
+    const grund = f.gefahr || f.unfall || f.zustand === 'laedt' ? 'Der Laster ist gerade beschäftigt. Gleich nochmal.' : !nach ? 'Wähle, wohin er bringen soll.' : !voll && !von ? 'Wähle, wo er laden soll.' : !w.immer && !voll && von.menge < 1 ? `Dort liegt nichts: ${von.name}.` : null;
+    const laeuft = p && p.von === w.von && p.nach === w.nach && w.immer, steg = von && this.halle(von.id) && von.menge < 1;
+    const losfahren = () => { if (grund) { this.antworten(grund); return this.malen(); } this.tun('fahren', { fahrzeug: f.id, von: w.von, nach: w.nach, ...(w.immer && { immer: true }) }); };
+    if (b.bild?.isConnected) this.routeMalen(b);
+    const wache = this.figur(f.wache), begleiter = alle.filter((x) => x.befehl === 'mitfahren'), rest = alle.filter((x) => !['fahren', 'mitfahren'].includes(x.befehl) && !(x.befehl === 'umleiten' && x.daten.nach));
+    return { titel: FAHRZEUGE[f.art] ?? 'Laster', zeichen: 'laster', inhalt: [
+      h('p.satz', { key: 'satz' }, this.lasterSatz(f)),
+      h('canvas.routenbild', { key: 'bild', role: 'img', 'aria-label': 'Wo der Laster gerade ist und welche Strecke er fährt', ref: (el) => { b.bild = el; requestAnimationFrame(() => this.routeMalen(b)); }, onclick: () => this.lasterKarte(f.id) }),
+      stand?.rest > 0 && f.zustand === 'faehrt' && h('p.leise', { key: 'rest' }, `Noch etwa ${stand.rest} Sekunden bis zum nächsten Halt.`),
+      h('p.summe', { key: 'lad' }, h('span', null, 'Geladen'), h('b', null, `${gewicht(f.ladung)} von ${gewicht(platz)}`)),
+      h('div.reihe', { key: 'kr' }, this.knopf('karte', 'Große Karte', () => this.lasterKarte(f.id)), p && this.knopf('zu', 'Route beenden', () => { w.immer = false; this.tun('routeBeenden', { fahrzeug: f.id }); })),
+      !voll && h('section.haltewahl', { key: 'von' }, h('h3', null, '1. Hier laden'), h('div.halte', null, quellen.map((x) => halt(x, 'von'))),
+        steg && this.knopf('boot', 'Dort Ware mit dem Boot bestellen', () => this.oeffnen({ art: 'ort', id: von.id }), { klasse: 'breit' })),
+      h('section.haltewahl', { key: 'nach' }, h('h3', null, voll ? 'Wohin mit der Ladung?' : '2. Dorthin bringen'), h('div.halte', null, ziele.map((x) => halt(x, 'nach')))),
+      !voll && this.wahl('Wie oft', { einmal: 'Einmal', immer: 'Immer wieder' }, w.immer ? 'immer' : 'einmal', (x) => { w.immer = x === 'immer'; }),
+      !voll && w.immer && h('p.leise', { key: 'im' }, 'Er fährt von allein, sobald dort Ware liegt. Bestellst du ein Boot, holt er die Ware danach ab.'),
+      laeuft ? h('p.gutzeile', { key: 'l' }, ic('ok'), 'Diese Route läuft.') : this.knopf('laster', a || p ? 'Route ändern' : 'Losfahren', losfahren, { klasse: `haupt breit ${grund ? 'matt' : ''}`, 'aria-disabled': grund ? 'true' : null }),
+      grund && !laeuft && h('p.leise', { key: 'g' }, grund),
+      h('div', { key: 'wache' }, h('h3', null, 'Begleitschutz'), h('p.leise', null, wache ? `${text(wache.name, 24)} fährt mit und wehrt Überfälle ab.` : begleiter.length ? 'Ein Beschützer im Wagen wehrt Überfälle ab.' : 'Dafür brauchst du einen Beschützer unter deinen Leuten.'), begleiter.length > 0 && this.taten(begleiter.slice(0, 6), f.id)),
+      rest.length > 0 && h('details', { key: 'mehr', open: !!f.gefahr || !!f.unfall }, h('summary', null, 'Mehr'), this.taten(rest, f.id)),
+    ] };
+  }
 
   // ----- Menüseiten -----
 
@@ -2320,7 +2424,7 @@ export class Oberflaeche {
         g.length > 0 && h('p.summe', { key: 's' }, h('span', null, `Bringt ${dollar(summe.e)} am Tag`), h('b', null, `wäscht ${dollar(summe.w)}`)),
         h('div.liste', { key: 'l' }, g.map(([id, x]) => h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'platz', id }) }, this.bauBild(x.art), h('span.text', null, h('b', null, this.ortName(id)), h('small', null, x.fertigIn > 0 ? `Im Bau, noch ${dauer(x.fertigIn)}` : MIT_LAGER.has(x.art) && log ? `Stufe ${x.stufe}, ${gewicht(log.bestand?.get(id))}` : `Stufe ${x.stufe}`)), x.schaden > 0.05 && h('span.plakette.schlecht', { key: 'p' }, 'Beschädigt')))),
         !g.length && h('p.leise', { key: 'n' }, 'Noch nichts gebaut. Leere Bauplätze stehen auf der Karte. Du brauchst dafür Geld auf der Bank.'), !g.length && this.knopf('karte', 'Bauplätze zeigen', () => this.oeffnen({ art: 'karte', filter: { kaufen: true } }), { klasse: 'breit' })],
-      seite === 'laster' && [h('div.liste', { key: 'la' }, laster.map((f) => h('button.zeile', { key: f.id, type: 'button', onclick: () => this.fahrzeugOeffnen(f.id) }, h('span.ortzeichen', null, ic('laster')), h('span.text', null, h('b', null, FAHRZEUGE[f.art] ?? 'Laster'), h('small', null, `${eigen(ZUSTAND, f.zustand) ?? 'wartet'}, ${gewicht(f.ladung)}, Ziel: ${this.lasterZiel(f)}`)), f.warnung > 0 && h('span.plakette.schlecht', { key: 'w' }, 'Kontrolle')))), !laster.length && h('p.leise', { key: 'n' }, 'Laster kaufst du in deinem Lager.')],
+      seite === 'laster' && [this.lasterListe(laster), !laster.length && h('p.leise', { key: 'n' }, 'Laster kaufst du in deinem Lager.')],
       seite === 'feld' && [Object.entries(this.markt.rohware ?? {}).filter(([, n]) => n >= 1).map(([k, n]) => h('p.summe', { key: `fr-${k}` }, h('span', null, `Rohware fürs Labor, ${text(KARTEN[k]?.name ?? k, 24)}`), h('b', null, gewicht(n)))),
         h('div.liste', { key: 'fl' }, felder.map(([id, f]) => h('button.zeile', { key: id, type: 'button', onclick: () => this.oeffnen({ art: 'ort', id }) }, h('span.ortzeichen', null, ic('baum')), h('span.text', null, h('b', null, this.feldName(id)), this.balken(f.reife || 0, 'Reife')), f.zustand === 'reif' ? h('span.plakette.gut', { key: 'p' }, 'Reif') : (f.bedarf?.wasser ?? 1) < 0.3 && h('span.plakette.schlecht', { key: 'p' }, 'Trocken')))),
         (this.markt.fluege ?? []).map((x, n) => h('p.wissen', { key: `f${n}` }, ic('flugzeug'), h('span', null, `${gewicht(x.menge)} ab ${text(KARTEN[x.von]?.name ?? 'Ausland', 24)}, ${x.ab > 0 ? `Abflug in ${dauer(x.ab)}` : `da in ${dauer(x.rest)}`}`)))],
@@ -2747,7 +2851,7 @@ export class Oberflaeche {
     if (!el?.isConnected) return;
     p ??= (b.wahl?.art === 'fahrzeug' && this.imp.logistik?.fahrzeuge?.get(b.wahl.id)) || this.imp.ich;
     el.scrollLeft = p.x * b.skala - el.clientWidth / 2;
-    el.scrollTop = p.y * b.skala - el.clientHeight / 2;
+    el.scrollTop = p.y * b.skala - el.clientHeight * (b.wahl?.art === 'fahrzeug' ? 0.22 : 0.5);   // unten liegt das Fenster zum Laster
   }
 
   /** Ein Tipp nimmt das nächste Ziel im Umkreis eines Fingers, sonst das Viertel. */
@@ -2809,6 +2913,7 @@ export class Oberflaeche {
     const alle = this.moeglich(f.id), kurz = ['umleiten', 'anhalten', 'weiterfahren', 'fliehen', 'schmieren'], unterwegs = f.auftrag && ['faehrt', 'wartet', 'flucht'].includes(f.zustand);
     const tippen = (frage, arten, daten) => () => this.punktWaehlen(frage, (z) => { if (this.tun('umleiten', { fahrzeug: f.id, ...daten(z) }).ok !== false) this.zurueckMitAntwort(); }, arten);
     return h('div', { key: f.id }, h('h3', null, ic('laster'), FAHRZEUGE[f.art] ?? 'Laster'), h('p.leise', null, `${eigen(ZUSTAND, f.zustand) ?? ''}, ${gewicht(f.ladung)}, Ziel: ${this.lasterZiel(f)}${f.wache ? ', mit Begleitschutz' : ''}`),
+      f.besitzer === 'ich' && this.knopf('laster', 'Ziel und Route', () => this.oeffnen({ art: 'laster', id: f.id }), { klasse: 'haupt breit' }),
       unterwegs && h('div.reihe', { key: 'r' }, this.knopf('ziel', 'Neues Ziel', tippen('Wohin soll der Laster?', ['platz'], (z) => ({ nach: z.platz }))), this.knopf('ueber', 'Über …', tippen('Über welche Stelle soll er fahren?', ['punkt'], (z) => ({ ueber: [z] })))),
       this.sache({ id: f.id, liste: [...alle.filter((a) => kurz.includes(a.befehl) && !a.daten.nach), ...alle.filter((a) => !kurz.includes(a.befehl) || a.daten.nach).map((a) => ({ ...a, mehr: true }))] }));
   }

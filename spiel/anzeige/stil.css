@@ -816,3 +816,16 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .heute b { font-size: 17px; }
 .zeile.waehlbar { cursor: pointer; }
 .zeile.waehlbar input { width: 24px; height: 24px; flex: none; accent-color: var(--blech); }
+
+/* Laster: Fahrt und Routenwahl */
+canvas.routenbild { display: block; width: 100%; height: 190px; margin: 4px 0 8px; border: 2px solid var(--tinte); border-radius: 4px; cursor: pointer; }
+.haltewahl { margin-top: 12px; }
+.halte { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.halt { display: grid; align-content: center; gap: 2px; min-height: 54px; padding: 6px 10px; text-align: left; background: rgba(255, 252, 240, .8); color: var(--tinte); border: 2px solid var(--tinte); border-radius: 4px; }
+.halt b { font-size: 15px; line-height: 1.15; overflow-wrap: anywhere; }
+.halt small { font-size: 14px; }
+.halt[aria-pressed="true"] { background: var(--blech); color: #fff6e0; }
+.fuellen > .balken { margin-bottom: 10px; }
+.knopf.matt { opacity: .6; }
+.gutzeile { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--gruen); }
+.gutzeile .ic { width: 22px; height: 22px; }
