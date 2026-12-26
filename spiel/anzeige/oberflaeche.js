@@ -10,6 +10,7 @@ import { FIGUREN } from '../leute/geschichten.js';
 import { gerede } from '../leute/leumund.js';
 import { TEAM } from '../regeln/manager.js';
 import { pausierbar } from '../regeln/pause.js';
+import { LAGEN, SCHWEREN } from '../regeln/partie.js';
 import { BAUTEN, LAGE, STUFE_WIRKUNG, TAG } from '../regeln/werte.js';
 
 const { KARTEN, FELD } = welt;
@@ -477,6 +478,7 @@ export class Oberflaeche {
     this.bereicheOeffnen(erstes);
     const v = this.viertelAn(imperium.ich.x, imperium.ich.y);
     if (v && !this.besucht.has(v.id)) { this.besucht.add(v.id); this.merken('besucht', [...this.besucht]); }
+    if (imperium.partieZeigen && !this.vorspann?.isConnected) { imperium.partieZeigen = false; this.oeffnen({ art: 'rangliste' }); }
     const e = imperium.entscheidung;
     if (e && e.id !== this.letzteEntscheidung) {
       this.letzteEntscheidung = e.id;
@@ -550,9 +552,9 @@ export class Oberflaeche {
     el.type = 'button';
     el.className = 'vorspann';
     if (bild) el.append(bild); // die Startseite ist zu und braucht es nicht mehr
-    const zettel = document.createElement('span'), [ort, ...rest] = INTRO.split('. ');
+    const zettel = document.createElement('span'), [ort, ...rest] = INTRO.split('. '), lage = LAGEN[this.imp?.partie?.lage];
     zettel.className = 'vorspann-text';
-    for (const [tag, inhalt] of [['b', `${ort}.`], ['span', rest.join('. ')], ['small', 'Weiter']]) { const t = document.createElement(tag); t.textContent = inhalt; zettel.append(t); }
+    for (const [tag, inhalt] of [['b', `${ort}.`], ['span', rest.join('. ')], ...(lage ? [['em', `${lage.name}: ${lage.satz}`]] : []), ['small', 'Weiter']]) { const t = document.createElement(tag); t.textContent = inhalt; zettel.append(t); }
     el.append(zettel);
     const zu = (e) => {
       if (e.type === 'keydown' && (e.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key))) return;
@@ -2220,7 +2222,24 @@ export class Oberflaeche {
     const offen = MENUE.filter((m) => this.offen.has(m[0])).slice(4);
     const knopf = document.getElementById('einladen'), k = this.imp.konto, dazu = (key, zeichen, name, onclick) => h('button.handlung', { key, type: 'button', onclick }, ic(zeichen), h('span', null, name));
     return { titel: 'Mehr', zeichen: 'mehr', inhalt: [h('p.bestand', { key: 'b' }, h('button.link', { key: 'v', type: 'button', onclick: () => this.oeffnen({ art: 'vermoegen' }) }, ic('versteck'), `Vermögen ${dollar(this.vermoegen())}`), k.ansehen > 0 && h('span', { key: 'a' }, ic('ansehen'), `Ansehen ${n0(k.ansehen)}`)), h('div.handlungen', { key: 'm' }, offen.map(([art, zeichen, name]) => h('button.handlung', { key: art, type: 'button', onclick: () => this.oeffnen({ art }) }, ic(zeichen), h('span', null, name), this.neu.has(art) && h('i.marke.neu', { key: 'n' }, 'neu'))),
-      dazu('hilfe', 'hilfe', 'Hilfe', () => this.oeffnen({ art: 'hilfe' })), knopf && !knopf.hidden && dazu('einladen', 'anheuern', 'Einladen', () => { knopf.click(); this.antworten('Schick den Link deinen Freunden.'); this.malen(); })), this.taten(this.moeglich('ich').filter((a) => a.befehl === 'buendelMelden'), 'ich')] };
+      dazu('hilfe', 'hilfe', 'Hilfe', () => this.oeffnen({ art: 'hilfe' })), knopf && !knopf.hidden && dazu('einladen', 'anheuern', 'Einladen', () => { knopf.click(); this.antworten('Schick den Link deinen Freunden.'); this.malen(); })), this.partieTeil(), this.taten(this.moeglich('ich').filter((a) => a.befehl === 'buendelMelden'), 'ich')] };
+  }
+
+  /** Wie diese Partie angelegt wurde. Ältere Räume haben nichts davon. */
+  partieTeil() {
+    const p = this.imp.partie, lage = LAGEN[p?.lage], min = Math.ceil((p?.rest ?? 0) / 60000), std = Math.floor(min / 60);
+    return lage && h('section.partie', { key: 'partie' }, h('h3', null, lage.name), h('p', null, lage.satz),
+      h('p.leise', null, [`Schwierigkeit: ${SCHWEREN[p.schwere]?.name ?? 'Normal'}`, p.rest === null ? 'ohne Ende' : p.vorbei ? 'abgerechnet' : `noch ${std ? `${std} Std. ` : ''}${min % 60} Min.`].join(', ')),
+      p.vorbei && this.knopf('ziele', 'Rangliste', () => this.oeffnen({ art: 'rangliste' }), { klasse: 'breit' }));
+  }
+
+  /** Am Ende einer Partie. Wer später noch dazukommt, rückt nach. */
+  ranglisteAnsicht() {
+    const l = this.imp.rangliste, platz = l.findIndex((x) => x.ich) + 1;
+    return { titel: 'Abgerechnet', zeichen: 'ziele', inhalt: [
+      h('p', { key: 't' }, l.length < 2 ? 'Die Zeit ist um. Das hast du geschafft:' : platz === 1 ? 'Die Zeit ist um, und die Stadt gehört dir.' : `Die Zeit ist um. Du bist auf Platz ${platz} von ${l.length}.`),
+      h('ol.rangliste', { key: 'l' }, l.map((x, i) => h('li', { key: x.name, klasse: x.ich ? 'ich' : '' }, h('b', null, `${i + 1}.`), h('span', null, h('strong', null, text(x.name, 12)), h('small', null, `${x.reviere} Viertel, Ruf ${n0(x.ruf)}`)), h('b', null, dollar(x.vermoegen))))),
+      this.knopf('weiter', 'Weiterspielen', () => this.schliessen(), { klasse: 'haupt breit' })] };
   }
 
   /** Was man hat, was reinkommt, was rausgeht. */

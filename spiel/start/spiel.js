@@ -5,6 +5,7 @@ import { WAFFEN } from '../regeln/werte.js';
 import { Buehne } from '../anzeige/buehne.js';
 import { Geldspiele } from '../geld/geldspiele.js';
 import { Imperium } from '../regeln/imperium.js';
+import { partieAnlegen } from './anlegen.js';
 import { Raumzeit, TAKT } from '../regeln/raumzeit.js';
 import { Oberflaeche } from '../anzeige/oberflaeche.js';
 import { FELD, KARTEN, blockiert, weg } from '../stadt/welt.js';
@@ -43,10 +44,12 @@ export class Spiel {
     const stand = await this.standHolen();
     this.uhr = new Raumzeit(this.netz);
     this.uhr.beginnen(stand);
+    const angelegt = stand ? null : partieAnlegen(this.netz, this.uhr, (t) => { this.status.textContent = t; });
     await bilder;
+    await angelegt;
     this.status.textContent = '';
 
-    this.imperium = new Imperium({ name: this.netz.name, stand, saat: this.raum ?? `solo-${this.netz.name}`, jetzt: this.uhr.jetzt });
+    this.imperium = new Imperium({ name: this.netz.name, stand, saat: this.raum ?? `solo-${this.netz.name}`, jetzt: this.uhr.jetzt, partie: this.netz.welt.get(`${VORSATZ}partie`) ?? null });
     const befehl = (typ, daten) => this.imperium.befehl(typ, daten);
     this.geldspiele = new Geldspiele(document.getElementById('geldspiele'), { befehl });
     this.oberflaeche = new Oberflaeche(document.getElementById('oberflaeche'), {

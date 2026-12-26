@@ -238,6 +238,8 @@ export class Markt {
   #feldsorte(karte) { return this.drei ? GROESSE[karte].sorte : 'schnee'; }
   get ms() { return zahl(this.imperium.jetzt?.(), 0, 1e15, 0); }
   get zeit() { return zahl(this.imperium.zeit, 0, 1e12, 0); }
+  /** Einstellungen der Partie, siehe regeln/partie.js. */
+  get #lage() { return this.imperium.lage ?? { einkauf: 1, nachschub: 1, verkauf: 1 }; }
   get saat() { return String(this.imperium.saat ?? ''); }
   get tag() { return zahl(this.imperium.tagDauer, 30, 7200, TAG); }
   get tagMs() { return this.tag * 1000; }
@@ -271,13 +273,13 @@ export class Markt {
     const l = LIEFERANTEN[id], TAG_MS = this.tagMs;
     let n = 0;
     if (bis - von > 12 * TAG_MS) return l.max;
-    for (let t = von; t < bis;) { const tag = Math.floor(t / TAG_MS), ende = Math.min(bis, (tag + 1) * TAG_MS), w = wuerfel(`${this.saat}|nachschub|${id}|${tag}`); n += ((ende - t) / TAG_MS) * l.nach * (w < 0.1 ? 0.35 : 0.85 + 0.35 * w); t = ende; }
+    for (let t = von; t < bis;) { const tag = Math.floor(t / TAG_MS), ende = Math.min(bis, (tag + 1) * TAG_MS), w = wuerfel(`${this.saat}|nachschub|${id}|${tag}`); n += ((ende - t) / TAG_MS) * l.nach * this.#lage.nachschub * (w < 0.1 ? 0.35 : 0.85 + 0.35 * w); t = ende; }
     return n;
   }
   #stueckpreis(id, fuellung) {
     const l = LIEFERANTEN[id], s = this.imperium, tag = 0.94 + 0.12 * wuerfel(`${this.saat}|einkauf|${id}|${this.tagnummer}`), lage = 0.85 + 0.15 * zahl(s.marktlage, 0.5, 2, 1);
     const freund = 1 - 0.0008 * this.beziehung[id] - Math.min(0.08, zahl(s.konto.ruf, 0, 1e9, 0) / 9000) - (l.ort === 'dorf' && this.dorf[l.karte] >= 60 ? 0.08 : 0);
-    return l.preis * tag * lage * freund * (1 + 0.6 * (1 - klemme(fuellung, 0, 1)) ** 1.6);
+    return l.preis * this.#lage.einkauf * tag * lage * freund * (1 + 0.6 * (1 - klemme(fuellung, 0, 1)) ** 1.6);
   }
   /** Ohne `sorte` das, wofür man dort hingeht: am Kontakt Schnee. */
   lieferantBei(ort, karte = this.imperium.ich?.karte, sorte = null) { for (const [id, l] of Object.entries(LIEFERANTEN)) if (l.sorte && this.gibtEs(id) && l.ort === ort && l.karte === karte && (!istSorte(sorte) || l.sorte === sorte)) return id; return null; }
@@ -333,7 +335,7 @@ export class Markt {
     // Feste Eigenart des Viertels mal einer Laune, die sich über anderthalb Tage verschiebt
     const lage = 0.68 + 0.64 * wuerfel(`${this.saat}|lage|${v}`), t = this.ms / this.tagMs / 1.5 + wuerfel(`${this.saat}|versatz|${v}`), n = Math.floor(t), s = TEIL.get(v), w = (k) => 1 - s.laune + 2 * s.laune * wuerfel(`${this.saat}|laune|${v}|${k}`);
     const x = this.imperium.exklusiv, recht = x && x.viertel === s.v && x.bis > this.zeit ? zahl(x.faktor, 1, 2, 1) : 1;
-    return s.strasse * (1 + s.reich * (wohlstand(s.v) - 1)) * lage * (w(n) + (w(n + 1) - w(n)) * (t - n)) * zahl(this.imperium.marktlage, 0.5, 2, 1) * recht * (s.sorte === 'schnee' ? this.#schwemme() : 1);
+    return s.strasse * (1 + s.reich * (wohlstand(s.v) - 1)) * lage * (w(n) + (w(n + 1) - w(n)) * (t - n)) * zahl(this.imperium.marktlage, 0.5, 2, 1) * recht * (s.sorte === 'schnee' ? this.#schwemme() : 1) * this.#lage.verkauf;
   }
   /** Zu viel Ware in der Stadt drückt überall den Preis. */
   #schwemme() {

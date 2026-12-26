@@ -6,6 +6,7 @@ import { schadenAn } from './kampf.js';
 import { fundRein } from './tat.js';
 import { verlieren } from './gebiete.js';
 import { anzeigeRein } from './jagd.js';
+import { rangRein, wahlPruefen } from './partie.js';
 import { platzDaten } from './bauten.js';
 import { heimDazu } from '../handel/hallen.js';
 import { mischung, sortenLaden, umladen } from '../handel/waren.js';
@@ -157,9 +158,9 @@ export function druckSenden(s) {
 
 // --- Gemeinsamer Stand der Stadt ---
 
-/** { start } aus dem Weltspeicher oder Spielstand; später kommen Größe und Tempo dazu. */
+/** { start, lage?, schwere?, dauer? } aus dem Weltspeicher oder Spielstand. */
 export function partieRein(s, p) {
-  return istObjekt(p) && Number.isFinite(p.start) && p.start >= 0 && p.start <= s.jetzt() + 5000 ? { start: Math.round(p.start), ...(p.offen === true && { offen: true }) } : null;
+  return istObjekt(p) && Number.isFinite(p.start) && p.start >= 0 && p.start <= s.jetzt() + 5000 ? { start: Math.round(p.start), ...wahlPruefen(p), ...(p.offen === true && { offen: true }) } : null;
 }
 
 /** Wer zuerst da war, bestimmt den Beginn. Bei fast gleichzeitigem Anfang gilt der frühere, danach steht er fest. */
@@ -170,14 +171,14 @@ function partieAngekommen(s, wert) {
   if (hier && neu.start === hier.start) { delete hier.offen; return; }
   const frueher = hier && neu.start < hier.start && s.jetzt() - hier.start < 60000;
   if (hier?.offen || frueher || (!s.neu && s.zeit < s.geladenBis)) return s.partieSetzen(neu);
-  if (hier && hier.start < neu.start) s.teilen('partie', { start: hier.start });
+  if (hier && hier.start < neu.start) s.teilen('partie', { start: hier.start, ...wahlPruefen(hier) });
 }
 
 /** Erst wenn die Verbindung steht und der Raum bekannt ist, wird entschieden: neue Partie oder ein älterer Raum ohne Eintrag. */
 function partieEntscheiden(s) {
   if (!s._partie?.offen) return;
   if (s._raumBewohnt) return s.partieSetzen(null);
-  s._partie = { start: Math.round(s._partie.start) };
+  s._partie = { start: Math.round(s._partie.start), ...wahlPruefen(s._partie) };
   s.teilen('partie', s._partie);
 }
 
@@ -204,6 +205,7 @@ const besitzerRein = (s, b) => (b === null || b === undefined ? null : typeof b 
 export function gebietRein(s, id, wert) {
   if (typeof id !== 'string' || id.length > 100) return;
   if (id === 'partie') return partieAngekommen(s, wert);
+  if (id.startsWith('rang:')) return rangRein(s, spielername(id.slice(5)), wert);
   if (wert !== null && wert !== undefined) s._raumBewohnt = true;
   if (s.markt.gebietRein(id, wert) || s.finanzen.gebietRein?.(id, wert) || s.rivalen.gebietRein?.(id, wert) || s.spitzel.gebietRein?.(id, wert) || s.bewohner.gebietRein(id, wert)) return;
   if (s.wohnen.gebietRein(id, wert, typeof wert?.besitzer === 'string' && !s.istBande(wert.besitzer) ? spielername(wert.besitzer) : '')) return;

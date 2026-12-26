@@ -4,21 +4,23 @@ import { dollar, ganz, istObjekt, klemme, rund } from './werte.js';
 export const MIETE = 120, MIETE_TAGE = 4, MAHNUNG = 30;
 const ja = (t = '', mehr) => ({ ok: true, text: t, ...mehr });
 const nein = (t, mehr) => ({ ok: false, text: t, ...mehr });
+/** Was eine neue Miete in dieser Partie kostet. */
+const miete = (s) => MIETE * s.lage.miete;
 const mietet = (s) => Boolean(s.wohnen.meine(s.wohnen.wohnt)?.gemietet);
 
 /** `tag`: Am Ende dieses Spieltags ist `betrag` fällig. Ältere Stände fangen ab heute neu an. */
-export function mieteLaden(g, konto) {
-  const m = istObjekt(g) ? g : {};
-  return { tag: ganz(m.tag, 0, konto.tag + 3 * MIETE_TAGE, konto.tag + MIETE_TAGE - 1), betrag: ganz(m.betrag, 1, 10 * MIETE, MIETE), mahnung: m.mahnung === 1 ? 1 : 0 };
+export function mieteLaden(s, g) {
+  const m = istObjekt(g) ? g : {}, { konto } = s;
+  return { tag: ganz(m.tag, 0, konto.tag + 3 * MIETE_TAGE, konto.tag + MIETE_TAGE - 1), betrag: ganz(m.betrag, 1, 20 * MIETE, miete(s)), mahnung: m.mahnung === 1 ? 1 : 0 };
 }
 
 /** Neuer Spieltag: erst eine Mahnung, einen Tag später holt sich der Vermieter, was da ist. */
 export function mieteTag(s) {
   const m = s.miete, { konto } = s;
-  if (!mietet(s)) { m.tag = konto.tag + MIETE_TAGE - 1; m.betrag = MIETE; m.mahnung = 0; return; }
+  if (!mietet(s)) { m.tag = konto.tag + MIETE_TAGE - 1; m.betrag = miete(s); m.mahnung = 0; return; }
   if (konto.tag <= m.tag) { if (konto.tag === m.tag) s.melden(`Heute ist die Miete fällig: ${dollar(m.betrag)}.`, 'info'); return; }
   if (!m.mahnung) {
-    m.mahnung = 1; m.betrag = Math.min(10 * MIETE, m.betrag + MAHNUNG); m.tag = konto.tag;
+    m.mahnung = 1; m.betrag = Math.min(10 * miete(s), m.betrag + MAHNUNG); m.tag = konto.tag;
     return s.melden(`Miete überfällig: ${dollar(m.betrag)}. Morgen holt der Vermieter sie sich selbst.`, 'schlecht');
   }
   const da = Math.floor(konto.geld + konto.lagerGeld + konto.bank), n = Math.min(m.betrag, da);
@@ -28,7 +30,7 @@ export function mieteTag(s) {
   const offen = m.betrag - n;
   if (offen) { s.ansehenPlus(-5); s.kreise.leumundPlus('saeumig'); }
   s.melden(offen ? `Der Vermieter nimmt ${dollar(n)} und schreibt ${dollar(offen)} an.` : `Der Vermieter hat sich ${dollar(n)} geholt.`, 'schlecht');
-  Object.assign(m, { tag: konto.tag + MIETE_TAGE - 1, betrag: Math.min(10 * MIETE, offen + MIETE), mahnung: 0 });
+  Object.assign(m, { tag: konto.tag + MIETE_TAGE - 1, betrag: Math.min(10 * miete(s), offen + miete(s)), mahnung: 0 });
 }
 
 export function mieteZahlen(s, d, test) {
@@ -38,7 +40,7 @@ export function mieteZahlen(s, d, test) {
   if (s.konto.geld + s.konto.bank < preis) return nein(`Die Miete kostet ${dollar(preis)}.`, mehr);
   if (test) return ja('', mehr);
   s.zahlen(preis, 'beides');
-  Object.assign(m, { tag: Math.max(m.tag, s.konto.tag) + MIETE_TAGE, betrag: MIETE, mahnung: 0 });
+  Object.assign(m, { tag: Math.max(m.tag, s.konto.tag) + MIETE_TAGE, betrag: miete(s), mahnung: 0 });
   return ja(`${dollar(preis)} Miete bezahlt.`);
 }
 

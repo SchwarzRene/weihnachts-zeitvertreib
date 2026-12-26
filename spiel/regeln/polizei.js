@@ -16,7 +16,7 @@ const AB = [0, 30, 55, 75, 92], RUNTER = [0, 20, 45, 65, 60];
 
 export function hitzePlus(s, id, n) {
   if (!s.hitze.has(id) || !Number.isFinite(n)) return;
-  const alt = s.hitze.get(id), neu = rund(klemme(alt + n * (n > 0 ? 1 - s.gunst.politik * 0.06 : 1), 0, 100), 3);
+  const alt = s.hitze.get(id), neu = rund(klemme(alt + n * (n > 0 ? (1 - s.gunst.politik * 0.06) * s.lage.hitze : 1), 0, 100), 3);
   s.hitze.set(id, neu);
   s.hitzeDelta.set(id, (s.hitzeDelta.get(id) ?? 0) + neu - alt);
 }
