@@ -233,3 +233,17 @@ test('Beschützer begleiten Dealer: gehen mit, ziehen mit um, helfen, übersteht
   assert.ok(b.befehl('mannschaftAufloesen', { mannschaft: bd.id }).ok); b.weiter(2.2);
   assert.equal(bw.mit, '');
 });
+
+test('Waffen einmal zuweisen: fehlende kommen von allein, zurückgenommen bleibt zurückgenommen', () => {
+  const s = neu(), a = gruppe(s, 'wache', 3);
+  s.waffen.pistole = 2; assert.ok(s.befehl('mannschaftWaffe', { figur: a.f.id, waffe: 'pistole' }).ok);
+  assert.deepEqual([a.m.waffen, s.waffen.pistole], [2, 0]);
+  s.waffen.pistole = 5; s.weiter(1.5);
+  assert.deepEqual([a.m.waffen, s.waffen.pistole], [3, 4]);
+  s.konto.geld = 1e4; assert.ok(s.befehl('mannschaftPlus', { figur: a.f.id }).ok);
+  assert.deepEqual([a.m.waffen, s.waffen.pistole], [4, 3], 'wer neu ist, bekommt auch eine');
+  assert.ok(s.befehl('mannschaftWaffe', { figur: a.f.id, waffe: 'keine' }).ok); s.weiter(1.5);
+  assert.deepEqual([a.m.waffen, a.m.waffe, s.waffen.pistole], [0, 'keine', 7]);
+  const alt = JSON.parse(JSON.stringify(s.stand())); Object.assign(alt.bewohner.mannschaften[0], { 11: 'pistole', 12: 0 });
+  const b = neu(alt); b.weiter(1.5); assert.equal(b.waffen.pistole, 7, 'alte Stände bewaffnen sich nicht von selbst');
+});

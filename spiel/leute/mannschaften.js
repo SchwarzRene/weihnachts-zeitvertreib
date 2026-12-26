@@ -50,7 +50,7 @@ export class Mannschaften {
     for (const r of stand.filter((x) => Array.isArray(x)).slice(0, HOECHSTENS)) {
       const [art, ort, fuehrer, n, stimmung, ware, koennen, ohne, nr, plaetze, quelle, waffe, waffen, namen, mit] = r;
       if (!Object.hasOwn(ARTEN, String(art)) || !ortOk(art, ort) || typeof fuehrer !== 'string' || !/^n\d{1,9}$/.test(fuehrer) || [...this.liste.values()].some((m) => m.fuehrer === fuehrer)) continue;
-      this.#anlegen({ nr: ganz(nr, 1, 9999, 0), art, ort, fuehrer, n: ganz(n, 0, FRUEHER, 0), waffe: typeof waffe === 'string' && Object.hasOwn(WAFFEN, waffe) ? waffe : 'keine', waffen: ganz(waffen, 0, ganz(n, 0, FRUEHER, 0), 0), mit: art === 'wache' && typeof mit === 'string' && /^m\d{1,4}$/.test(mit) ? mit : '', stimmung: zahl(stimmung, 0, 100, 60), ware: zahl(ware, 0, 500, 0), koennen: zahl(koennen, 1, 4, 1.3), ohne: ganz(ohne, 0, 9, 0),
+      this.#anlegen({ nr: ganz(nr, 1, 9999, 0), art, ort, fuehrer, n: ganz(n, 0, FRUEHER, 0), waffe: waffen > 0 && typeof waffe === 'string' && Object.hasOwn(WAFFEN, waffe) ? waffe : 'keine', waffen: ganz(waffen, 0, ganz(n, 0, FRUEHER, 0), 0), mit: art === 'wache' && typeof mit === 'string' && /^m\d{1,4}$/.test(mit) ? mit : '', stimmung: zahl(stimmung, 0, 100, 60), ware: zahl(ware, 0, 500, 0), koennen: zahl(koennen, 1, 4, 1.3), ohne: ganz(ohne, 0, 9, 0),
         plaetze: typeof plaetze === 'string' && /^[a-zA-Z]{0,25}$/.test(plaetze) ? plaetze : '',
         // Alte Stände kennen keine Quelle: Sie holen wie bisher zu Hause, damit nichts stehen bleibt.
         quelle: quelle === undefined ? 'versteck' : typeof quelle === 'string' && /^[\w:-]{0,40}$/.test(quelle) ? quelle : '', namen: Object.fromEntries(Object.entries(istObjekt(namen) ? namen : {}).filter(([k, v]) => /^\d{1,2}[a-zA-Z]$/.test(k) && sauber(v, 16)).slice(0, FRUEHER).map(([k, v]) => [k, sauber(v, 16)])) });
@@ -212,6 +212,12 @@ export class Mannschaften {
       const waffe = m.waffe, n = this.#waffenZurueck(m);
       m.waffe = 'keine'; this.#austeilen(m);
       s.melden?.(`${this.#fuehrer(m)?.name ?? 'Deine Leute'}: Waffen tragen jetzt nur noch Beschützer. Zurück in deinem Vorrat: ${n} × ${WAFFEN[waffe].name}.`, 'info');
+    }
+    // Einmal zugewiesen, für immer: Wer noch keine hat oder neu ist, nimmt sich eine aus dem Vorrat
+    if (m.art === 'wache' && m.waffe !== 'keine' && m.waffen < m.n && s.waffen?.[m.waffe] > 0) {
+      const vorher = m.waffen;
+      this.#bewaffnen(m, m.waffe);
+      s.melden?.(`${this.#fuehrer(m)?.name ?? 'Deine Beschützer'}: ${m.waffen - vorher} × ${WAFFEN[m.waffe].name} aus deinem Vorrat genommen. Jetzt haben ${m.waffen} von ${m.n} eine.`, 'info');
     }
     if (!m.mit) return;
     const z = this.#schuetzling(m);
@@ -556,8 +562,7 @@ export class Mannschaften {
       if (test) return ja('', mehr);
       if (!zahlen(preis)) return nein('Dafür fehlt Bargeld.', mehr);
       m.koennen = rund((m.koennen * m.n + 1.2 * n) / (m.n + n), 3); m.n += n; this.#besetzen(m);
-      // Hatten bisher alle eine Waffe, bekommen auch die Neuen eine, wenn noch welche da sind
-      if (m.waffen && m.waffen === m.n - n) this.#bewaffnen(m, m.waffe);
+      if (m.waffe !== 'keine') this.#bewaffnen(m, m.waffe);
       return ja(`Jetzt sind es ${m.n}.`, mehr);
     }
     if (typ === 'mannschaftMinus') {
@@ -584,10 +589,10 @@ export class Mannschaften {
       if (w !== 'keine' && !(s.waffen[w] > 0)) return nein(`Keine ${WAFFEN[w].name} im Vorrat. Kauf welche im Waffenladen.`);
       if (test) return ja();
       this.#waffenZurueck(m);
-      if (w === 'keine') { this.#austeilen(m); return ja('Die Waffen liegen wieder in deinem Vorrat.'); }
+      if (w === 'keine') { m.waffe = 'keine'; this.#austeilen(m); return ja('Die Waffen liegen wieder in deinem Vorrat.'); }
       this.#bewaffnen(m, w);
       m.stimmung = Math.min(100, m.stimmung + 4);
-      return ja(m.waffen >= m.n ? `Alle ${m.n} haben jetzt: ${WAFFEN[w].name}.` : `${m.waffen} von ${m.n} haben jetzt: ${WAFFEN[w].name}. Für die anderen fehlen dir welche.`);
+      return ja(m.waffen >= m.n ? `Alle ${m.n} haben jetzt: ${WAFFEN[w].name}.` : `${m.waffen} von ${m.n} haben jetzt: ${WAFFEN[w].name}. Kaufst du neue, nehmen sich die anderen von allein eine.`);
     }
     if (typ === 'mannschaftBegleiten') {
       const z = typeof d.mit === 'string' && d.mit ? this.liste.get(d.mit) : null;

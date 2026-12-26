@@ -1775,6 +1775,17 @@ export class Oberflaeche {
       da > 0 && this.knopf('versteck', gross(`${wen}zurückziehen${kopf(da)}`), los(true), { klasse: 'breit' }));
   }
 
+  /** Einmal zuweisen: Danach steht nur noch da, was sie haben. Tauschen und Zurücknehmen liegt darunter. */
+  truppWaffen(m, waffen) {
+    const hat = m.waffen > 0 || m.waffe !== 'keine', name = eigen(WAFFEN, m.waffe) ?? 'Waffe';
+    const wahl = this.taten(waffen.filter((a) => a.daten.waffe !== 'keine' && !(hat && a.daten.waffe === m.waffe)).map((a) => ({ ...a, text: `${eigen(WAFFEN, a.daten.waffe)} geben`, zeichen: a.daten.waffe })), m.fuehrer);
+    if (!hat) return h('section', { key: 'waffen' }, h('h3', null, 'Waffen'), h('p.leise', null, 'Gib ihnen einmal eine Waffe, dann behalten sie die. Wer neu dazukommt, nimmt sich auch eine aus deinem Vorrat.'), wahl);
+    return h('section', { key: 'waffen' }, h('h3', null, 'Waffen'),
+      h('p.gutzeile', null, ic(m.waffe), m.waffen >= m.n ? `${m.n === 1 ? 'Hat' : `Alle ${m.n} haben`} eine Waffe: ${name}` : `${m.waffen} von ${m.n} haben eine Waffe: ${name}`),
+      m.waffen < m.n && h('p.leise', null, 'Kauf im Waffenladen nach, dann nehmen sich die anderen von allein eine.'),
+      h('details', null, h('summary', null, 'Waffen tauschen oder zurücknehmen'), wahl, this.knopf('versteck', 'Waffen zurücknehmen', () => this.tun('mannschaftWaffe', { figur: m.fuehrer, waffe: 'keine' }), { klasse: 'breit' })));
+  }
+
   /** Beschützer gehen mit einer Mannschaft von Dealern. Einstellen lässt sich das von beiden Seiten. */
   begleitTeil(m, f) {
     const alle = this.moeglich(f.id).filter((a) => a.befehl === 'mannschaftBegleiten'), los = (a) => { if (a?.gesperrt) this.meldung({ text: text(a.gesperrt, 80), art: 'schlecht' }); else if (a) this.tun(a.befehl, a.daten); this.malen(); };
@@ -1806,8 +1817,7 @@ export class Oberflaeche {
       eigene.length > 0 && h('div.reihe', { key: 'ruf' }, eigene.map((a) => this.knopf(a.befehl === 'mannschaftRufen' ? 'folgen' : 'versteck', a.befehl === 'mannschaftRufen' ? 'Rufen' : 'Zurückschicken', () => (a.gesperrt ? this.meldung({ text: text(a.gesperrt, 80), art: 'schlecht' }) : this.tun(a.befehl, a.daten)), { 'aria-disabled': a.gesperrt ? 'true' : null }))),
       da && this.pauseTeil(f), m.art === 'wache' && da && this.vertreibenTeil(f),
       m.art === 'wache' && da && f.art === 'kaempfer' && this.knopf('wache', 'Etwas bestimmtes beschützen', () => this.planen({ figur: f.id, handlung: 'beschuetzen' }), { klasse: 'breit' }),
-      waffen.length > 0 && h('label.feldzeile', { key: 'waffen' }, h('span', null, `Waffen: ${m.waffen ? `${m.waffen} von ${m.n}` : 'keine'}`), h('select', { value: m.waffen ? m.waffe : 'keine', onchange: (e) => { const a = waffen.find((x) => x.daten.waffe === e.target.value); if (!a) return; if (a.gesperrt) this.meldung({ text: text(a.gesperrt, 80), art: 'schlecht' }); else this.tun(a.befehl, a.daten); this.malen(); } }, waffen.map((a) => h('option', { key: a.daten.waffe, value: a.daten.waffe }, a.daten.waffe === 'keine' ? 'Keine Waffen von dir' : text(a.text, 50))))),
-      waffen.some((a) => a.daten.waffe === m.waffe && !a.gesperrt && m.waffen > 0) && this.knopf(m.waffe, 'Den Rest auch ausrüsten', () => this.tun('mannschaftWaffe', { figur: f.id, waffe: m.waffe }), { klasse: 'breit' }),
+      waffen.length > 0 && this.truppWaffen(m, waffen),
       quellen.length > 0 && h('label.feldzeile', { key: 'quelle' }, h('span', null, 'Holt Ware von'), h('select', { value: quelle ?? '', onchange: (e) => { const a = quellen.find((q) => q.daten.ort === e.target.value); if (a) this.tun(a.befehl, a.daten); } }, !quellen.some((q) => q.daten.ort === quelle) && h('option', { key: 'leer', value: quelle ?? '' }, 'Bitte wählen'), quellen.map((a) => h('option', { key: a.daten.ort, value: a.daten.ort, disabled: !!a.gesperrt }, this.ortName(a.daten.ort))))),
       da && this.begleitTeil(m, f),
       verkauf && quelle === null && h('p.warnzeile', { key: 'ohne' }, ic('warnung'), 'Ohne Lager haben sie nichts zu verkaufen.'),
