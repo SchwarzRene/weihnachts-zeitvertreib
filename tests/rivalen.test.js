@@ -573,3 +573,22 @@ test('Ein Trupp schlägt den Dealer und nimmt ihm Geld ab', async () => {
 });
 
 const dealerLebt = w => !w.d || (w.i.figuren.has(w.d.id) && w.d.leben > 0);
+
+test('Bande bemerkt auch Mannschaften und greift an; der Rat nennt zu hohe Preise', async () => {
+  const { Imperium } = await import('../spiel/regeln/imperium.js'), { neueFigur, punktIn } = await import('../spiel/regeln/figuren.js');
+  let uhr = 1.9e12, z = 7930;
+  const s = new Imperium({ name: 'Rosa', saat: 'v1', zufall: () => (z = (z * 16807) % 2147483647) / 2147483647, jetzt: () => uhr, wohnung: 'zuhause_1' });
+  s.naechsterRaub = s.naechstesEreignis = s.razziaAb = s.kontrolleAb = 1e9; s.dabei = true; s.konto.geld = 1e4; s.konto.lagerWare = 500; s.ich.karte = 'plantage';
+  const v = [...s.gebiete].find(([, g]) => s.istBande(g.besitzer))[0], f = neueFigur(s, 'dealer', 'stadt', punktIn(s, 'stadt', v), { besitzer: 'ich', lohn: 25, stimmung: 75 }), trupps = [];
+  s.tick(0.05, {});
+  assert.ok(s.befehl('mannschaftGruenden', { figur: f.id, art: 'verkauf', ort: v }).ok);
+  for (let i = 0; i < 4; i++) s.befehl('mannschaftPlus', { figur: f.id });
+  s.befehl('mannschaftQuelle', { figur: f.id, ort: 'versteck' });
+  const alt = s.truppe.bind(s); s.truppe = (...x) => { trupps.push(x[1].figur); return alt(...x); };
+  for (let i = 0; i < 480 * 30 && !trupps.includes(f.id); i++) { uhr += 100; s.tick(0.1, {}); if (i % 50 === 0) s.gebiete.get(v).anteil = 0; }
+  assert.ok(trupps.includes(f.id), 'Angriff auf die Mannschaft');
+  assert.ok(s.befehl('preisSetzen', { viertel: v, preis: 190 }).ok);
+  assert.ok(s.markt.rat(v).some((x) => /teurer/.test(x)));
+  assert.ok(s.befehl('preisSetzen', { viertel: v, auto: true }).ok);
+  assert.ok(!s.markt.selbst.has(v));
+});

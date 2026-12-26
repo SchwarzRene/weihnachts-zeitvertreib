@@ -409,6 +409,8 @@ legend { font: 700 16px var(--schild); padding: 0 6px; }
 .viertel { position: absolute; border: 2px dashed rgba(60, 30, 10, .4); pointer-events: none; display: grid; place-content: center; background: color-mix(in srgb, var(--f, transparent) 24%, transparent); }
 .viertel.ich, .viertel.vipern, .viertel.krone, .viertel.docks, .viertel.andere { border: 2.5px solid var(--f); }
 .viertelname > span > span { display: block; white-space: nowrap; }
+.viertelname .wem { font: 700 11px/15px var(--text, sans-serif); padding: 0 6px; border-radius: 8px; background: var(--f, #6b5138); color: #fff; text-shadow: none; }
+.viertelname .wem.frei { background: #6b5138; }
 .viertel.gewaehlt { box-shadow: 0 0 0 3px var(--tinte); z-index: 1; }
 .viertel.unbekannt { background: repeating-linear-gradient(45deg, rgba(90, 60, 30, .3) 0 5px, rgba(240, 220, 170, .35) 5px 12px); }
 .viertelname { position: absolute; z-index: 7; transform: translate(-50%, -50%); pointer-events: none; display: grid; justify-items: center; gap: 2px; font-family: var(--schild); font-weight: 700; line-height: 1.12; color: var(--tinte); text-align: center; text-shadow: 0 0 3px #fff3d6, 0 0 3px #fff3d6, 0 0 5px #fff3d6; }

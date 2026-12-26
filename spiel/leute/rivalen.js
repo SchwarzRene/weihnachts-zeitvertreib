@@ -765,6 +765,9 @@ export class Rivalen {
     this.sagen(`${name} greifen ${ich ? 'dich' : imp.figuren.get(figur)?.name ?? 'deinen Dealer'} an! Verschwinde aus ${this.viertelname(e.v)}, wehr dich oder biete ihnen einen Anteil.`);
   }
 
+  /** Meine Mannschaften, die verkaufen. Gesehen und angegriffen wird, wer sie führt. */
+  trupps() { return [...(this.imperium.bewohner?.mannschaften?.liste?.values() ?? [])].filter(m => m.art === 'verkauf'); }
+
   /** Hin und wieder kommt eine Bande in ein Viertel von dir und geht auf deine Dealer oder dich los. */
   einfall() {
     const imp = this.imperium, wurf = () => imp.zufall?.() ?? Math.random();
@@ -773,7 +776,7 @@ export class Rivalen {
     this.einfallAb = this.zeit + 20;
     if (!imp.dabei) return;
     const meins = f => { const v = f.karte === 'stadt' && f.leben > 0 && !f.imFahrzeug && this.viertelBei(f.x, f.y); return v && imp.gebiete?.get(v)?.besitzer === 'ich' ? v : null; };
-    const ziele = [...imp.figuren.values()].filter(f => f.besitzer === 'ich' && f.art === 'dealer' && f.auftrag?.typ === 'verkaufen' && !f.pause && meins(f)).map(f => [f.id, meins(f)]);
+    const ziele = [...imp.figuren.values()].filter(f => f.besitzer === 'ich' && ((f.art === 'dealer' && f.auftrag?.typ === 'verkaufen') || this.trupps().some(m => m.fuehrer === f.id && f.auftrag?.typ === 'fuehren')) && !f.pause && meins(f)).map(f => [f.id, meins(f)]);
     if (imp.angreifbar && meins(imp.ich)) ziele.push(['ich', meins(imp.ich)]);
     const wut = g => zahl(imp.wut?.get(g)), banden = REVIERBANDEN.filter(g => [...(imp.gebiete?.values() ?? [])].some(x => x.besitzer === g) && !this.vertraegt(g)).sort((a, b) => wut(b) - wut(a));
     if (!ziele.length || !banden.length) return;
@@ -812,6 +815,7 @@ export class Rivalen {
   abziehen(e) {
     const weg = [...this.imperium.figuren.values()].filter(f => f.besitzer === 'ich' && f.auftrag?.typ === 'verkaufen' && f.auftrag.viertel === e.v);
     for (const f of weg) this.imperium.befehl?.('auftrag', { figur: f.id, auftrag: { typ: 'warten' } });
+    for (const m of this.trupps()) if (m.ort === e.v && this.imperium.befehl?.('zurueckziehen', { figur: m.fuehrer, an: true })?.ok) weg.push(this.imperium.figuren.get(m.fuehrer));
     return `Du verkaufst nicht mehr in ${this.viertelname(e.v)}.${weg.length ? ` ${weg.map(f => f.name).join(', ')} ${weg.length > 1 ? 'warten' : 'wartet'} auf neue Arbeit.` : ''}`;
   }
   /** Zieht den Anteil von Bargeld und Versteck ab. */

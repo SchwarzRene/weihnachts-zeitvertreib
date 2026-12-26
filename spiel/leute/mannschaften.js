@@ -12,6 +12,7 @@ import { halleGenutzt, heimDazu } from '../handel/hallen.js';
 import { KARTEN } from '../stadt/welt.js';
 import { vomAsphalt } from '../stadt/fussweg.js';
 import { freierPunkt, gehen, hinkommen, nachKarte, tempoVon, vorPlatz } from '../regeln/figuren.js';
+import { einflussBewegen } from '../regeln/gebiete.js';
 import { auftragSetzen } from '../regeln/handlungen.js';
 import { kaempfen, naechsterFeind, naechsterStoerer, vertreibenMelden } from '../regeln/kampf.js';
 import { team } from '../regeln/manager.js';
@@ -24,7 +25,8 @@ export const GROESSE = 5, HOECHSTENS = 16, SICHTBAR = 12;
 const FRUEHER = 25, GEHOER = 900, BEISTAND = 600;
 /** Jede Gruppe hat ihre Farbe: der Ring unter den Füßen und der Punkt in den Listen. */
 export const FARBEN = ['#4aa3ff', '#ff8c2e', '#b46bff', '#2ee6d0', '#ff6fb5', '#a8f05a', '#f4f1e6', '#c98b4a', '#4a5dff', '#7a8f3a'];
-const HANDGELD = 100, VORARBEITER = 500, NAH = 1150, WEIT = 1500, TEMPO = 90;
+/** Mehr als 2 kg trägt auch hier niemand auf einmal. */
+const TRAGEN = 20, HANDGELD = 100, VORARBEITER = 500, NAH = 1150, WEIT = 1500, TEMPO = 90;
 export const ARTEN = {
   verkauf: { name: 'Verkäufer', lohn: 14, satz: 'verkaufen', wo: 'Viertel' },
   wache: { name: 'Beschützer', lohn: 30, satz: 'passen auf', wo: 'Viertel' },
@@ -48,19 +50,20 @@ export class Mannschaften {
     this.bewohner = bewohner;
     this.liste = new Map();
     for (const r of stand.filter((x) => Array.isArray(x)).slice(0, HOECHSTENS)) {
-      const [art, ort, fuehrer, n, stimmung, ware, koennen, ohne, nr, plaetze, quelle, waffe, waffen, namen, mit] = r;
+      const [art, ort, fuehrer, n, stimmung, ware, koennen, ohne, nr, plaetze, quelle, waffe, waffen, namen, mit, geld] = r;
       if (!Object.hasOwn(ARTEN, String(art)) || !ortOk(art, ort) || typeof fuehrer !== 'string' || !/^n\d{1,9}$/.test(fuehrer) || [...this.liste.values()].some((m) => m.fuehrer === fuehrer)) continue;
       this.#anlegen({ nr: ganz(nr, 1, 9999, 0), art, ort, fuehrer, n: ganz(n, 0, FRUEHER, 0), waffe: waffen > 0 && typeof waffe === 'string' && Object.hasOwn(WAFFEN, waffe) ? waffe : 'keine', waffen: ganz(waffen, 0, ganz(n, 0, FRUEHER, 0), 0), mit: art === 'wache' && typeof mit === 'string' && /^m\d{1,4}$/.test(mit) ? mit : '', stimmung: zahl(stimmung, 0, 100, 60), ware: zahl(ware, 0, 500, 0), koennen: zahl(koennen, 1, 4, 1.3), ohne: ganz(ohne, 0, 9, 0),
         plaetze: typeof plaetze === 'string' && /^[a-zA-Z]{0,25}$/.test(plaetze) ? plaetze : '',
         // Alte Stände kennen keine Quelle: Sie holen wie bisher zu Hause, damit nichts stehen bleibt.
-        quelle: quelle === undefined ? 'versteck' : typeof quelle === 'string' && /^[\w:-]{0,40}$/.test(quelle) ? quelle : '', namen: Object.fromEntries(Object.entries(istObjekt(namen) ? namen : {}).filter(([k, v]) => /^\d{1,2}[a-zA-Z]$/.test(k) && sauber(v, 16)).slice(0, FRUEHER).map(([k, v]) => [k, sauber(v, 16)])) });
+        quelle: quelle === undefined ? 'versteck' : typeof quelle === 'string' && /^[\w:-]{0,40}$/.test(quelle) ? quelle : '', namen: Object.fromEntries(Object.entries(istObjekt(namen) ? namen : {}).filter(([k, v]) => /^\d{1,2}[a-zA-Z]$/.test(k) && sauber(v, 16)).slice(0, FRUEHER).map(([k, v]) => [k, sauber(v, 16)])) }, geld);
     }
     this.#rollen();
   }
-  #anlegen(m) {
+  #anlegen(m, tage = null) {
     const nr = m.nr && !this.liste.has(`m${m.nr}`) ? m.nr : ++this.#nummer;
     this.#nummer = Math.max(this.#nummer, nr);
     const neu = { id: `m${nr}`, ...m, nr, geld: 0, offen: 0, holt: null, gesagt: false, einsatz: null, heute: { verkauft: 0, geld: 0 }, gestern: { verkauft: 0, geld: 0, lohn: 0, weg: 0 } };
+    if (Array.isArray(tage)) { const [a, b, c, d] = tage.map((x) => zahl(x, 0, 1e9, 0)); Object.assign(neu.heute, { verkauft: a ?? 0, geld: b ?? 0 }); Object.assign(neu.gestern, { verkauft: c ?? 0, geld: d ?? 0 }); }
     neu.namen ??= {};
     neu.mit ??= '';
     neu.fest = 0;
@@ -190,7 +193,7 @@ export class Mannschaften {
   #holen(m) {
     const { zeit } = this.bewohner, ziel = this.#quellePunkt(m.quelle), p = this.#punkt(m), h = m.holt;
     if (!h) {
-      if (!ziel || m.ware >= m.n * 8 || this.#vorrat(m.quelle) < 1) return;
+      if (!ziel || m.ware >= m.n * 4 || this.#vorrat(m.quelle) < 1) return;
       m.holt = { phase: 'hin', ab: zeit, bis: zeit + (abstand(p, ziel) * 1.3) / TEMPO + 2, menge: 0, platz: this.#dabei(m)[0] };
       return;
     }
@@ -199,7 +202,7 @@ export class Mannschaften {
     const g = [...this.gesichter.values()].find((x) => x.m === m && x.platz === h.platz && !x.geht), sichtbar = g && this.bewohner.sichtbar(g.f.x, g.f.y);
     if (!(sichtbar ? abstand(g.f, dort) < 70 || zeit > h.bis + 30 : zeit >= h.bis)) return;
     if (h.phase === 'zurueck') { m.ware += h.menge; m.holt = null; return; }
-    const menge = this.#nimm(m.quelle, Math.min(20 * Math.ceil(m.n / 3), Math.ceil(Math.max(10, m.n * 14) - m.ware)));
+    const menge = this.#nimm(m.quelle, TRAGEN);
     if (menge < 1) { m.holt = null; return; }
     Object.assign(h, { phase: 'zurueck', menge, ab: zeit, bis: zeit + (h.bis - h.ab) });
     m.gesagt = false;
@@ -275,10 +278,12 @@ export class Mannschaften {
     if (this.#gerufen(m)) return;
     if (!m.quelle) return this.#sagen(m, 'Woher sollen wir die Ware holen? Ohne Quelle verkaufen wir nichts.');
     this.#holen(m);
-    if (m.ware < 1) { if (!m.holt && this.#vorrat(m.quelle) < 1) this.#sagen(m, `Keine Ware mehr: ${this.quellenName(m.quelle)} ist leer.`); return; }
+    if (m.ware < 1) { m.leer = Math.min(1, (m.leer ?? 0) * 0.995 + 0.005); if (!m.holt && this.#vorrat(m.quelle) < 1) this.#sagen(m, `Keine Ware mehr: ${this.quellenName(m.quelle)} ist leer.`); return; }
     if (zahl(s.einsatzstufe?.(m.ort), 0, 4, 0) === 4) return;
-    // Jeder hat seine eigene Ecke, wie ein einzelner Dealer. Große Gruppen aus alten Ständen behalten ihre fünf.
-    const ecken = Math.min(GROESSE, m.n), markt = this.#markt();
+    // Jeder hat seine eigene Ecke, wie ein einzelner Dealer. Wer gerade Ware holt, fehlt an der Ecke.
+    m.leer = (m.leer ?? 0) * 0.995;
+    const ecken = Math.min(GROESSE, m.n - (m.holt ? 1 : 0)), markt = this.#markt();
+    if (ecken < 1) return;   // wer allein ist, kann nicht holen und verkaufen
     let menge = 0, geld = 0, verbrauch = 0;
     if (markt) for (let i = 0; i < ecken; i++) {
       const r = markt.absatz(m.ort, (m.ecken ??= [])[i] = Object.assign(m.ecken[i] ?? { id: `${m.id}e${i}` }, { ware: (m.ware - verbrauch) / (ecken - i), stimmung: m.stimmung, werte: { verkauf: m.koennen } }), 1);
@@ -296,6 +301,9 @@ export class Mannschaften {
     m.heute.verkauft += menge; m.heute.geld = rund(m.heute.geld + mein, 2);
     s.zaehlen?.('wareVerkauft', menge); s.zaehlen?.('geldVerdient', mein); s.buch?.buchen('leute', mein, `Trupp ${VIERTEL.find((v) => v.id === m.ort)?.name ?? ''}`.trim());
     k.ruf = zahl(k.ruf, 0, 1e9, 0) + menge * 0.05;
+    // Zählt wie bei einzelnen Dealern: Einfluss im Viertel, und die Bande dort sieht zu
+    if (s.gebiete?.has?.(m.ort) && s.istBande) einflussBewegen(s, m.ort, menge * 0.22);
+    if (f && lebt(f) && f.karte === 'stadt') s.rivalen?.verkaufGesehen?.({ x: f.x, y: f.y, figur: f.id, menge, geld });
     s.hitzePlus?.(m.ort, menge * 0.06); s.fahndungPlus?.(menge * 0.03);
   }
 
@@ -658,13 +666,18 @@ export class Mannschaften {
     return liste;
   }
 
+  #nameVon(m, platz) { const g = [...this.gesichter.values()].find((x) => x.m === m && x.platz === platz); return g?.f.name ?? m.namen[`${platz}${m.plaetze[platz]}`] ?? 'Jemand'; }
   zustand(id) {
     const m = this.#mannschaftZu(id);
     if (!m) return null;
     const f = this.#fuehrer(m), laune = m.stimmung > 65 ? 'gut gelaunt' : m.stimmung > 40 ? 'zufrieden' : m.stimmung > 22 ? 'mürrisch' : 'kurz vor dem Gehen';
     const ware = m.art !== 'verkauf' ? (this.#schuetzling(m) ? ` Begleitet die Dealer von ${this.#fuehrer(this.#schuetzling(m))?.name ?? ortsname(m.ort)}.` : '') : m.quelle ? ` Ware: ${this.quellenName(m.quelle)}.` : ' Niemand hat gesagt, woher die Ware kommt.';
-    return { id: m.id, satz: `${f?.name ?? 'Niemand'} führt ${m.n} ${m.n === 1 ? 'Person' : 'Leute'}, ${this.#gerufen(m) ? 'gerade bei dir' : ortsname(m.ort)}, ${laune}.${ware}${m.art === 'verkauf' && m.gestern.geld ? ` Gestern ${dollar(m.gestern.geld)}.` : ''}`, bedarf: { leute: rund(m.n / GROESSE, 2), stimmung: rund(m.stimmung / 100, 2), ...(m.art === 'verkauf' && { ware: rund(klemme(m.ware / Math.max(1, m.n * 3), 0, 1), 2) }) }, quelle: m.quelle || null, gerufen: this.#gerufen(m), max: this.hoechstens(f, m.art) };
+    const holt = m.art === 'verkauf' && m.holt ? { name: this.#nameVon(m, m.holt.platz), kommt: m.holt.phase !== 'hin', rest: Math.max(0, Math.round(m.holt.bis - this.bewohner.zeit)), menge: m.holt.menge } : null;
+    const rat = m.art !== 'verkauf' ? [] : [
+      ...(m.leer > 0.12 ? [this.#vorrat(m.quelle) < 1 && !m.holt ? `${m.quelle ? this.quellenName(m.quelle) : 'Das Lager'} ist leer.` : `Sie stehen oft ohne Ware da: Der Weg zu ${this.quellenName(m.quelle)} ist zu weit. Nimm ein Lager in der Nähe.`] : []),
+      ...(zahl(this.imperium.einsatzstufe?.(m.ort), 0, 4, 0) === 4 ? ['Hier ist zu viel Polizei, sie verkaufen gerade nicht.'] : []), ...(this.imperium.markt?.rat?.(m.ort) ?? [])];
+    return { id: m.id, holt, rat, jeder: Math.floor((m.ware * 100) / Math.max(1, m.n)), satz: `${f?.name ?? 'Niemand'} führt ${m.n} ${m.n === 1 ? 'Person' : 'Leute'}, ${this.#gerufen(m) ? 'gerade bei dir' : ortsname(m.ort)}, ${laune}.${ware}${m.art === 'verkauf' && m.gestern.geld ? ` Gestern ${dollar(m.gestern.geld)}.` : ''}`, bedarf: { leute: rund(m.n / GROESSE, 2), stimmung: rund(m.stimmung / 100, 2), ...(m.art === 'verkauf' && { ware: rund(klemme(m.ware / Math.max(1, m.n * 3), 0, 1), 2) }) }, quelle: m.quelle || null, gerufen: this.#gerufen(m), max: this.hoechstens(f, m.art) };
   }
 
-  stand() { return [...this.liste.values()].map((m) => [m.art, m.ort, m.fuehrer, m.n, rund(m.stimmung), Math.floor(m.ware + (m.holt?.menge ?? 0)), rund(m.koennen, 2), m.ohne, m.nr, m.plaetze, m.quelle, m.waffe, m.waffen, ...(m.mit ? [m.namen, m.mit] : Object.keys(m.namen).length ? [m.namen] : [])]); }
+  stand() { return [...this.liste.values()].map((m) => [m.art, m.ort, m.fuehrer, m.n, rund(m.stimmung), Math.floor(m.ware + (m.holt?.menge ?? 0)), rund(m.koennen, 2), m.ohne, m.nr, m.plaetze, m.quelle, m.waffe, m.waffen, m.namen, m.mit, [m.heute.verkauft, m.heute.geld, m.gestern.verkauft, m.gestern.geld].map((x) => Math.round(x))]); }
 }

@@ -711,7 +711,7 @@ export class Oberflaeche {
 
   /** Kennt man das Viertel? Man war dort, hat Leute dort oder hat etwas gehört. */
   kennt(id) {
-    return this.besucht.has(id) || this.imp.gebiete.get(id)?.besitzer === 'ich' || this.wissen().some((w) => w.viertel === id) || this.leute().some((f) => f.auftrag?.viertel === id);
+    return this.besucht.has(id) || this.imp.gebiete.get(id)?.besitzer === 'ich' || this.wissen().some((w) => w.viertel === id) || this.leute().some((f) => f.auftrag?.viertel === id) || this.trupps().some((m) => m.ort === id);
   }
 
   ortName(id) {
@@ -1819,10 +1819,14 @@ export class Oberflaeche {
       m.art === 'wache' && da && f.art === 'kaempfer' && this.knopf('wache', 'Etwas bestimmtes beschützen', () => this.planen({ figur: f.id, handlung: 'beschuetzen' }), { klasse: 'breit' }),
       waffen.length > 0 && this.truppWaffen(m, waffen),
       quellen.length > 0 && h('label.feldzeile', { key: 'quelle' }, h('span', null, 'Holt Ware von'), h('select', { value: quelle ?? '', onchange: (e) => { const a = quellen.find((q) => q.daten.ort === e.target.value); if (a) this.tun(a.befehl, a.daten); } }, !quellen.some((q) => q.daten.ort === quelle) && h('option', { key: 'leer', value: quelle ?? '' }, 'Bitte wählen'), quellen.map((a) => h('option', { key: a.daten.ort, value: a.daten.ort, disabled: !!a.gesperrt }, this.ortName(a.daten.ort))))),
+      verkauf && z?.holt && h('p.kassenzettel', { key: 'holt' }, h('span', null, z.holt.kommt ? `${text(z.holt.name, 16)} bringt ${gewicht(z.holt.menge)}` : `${text(z.holt.name, 16)} geht Ware holen`), h('b', null, `noch ${z.holt.rest < 60 ? `${z.holt.rest} Sek.` : `${dauer(z.holt.rest)} Min.`}`)),
+      verkauf && (z?.rat ?? []).map((x, i) => h('p.warnzeile', { key: `rat${i}` }, ic('warnung'), text(x, 140))),
+      verkauf && this.preisTeil(m.ort, true),
       da && this.begleitTeil(m, f),
       verkauf && quelle === null && h('p.warnzeile', { key: 'ohne' }, ic('warnung'), 'Ohne Lager haben sie nichts zu verkaufen.'),
       this.sache({ id: m.id, satz: text(z?.satz, 200), bedarf: [!stufen && ['Leute', m.n / GROESSE], ['Stimmung', m.stimmung / 100], ...(verkauf ? [['Ware', z?.bedarf?.ware ?? 0]] : [])].filter(Boolean), liste: this.moeglich(m.id).filter((a) => !MIT_KNOPF.has(a.befehl)),
         mehr: m.art !== 'feld' && this.knopf('karte', 'Viertel auf der Karte wählen', () => this.punktWaehlen('Wohin soll die Mannschaft? Tippe auf ein Viertel.', (ziel) => { if (ziel.viertel && this.tun('mannschaftVerlegen', { mannschaft: m.id, ort: ziel.viertel }).ok !== false) this.zurueckMitAntwort(); }, ['viertel']), { klasse: 'breit' }) }),
+      verkauf && posten('j', 'Jeder hat gerade dabei', `${z?.jeder ?? 0} g`), verkauf && posten('b', 'Viertel', this.besitzerZeile(m.ort)),
       verkauf && posten('e', 'Eingenommen: heute, gestern', `${dollar(m.heute.geld)}, ${dollar(m.gestern.geld)}`), posten('l', 'Lohn am Tag', dollar(m.n * TRUPPS[m.art].lohn)),
     ] };
   }
@@ -2031,7 +2035,6 @@ export class Oberflaeche {
   }
 
   besitzerZeile(v) {
-    if (!this.kennt(v)) return 'Unbekanntes Viertel';
     const g = this.imp.gebiete.get(v)?.besitzer;
     return g === 'ich' ? 'Gehört dir' : g == null ? 'Gehört niemandem' : `Gehört: ${this.besitzerName(g)}`;
   }
@@ -2550,12 +2553,13 @@ export class Oberflaeche {
   }
 
   /** Eigener Preis im Viertel. Zahlen der anderen kennt man nicht, nur den eigenen Zulauf. */
-  preisTeil(v) {
+  preisTeil(v, immer = false) {
     const m = this.markt, laeuft = this.leute().some((f) => f.auftrag?.viertel === v), preis = m?.preise?.get?.(v);
-    if (!m || (!laeuft && !(m.kunden?.get?.(v)?.ich > 0)) || !(preis > 0)) return null;
+    if (!m || (!immer && !laeuft && !(m.kunden?.get?.(v)?.ich > 0)) || !(preis > 0)) return null;
     const l = this.kundenlauf?.get(v) ?? [], max = Math.max(1, ...l), jetzt = l.at(-1) ?? 0, vorher = l.at(-6) ?? l[0] ?? 0;
     const wort = m.stimmen?.get?.(v)?.text ?? (jetzt < 1 && vorher < 1 ? 'Hier hast du noch keine Stammkunden.' : jetzt < vorher * 0.9 ? 'Kunden bleiben weg. Zu teuer, oder es war keine Ware da.' : jetzt > vorher * 1.1 ? 'Es spricht sich herum, immer mehr kommen.' : 'Die Leute kommen wie gewohnt.');
     return h('div.preisteil', { key: 'preis' }, this.zaehler('Dein Preis', Math.round(preis), { min: 1, max: 500, schritt: 1, einheit: '$' }, (w) => this.tun('preisSetzen', { viertel: v, preis: w })),
+      m.selbst?.has?.(v) && this.knopf('leute', 'Dealer sollen den Preis selbst finden', () => this.tun('preisSetzen', { viertel: v, auto: true }), { klasse: 'breit' }),
       l.length > 1 && h('svg.trend', { key: 't', viewBox: '0 0 100 30', preserveAspectRatio: 'none', role: 'img', 'aria-label': `Deine Kunden, zuletzt ${n0(jetzt)}` }, h('polyline', { points: l.map((n, i) => `${((i / (l.length - 1)) * 100).toFixed(1)},${(28 - (n / max) * 25).toFixed(1)}` ).join(' ') })), h('p', null, h('b', null, `${n0(jetzt)} Kunden. `), text(wort, 120)), m.gehoert?.get?.(v) && h('p.leise', { key: 'g' }, `${text(m.gehoert.get(v).text, 140)} (${this.alter(m.gehoert.get(v).zeit)})`), this.zustaendigZeile(v));
   }
 
@@ -2702,7 +2706,7 @@ export class Oberflaeche {
     }
 
     const viertel = namen.map(({ v, besitzer }) => h('div.viertel', { key: v.id, klasse: `${besitzer} ${b.wahl?.id === v.id ? 'gewaehlt' : ''}`, style: `${pos(v.x * skala, v.y * skala)};width:${(v.b * skala).toFixed(1)}px;height:${(v.h * skala).toFixed(1)}px` }));
-    const schilder = namen.map((n) => h('div.viertelname', { key: `n-${n.v.id}`, style: `${pos(n.mx, n.my)};font-size:${n.schrift.toFixed(1)}px` }, h('span', null, n.zeilen.map((z) => h('span', null, z))), n.hitze && h('i.hitze', { klasse: `h${n.hitze.wert}` }, this.hitzeWort(n.hitze.wert))));
+    const schilder = namen.map((n) => h('div.viertelname', { key: `n-${n.v.id}`, style: `${pos(n.mx, n.my)};font-size:${n.schrift.toFixed(1)}px` }, h('span', null, n.zeilen.map((z) => h('span', null, z))), n.wem && h('small.wem', { klasse: n.besitzer }, n.wem), n.hitze && h('i.hitze', { klasse: `h${n.hitze.wert}` }, this.hitzeWort(n.hitze.wert))));
     const stopps = (b.weg?.schritte ?? []).map((s, i) => ({ i, p: this.schrittPunkt(s.ziel) })).filter((s) => s.p);
     for (const { i, p } of stopps) { const gleich = stopps.filter((s) => s.i < i && Math.hypot(s.p.x - p.x, s.p.y - p.y) * skala < 20).length; marken.push(h('span.marke-karte.stopp', { key: `stopp-${i}`, style: pos(p.x * skala + 16 + gleich * 20, p.y * skala - 56 * skala - 16) }, i + 1)); }
     const wege = this.meineLaster().filter((f) => f.route?.length).map((f) => h('polyline', { key: f.id, points: [{ x: f.x, y: f.y }, ...f.route].map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(' '), class: b.wahl?.id === f.id ? 'an' : '' }));
@@ -2734,9 +2738,10 @@ export class Oberflaeche {
   viertelSchild(v, skala) {
     const breit = Math.max(30, v.b * skala - 8), worte = v.name.split(' '), lang = Math.max(...worte.map((w) => w.length)), schrift = klemmen(Math.min(v.b * skala / 9, breit / (lang * 0.62)), 8.5, 16), zeilen = [];
     for (const w of worte) { const letzte = zeilen.at(-1); if (letzte && (letzte.length + w.length + 1) * schrift * 0.62 <= breit) zeilen[zeilen.length - 1] = `${letzte} ${w}`; else zeilen.push(w); }
-    const bekannt = this.kennt(v.id), hitze = v.b * skala > 80 && v.h * skala > 60 ? this.weiss('hitze', v.id) : null, mx = (v.x + v.b / 2) * skala, my = (v.y + v.h / 2) * skala;
-    const w = Math.max(hitze ? 74 : 0, Math.max(...zeilen.map((z) => z.length)) * schrift * 0.62), hoch = zeilen.length * schrift * 1.12 + (hitze ? 22 : 0);
-    return { v, zeilen, schrift, hitze, mx, my, x0: mx - w / 2, x1: mx + w / 2, y0: my - hoch / 2, y1: my + hoch / 2, besitzer: bekannt ? this.besitzerKlasse(this.imp.gebiete.get(v.id)?.besitzer) : 'unbekannt' };
+    const hitze = v.b * skala > 80 && v.h * skala > 60 ? this.weiss('hitze', v.id) : null, mx = (v.x + v.b / 2) * skala, my = (v.y + v.h / 2) * skala;
+    const wem = v.b * skala > 58 && v.id !== 'umland' ? ({ frei: 'Frei', ich: 'Deins' }[this.besitzerKlasse(this.imp.gebiete.get(v.id)?.besitzer)] ?? this.besitzerName(this.imp.gebiete.get(v.id)?.besitzer)) : null;
+    const w = Math.max(hitze ? 74 : 0, Math.max(...zeilen.map((z) => z.length)) * schrift * 0.62), hoch = zeilen.length * schrift * 1.12 + (hitze ? 22 : 0) + (wem ? 16 : 0);
+    return { v, zeilen, schrift, hitze, wem, mx, my, x0: mx - w / 2, x1: mx + w / 2, y0: my - hoch / 2, y1: my + hoch / 2, besitzer: v.id === 'umland' ? 'frei' : this.besitzerKlasse(this.imp.gebiete.get(v.id)?.besitzer) };
   }
 
   /** Was sich auf dem Schirm überdecken würde, wird ein Zeichen mit einer Zahl. */

@@ -22,9 +22,9 @@ export const WEGE = {
 };
 // einnahme und waesche je Spieltag auf Stufe 1 bei Wohlstand 1
 export const BAUTEN = {
-  wohnhaus: { name: 'Wohnhaus', preis: 1500, zeit: 30, einnahme: 700, waesche: 0, ansehen: 1 },
-  laden: { name: 'Laden', preis: 4000, zeit: 40, einnahme: 1700, waesche: 3000, ansehen: 1 },
-  hotel: { name: 'Hotel', preis: 20000, zeit: 60, einnahme: 8000, waesche: 18000, ansehen: 2 },
+  wohnhaus: { name: 'Wohnhaus', preis: 1500, zeit: 30, einnahme: 210, waesche: 0, ansehen: 1 },
+  laden: { name: 'Laden', preis: 4000, zeit: 40, einnahme: 510, waesche: 3000, ansehen: 1 },
+  hotel: { name: 'Hotel', preis: 20000, zeit: 60, einnahme: 2400, waesche: 18000, ansehen: 2 },
   spielplatz: { name: 'Spielplatz', preis: 2000, zeit: 30, einnahme: 0, waesche: 0, ansehen: 6 },
   schule: { name: 'Schule', preis: 9000, zeit: 60, einnahme: 0, waesche: 0, ansehen: 15 },
   lager: { name: 'Lager', preis: 5000, zeit: 40, einnahme: 0, waesche: 0, ansehen: 0 },

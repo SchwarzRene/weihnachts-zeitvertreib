@@ -262,3 +262,21 @@ test('Fünf Verkäufer verkaufen deutlich mehr als einer', () => {
   const einer = lauf(1), alle = lauf(5);
   assert.ok(alle > einer * 1.5, `einer ${Math.round(einer)} $, fünf ${Math.round(alle)} $`);
 });
+
+test('Träger: höchstens 2 kg, der Weg dauert, weit weg geht die Ware aus; Einnahmen überstehen das Laden', () => {
+  const lauf = (ort) => {
+    const s = neu(null, 5), { f, m } = gruenden(s, 5);
+    s.umsatz = 60000; s.konto.lagerWare = 900; s.ich.karte = 'plantage';
+    gut(s.befehl('mannschaftVerlegen', { mannschaft: m.id, ort })); gut(s.befehl('mannschaftQuelle', { figur: f.id, ort: 'versteck' }));
+    let leer = 0, most = 0;
+    for (let i = 0; i < 400; i++) { s.weiter(1); if (m.ware < 1) leer++; most = Math.max(most, m.holt?.menge ?? 0); }
+    assert.ok(most > 0 && most <= 20, `${most}`);
+    return { s, m, leer };
+  };
+  const orte = KARTEN.stadt.viertel.filter((v) => v.id !== 'umland').map((v) => ({ id: v.id, d: Math.hypot(v.x + v.b / 2 - neu().heim.x, v.y + v.h / 2 - neu().heim.y) })).sort((a, b) => a.d - b.d);
+  const nah = lauf(orte[0].id), fern = lauf(orte.at(-1).id);
+  assert.ok(fern.leer > nah.leer + 40, `${nah.leer} ${fern.leer}`);
+  assert.ok(nah.s.gebiete.get(orte[0].id).besitzer === 'ich' || nah.s.gebiete.get(orte[0].id).anteil > 0, 'Einfluss');
+  const t = neu(JSON.parse(JSON.stringify(nah.s.stand()))), n = [...t.bewohner.mannschaften.liste.values()][0];
+  assert.equal(n.heute.geld + n.gestern.geld, Math.round(nah.m.heute.geld) + Math.round(nah.m.gestern.geld));
+});

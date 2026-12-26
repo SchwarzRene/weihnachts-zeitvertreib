@@ -413,3 +413,18 @@ test('Großabnehmer am Steg: Überschuss verkaufen, je mehr am Tag, desto billig
   s.wege.gross = { tag: s.konto.tag, n: 800 };
   assert.ok(grossErloes(s, { schnee: 100 }) < 100 * Math.min(...BOOTSPREISE));
 });
+
+test('Läufer im Kreis: voller Laden, weiter zum nächsten, Rest zurück in die Halle, wieder von vorn', () => {
+  const s = neu(), f = laeufer(s), wirte = s.bewohner.wirte.lokale, l = [...wirte.values()].filter((x) => x.will && x.klasse !== 'nobel').sort((a, b) => Math.hypot(a.ort.x - KARTEN.stadt.orte.bootssteg.x, a.ort.y - KARTEN.stadt.orte.bootssteg.y) - Math.hypot(b.ort.x - KARTEN.stadt.orte.bootssteg.x, b.ort.y - KARTEN.stadt.orte.bootssteg.y)).slice(0, 2);
+  for (const x of l) Object.assign(x, { wer: 'ich', seit: 1, vertrag: { menge: 10, preis: 40, holt: false, tag: 0 }, sorte: 'schnee' });
+  l[0].bestand = l[0].ort.platz; l[1].bestand = 9;
+  s.logistik.wartend.set('bootssteg', 50);
+  f.x = KARTEN.stadt.orte.bootssteg.x; f.y = KARTEN.stadt.orte.bootssteg.y; f.ware = f.geld = 0;
+  const bringen = (x) => ({ handlung: 'bringen', was: 'ware', ziel: { ort: x.id } });
+  gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', danach: 'zurueck', wiederholen: true, schritte: [{ handlung: 'holen', was: 'ware', alles: true, ziel: { ort: 'bootssteg' } }, bringen(l[0]), bringen(l[1])] } }));
+  let geholt = 0, vorher = 0;
+  for (let i = 0; i < 900 && geholt < 3; i++) { s.weiter(1); if (f.ware > vorher) geholt++; vorher = f.ware; }
+  assert.equal(geholt, 3, 'dritte Runde');
+  assert.equal(s.konto.lagerWare, 0, 'nichts landet zu Hause');
+  assert.ok(l[1].gebracht > 0);
+});

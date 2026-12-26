@@ -650,7 +650,9 @@ export function listeTick(s, f, dt) {
   // War bei „alles holen“ nichts da, ist der Schritt trotzdem erledigt.
   if ((r.ok || st.alles) && a.nochmal !== (a.i ?? 0)) a.geschafft = (a.geschafft ?? 0) + 1;
   const still = ['runde', 'vorarbeiter', 'manager'].includes(a.art) || (st.alles && !r.ok);
-  weiter(still ? '' : st.was === 'fragen' || !r.ok ? `${f.name}: ${r.text}` : '');
+  // Voller Laden auf einer Runde, die immer wieder läuft: keine Meldung wert
+  const satt = a.wiederholen && !r.ok && st.handlung === 'bringen' && Boolean(quelleDerListe(a));
+  weiter(still || satt ? '' : st.was === 'fragen' || !r.ok ? `${f.name}: ${r.text}` : '');
   if (still) k.ruhe = s.zeit + 0.7;
 }
 
@@ -691,10 +693,45 @@ function zurKasse(s, f, dt) {
   k.kasse = false; k.kasseWar = true; k.ruhe = s.zeit + 1;
 }
 
+/** Die nächste Runde einer Liste, die immer wieder läuft. */
+function vonVorn(s, f) {
+  const { k, auftrag: a } = f;
+  // „Alle X Stunden“ zählt von Start zu Start; dauert eine Runde länger, geht es gleich weiter.
+  const pauseBis = a.alle ? Math.max(s.zeit, (a.start ?? s.zeit) + a.alle * STUNDE) : s.zeit + (a.pause ?? 0) * (a.verteilt ? 0.7 + 0.6 * s.zufall() : 1);
+  delete a.start;
+  Object.assign(a, { i: 0, geschafft: 0, nachrichten: [], pauseBis, ...(a.verteilt && { mittel: MITTEL[Math.floor(s.zufall() * MITTEL.length)] }) });
+  k.kasseWar = false;
+}
+const HEIM_AB = 300;
+/** Das Lager, aus dem eine Liste Ware für jemand anderen holt; null, wenn die Ware sowieso nach Hause soll. */
+function quelleDerListe(a) {
+  if (a.art) return null;
+  const i = a.schritte.findLastIndex((x) => x.handlung === 'holen' && x.was === 'ware' && x.ziel.platz), bringt = (x) => x.handlung === 'bringen' && (x.was ?? 'ware') === 'ware';
+  return i >= 0 && a.schritte.slice(i + 1).some(bringt) && !a.schritte.some((x) => bringt(x) && x.ziel.ort === 'versteck') ? a.schritte[i].ziel : null;
+}
+
 function listenEnde(s, f, dt) {
   const { k, auftrag: a } = f;
   if (a.art === 'vorarbeiter') { if (a.schritte.length) rundeFertig(s, f); planen(s, f); if (!a.schritte.length) k.ruhe = s.zeit + 4; return; }
   if (a.art === 'runde') { a.i = 0; for (const x of a.schritte) if (x.handlung === 'kaufen' && HAENDLER.includes(x.ziel.ort)) x.ziel = { ort: haendler(s, f) }; if (!a.schritte.length) k.ruhe = s.zeit + 4; rundeFertig(s, f); return; }
+  // Was die Läden nicht brauchten, kommt dorthin zurück, wo es geholt wurde. Erst wenn dort kein Platz ist, nach Hause.
+  const quelle = quelleDerListe(a);
+  if (quelle && a.nochmal === undefined && f.ware >= 1 && !k.quelleVoll) {
+    const z = zielVon(s, f, quelle);
+    if (z?.punkt) {
+      if (!nachKarte(s, f, dt, z.punkt.karte) || !hinkommen(s, f, dt, z.punkt, tempoVon(f), 48, a.mittel)) return;
+      ausfuehren(s, f, { handlung: 'bringen', was: 'ware', ziel: quelle });
+    }
+    k.quelleVoll = true;
+    return;
+  }
+  k.quelleVoll = false;
+  // Immer wieder: ohne Umweg über zu Hause gleich die nächste Runde, solange er kaum Geld abzugeben hat
+  if (quelle && a.wiederholen && !a.alle && a.nochmal === undefined && f.ware < 1 && f.geld < HEIM_AB && !f.kiste) {
+    f.erfahrung += 3;
+    rundeFertig(s, f);
+    return vonVorn(s, f);
+  }
   if (a.danach === 'zurueck') {
     if (!nachKarte(s, f, dt, 'stadt')) return;
     const traegt = f.art !== 'dealer';
@@ -717,12 +754,7 @@ function listenEnde(s, f, dt) {
   for (const n of a.nachrichten ?? []) s.melden(n, 'info');
   f.erfahrung += 3;
   rundeFertig(s, f);
-  if (a.wiederholen) {
-    // „Alle X Stunden“ zählt von Start zu Start; dauert eine Runde länger, geht es gleich weiter.
-    const pauseBis = a.alle ? Math.max(s.zeit, (a.start ?? s.zeit) + a.alle * STUNDE) : s.zeit + (a.pause ?? 0) * (a.verteilt ? 0.7 + 0.6 * s.zufall() : 1);
-    delete a.start;
-    Object.assign(a, { i: 0, geschafft: 0, nachrichten: [], pauseBis, ...(a.verteilt && { mittel: MITTEL[Math.floor(s.zufall() * MITTEL.length)] }) }); k.kasseWar = false; return;
-  }
+  if (a.wiederholen) return vonVorn(s, f);
   auftragSetzen(s, f, a.danach === 'folgen' ? { typ: 'folgen' } : a.danach === 'zurueck' && a.vorher ? a.vorher : { typ: 'warten' });
 }
 

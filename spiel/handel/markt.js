@@ -384,6 +384,7 @@ export class Markt {
     const p = Math.round(0.3 * vorgabe(viertel, sorte) + 0.7 * this.#anker(v));
     if (Math.abs(p / this.#preis(v) - 1) > 0.04) this.#preisAuf(v, klemme(p, ...PREIS));
   }
+  richtenJetzt(v) { const m = this.#m.get(v); if (m) m.richten = 0; }
   /** Alle 5 Sekunden je Viertel: Wahrnehmung, Wechsel, Bestellungen. */
   #marktSchritt(v, m, dt) {
     const teil = TEIL.get(v), { alle } = teil, da = this.#da.get(v), dealer = this.#dealer(v), guete = teil.sorte === 'schnee' ? this.qualitaet : 2;
@@ -530,6 +531,17 @@ export class Markt {
   #hinstellen(v, f, preis, ware) {
     if (!this.#da.has(v)) this.#da.set(v, new Map());
     this.#da.get(v).set(f.id, { bis: this.zeit + 12, preis, ware });
+  }
+
+  /** Worte statt Zahlen: warum hier gerade wenig geht. Leer, wenn alles passt. */
+  rat(v) {
+    const m = this.#m.get(v), l = [];
+    if (!m) return l;
+    const x = m.ueblich ? this.#preis(v) / m.ueblich : 1;
+    if (x > 1.12) l.push(`Ihr seid ${x > 1.35 ? 'viel ' : ''}teurer als die anderen hier. Senk den Preis.`);
+    if (m.n.ich < EINWOHNER[v] * 0.12) l.push('Hier kennt euch noch kaum jemand. Stammkunden brauchen ein, zwei Tage.');
+    if (this.#dealer(v) > 6) l.push('Hier stehen mehr Dealer als nötig. Fünf reichen für ein Viertel.');
+    return l;
   }
 
   /** Der Spieler oder ein Läufer verkauft selbst an jemanden: ein neues Gesicht mehr. */
@@ -1156,6 +1168,12 @@ const meinFeld = (m, d) => { const f = typeof d.feld === 'string' ? m.felder.get
 
 const BEFEHLE = {
   preisSetzen(m, d, test) {
+    if (d.auto === true && m.preise.has(d.viertel)) {
+      if (test) return ja();
+      for (const a of ALLE_SORTEN) m.selbst.delete(schluessel(d.viertel, a));
+      m.richtenJetzt(d.viertel);
+      return ja('Deine Dealer finden den Preis ab jetzt selbst.');
+    }
     const p = zahl(d.preis, ...PREIS, NaN);
     const sorte = istSorte(d.sorte) ? d.sorte : 'schnee', { preise } = m.sorten[sorte];
     if (!m.preise.has(d.viertel) || !Number.isFinite(p)) return nein('Welcher Preis, und wo?');
