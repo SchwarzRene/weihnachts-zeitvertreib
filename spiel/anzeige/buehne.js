@@ -928,6 +928,14 @@ function platzhalter(name) {
     if (name === 'ampel') { kasten(g, 11, 4, 18, 42, '#2b3036', 5); } else { kasten(g, 11, 8, 18, 18, '#ffe9a6', 6); }
   });
   if (name === 'buendel') return bild(70, 40, 35, 32, (g) => { schatten(g, 33, 30, 28); kasten(g, 5, 10, 58, 20, '#4f7d97', 10); g.strokeStyle = '#d8c08a'; g.lineWidth = 3; for (const x of [20, 46]) { g.beginPath(); g.moveTo(x, 10); g.lineTo(x, 30); g.stroke(); } });
+  if (name === 'automat') return bild(48, 78, 24, 72, (g) => {
+    schatten(g, 24, 72, 22); kasten(g, 5, 6, 38, 66, '#e0d2b6', 3);
+    const f = (farbe, x, y, b, h) => { g.fillStyle = farbe; g.fillRect(x, y, b, h); };
+    f('#1c5c74', 7, 8, 34, 14); f('#ffd24a', 21, 10, 6, 10); f('#ffd24a', 18, 12, 12, 2); f('#ffd24a', 18, 16, 12, 2);
+    f('#1d1520', 10, 26, 28, 18); f('#6fd0a8', 12, 28, 24, 14); f('#2f6a55', 14, 31, 16, 2); f('#2f6a55', 14, 36, 12, 2);
+    f('#7a7370', 10, 48, 16, 12); for (const y of [50, 54]) for (const x of [12, 16, 20]) f('#fff2d2', x, y, 3, 3);
+    f('#1d1520', 29, 50, 9, 3); f('#1d1520', 10, 63, 28, 4); f('#75904d', 14, 62, 20, 3);
+  });
   const mass = { frachter: [430, 120], boot: [120, 60], flugzeug: [220, 110], kran: [130, 230], brunnen: [140, 130], container_a: [144, 78], container_b: [144, 78], stand_a: [100, 96], stand_b: [100, 96], kisten: [80, 66], kiste: [42, 44], bank: [66, 34], liegestuhl: [36, 50], telefonzelle: [42, 82], schild: [34, 48], zaun_h: [50, 30], zaun_v: [12, 66], fels: [48, 36], blumen: [40, 26], muell: [28, 34], hydrant: [18, 28], fass: [30, 40], briefkasten: [16, 40], muelltonne: [30, 40], einkaufswagen: [36, 34], gartenstuhl: [32, 36], sofa: [78, 44], hantelbank: [70, 34], kaktus: [28, 48] }[name] ?? [28, 24];
   const f = { fels: '#a59d90', blumen: '#e8658f', kaktus: '#4d9a55', container_a: '#c8553d', container_b: '#3d7fa8', brunnen: '#cfc4ae', frachter: '#3d5a7a', boot: '#f3ead8', flugzeug: '#eef1f4', liegestuhl: '#f0f0e6', telefonzelle: '#d6382e', hydrant: '#d6382e', muell: '#5c7f6b', briefkasten: '#f3ead6', muelltonne: '#41404b', einkaufswagen: '#b9b2a8', gartenstuhl: '#e0d2b6', sofa: '#a8705f', hantelbank: '#5a5a63', kran: '#e8b13a' }[name] ?? '#b9824a';
   return bild(mass[0] + 12, mass[1] + 12, mass[0] / 2 + 6, mass[1] + 5, (g) => {
@@ -971,7 +979,7 @@ const ZEICHEN = {
   zug: ['#3e5788', (g) => { g.roundRect(-6, -8, 12, 12, 2); g.moveTo(-6, -2); g.lineTo(6, -2); g.moveTo(-4, 4); g.lineTo(-7, 8); g.moveTo(4, 4); g.lineTo(7, 8); }],
   labor: ['#4f9d8d', (g) => { g.moveTo(-2, -8); g.lineTo(-2, -2); g.lineTo(-7, 7); g.lineTo(7, 7); g.lineTo(2, -2); g.lineTo(2, -8); g.moveTo(-4, -8); g.lineTo(4, -8); }],
 };
-const ORTSZEICHEN = { eckladen: 'geld', wache: 'polizei', terminal: 'flugplatz', hotel: 'stern', werkstatt: 'auto', tankstelle: 'auto', huegel: 'funk', universitaet: 'stern', schule: 'stern', restaurant: 'essen', diner: 'essen', bar: 'glas', kirche: 'kreuz', kino: 'film', strand: 'natur', bahnhof: 'zug', gueterbahnhof: 'zug', pirat: 'funk', rathaus: 'stern', kaserne: 'stern', bank: 'geld', laden: 'geld', autohaus: 'auto', maut: 'auto', bootssteg: 'boot', wald: 'natur', sumpf: 'natur', klippen: 'natur', radio: 'funk', dorf: 'versteck' };
+const ORTSZEICHEN = { automat: 'geld', eckladen: 'geld', wache: 'polizei', terminal: 'flugplatz', hotel: 'stern', werkstatt: 'auto', tankstelle: 'auto', huegel: 'funk', universitaet: 'stern', schule: 'stern', restaurant: 'essen', diner: 'essen', bar: 'glas', kirche: 'kreuz', kino: 'film', strand: 'natur', bahnhof: 'zug', gueterbahnhof: 'zug', pirat: 'funk', rathaus: 'stern', kaserne: 'stern', bank: 'geld', laden: 'geld', autohaus: 'auto', maut: 'auto', bootssteg: 'boot', wald: 'natur', sumpf: 'natur', klippen: 'natur', radio: 'funk', dorf: 'versteck' };
 
 const ERSATZBILD = { hochhaus_c: 'hochhaus_a', hochhaus_d: 'hochhaus_b', hochhaus_e: 'hochhaus_b', hochhaus_f: 'hochhaus_a', hochhaus_g: 'hochhaus_b', buero_b: 'buero_a', parkhaus: 'lagerhalle' };
 const BAUBILDER = { wohnhaus: ['haus_a', 'haus_b'], laden: ['laden_a', 'laden_b'], lager: ['lagerhalle'] };
@@ -1145,7 +1153,7 @@ export class Buehne {
 
   markenort(w, id, o) {
     const t = w.tuer[id];
-    return t ? { x: t.x, y: t.y - 96 } : { x: o.x, y: o.y - 62 };
+    return t ? { x: t.x, y: t.y - 96 } : { x: o.x, y: o.y - (id.startsWith('automat') ? 100 : 62) };
   }
 
   // ---------- Ein Bild ----------

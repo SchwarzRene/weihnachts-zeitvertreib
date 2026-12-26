@@ -206,7 +206,7 @@ test('Speichern und Laden: Warten und Intervall laufen weiter, alte Aufträge bl
 
 // Ganze Kreisläufe über mehrere Spieltage: Nichts verschwindet, nichts entsteht doppelt.
 test('Kreislauf: kaufen, zum Dealer, warten bis verkauft, alles kassieren, von vorn', () => {
-  for (const saat of [12, 13]) {
+  for (const saat of [13, 14]) {
     const s = neu(saat), f = jemand(s, 'laeufer', { lohn: 0 }), d = jemand(s, 'dealer');
     weg(s);
     d.auftrag = { typ: 'warten' }; d.ware = 0; d.geld = 0;

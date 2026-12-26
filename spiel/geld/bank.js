@@ -20,6 +20,8 @@ const VERKAUFSABSCHLAG = 0.08, AUFSCHLAG = 0.5, MEHRHEIT = 51, JE_TAG = 5;
 // Gewinnausschüttung je echter Stunde nach Klasse, Zockerpapiere zahlen nichts
 export const AUSSCHUETTUNG = { riese: 0.03, solide: 0.08, wechselhaft: 0.15, zock: 0 };
 const RETTUNG_DAUER = 2 * 3600000, RETTUNG_CHANCE = 0.9;
+export const AUTOMAT_TAG = 500;    // so viel gibt ein Geldautomat am Tag her
+export const istAutomat = (ort) => typeof ort === 'string' && /^automat(_\d{1,2})?$/.test(ort);
 const BANKIER = { rahmen: 1.5, zins: 0.7, einzahlen: 4 };
 const VERFALL = 3 * 86400000;      // Anteile von Leuten, die so lange weg sind, werden wieder frei
 
@@ -161,6 +163,8 @@ export class Finanzen {
     this.puenktlich = Math.max(0, Math.floor(zahl(s.puenktlich)));
     this.verpasst = Math.max(0, Math.floor(zahl(s.verpasst)));
     this.eingezahlt = Math.max(0, zahl(s.eingezahlt));
+    this.automaten = {};          // Ort -> heute abgehoben
+    for (const [ort, n] of Object.entries(s.automaten && typeof s.automaten === 'object' ? s.automaten : {})) if (istAutomat(ort) && zahl(n) > 0) this.automaten[ort] = grenze(zahl(n), 0, AUTOMAT_TAG);
     this.anfragen = Math.max(0, Math.floor(zahl(s.anfragen)));
     this.nummer = Math.max(10, Math.floor(zahl(s.nummer)));
     this.andere = new Map();      // Spielername -> { t, anteile }
@@ -175,8 +179,8 @@ export class Finanzen {
   stand() {
     let reserviert = 0;
     for (const k of this.kaeufe.values()) reserviert += k.betrag;
-    const { kredite, angebote, beteiligungen, puenktlich, verpasst, eingezahlt, anfragen, nummer, gekauft, rettungen } = this;
-    return JSON.parse(JSON.stringify({ kredite, angebote, beteiligungen, puenktlich, verpasst, eingezahlt, anfragen, nummer, gekauft, rettungen, reserviert }));
+    const { kredite, angebote, beteiligungen, puenktlich, verpasst, eingezahlt, anfragen, nummer, gekauft, rettungen, automaten } = this;
+    return JSON.parse(JSON.stringify({ kredite, angebote, beteiligungen, puenktlich, verpasst, eingezahlt, anfragen, nummer, gekauft, rettungen, automaten, reserviert }));
   }
 
   // --- Verbindung zum Imperium ---
@@ -211,6 +215,17 @@ export class Finanzen {
   get freiEinzahlen() { return FREI_EINZAHLEN * (this.bankier ? BANKIER.einzahlen : 1); }
   get hoechstensEinzahlen() { return HOECHSTENS_EINZAHLEN * (this.bankier ? BANKIER.einzahlen : 1); }
 
+  /** Was ein Automat heute noch hergibt. Jeder hat seine eigene Tagesgrenze. */
+  automatFrei(ort) { return Math.max(0, Math.min(AUTOMAT_TAG - (this.automaten[ort] ?? 0), this.abhebbar)); }
+  /** Holt höchstens `n` vom Konto und liefert, was es wirklich war. Wer es bekommt, bucht der Aufrufer. */
+  auszahlen(ort, n, test = false) {
+    n = Math.floor(Math.min(zahl(n), istAutomat(ort) ? this.automatFrei(ort) : this.abhebbar));
+    if (!(n >= 1) || test) return Math.max(0, n || 0);
+    if (!this.zahlen(n, 'bank')) return 0;
+    if (istAutomat(ort)) this.automaten[ort] = (this.automaten[ort] ?? 0) + n;
+    return n;
+  }
+
   /** Geliehenes Geld ohne Sicherheit bleibt auf der Bank: ausgeben ja, abheben nein. */
   get gesperrt() { return Math.max(0, Math.ceil(this.schulden - PFAND * this.eigeneBauten().reduce((s, b) => s + b.wert, 0))); }
   get abhebbar() { return Math.max(0, Math.floor(zahl(this.konto.bank) - this.gesperrt)); }
@@ -229,6 +244,7 @@ export class Finanzen {
     this.pleiten();
     this.gekauft = {};
     this.eingezahlt = 0;
+    this.automaten = {};
     this.anfragen = 0;
     this.angebote = [];
     this.dividenden();
@@ -511,6 +527,10 @@ export class Finanzen {
       const rahmen = kreditrahmen(this.lage());
       dazu('kreditAnfragen', { betrag: Math.max(50, Math.floor(rahmen / 20) * 10), tage: TAGE_MAX }, `Kredit anfragen (Bonität ${bonitaet(this.lage()).wert} von 100)`, this.anfragen >= 3 ? { gesperrt: 'Heute hast du schon dreimal gefragt' } : {});
     }
+    if (istAutomat(id)) {
+      const n = this.automatFrei(id);
+      dazu('automat', { ort: id, betrag: n }, 'Geld abheben', { zahlart: 'bank', regler: { feld: 'betrag', einheit: '$', min: Math.min(10, n), max: n, vorgabe: n, grund: n < bank ? `Mehr als ${dollar(AUTOMAT_TAG)} am Tag gibt ein Automat nicht her.` : 'Mehr ist nicht auf dem Konto.' }, ...(n < 1 && { gesperrt: (this.automaten[id] ?? 0) >= AUTOMAT_TAG ? 'Heute gibt dieser Automat nichts mehr her' : bank ? 'Geliehenes Geld bleibt auf der Bank' : 'Konto leer' }) });
+    }
     if (id === 'bank' || id === 'klub') for (const k of this.kredite) if ((k.art === 'hai') === (id === 'klub')) {
       const geld = id === 'klub' ? bar : bank, betrag = Math.min(Math.ceil(k.rest), geld);
       dazu('kreditTilgen', { id: k.id, betrag }, `Schulden tilgen (${dollar(k.rest)} offen)`, { preis: betrag, zahlart: id === 'klub' ? 'bar' : 'bank', ...(betrag < 1 && { gesperrt: 'Kein Geld' }) });
@@ -538,6 +558,14 @@ const nein = text => ({ ok: false, text });
 const ORTE = { bank: 'zur Bank', klub: 'in den Klub', boerse: 'zur Börse' };
 
 const BEFEHLE = {
+  automat: { tun(f, d) {
+    if (!istAutomat(d.ort) || !f.nahe(d.ort)) return nein('Dafür musst du zu einem Geldautomaten.');
+    if (Math.floor(zahl(d.betrag)) < 1) return nein('Wie viel denn?');
+    const n = f.auszahlen(d.ort, d.betrag);
+    if (!n) return nein('Der Automat gibt gerade nichts her.');
+    f.gut(n, 'bar');
+    return ja(`${dollar(n)} abgehoben.`);
+  } },
   abheben: { ort: 'bank', tun(f, d) {
     const betrag = Math.floor(zahl(d.betrag));
     if (betrag < 1) return nein('Wie viel denn?');

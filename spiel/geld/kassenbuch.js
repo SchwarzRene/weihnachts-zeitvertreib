@@ -18,7 +18,7 @@ const BEFEHLE = {
   bauen: 'bauen ausbauen reparieren halleBauen stegAusbauen wegAusbauen klubAusbauen versteckAusbauen filiale strasseAusbauen verkaufen', haus: 'hausKaufen hausVerkaufen umziehen',
   autos: 'autoKaufen autoVerkaufen autoReparieren autoAbschleppen abschleppen kanisterKaufen tanken', felder: 'feldKaufen feldPachten feldAbgeben feldAusbauen feldArbeiter feldBestellen feldErnten feldVersorgen dorfHelfen',
   schmieren: 'bestechen polizeiJagd revierSchmieren polizeiSchutz schmieren dienst informant informantBezahlen fragen senderBieten senderMeldung kontrolleSchmieren revierZahlen', waesche: 'waschen', kasino: 'wetten', boerse: 'aktieKaufen aktieVerkaufen kryptoKaufen kryptoVerkaufen',
-  kredit: 'abheben einzahlen kreditAnnehmen kreditAnfragen kreditTilgen kredithai anteilKaufen anteilVerkaufen anteilAbkaufen firmaRetten', strafe: 'freikaufen anwalt befreien bussgeldZahlen bussgeldSchmieren kontrolleHalten',
+  kredit: 'automat abheben einzahlen kreditAnnehmen kreditAnfragen kreditTilgen kredithai anteilKaufen anteilVerkaufen anteilAbkaufen firmaRetten', strafe: 'freikaufen anwalt befreien bussgeldZahlen bussgeldSchmieren kontrolleHalten',
   spieler: 'uebergeben',
 };
 const ZU = new Map(Object.entries(BEFEHLE).flatMap(([art, l]) => l.split(' ').map((b) => [b, art])));

@@ -50,7 +50,7 @@ const FEST = {
   gartenstuhl: [-15, -18, 30, 18], sofa: [-38, -24, 76, 24], hantelbank: [-34, -22, 68, 22], zaun_brett: [-24, -8, 48, 8], zaun_draht: [-24, -7, 48, 7], zaun_stein: [-24, -9, 48, 9],
   baum_gross: [-13, -16, 26, 16], yucca: [-10, -12, 20, 12], agave: [-12, -12, 24, 12], kisten: [-38, -38, 76, 38],
   fass: [-14, -18, 28, 18], stand_a: [-46, -46, 92, 44], stand_b: [-46, -46, 92, 44], brunnen: [-66, -100, 132, 98],
-  schild: [-8, -8, 16, 8], liegestuhl: [-16, -40, 32, 38], telefonzelle: [-20, -34, 40, 34],
+  automat: [-20, -20, 40, 20], schild: [-8, -8, 16, 8], liegestuhl: [-16, -40, 32, 38], telefonzelle: [-20, -34, 40, 34],
   zeitungskasten: [-12, -14, 24, 14], haltestelle: [-44, -30, 88, 12], basketballkorb: [-8, -10, 16, 10], graffitiwand: [-70, -10, 140, 10], zaun_spiel: [-24, -8, 48, 8], zaun_spiel_v: [-5, -48, 10, 48],
   container_a: [-70, -48, 140, 48], container_b: [-70, -48, 140, 48], kran: [-60, -72, 120, 72],
   auto_a: WAGEN, auto_b: WAGEN, auto_c: WAGEN, polizeiauto: WAGEN, laster_s: [-74, -44, 148, 42], lieferwagen_s: [-58, -42, 116, 40], auto_v: [-22, -84, 44, 82], flugzeug: [-90, -60, 180, 56],
@@ -260,6 +260,23 @@ class Bauplatz {
         if (!pruefen || this.platzFrei(bild, x, y, 0)) this.setze(bild, x, y);
       }
     }
+  }
+
+  // Geldautomaten: je Viertel einer am Gehweg, möglichst neben dem Eckladen, nie vor einer Tür
+  automaten(text) {
+    text.split(' ').forEach((id, i) => {
+      const v = this.karte.viertel.find((q) => q.id === id), laden = Object.entries(this.karte.orte).find(([n, o]) => /^(eckladen|laden)/.test(n) && drinnen(v, o.x, o.y))?.[1];
+      const m = laden ?? { x: v.x + v.b / 2, y: v.y + v.h / 2 };
+      const passt = (x, y) => drinnen(v, x, y) && 'pktgeb'.includes(this.art(x, y)) && 'pkt'.includes(this.art(x, y + 26)) && this.platzFrei('automat', x, y, 3) && this.platzFrei('muelltonne', x, y + 28, 2)
+        && !this.gebaeude.some((g) => Math.abs(g.t - x) < 64 && Math.abs(g.y - y) < 90) && !Object.values(this.karte.orte).some((o) => Math.hypot(o.x - x, o.y - y) < 90);
+      for (let w = 90; w < 1500; w += 12) for (let k = 0; k < 48; k++) {
+        const x = Math.round(m.x + Math.cos(k / 48 * 6.2832) * w), y = Math.round(m.y + Math.sin(k / 48 * 6.2832) * w);
+        if (!passt(x, y)) continue;
+        this.setze('automat', x, y);
+        return this.ort(i ? `automat_${i + 1}` : 'automat', `Geldautomat ${v.name}`, x, y + 24);
+      }
+      throw new Error(`Kein Platz für einen Geldautomaten: ${id}`);
+    });
   }
 
   // Bauplätze: ringsum muss jemand vorbeikommen, deshalb größere Sperrfläche
@@ -804,6 +821,7 @@ const PUERTO_BLANCO = {
     umland|Umland|-72|-104|232|190|1|`,
   // Welche Häuser ein Viertel prägen: Reihenhäuser stehen nur im Nordend, am Campus und am Ostufer
   charakter: { siedlung: 'dahi', altstadt: 'ecbg', palmengrund: 'aigch', bucht: 'hed', golf: 'dh', park: 'cegi', torres: 'BgAc', campus: 'rrbrrr', nordend: 'rrrfrr', ostend: 'bdhfi', barrio: 'xyxyg', ostufer: 'rrrerr', ostkai: 'xy' },
+  automaten: 'siedlung palmengrund strand industrie park nordend torres campus barrio ostkai',
   innen: ['zentrum', 'altstadt', 'markt', 'ostufer', 'park', 'campus', 'hafen'],
   // Ort: Name und bei Lokalen die Klasse
   namen: {
@@ -1244,6 +1262,7 @@ function baueStadt(plan) {
     if (n > (kahl(x, y) ? 0.97 : 0.74)) return n > 0.985 ? 'fels' : auswahl(['busch_a', 'busch_b', 'yucca', 'busch_a', 'banane', 'agave'], (n - 0.74) / 0.245);
     return null;
   });
+  p.automaten(plan.automaten);
   p.gesperrt(plan.gesperrt);
   p.karte.klassen = Object.fromEntries(Object.entries(plan.namen).filter(([, n]) => n[1]).map(([id, n]) => [id, n[1]]));
   return p.fertig();

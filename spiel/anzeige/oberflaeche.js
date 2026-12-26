@@ -222,6 +222,7 @@ const WERTE = { verkauf: 'Verkauf', kampf: 'Kampf', tempo: 'Tempo' };
 const FAHRZEUGE = { lieferwagen: 'Lieferwagen', laster: 'Laster', tarnlaster: 'Eiswagen (getarnt)', bus: 'Bus', streife: 'Streife', auto: 'Auto', schrottkarre: 'Schrottkarre', limousine: 'Limousine', sportwagen: 'Sportwagen' };
 const ZUSTAND = { faehrt: 'fährt', wartet: 'wartet', kontrolle: 'wird kontrolliert', flucht: 'auf der Flucht', laedt: 'lädt', unfall: 'hatte einen Unfall' };
 const BEFEHL_ZEICHEN = {
+  automat: 'geld',
   anheuern: 'leute', entlassen: 'entlassen', einsammeln: 'einsammeln', wareGeben: 'ware', lohn: 'geld', wareKaufen: 'ware', lagern: 'versteck',
   entnehmen: 'einsammeln', bestechen: 'schmieren', polizeiJagd: 'polizei', ueberfallen: 'angreifen', schiessen: 'angreifen', reisen: 'flugzeug', sagen: 'reden', botschaft: 'bote', klan: 'klan',
   drohen: 'warnung', befoerdern: 'ruf', bauen: 'hammer', ausbauen: 'hoch', reparieren: 'hammer', verkaufen: 'geld', waschen: 'waschen',
@@ -288,6 +289,7 @@ const ORTE = {
   boerse: ['boerse', 'Hier spielen die Leute mit Krawatte.'],
   kasino: ['kasino', 'Das Haus gewinnt. Meistens.'],
   bank: ['bank', 'Hier wird Bargeld zu sauberem Geld. Nur damit kaufst du Häuser, Autos und Aktien.'],
+  automat: ['geld', 'Gibt am Tag bis zu 500 $ von deinem Konto her.'],
   autohaus: ['auto', 'Neu, gebraucht, keine Fragen zum Kofferraum.'],
   radio: ['radio', 'Den Sender hört die ganze Stadt. Der Moderator hört auf Umschläge.'],
   pirat: ['radio', 'Ein Schuppen mit Antenne. Weiß viel über die Straße und verkauft es gern.'],
@@ -325,7 +327,7 @@ const SENDER = { radio: 'welle', pirat: 'pirat' };
 const SENDERNAMEN = { welle: 'Radio Welle', pirat: 'Piratensender' };
 const BAUARTEN = {
   wohnhaus: { bild: 'haus_a', text: 'Miete, die jeden Tag kommt. Klein, aber sicher.' },
-  laden: { bild: 'laden_a', text: 'Nimmt etwas ein und wäscht ein wenig. Fällt kaum auf.' },
+  laden: { bild: 'laden_a', text: 'Verdient jeden Tag von allein und wäscht dein Bargeld. Ware kannst du auch verstecken.' },
   hotel: { bild: 'hotel', text: 'Volle Zimmer auf dem Papier. Wäscht viel, kostet viel.' },
   spielplatz: { bild: 'spielplatz', text: 'Bringt kein Geld, aber das Viertel mag dich dafür.' },
   schule: { bild: 'schule', text: 'Bringt kein Geld, aber sehr viel Ansehen.' },
@@ -978,6 +980,9 @@ export class Oberflaeche {
     if (UNTERWEGS.has(this.blatt?.art)) this.zeigen({ art: 'los', plan }); else this.oeffnen({ art: 'los', plan });
   }
 
+  /** So viel lässt sich an Bank oder Automat gerade abheben, sonst null. */
+  kontoFrei(ort) { const f = this.imp.finanzen; return ort === 'bank' ? f?.abhebbar ?? 0 : ortsart(ort) === 'automat' ? f?.automatFrei?.(ort) ?? 0 : null; }
+
   vorbelegen(handlung, ziel, mehr) {
     const k = this.imp.konto, z = this.figur(ziel.figur), s = { handlung, ziel, ...mehr };
     const was = HANDLUNGEN[handlung].was;
@@ -986,6 +991,7 @@ export class Oberflaeche {
         : handlung === 'reden' && z?.art === 'spieler' ? 'botschaft' : Object.keys(was)[0];
     }
     if (handlung === 'bezahlen') { s.zweck ??= this.zweck(ziel); s.betrag ??= Math.max(20, Math.round((this.eigene(z) ? z.lohn : this.imp.spitzel?.informanten?.get(ziel.figur)?.lohnProTag) || 100)); }
+    if (handlung === 'holen' && (ziel.ort === 'bank' || ortsart(ziel.ort) === 'automat')) { s.was = 'geld'; s.menge ??= Math.max(1, Math.min(500, Math.floor(this.kontoFrei(ziel.ort)))); }
     if (s.was === 'ware' && handlung !== 'holen') s.menge ??= 10;
     if (s.was === 'geld' && handlung === 'bringen') s.menge ??= Math.max(100, Math.min(1000, Math.floor((k.geld + k.lagerGeld) / 100) * 100));
     if (s.was === 'fragen') { s.thema ??= 'hitze'; s.betrag ??= 50; }
@@ -2045,7 +2051,7 @@ export class Oberflaeche {
     const was = H.was && Object.fromEntries(Object.entries(H.was).filter(([w]) => !['messer', 'pistole', 'mp'].includes(w) || s.ziel.figur || s.ziel.ort === 'waffen').filter(([w]) => s.handlung !== 'kaufen' || (s.ziel.ort === 'waffen') === (w !== 'ware')));
     const anders = (w) => { s.was = w; const neu = this.vorbelegen(s.handlung, s.ziel, { was: w }); for (const x of ['menge', 'betrag', 'thema', 'text', 'als', 'alles']) delete s[x]; Object.assign(s, neu); };
     return [
-      was && Object.keys(was).length > 1 && this.wahl('Was', was, s.was, anders),
+      was && Object.keys(was).length > 1 && !(s.handlung === 'holen' && this.kontoFrei(s.ziel.ort) != null) && this.wahl('Was', was, s.was, anders),
       ['geld', 'ware'].includes(s.was) && this.mengenTeil(plan, s, f),
       (s.betrag != null) && this.schieber(s.was === 'drohen' ? 'Forderung' : s.handlung === 'bezahlen' ? eigen(ZWECKE, s.zweck) ?? 'Betrag' : 'Betrag', s.betrag, s.was === 'drohen' ? { stufen: FORDERUNGEN } : { min: 10, max: Math.max(s.betrag, 1000, kasse), einheit: '$' }, setzen('betrag')),
       s.was === 'fragen' && h('label.feldzeile', { key: 'thema' }, h('span', null, 'Frage'), h('select', { value: s.thema, onchange: (e) => { s.thema = e.target.value; this.malen(); } }, Object.entries(THEMEN).map(([id, t]) => h('option', { key: id, value: id }, t[1])))),
@@ -2063,6 +2069,12 @@ export class Oberflaeche {
       const x = this.haendler(s), preis = x?.preis > 0 ? x.preis : 0, g = this.knapp([trag, [x && Number.isFinite(x.vorrat) ? x.vorrat : 1e9, 'Mehr hat der Verkäufer gerade nicht.']]);
       s.menge = klemmen(s.menge ?? 5, 1, Math.max(1, g.max));
       return g.max < 1 ? h('p.warnzeile', { key: 'leer' }, ic('warnung'), g.grund) : this.schieber('Menge', s.menge, { min: 1, ...g, einheit, stueckpreis: preis, etwa: true }, setzen);
+    }
+    const konto = s.handlung === 'holen' ? this.kontoFrei(s.ziel.ort) : null;
+    if (konto != null) {
+      if (konto < 1) return h('p.warnzeile', { key: 'leer' }, ic('warnung'), s.ziel.ort === 'bank' ? 'Auf dem Konto ist nichts zu holen.' : 'Heute gibt der Automat nichts mehr her.');
+      s.menge = klemmen(s.menge ?? 500, 1, konto);
+      return this.schieber('Geld', s.menge, { min: 1, max: konto, einheit, grund: s.ziel.ort === 'bank' ? 'Mehr ist nicht auf dem Konto.' : 'Mehr gibt der Automat heute nicht her.' }, setzen);
     }
     if (s.handlung === 'holen') {
       const da = halle ? (geld ? 0 : halle.ware) : daheim ? (geld ? k.lagerGeld : k.lagerWare) : z ? (geld ? z.geld : z.ware) : null, lager = !geld && (halle || daheim || s.ziel.platz), liegt = halle || daheim ? da : lager ? this.imp.logistik?.vorrat?.(s.ziel.platz) ?? 0 : 0;
@@ -2101,15 +2113,16 @@ export class Oberflaeche {
     if (auto) return { titel: eigen(FAHRZEUGE, auto.art) ?? 'Auto', zeichen: 'auto', inhalt: this.sache({ id, liste: alle, satz: this.autoSatz(auto) }) };
     if (buendel) return { titel: 'Etwas unter einer Plane', zeichen: 'plane', inhalt: [h('p', { key: 'p' }, 'Hier sollte es niemand finden. Draußen im Umland fragt keiner.'), this.taten(alle, id)] };
     const o = this.ortPunkt(id) ?? Object.values(KARTEN).map((k) => k.orte[id]).find(Boolean), [zeichen, spruch] = id === 'versteck' && this.imp.ich.karte !== 'stadt' ? ['versteck', 'Ein Dach und eine Tür, die schließt. Mehr brauchst du hier nicht.'] : ORTE[id] ?? ORTE[ortsart(id)] ?? ['ziel', ''];
-    const schicken = this.schickReihe({ ort: id }, alle, id === 'versteck' ? ['bringen', 'holen', 'beschuetzen'] : id === 'kontakt' || id === 'waffen' ? ['kaufen'] : Object.hasOwn(SENDER, id) ? ['bezahlen'] : []);
+    const schicken = this.schickReihe({ ort: id }, alle, id === 'versteck' ? ['bringen', 'holen', 'beschuetzen'] : id === 'bank' || ortsart(id) === 'automat' ? ['holen'] : id === 'kontakt' || id === 'waffen' ? ['kaufen'] : Object.hasOwn(SENDER, id) ? ['bezahlen'] : []);
+    const konto = id === 'bank' || ortsart(id) === 'automat';
     const extra = id === 'polizei' ? this.wacheHinweis() : id === 'versteck' ? this.lagerTafel() : null;
     return { titel: id === 'versteck' ? this.ortName(id) : o?.name ?? 'Ort', zeichen, inhalt: [
       this.innenTeil(id), !alle.length && !wirt && h('p.spruch', { key: 's' }, spruch), extra,
       Object.hasOwn(SENDER, id) && this.senderTeil(id),
       this.lieferantTeil(id), wirt,
-      alle.length ? this.sache({ id, liste: alle.filter((a) => a.befehl !== 'senderMeldung'), mehr: schicken }) : !wirt && !Object.hasOwn(SENDER, id) && h('p.leise', { key: 'n' }, 'Hier gibt es gerade nichts zu tun.'),
+      alle.length ? this.sache({ id, liste: alle.filter((a) => a.befehl !== 'senderMeldung'), mehr: konto ? null : schicken }) : !wirt && !Object.hasOwn(SENDER, id) && h('p.leise', { key: 'n' }, 'Hier gibt es gerade nichts zu tun.'),
       o && this.abstand(o) > 140 && this.knopf('folgen', 'Hingehen', () => this.hingehen(id), { klasse: 'breit' }),
-      !alle.length && schicken,
+      (konto || !alle.length) && schicken, konto && h('p.leise', { key: 'gh' }, this.leute().length ? 'Wer Geld holt, bringt es zu dir nach Hause.' : 'Mit eigenen Leuten kannst du hier auch jemanden Geld holen lassen.'),
     ] };
   }
 
@@ -2210,9 +2223,21 @@ export class Oberflaeche {
     const satz = !mein ? `Gehört: ${this.besitzerName(g.besitzer)}.` : g.fertigIn > 0 ? `Im Bau, fertig in ${dauer(g.fertigIn)}.` : g.schaden > 0.05 ? 'Beschädigt. Bis zur Reparatur kommt nichts rein.' : verdacht >= 70 ? 'Läuft, aber die Nachbarn reden schon.' : verdacht >= 35 ? 'Läuft. Fällt langsam auf.' : lager ? `${gewicht(bestand)} ${Math.floor(bestand) === 1 ? 'liegt' : 'liegen'} hier.` : 'Läuft ohne Probleme.';
     return { titel: this.ortName(b.id), zeichen: 'besitz', inhalt: [
       h('div.gebaeude', { key: 'g' }, this.bauBild(g.art), h('div', null, h('strong', null, `Stufe ${g.stufe}`), mein && this.bauzahlen(i))),
-      fuhrpark && this.fuellenTeil(b.id, bestand || 0, platz || 0, alle, schicken),
+      fuhrpark && (g.art === 'lager' ? this.fuellenTeil(b.id, bestand || 0, platz || 0, alle, schicken) : [this.geschaeftTeil(g, i),
+        h('details', { key: 'verst' }, h('summary', null, `Ware verstecken: ${gewicht(bestand || 0)} von ${gewicht((bestand || 0) + (platz || 0))}`), this.fuellenTeil(b.id, bestand || 0, platz || 0, alle, schicken))]),
       this.sache({ id: b.id, satz: fuhrpark && !(g.schaden > 0.05) && verdacht < 35 ? null : satz, liste: fuhrpark ? alle.filter((a) => !['lasterKaufen', 'lagerBringen', 'fahrplan'].includes(a.befehl)) : alle, mehr: fuhrpark ? null : schicken, zustaendig: mein && b.id, bedarf: mein ? [['Zustand', 1 - (g.schaden || 0)], lager && !fuhrpark && platz >= 0 && ['Lager gefüllt', (bestand || 0) / Math.max(1, (bestand || 0) + platz)]].filter(Boolean) : [] }),
     ] };
+  }
+
+  /** Laden und Hotel: Verdienen und Waschen zuerst, das Lager ist nur Beiwerk. */
+  geschaeftTeil(g, i) {
+    const s = this.imp, waschen = this.moeglich('versteck').filter((a) => a.befehl === 'waschen' && !a.daten.eilig), heil = !(g.schaden >= 0.25), offen = Math.max(0, Math.round((s.waschgrenze ?? 0) - (s.gewaschenHeute ?? 0)));
+    return h('div', { key: 'geschaeft' },
+      h('p.summe', { key: 'e' }, h('span', null, 'Verdient am Tag'), h('b', null, heil ? dollar(i.einnahme) : 'nichts, beschädigt')),
+      h('p.leise', { key: 'et' }, 'Kommt von allein auf dein Bankkonto. Du musst nichts tun.'),
+      h('p.summe', { key: 'w' }, h('span', null, 'Wäscht am Tag bis zu'), h('b', null, heil ? dollar(i.waesche) : 'nichts, beschädigt')),
+      h('p.leise', { key: 'wt' }, 'Aus deinem Bargeld wird Geld auf der Bank. Einmal am Tag antippen lohnt sich.'),
+      waschen.length > 0 && (offen > 0 || !Number.isFinite(s.waschgrenze)) ? this.taten(waschen, 'versteck') : null);
   }
 
   bauzahlen(i) { return h('p.bauzahlen', null, i.einnahme > 0 && h('span', { key: 'e' }, ic('geld'), `${dollar(i.einnahme)} am Tag`), i.waesche > 0 && h('span', { key: 'w' }, ic('waschen'), `wäscht ${dollar(i.waesche)}`), i.ansehen > 0 && h('span', { key: 'a' }, ic('ansehen'), `+${i.ansehen} Ansehen`)); }

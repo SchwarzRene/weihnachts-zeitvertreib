@@ -6,7 +6,7 @@ import { EIGENE, SCHUTZ, WAFFEN, abstand, dollar, klemme, lebt, nah, rund, zahl 
 import { entfernen, freierPunkt, gehen, hat, hinkommen, imWagen, istEigen, ort, punktIn, schaue, sieht, sprich, tempoVon, viertelVon } from './figuren.js';
 import { einflussBewegen } from './gebiete.js';
 import { schussZeugen } from './passanten.js';
-import { eingreifen, hitzePlus, laerm } from './polizei.js';
+import { eingreifen, hitzePlus, laerm, wacheGreiftEin, wacheJagtMich } from './polizei.js';
 import { trefferSenden } from './netz.js';
 import { eigenesOpfer, gewoehnlich, personGetroffen } from './tat.js';
 import { geben, nehmen, umladen } from '../handel/waren.js';
@@ -100,6 +100,7 @@ export function angriff(s, f, ziel, gezielt) {
     schussZeugen(s, f, treffer ? null : ziel, vonMir);
   }
   if (ziel === s.ich) eingreifen(s, f);
+  else if (f.art === 'rivale' || f.art === 'raeuber' || (istEigen(f) && f.auftrag.typ === 'angreifen')) wacheGreiftEin(s, f);
   if (!treffer) return false;
   const schaden = w.schaden * (0.8 + s.zufall() * 0.4) * (0.85 + f.werte.kampf * 0.06);
   if (vonMir) {
@@ -115,6 +116,7 @@ export function angriff(s, f, ziel, gezielt) {
 /** Eigene Schüsse sind neben Schulen besonders übel. */
 function schussFolgen(s, f) {
   s.fahndungPlus(0.12);
+  if (f === s.ich) wacheJagtMich(s);
   if (s.zeit >= s.schreckZeit && s.schulNah(f)) s.ansehenPlus(-2);
 }
 

@@ -11,6 +11,7 @@ import { AUF_EINMAL, LIEFERANTEN, vorgabe } from '../handel/markt.js';
 import { HALLEN, heimFrei } from '../handel/hallen.js';
 import { aufschlag, managerVon, planen, restHeute, schwund } from './manager.js';
 import { SORTEN, davon, geben, istSorte, mischung, nachbuchen, nehmen, passen, paketText, umladen } from '../handel/waren.js';
+import { istAutomat } from '../geld/bank.js';
 import { KARTEN } from '../stadt/welt.js';
 import { hitzeBei, hitzePlus, polizist, stufe } from './polizei.js';
 import { STUNDE, abseits, beiMir, wartenPruefen, wartenTick } from './auftraege.js';
@@ -187,6 +188,13 @@ const VERBEN = {
       if (test) return ja();
       if (was === 'ware') umladen(z.haus, b, n, { sorte: st.sorte }); else { z.haus.geld = rund(z.haus.geld - n, 2); b.geld = rund(b.geld + n, 2); }
       return ja(was === 'geld' ? `${dollar(n)} geholt.` : `${n} Pakete geholt.`);
+    }
+    if (st.ziel.ort === 'bank' || istAutomat(st.ziel.ort)) {
+      const n = s.finanzen.auszahlen(st.ziel.ort, st.menge ?? 1000, test);
+      if (n < 1) return nein(istAutomat(st.ziel.ort) ? 'Der Automat gibt heute nichts mehr her.' : 'Auf dem Konto ist nichts zu holen.');
+      if (test) return ja('', { betrag: n });
+      b.geld = rund(b.geld + n, 2);
+      return ja(`${dollar(n)} abgehoben.`);
     }
     if (z.feld) return amFeld(s, f, 'feldErnten', { feld: st.ziel.feld }, test);
     if (s.bewohner?.wirte.lokale.has(st.ziel.ort) && !(st.ziel.ort === 'klub' && s.klub.kasse >= 1)) return s.alsFigur(f, () => s.bewohner.befehl('wirtKasse', { ort: st.ziel.ort }, test)) ?? nein('Das geht hier nicht.');

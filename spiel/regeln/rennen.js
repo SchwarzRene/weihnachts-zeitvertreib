@@ -3,7 +3,7 @@ import { freieSicht } from '../stadt/welt.js';
 import { abstand, klemme, lebt, nah } from './werte.js';
 import { schaue, viertelVon, waehle } from './figuren.js';
 
-const DAUER = 6, GEHEN = 12, STEHEN = 8, AB = 0.25, SCHNELL = 1.8, FREMD = 1.5, MATT = 0.85;
+const DAUER = 6, GEHEN = 12, STEHEN = 8, AB = 0.25, AB_FREMD = 0.75, SCHNELL = 1.8, FREMD = 1.5, MATT = 0.85;
 const TAT = 45, HOERWEITE = 1000;                    // so lange und so weit bringt man einen mit der Tat in Verbindung
 const RUFE = ['Da! Da rennt wer!', 'Den Mantel hab ich gesehen.', 'Wo will der Mensch so schnell hin?', 'Hallo? Ja, ich möchte etwas melden.'];
 const FRUEHSPORT = ['strand', 'park', 'golf'];
@@ -16,7 +16,8 @@ export function atmen(f, dt) {
   const { k } = f;
   if (k.puste === undefined || k.puste >= 1) return;
   k.puste = Math.min(1, k.puste + dt / (f.animation === 'gehen' ? GEHEN : STEHEN));
-  if (k.puste >= AB) k.matt = false;
+  // Räuber und Banden müssen länger verschnaufen: So kann man ihnen entkommen
+  if (k.puste >= (f.art === 'rivale' || f.art === 'raeuber' ? AB_FREMD : AB)) k.matt = false;
 }
 
 /** Will rennen: liefert das Tempo, das die Puste hergibt. */

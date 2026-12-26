@@ -889,7 +889,7 @@ function ueberfallen(saat, vorher = () => {}) {
   const s = neu(saat); s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
   s.zeit = 600; s.naechsterRaub = 1e9; s.schutzBis = 0; s.konto.geld = 10000; s.konto.ware = 10; s.konto.bank = 777; s.konto.lagerGeld = 555;
   s.bewohner.tick = () => {}; for (const f of [...s.figuren.values()]) s.figuren.delete(f.id);
-  s.ich.x = 7000; s.ich.y = 5000; vorher(s);
+  s.ich.x = 2000; s.ich.y = 4500; vorher(s);   // weit weg von jeder Wache
   raeuberSchicken(s, 'ich', 1);
   const texte = [];
   for (let i = 0; i < 90; i++) { s.weiter(1); for (const f of [...s.figuren.values()]) if (f.art === 'passant' && !vorher.leute) s.figuren.delete(f.id); texte.push(...s.abholen().map((a) => a.text ?? '')); if (/ausgeraubt|drehen ab|gehen weiter/.test(texte.join())) break; }

@@ -4,7 +4,7 @@ import { heim, ortFuer } from './orte.js';
 import { auffaellig, beiTat, rennen, rennenSekunde, tatMerken } from './rennen.js';
 import { KARTEN } from '../stadt/welt.js';
 import { ORT_NAH, abstand, dollar, ganz, klemme, lebt, nah, rund } from './werte.js';
-import { entfernen, gehen, imWagen, neueFigur, ort, punktIn, sieht, sprich, stadtviertel, viertelVon, waehle } from './figuren.js';
+import { entfernen, gehen, imWagen, istEigen, neueFigur, ort, punktIn, sieht, sprich, stadtviertel, viertelVon, waehle } from './figuren.js';
 import { neuerPassant } from './passanten.js';
 import { kaempfen, naechsterVonMir } from './kampf.js';
 import { abziehen, heimdruck } from './gefahr.js';
@@ -242,9 +242,55 @@ export function zivilTick(s, f, dt) {
   return true;
 }
 
+const VOR_DER_WACHE = 520;
+const wacheBei = (s, f, weite) => { const w = f.karte === 'stadt' && ortFuer(s, 'stadt', 'wache', { x: f.x, y: f.y, karte: 'stadt' }); return w && nah(f, { ...w, karte: 'stadt' }, weite) ? w : null; };
+const vonDerWache = (s) => [...s.figuren.values()].filter((p) => p.k.wache && lebt(p));
+function herausstuermen(s, w, kopf) {
+  for (let i = 0; i < 2; i++) {
+    const p = polizist(s, { x: w.x + i * 24, y: w.y, karte: 'stadt' }, { typ: 'streife', x: w.x, y: w.y, bis: s.zeit + 35 });
+    Object.assign(p.k, { wache: true, ...kopf }); p.spruch = 'Polizei! Waffe weg!'; p.k.spruchBis = s.zeit + 3;
+  }
+}
+
+/** Wer direkt vor einer Wache angreift, wird festgenommen: Beamte kommen heraus und holen ihn. true = sie kümmern sich. */
+export function wacheGreiftEin(s, t) {
+  if (t.netz || t === s.ich || ['polizist', 'soldat'].includes(t.art) || s.polizeiAlarm > s.zeit) return false;
+  const w = wacheBei(s, t, VOR_DER_WACHE);
+  if (!w || (istEigen(t) && geschmiert(s, viertelVon(t)))) return false;
+  const da = vonDerWache(s);
+  if (da.some((p) => p.k.hilft?.id === t.id)) return true;
+  const hilft = { id: t.id, bis: s.zeit + 45, fest: true }, frei = da.find((p) => !p.k.hilft && !p.k.jagd);
+  if (frei) { frei.k.hilft = hilft; return true; }
+  if (da.length >= 8) return true;
+  herausstuermen(s, w, { hilft });
+  if (nah(t, s.ich, 900) && !(s.gesehen.get('wache') > s.zeit)) { s.gesehen.set('wache', s.zeit + 25); s.melden('Aus der Wache stürmen Beamte.', istEigen(t) ? 'schlecht' : 'gut'); }
+  return true;
+}
+
+/** Ich schieße vor einer Wache. Wer sich nur wehrt, hat nichts zu befürchten. */
+export function wacheJagtMich(s) {
+  const { ich } = s, w = wacheBei(s, ich, 360);
+  if (!w || s.zeit - ich.k.treffer < 15 || (s.gesehen.get('wacheIch') ?? 0) > s.zeit || geschmiert(s, viertelVon(ich))) return;
+  if ([...s.figuren.values()].some((g) => (g.art === 'rivale' || g.art === 'raeuber') && ['angriff', 'rauben', 'abzug'].includes(g.auftrag.typ) && nah(g, ich, 700))) return;
+  s.gesehen.set('wacheIch', s.zeit + 40);
+  herausstuermen(s, w, { jagd: s.zeit + 25 });
+  s.fahndungPlus(6, 'vor der Wache geschossen');
+  s.melden('Du schießt direkt vor der Wache. Die Beamten rennen auf dich zu!', 'schlecht');
+}
+
+function festnehmen(s, t) {
+  if (istEigen(t)) return verhaften(s, t, 'hat vor der Wache geschossen');
+  s.melden(`Die Polizei nimmt einen der Angreifer fest${s.istBande(t.besitzer) ? ` (${s.bandenName(t.besitzer)})` : ''}.`, 'gut');
+  if (s._wahl?.quelle === 'raub') s.wahlSchliessen();
+  entfernen(s, t);
+  // Die Übrigen sehen das und laufen weg
+  for (const g of [...s.figuren.values()]) if (g.art === t.art && g.besitzer === t.besitzer && ['angriff', 'rauben'].includes(g.auftrag.typ) && nah(g, t, 600)) abziehen(s, g);
+}
+
 /** Jemand greift den Spieler an: Beamte in der Nähe gehen dazwischen, manche Täter rennen sofort. */
 export function eingreifen(s, taeter) {
   if (['polizist', 'soldat'].includes(taeter.art) || taeter.besitzer === 'ich' || taeter.netz || s.polizeiAlarm > s.zeit) return;
+  if (wacheGreiftEin(s, taeter)) return;
   const helfer = [...s.figuren.values()].filter((p) => (p.art === 'polizist' || p.art === 'soldat') && lebt(p) && nah(p, s.ich, 400));
   if (!helfer.length) return;
   for (const p of helfer) if (!p.k.hilft) { p.k.hilft = { id: taeter.id, bis: s.zeit + 25 }; p.k.jagd = 0; p.spruch = 'Polizei! Waffe weg!'; p.k.spruchBis = s.zeit + 3; }
@@ -255,8 +301,9 @@ export function eingreifen(s, taeter) {
 }
 
 function helfen(s, f, dt) {
-  const { k } = f, t = s.figuren.get(k.hilft.id), flieht = t?.auftrag.typ === 'abzug';
-  if (!t || !lebt(t) || s.zeit > k.hilft.bis || s.polizeiAlarm > s.zeit || t.karte !== f.karte || !nah(f, t, flieht ? 350 : 600)) { k.hilft = null; return false; }
+  const { k } = f, { fest } = k.hilft, t = s.figuren.get(k.hilft.id), flieht = t?.auftrag.typ === 'abzug';
+  if (!t || !lebt(t) || s.zeit > k.hilft.bis || s.polizeiAlarm > s.zeit || t.karte !== f.karte || !nah(f, t, fest ? 1100 : flieht ? 350 : 600)) { k.hilft = null; return false; }
+  if (fest) { if (gehen(s, f, dt, t, rennen(f, 150, dt), 40)) { k.hilft = null; festnehmen(s, t); } return true; }
   if (!flieht) { kaempfen(s, f, dt, t); return true; }
   // Auf Fliehende wird nicht geschossen
   if (gehen(s, f, dt, t, rennen(f, 130, dt), 34)) { s.melden('Die Polizei nimmt einen der Angreifer fest.', 'gut'); entfernen(s, t); k.hilft = null; }
