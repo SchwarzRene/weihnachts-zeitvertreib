@@ -509,7 +509,7 @@ test('Geschäft im Ganzen: alle Lokale bringen gutes, aber begrenztes Geld; zu v
     return r;
   };
   const normal = woche(1), viel = woche(3);
-  assert.ok(normal.geld > 1000 * JE && normal.geld < 6000 * JE, `${normal.geld | 0} $ am Tag, ${normal.ware | 0} Pakete`);
+  assert.ok(normal.geld > 1000 * JE && normal.geld < 15000 * JE, `${normal.geld | 0} $ am Tag, ${normal.ware | 0} Pakete`);
   assert.ok(viel.razzien > normal.razzien + 1, `${normal.razzien} ${viel.razzien}`);
   assert.ok(viel.geld < normal.geld * 1.8, `${normal.geld | 0} ${viel.geld | 0}`);
 });

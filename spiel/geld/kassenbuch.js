@@ -12,7 +12,7 @@ export const ARTEN = {
   raub: 'Geraubt oder beschlagnahmt', spieler: 'Andere Spieler', sonst: 'Sonstiges',
 };
 const BEFEHLE = {
-  verkauf: 'verkaufenAn', wirte: 'beliefern wirtKasse wirtDruck wirtKuendigen', grosshandel: 'grosshandel grosshandelAnnehmen grosshandelAblehnen', arbeit: 'trinkgeld arbeiten schichtAbbrechen', klub: 'klubKasse',
+  verkauf: 'verkaufenAn', wirte: 'beliefern wirtKasse wirtDruck wirtKuendigen', grosshandel: 'stegVerkaufen grosshandel grosshandelAnnehmen grosshandelAblehnen', arbeit: 'trinkgeld arbeiten schichtAbbrechen', klub: 'klubKasse',
   auftraege: 'entscheiden', beute: 'ueberfallen angreifen schiessen drohen einsammeln zugUeberfallen feldUeberfall', ware: 'wareKaufen bootBestellen einkaufen zutatKaufen', waffen: 'waffeKaufen',
   transport: 'flugPlanen zugFahren zugFracht lasterKaufen lademeisterSchmieren reisen unfallAnweisung', lohn: 'lohnZahlen lohn praemie', anwerben: 'anheuern befoerdern mannschaftWerben mannschaftGruenden mannschaftVerlegen', miete: 'mieteZahlen',
   bauen: 'bauen ausbauen reparieren halleBauen stegAusbauen wegAusbauen klubAusbauen versteckAusbauen filiale strasseAusbauen verkaufen', haus: 'hausKaufen hausVerkaufen umziehen',

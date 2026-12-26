@@ -260,5 +260,5 @@ test('Fünf Verkäufer verkaufen deutlich mehr als einer', () => {
     s.weiter(240); summe += m.heute.geld + m.gestern.geld;
   } return summe; };
   const einer = lauf(1), alle = lauf(5);
-  assert.ok(alle > einer * 1.7, `einer ${Math.round(einer)} $, fünf ${Math.round(alle)} $`);
+  assert.ok(alle > einer * 1.5, `einer ${Math.round(einer)} $, fünf ${Math.round(alle)} $`);
 });

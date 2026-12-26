@@ -21,6 +21,39 @@ export const halleDa = (s, id) => !HALLEN[id]?.preis || (s?.wege?.hallen?.includ
 export const halleGenutzt = (s, id) => halleDa(s, id) && (Boolean(HALLEN[id]?.preis) || (id === 'flugplatz' && s.wege?.flugzeug > 0) || (s.logistik?.vorrat?.(id) ?? 0) >= 1);
 /** Bestellung per Boot: Preis je Paket (100 g) nach Stufe des Boots, immer billiger als bei den Bauern im Dorf. BOOT_AB: kleinste Menge. */
 export const BOOTSPREISE = [6.5, 6, 5.5, 5], BOOT_AB = 20;
+/**
+ * Der Großabnehmer holt am eigenen Steg alles ab. Das erste Paket am Tag bringt 10 $, jedes weitere etwas weniger, ab 80 kg nur noch 4,50 $:
+ * immer viel weniger als auf der Straße und am Ende weniger, als das Boot kostet. `mix`: Pakete je Sorte.
+ */
+export const GROSS = { von: 10, bis: 4.5, menge: 800, wert: { schnee: 1, gras: 0.45, lsd: 0.95 } };
+const grossHeute = (s) => (s.wege.gross?.tag === s.konto.tag ? s.wege.gross.n : 0);
+const grossWert = (mix) => Object.entries(GROSS.wert).reduce((n, [a, w]) => n + (mix[a] ?? 0) * w, 0);
+export function grossErloes(s, mix) {
+  const { von, bis, menge } = GROSS, summe = (q) => { const x = Math.min(q, menge); return von * x - ((von - bis) * x * x) / (2 * menge) + bis * (q - x); }, da = grossHeute(s);
+  return rund(summe(da + grossWert(mix)) - summe(da), 2);
+}
+/** Nimmt `menge` Pakete aus der Halle und liefert { menge, geld }. Das Geld muss der Aufrufer gutschreiben. */
+export function grossVerkaufen(s, id, menge) {
+  const x = { ware: 0 }, n = s.logistik.entnehmen(id, menge, null, x), mix = mischung(x), geld = grossErloes(s, mix);
+  if (!n) return { menge: 0, geld: 0 };
+  s.wege.gross = { tag: s.konto.tag, n: rund(grossHeute(s) + grossWert(mix), 2) };
+  s.zaehlen?.('grosshandel', n); s.zaehlen?.('wareVerkauft', n); s.zaehlen?.('geldVerdient', geld);
+  s.fahndungPlus?.(n * 0.004);
+  return { menge: n, geld };
+}
+/** Jeden Morgen: Was über der gewünschten Menge in der Halle liegt, geht von allein an den Großabnehmer. */
+export function grossTag(s) {
+  for (const [id, behalten] of Object.entries(s.wege.abgabe ?? {})) {
+    if (!halleDa(s, id)) continue;
+    const zuviel = Math.floor(s.logistik.vorrat(id) - behalten);
+    if (zuviel < 10) continue;
+    const { menge, geld } = grossVerkaufen(s, id, zuviel);
+    if (!menge) continue;
+    s.konto.lagerGeld = rund(s.konto.lagerGeld + geld, 2);
+    s.buch?.buchen('grosshandel', geld, HALLEN[id].name);
+    s.melden?.(`${HALLEN[id].name}: Der Großabnehmer hat ${(menge / 10).toLocaleString('de-DE')} kg geholt. ${Math.round(geld).toLocaleString('de-DE')} $ liegen zu Hause.`, 'gut');
+  }
+}
 /** Was die nächste Stufe kostet. Das Boot wird nie größer als die Halle: erst die Halle, dann das Boot. */
 export const AUSBAU = { halle: [1500, 6000, 20000], boot: [2500, 9000, 30000] }, STUFEN = 4;
 export const stegStufe = (s, id, was) => s?.wege?.stufen?.[id]?.[was] ?? 1;

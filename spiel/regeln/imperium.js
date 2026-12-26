@@ -6,7 +6,7 @@ import { atmen } from './rennen.js';
 import { zustaendigLaden, zustaendigRunde } from './zustaendig.js';
 import { KARTEN, blockiert, startpunkt } from '../stadt/welt.js';
 import { Logistik } from '../handel/logistik.js';
-import { STEGE, STUFEN, heimPlatz } from '../handel/hallen.js';
+import { STEGE, STUFEN, grossTag, heimPlatz } from '../handel/hallen.js';
 import { Kassenbuch, artVon } from '../geld/kassenbuch.js';
 import { Fahren } from '../handel/fahren.js';
 import { Finanzen, wuerfel } from '../geld/bank.js';
@@ -94,6 +94,8 @@ export class Imperium {
     wege.hallen = Array.isArray(alt?.hallen) ? STEGE.filter((id) => alt.hallen.includes(id))
       : STEGE.filter((id) => l.vorrat(id) > 0 || l.anbord.some((e) => e.halle === id) || (id === 'bootssteg' && (alt?.halle ?? wege.boot > 0)));
     for (const id of STEGE) { const x = istObjekt(alt?.stufen) && istObjekt(alt.stufen[id]) ? alt.stufen[id] : {}; wege.stufen[id] = { halle: ganz(x.halle, 1, STUFEN, 1), boot: ganz(x.boot, 1, STUFEN, 1) }; }
+    if (istObjekt(alt?.gross)) wege.gross = { tag: ganz(alt.gross.tag, 0, 1e7, 0), n: zahl(alt.gross.n, 0, 1e7, 0) };
+    for (const id of STEGE) if (Number.isFinite(alt?.abgabe?.[id])) (wege.abgabe ??= {})[id] = ganz(alt.abgabe[id], 0, 1e4, 0);
     wege.hafen = wege.hallen.includes(alt?.hafen) ? alt.hafen : wege.hallen[0] ?? null;
     this.buch = new Kassenbuch(this, g.buch);
     this.fahren = new Fahren(this, istObjekt(g.fahren) ? g.fahren : null);
@@ -364,6 +366,7 @@ export class Imperium {
     depotTag(this);
     this.buch.schnitt('boerse');
     this.markt.neuerTag();
+    grossTag(this);
     this.buch.schnitt('felder');
     this.buch.schnitt('sonst');
     this.wohnen.neuerTag();
@@ -593,7 +596,7 @@ export class Imperium {
     const eigene = [...this.figuren.values()].filter((f) => f.besitzer === 'ich' && f !== ich);
     const s = {
       version: 2, miete: { ...this.miete }, ...(this.dreiWaren && { dreiWaren: true }), partie: this._partie ?? undefined, raubAb: rund(this.naechsterRaub), haeuser: this.wohnen.stand(), zeit: rund(zeit, 1), nummer: this.nummer, konto: { ...runden(konto), geld: rund(konto.geld, 2), bank: rund(konto.bank, 2), lagerGeld: rund(konto.lagerGeld, 2) }, umsatz: rund(this.umsatz), dabei: this.dabei, kapitel: this.kapitel, marktlage: this.marktlage, schichten: this.schichten, bestochen: this.bestochen, tote: this.tote,
-      filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), buch: this.buch.stand(), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug, hallen: this.wege.hallen, stufen: this.wege.stufen, hafen: this.wege.hafen }, lieferung: runden(this.lieferung),
+      filialen: this.filialen, versteck: this.versteck, baurabatt: this.baurabatt, gewaschenHeute: rund(this.gewaschenHeute), waffen: this.waffen, gunst: runden(this.gunst), buch: this.buch.stand(), wege: { boot: this.wege.boot, flugzeug: this.wege.flugzeug, hallen: this.wege.hallen, stufen: this.wege.stufen, hafen: this.wege.hafen, gross: this.wege.gross, abgabe: this.wege.abgabe }, lieferung: runden(this.lieferung),
       klub: runden(this.klub), klan: this.klan, wut: Object.fromEntries(this.wut), sauber: this.sauberTage, sauberHeute: rund(this.sauberHeute), ueberfallAb: Object.fromEntries(Object.entries(this.ueberfallAb).map(([k, t]) => [k, bis(t)])),
       exklusiv: this.exklusiv && this.exklusiv.bis > zeit ? { viertel: this.exklusiv.viertel, rest: bis(this.exklusiv.bis), faktor: this.exklusiv.faktor } : null,
       zustaendig: [...this.zustaendig], depot: this.depot, krypto: this.krypto, hand: this.hand && !this.hand.fertig ? this.hand : null, gesehen: [...this.gesehenBis], folgen: this.folgen,

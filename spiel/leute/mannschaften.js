@@ -190,7 +190,7 @@ export class Mannschaften {
   #holen(m) {
     const { zeit } = this.bewohner, ziel = this.#quellePunkt(m.quelle), p = this.#punkt(m), h = m.holt;
     if (!h) {
-      if (!ziel || m.ware >= m.n * 3 || this.#vorrat(m.quelle) < 1) return;
+      if (!ziel || m.ware >= m.n * 8 || this.#vorrat(m.quelle) < 1) return;
       m.holt = { phase: 'hin', ab: zeit, bis: zeit + (abstand(p, ziel) * 1.3) / TEMPO + 2, menge: 0, platz: this.#dabei(m)[0] };
       return;
     }
@@ -199,7 +199,7 @@ export class Mannschaften {
     const g = [...this.gesichter.values()].find((x) => x.m === m && x.platz === h.platz && !x.geht), sichtbar = g && this.bewohner.sichtbar(g.f.x, g.f.y);
     if (!(sichtbar ? abstand(g.f, dort) < 70 || zeit > h.bis + 30 : zeit >= h.bis)) return;
     if (h.phase === 'zurueck') { m.ware += h.menge; m.holt = null; return; }
-    const menge = this.#nimm(m.quelle, Math.ceil(Math.max(10, m.n * 6) - m.ware));
+    const menge = this.#nimm(m.quelle, Math.min(20 * Math.ceil(m.n / 3), Math.ceil(Math.max(10, m.n * 14) - m.ware)));
     if (menge < 1) { m.holt = null; return; }
     Object.assign(h, { phase: 'zurueck', menge, ab: zeit, bis: zeit + (h.bis - h.ab) });
     m.gesagt = false;

@@ -227,7 +227,7 @@ const BEFEHL_ZEICHEN = {
   entnehmen: 'einsammeln', bestechen: 'schmieren', lasterSchutz: 'laster', polizeiJagd: 'polizei', ueberfallen: 'angreifen', schiessen: 'angreifen', reisen: 'flugzeug', sagen: 'reden', botschaft: 'bote', klan: 'klan',
   drohen: 'warnung', befoerdern: 'ruf', bauen: 'hammer', ausbauen: 'hoch', reparieren: 'hammer', verkaufen: 'geld', waschen: 'waschen',
   lasterKaufen: 'laster', lasterVerkaufen: 'geld', fahren: 'laster', umleiten: 'ueber', anhalten: 'halt', weiterfahren: 'weiter', abwerfen: 'abwerfen', fliehen: 'fliehen',
-  schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', halleBauen: 'lager', bootBestellen: 'boot', stegAusbauen: 'hammer', hafenWaehlen: 'boot', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
+  schmieren: 'schmieren', mitfahren: 'wache', fahrplan: 'uhr', fahrplanLoeschen: 'zu', strasseAusbauen: 'strasse', halleBauen: 'lager', bootBestellen: 'boot', stegVerkaufen: 'verkaufen', stegAbgabe: 'verkaufen', stegAusbauen: 'hammer', hafenWaehlen: 'boot', produzieren: 'labor', lagerHolen: 'einsammeln', lagerBringen: 'lager',
   fragen: 'ohr', informant: 'ohr', informantEntlassen: 'entlassen', informantBezahlen: 'geld', autoVerkaufen: 'geld', vollgas: 'fliehen', arbeiten: 'laden', helfen: 'ansehen', versorgen: 'ansehen', ausspaehen: 'auge', praemie: 'geld', wareNehmen: 'einsammeln', verkaufenAn: 'verkaufen', grossverkauf: 'verkaufen', uebergeben: 'geld', klubKasse: 'geld', klubAusbauen: 'klub', versteckAusbauen: 'hoch', plantageHolen: 'einsammeln', freikaufen: 'geld', filiale: 'flugzeug', auftrag: 'auftrag',
   feldPachten: 'baum', feldKaufen: 'baum', feldBestellen: 'baum', feldErnten: 'einsammeln', feldAbgeben: 'entlassen', feldArbeiter: 'leute', feldUeberfall: 'angreifen', feldAusbauen: 'hammer', dorfHelfen: 'dorf', flugPlanen: 'flugzeug', einkaufen: 'ware', grosshandel: 'verkaufen', beliefern: 'ware', wirtKasse: 'geld', wirtKuendigen: 'entlassen', wirtDruck: 'warnung', hausKaufen: 'wohnhaus', hausVerkaufen: 'geld', hausNutzen: 'wohnhaus', umziehen: 'laster', mannschaftGruenden: 'runde', mannschaftWerben: 'leute', mannschaftVerlegen: 'folgen', mannschaftAufloesen: 'entlassen', kundenFragen: 'ohr', kredithai: 'geld', naeherHolen: 'hoch', beschuldigen: 'warnung', wegschieben: 'runter', falleStellen: 'lupe', anwalt: 'rathaus', befreien: 'fliehen', familieVersorgen: 'wohnhaus', verzeihen: 'reden', umdrehen: 'runde', unfallAnweisung: 'warnung', dienst: 'schmieren', revierSchmieren: 'schmieren', senderBieten: 'geld', senderMeldung: 'radio',
   einsteigen: 'auto', aussteigen: 'folgen', autoKaufen: 'auto', kofferraum: 'ware', bussgeldZahlen: 'bank', bussgeldSchmieren: 'schmieren', kontrolleHalten: 'halt', kontrolleSchmieren: 'schmieren', kontrolleFliehen: 'fliehen',
@@ -921,7 +921,7 @@ export class Oberflaeche {
     const fertig = (mehr) => { if (this.tun(a.befehl, { ...d, ...mehr }).ok !== false) this.zurueckMitAntwort(); };
     const menge = (feld, mehr) => this.oeffnen({ art: 'menge', titel: a.text, wert: 0, einheit: '$', ...mehr, fertig: (n) => fertig({ [feld]: n }) });
     const rg = this.reglerVon(a);
-    if (rg) return menge(rg.feld, { titel: this.beschriftung(a, rg), knopf: a.befehl === 'tanken' ? 'Tanken' : undefined, min: rg.min, max: rg.max, schritt: rg.schritt, einheit: rg.einheit, stueck: rg.stueckpreis, etwa: rg.etwa, grund: rg.grund, hinweis: rg.hinweis, wert: rg.vorgabe ?? rg.max, fertig: (n) => fertig({ [rg.feld]: n * (rg.vorzeichen ?? 1) }) });
+    if (rg) return menge(rg.feld, { titel: this.beschriftung(a, rg), knopf: a.befehl === 'tanken' ? 'Tanken' : rg.knopf, min: rg.min, max: rg.max, schritt: rg.schritt, einheit: rg.einheit, stueck: rg.stueckpreis, etwa: rg.etwa, grund: rg.grund, hinweis: rg.hinweis, wert: rg.vorgabe ?? rg.max, fertig: (n) => fertig({ [rg.feld]: n * (rg.vorzeichen ?? 1) }) });
     switch (a.befehl) {
       case 'lagerHolen': case 'lagerBringen': {
         if (d.menge > 0) break;
@@ -2176,6 +2176,7 @@ export class Oberflaeche {
     return [h('p', { key: 'was' }, voll ? `${gewicht(x.ware)} ${x.ware < 2 ? 'liegt' : 'liegen'} hier für dich.` : x.art === 'hafen' ? 'Bestell hier Ware. Dein Boot fährt los und holt sie, dann kommt sie in deine Halle.' : `Hier landet, was du ${{ flugplatz: 'mit dem Flugzeug', bahnhof: 'mit dem Zug' }[x.art] ?? ''} bestellst.`),
       x.unterwegs >= 1 && h('p.kassenzettel', { key: 'boot' }, h('span', null, `Dein Boot bringt ${gewicht(x.unterwegs)}`), h('b', null, x.bootIn < 90 ? `in etwa ${x.bootIn} Sekunden` : `in etwa ${Math.round(x.bootIn / 60)} Minuten`)),
       x.platz > 0 && this.platzBalken('Platz', x.ware, x.platz, `${gewicht(x.ware)} von ${gewicht(x.platz)}`),
+      this.imp.wege?.abgabe?.[x.id] !== undefined && h('p.gutzeile', { key: 'abgabe' }, ic('verkaufen'), `Alles über ${gewicht(this.imp.wege.abgabe[x.id])} holt jeden Morgen der Großabnehmer.`),
       this.lieferantTeil(x.id),
       alle.length > 0 && this.taten(alle, x.id),
       h('div.reihe', { key: 'r' }, !nah && this.knopf('folgen', voll ? 'Abholen' : 'Hingehen', () => this.hingehen(x.id), { klasse: 'haupt' }),

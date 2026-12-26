@@ -9,7 +9,7 @@ import { zurueckziehen } from './pause.js';
 import { istAutomat } from '../geld/bank.js';
 import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
-import { AUSBAU, BOOT_AB, HALLEN, OHNE_HALLE, STEGE, STUFEN, bootLadung, bootsPreis, fahrtWeg, fahrtZeiten, halleDa, hallenPlatz, heimFrei, stegStufe, zielhafen } from '../handel/hallen.js';
+import { AUSBAU, BOOT_AB, HALLEN, OHNE_HALLE, STEGE, STUFEN, bootLadung, bootsPreis, fahrtWeg, fahrtZeiten, grossErloes, grossVerkaufen, halleDa, hallenPlatz, heimFrei, stegStufe, zielhafen } from '../handel/hallen.js';
 import { SORTEN, ALLE_SORTEN, davon, istSorte, mischung, nehmen, passen, umladen } from '../handel/waren.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert, zahl } from './werte.js';
 import { entfernen, freierPunkt, imGespraech, istEigen, ort, sieht, sprich, viertelName, viertelVon } from './figuren.js';
@@ -408,6 +408,28 @@ export const BEFEHLE = {
     s.zaehlen('gekauft', menge);
     return ja(`${(menge / 10).toLocaleString('de-DE')} kg bestellt. Dein Boot holt die Ware, das dauert ${sek < 90 ? 'gut eine Minute' : `etwa ${Math.round(sek / 60)} Minuten`}.`, mehr);
   },
+  /** Überschuss an den Großabnehmer: wenig Geld je Paket, dafür auf einen Schlag. */
+  stegVerkaufen(s, d, test) {
+    if (!STEGE.includes(d.ort) || !halleDa(s, d.ort)) return nein(OHNE_HALLE);
+    const steg = KARTEN.stadt.orte[d.ort], da = Math.floor(s.logistik.vorrat(d.ort)), menge = Number.isFinite(d.menge) ? Math.floor(d.menge) : 0;
+    if (!nah(s.ich, { ...steg, karte: 'stadt' }, ORT_NAH)) return nein(`Dafür musst du zum Ort: ${steg.name}.`);
+    if (da < 10) return nein('Unter 1 kg in der Halle kommt der Großabnehmer nicht.');
+    if (menge < 10) return nein('Unter 1 kg kommt der Großabnehmer nicht.');
+    if (menge > da) return nein('So viel liegt nicht in der Halle.');
+    if (test) return ja();
+    const r = grossVerkaufen(s, d.ort, menge);
+    s.konto.geld = rund(s.konto.geld + r.geld, 2);
+    return ja(`${(r.menge / 10).toLocaleString('de-DE')} kg verkauft: ${dollar(r.geld)}. Je mehr du ihm am selben Tag gibst, desto weniger zahlt er.`, { betrag: r.geld, menge: r.menge });
+  },
+  /** Einmal einstellen: Was über `menge` liegt, holt der Großabnehmer jeden Morgen. `an: false` beendet es. */
+  stegAbgabe(s, d, test) {
+    if (!STEGE.includes(d.ort) || !halleDa(s, d.ort)) return nein(OHNE_HALLE);
+    const menge = ganz(d.menge, 0, hallenPlatz(s, d.ort), 0), rest = { ...s.wege.abgabe };
+    delete rest[d.ort];
+    if (test) return ja();
+    s.wege.abgabe = d.an === false ? rest : { ...rest, [d.ort]: menge };
+    return ja(d.an === false ? 'Der Großabnehmer kommt nicht mehr von allein.' : `Abgemacht. Jeden Morgen holt er alles, was über ${(menge / 10).toLocaleString('de-DE')} kg liegt. Das Geld kommt zu dir nach Hause.`);
+  },
   /** Halle oder Boot an einem eigenen Steg vergrößern. Das Boot braucht eine Halle derselben Stufe. */
   stegAusbauen(s, d, test) {
     if (!STEGE.includes(d.ort) || !halleDa(s, d.ort)) return nein(OHNE_HALLE);
@@ -633,6 +655,12 @@ export function moeglich(s, id) {
         Object.assign(x.regler, { min: Math.min(BOOT_AB, x.regler.max), stueckpreis: bootsPreis(s, tuer), etwa: false });
         x.regler.vorgabe = Math.max(x.regler.min, x.regler.vorgabe);
         dazu('bootBestellen', { ort: tuer, menge: x.regler.vorgabe }, 'Ware mit dem Boot bestellen', x);
+        const da = Math.floor(s.logistik.vorrat(tuer)), v = regler('menge', 'g', da, [da, 'Mehr liegt nicht in der Halle.']);
+        v.regler.min = Math.min(10, da);
+        if (da) Object.assign(v.regler, { knopf: 'Verkaufen', hinweis: `Alles bringt etwa ${dollar(grossErloes(s, s.logistik.mischungVon(tuer)))}.` });
+        dazu('stegVerkaufen', { ort: tuer, menge: da }, 'Im Großen verkaufen', v);
+        if (s.wege.abgabe?.[tuer] !== undefined) dazu('stegAbgabe', { ort: tuer, an: false }, 'Großabnehmer: nicht mehr von allein');
+        else { const b = regler('menge', 'g', hallenPlatz(s, tuer) / 4, [hallenPlatz(s, tuer), 'Mehr passt nicht in die Halle.']); Object.assign(b.regler, { min: 10, knopf: 'Abmachen', hinweis: 'So viel bleibt immer in der Halle.' }); dazu('stegAbgabe', { ort: tuer, menge: b.regler.vorgabe }, 'Überschuss jeden Morgen verkaufen', b); }
         for (const [was, name, l] of [['halle', 'Größere Halle', HALLEN[tuer].stufen], ['boot', 'Größeres Boot', HALLEN[tuer].boot]]) {
           const n = stegStufe(s, tuer, was);
           if (n < STUFEN) dazu('stegAusbauen', { ort: tuer, was }, `${name}: ${l[n] / 10} statt ${l[n - 1] / 10} kg`);

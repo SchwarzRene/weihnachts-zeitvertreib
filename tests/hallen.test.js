@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Imperium } from '../spiel/regeln/imperium.js';
 import { Logistik } from '../spiel/handel/logistik.js';
-import { HALLEN, ankuenfteBei, heimDazu, heimPlatz, liegegeld } from '../spiel/handel/hallen.js';
+import { BOOTSPREISE, HALLEN, ankuenfteBei, grossErloes, grossTag, heimDazu, heimPlatz, liegegeld } from '../spiel/handel/hallen.js';
 import { naechstesLager } from '../spiel/regeln/handel.js';
 import { KARTEN, untergrund } from '../spiel/stadt/welt.js';
 import { einstellen, schrittPruefen } from '../spiel/regeln/handlungen.js';
@@ -385,4 +385,31 @@ test('Nach Hause holen: mehrere Gänge auch ohne eigenen Schritt fürs Abliefern
   gut(s.befehl('auftrag', { figur: f.id, auftrag: { typ: 'liste', danach: 'zurueck', schritte: [{ handlung: 'holen', was: 'ware', ziel: { ort: 'gueterbahnhof' }, menge: 38 }] } }));
   bisZu(s, () => f.auftrag.typ !== 'liste', 900);
   assert.equal(s.konto.lagerWare, 38);
+});
+
+test('Großabnehmer am Steg: Überschuss verkaufen, je mehr am Tag, desto billiger, auch von allein', () => {
+  const s = neu();
+  s.wege.hallen = ['bootssteg'];
+  s.logistik.ankunft('bootssteg', 300);
+  assert.equal(s.befehl('stegVerkaufen', { ort: 'bootssteg', menge: 50 }).ok, false, 'zu weit weg');
+  zu(s, 'bootssteg');
+  for (let i = 0; i < 200 && s.logistik.vorrat('bootssteg') < 300; i++) s.weiter(1);
+  assert.equal(s.logistik.vorrat('bootssteg'), 300);
+  for (const menge of [NaN, -5, 5, 301, '50']) assert.equal(s.befehl('stegVerkaufen', { ort: 'bootssteg', menge }).ok, false);
+  const geld = s.konto.geld, a = s.befehl('stegVerkaufen', { ort: 'bootssteg', menge: 100 }), b = s.befehl('stegVerkaufen', { ort: 'bootssteg', menge: 100 });
+  gut(a); gut(b);
+  assert.ok(a.betrag > b.betrag && b.betrag > 450, `${a.betrag} ${b.betrag}`);
+  assert.equal(Math.round(s.konto.geld - geld), Math.round(a.betrag + b.betrag));
+  assert.equal(s.logistik.vorrat('bootssteg'), 100);
+  gut(s.befehl('stegAbgabe', { ort: 'bootssteg', menge: 40 }));
+  const t = new Imperium({ name: 'Rosa', saat: 's', zufall: () => 0.5, jetzt: () => 1.8e12, stand: JSON.parse(JSON.stringify(s.stand())) });
+  assert.deepEqual(t.wege.abgabe, { bootssteg: 40 });
+  assert.equal(t.wege.gross.n, 200);
+  const heim = s.konto.lagerGeld;
+  grossTag(s);
+  assert.equal(s.logistik.vorrat('bootssteg'), 40);
+  assert.ok(s.konto.lagerGeld > heim + 270);
+  // Endlos im Kreis bestellen und verkaufen lohnt sich nicht: Am Ende zahlt er weniger als das beste Boot kostet
+  s.wege.gross = { tag: s.konto.tag, n: 800 };
+  assert.ok(grossErloes(s, { schnee: 100 }) < 100 * Math.min(...BOOTSPREISE));
 });

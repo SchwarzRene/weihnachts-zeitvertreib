@@ -339,7 +339,7 @@ export class Markt {
   #schwemme() {
     let n = this.#umsatz;
     for (const [v, l] of this.#fremd) if (TEIL.get(v).sorte === 'schnee') for (const f of l.values()) if (this.ms - f.t < 300000) n += f.n * PRO_TAG;
-    const alle = VIERTEL.reduce((a, v) => a + EINWOHNER[v] * PRO_TAG, 0);
+    const alle = VIERTEL.reduce((a, v) => a + EINWOHNER[v] * PRO_TAG, 0) * this.#bekannt;
     return 1 - 0.28 * klemme((n / alle - 0.3) / 0.7, 0, 1);
   }
 
@@ -435,7 +435,7 @@ export class Markt {
     const leute = this.#andrang(v, m, dt);
     let laufend = 0, summe = 0;
     if (dealer) { for (const x of liste) summe += x.reich * Math.exp(x.u); laufend = (LAUFKUNDEN * alle * ich.reich * Math.exp(ich.u)) / summe * Math.max(1, 4 - this.anzahlKunden); }   // am Anfang kommen die Neugierigen
-    const neu = (n.ich * (1 - LAUFKUNDEN) * (0.3 + 0.7 * leute) + laufend * leute) * (teil.proTag / TAKT) * dt * lust * this.#tempo;
+    const neu = (n.ich * (1 - LAUFKUNDEN) * (0.3 + 0.7 * leute) + laufend * leute) * (teil.proTag / TAKT) * dt * lust * this.#bekannt * this.#tempo;
     m.wunsch += neu; m.neu = neu;
     // Niemand wartet ewig: Was über etwa 40 Sekunden liegen bleibt, geht enttäuscht nach Hause
     const geduld = Math.max(1.5, (neu / dt) * 40);
@@ -443,6 +443,8 @@ export class Markt {
     this.#kundenAuf(v, n.ich);
   }
 
+  /** Am Anfang kennt dich keiner. Wer groß ist, dessen Kunden nehmen mehr und dessen Dealer werden schneller etwas los: bis zum Doppelten. */
+  get #bekannt() { return 1 + klemme((zahl(this.imperium.umsatz, 0, 1e13, 0) - 5000) / 45000, 0, 1); }
   get #tempo() { return zahl(this.imperium.zeitFaktor, 0.1, 5, 1); }
 
   /** LSD geht nachts, am Wochenende erst recht; den Rest der Woche schläft das Geschäft. */
@@ -510,7 +512,7 @@ export class Markt {
     const n = Math.max(1, this.#dealer(v)), koennen = 0.135 * teil.tempo * (0.45 + 0.28 * zahl(dealer.werte?.verkauf, 1, 5, 2)) * (0.6 + zahl(dealer.stimmung, 0, 100, 60) / 160);
     // Teurer als die Kollegen nebenan verkauft weniger
     const eigen = eigener ? Math.exp(-3 * Math.max(-0.4, eigener / this.#preis(v) - 1)) : 1;
-    const x = Math.min(koennen * dt * this.#tempo, (m.wunsch * 2 * Math.min(1.5, eigen)) / (n + 1), m.wunsch, ware / je);
+    const x = Math.min(koennen * this.#bekannt * dt * this.#tempo, (m.wunsch * 2 * Math.min(1.5, eigen)) / (n + 1), m.wunsch, ware / je);
     m.wunsch -= x;
     const angebrochen = this.#offen.get(dealer) ?? {}, offen = (angebrochen[sorte] ?? 0) + x, menge = Math.min(Math.floor(offen + 1e-9), Math.floor(ware / je + 1e-9));
     this.#offen.set(dealer, { ...angebrochen, [sorte]: Math.min(3, offen - menge) });

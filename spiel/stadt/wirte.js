@@ -13,15 +13,15 @@ import { NAMEN } from '../leute/geschichten.js';
 import { wuerfel } from '../geld/bank.js';
 import { STRASSE, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text as saubererText, zahl } from '../regeln/werte.js';
 
-const TAG = 480, SPERRSTUNDE = 18, KOFFERRAUM = 15;
+const TAG = 480, SPERRSTUNDE = 18, KOFFERRAUM = 20;
 const BANDEN = ['vipern', 'krone', 'docks'];
 const KLASSEN = ['einfach', 'mittel', 'nobel'];
 // rate: Pakete je Gast und Stunde, platz: so viel passt in den Schrank, tag: übliche Tagesmenge bei nur einem Lokal dieser Art
 const ARTEN = {
-  klub: { name: 'Klub', rate: 0.13, platz: 80, tag: 28, aufschlag: 1.25 },
-  bar: { name: 'Bar', rate: 0.17, platz: 40, tag: 20, aufschlag: 1.05 },
-  restaurant: { name: 'Restaurant', rate: 0.12, platz: 36, tag: 18, aufschlag: 1.15 },
-  diner: { name: 'Diner', rate: 0.015, platz: 6, tag: 4, aufschlag: 0.9 },
+  klub: { name: 'Klub', rate: 0.33, platz: 200, tag: 70, aufschlag: 1.25 },
+  bar: { name: 'Bar', rate: 0.43, platz: 100, tag: 50, aufschlag: 1.05 },
+  restaurant: { name: 'Restaurant', rate: 0.3, platz: 90, tag: 45, aufschlag: 1.15 },
+  diner: { name: 'Diner', rate: 0.04, platz: 15, tag: 10, aufschlag: 0.9 },
 };
 // Nobel will Güte und Ruhe, einfach will es billig
 const PUBLIKUM = {
@@ -74,7 +74,7 @@ export class Wirte {
         gier: 0.2 + 0.16 * w('g'), treue: w('t'), redselig: w('r'), vorsicht: w('v'), will: ort.art !== 'diner' || w('d') < 0.5,
         wer, nutzen: zahl(r[1], 0, 100, grund ? 40 + 10 * w('k') : 0), seit: zahl(r[2], 0, jetzt, 0), zu: zahl(r[3], 0, jetzt + 2 * TAG, 0),
         bez: zahl(r[4], 0, 100, 20), bestand: zahl(r[5], 0, 500, 0), offen: zahl(r[6], 0, 1e6, 0), preis: zahl(r[7], 0, 500, 0),
-        vertrag: wer === 'ich' && zahl(r[8], 0, 80, 0) >= 1 ? { menge: ganz(r[8], 1, 80, 1), preis: zahl(r[9], 1, 500, 40), holt: r[10] === 1, tag: zahl(r[11], 0, 1e9, 0) } : null,
+        vertrag: wer === 'ich' && zahl(r[8], 0, 200, 0) >= 1 ? { menge: ganz(r[8], 1, 200, 1), preis: zahl(r[9], 1, 500, 40), holt: r[10] === 1, tag: zahl(r[11], 0, 1e9, 0) } : null,
         heute: zahl(r[12], 0, 1000, 0), gestern: zahl(r[13], 0, 1000, 0), auffaellig: zahl(r[14], 0, 100, 0), gebot: zahl(r[15], 0, 100, 0), leer: zahl(r[16], 0, 1e5, 0), gefehlt: ganz(r[17], 0, 99, 0),
         sorte: istSorte(r[21]) ? r[21] : r[8] >= 1 || r[5] >= 1 ? 'schnee' : this.#geschmack(ort),   // alte Absprachen gelten für Schnee
         druck: zahl(r[18], 0, 60, 0), gebracht: zahl(r[19], 0, 1000, 0), bedroht: zahl(r[20], 0, 1e9, 0), rest: 0,
@@ -164,7 +164,7 @@ export class Wirte {
       l.auffaellig = klemme(l.auffaellig + (160 / l.ort.tag) * Math.max(0, l.heute / (l.ort.tag * (u.wochenende ? 1.7 : 1)) - 0.8), 0, 100);
       s.zaehlen?.('wareVerkauft', 1); s.zaehlen?.('geldVerdient', geld); s.buch?.buchen('wirte', geld, l.name ?? l.ort?.name ?? l.wirt?.name);
       if (s.konto) s.konto.ruf = zahl(s.konto.ruf, 0, 1e9, 0) + 0.06;
-      s.hitzePlus?.(l.viertel, 0.045); s.fahndungPlus?.(meins ? 0.05 : 0.025);
+      s.hitzePlus?.(l.viertel, 0.02); s.fahndungPlus?.(meins ? 0.02 : 0.01);
       this.#razziaPruefen(l);
     }
   }
