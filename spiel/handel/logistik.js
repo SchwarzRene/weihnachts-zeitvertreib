@@ -25,7 +25,7 @@
 // Drei Sorten (waren.js): `was` ist eine Sorte, eine Mischung oder nur { gras?, lsd? }, dann ist der Rest Schnee.
 // Fehlt es, wird anteilig von allem genommen. Platz zählt nach Raum: Gras 2, Schnee 1, LSD 0,25.
 import { KARTEN, ampelPhase, strassenpunkt, strassenweg, viertelBei } from '../stadt/welt.js';
-import { FAHRT, HALLEN, STEGE, ankuenfteBei, bootLadung, fahrtLage, fahrtWeg, fahrtZeiten, hallenPlatz, halleDa, heimPlatz, liegegeld, linieZur, linienLage, stegStufe, zielhafen } from './hallen.js';
+import { FAHRT, HALLEN, STEGE, ankuenfteBei, bootLadung, fahrtLage, fahrtWeg, fahrtZeiten, hallenPlatz, halleDa, hatBoot, heimPlatz, liegegeld, linieZur, linienLage, stegStufe, zielhafen } from './hallen.js';
 import { TAG } from '../regeln/werte.js';
 import { ALLE_SORTEN, SORTEN, geben, istSorte, leer, menge as summe, mischung, mixText, nehmen, raumVon, sortenLaden } from './waren.js';
 
@@ -485,8 +485,8 @@ export class Logistik {
   unterwegsNach(halle) { return Math.ceil(this.anbord.reduce((n, e) => n + (e.halle === halle && !e.da ? e.menge : 0), 0)); }
   // ---------- Das eigene Boot ----------
 
-  /** An jeder eigenen Halle am Wasser liegt ein eigenes Boot, das bei jeder Bestellung losfährt. */
-  #eigenesBoot(halle) { return STEGE.includes(halle) && halleDa(this.imp, halle); }
+  /** Wer eins gekauft hat: Es liegt an der eigenen Halle und fährt bei jeder Bestellung los. */
+  #eigenesBoot(halle) { return hatBoot(this.imp, halle); }
   /** Sekunden seit dem Ablegen, null, wenn es am Steg liegt. */
   #seit(halle) { const f = this.fahrten.get(halle); return f ? Math.max(0, this.#uhr() - f.ab) : null; }
   #zeiten(halle, weg = this.fahrten.get(halle)?.weg) { return fahrtZeiten(weg ?? fahrtWeg(this.unterwegsNach(halle))); }

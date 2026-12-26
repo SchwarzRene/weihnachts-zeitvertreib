@@ -191,7 +191,7 @@ export class Haeuser {
 
   #da(id) { const t = TUEREN.get(id); return Boolean(t) && nah(this.imp.ich, { ...t, karte: 'stadt' }, 140); }
   /** Bliebe für alle ein Bett, wenn `n` Betten wegfallen? */
-  #eng(n) { return this.imp.listen.eigene.length > this.imp.maxLeute - n; }
+  #eng(n) { return this.imp.bewohnt > this.imp.maxLeute - n; }
 
   kaufen(d, test) {
     const t = typeof d.haus === 'string' ? TUEREN.get(d.haus) : null, { imp } = this, h = this.liste.get(d.haus);

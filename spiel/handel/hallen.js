@@ -6,9 +6,9 @@ import { SORTEN, mischung, passen, raumVon, umladen } from './waren.js';
 
 /** platz in Raumeinheiten (Gras 2, Schnee 1, LSD 0,25). Jeder Spieler hat seinen eigenen. */
 export const HALLEN = {
-  bootssteg: { art: 'hafen', name: 'Hafenhalle', in: 'in deiner Hafenhalle am Bootssteg', platz: 400, preis: 800, stufen: [400, 900, 1800, 3000], boot: [300, 600, 1200, 2000] },
-  bootssteg_2: { art: 'hafen', name: 'Halle im Yachthafen', in: 'in deiner Halle im Yachthafen', platz: 200, preis: 800, stufen: [200, 500, 1000, 1600], boot: [200, 300, 500, 800] },
-  bootssteg_3: { art: 'hafen', name: 'Halle am Pier Ost', in: 'in deiner Halle am Pier Ost', platz: 300, preis: 800, stufen: [300, 700, 1400, 2300], boot: [250, 450, 800, 1400] },
+  bootssteg: { art: 'hafen', name: 'Hafenhalle', in: 'in deiner Hafenhalle am Bootssteg', platz: 400, preis: 500, stufen: [400, 900, 1800, 3000], boot: [150, 350, 800, 1500] },
+  bootssteg_2: { art: 'hafen', name: 'Halle im Yachthafen', in: 'in deiner Halle im Yachthafen', platz: 200, preis: 500, stufen: [200, 500, 1000, 1600], boot: [100, 220, 420, 700] },
+  bootssteg_3: { art: 'hafen', name: 'Halle am Pier Ost', in: 'in deiner Halle am Pier Ost', platz: 300, preis: 500, stufen: [300, 700, 1400, 2300], boot: [120, 280, 600, 1100] },
   flugplatz: { art: 'flugplatz', name: 'Halle am Flugplatz', in: 'in der Halle am Flugplatz', platz: 300 },
   gueterbahnhof: { art: 'bahnhof', name: 'Güterhalle', in: 'in der Güterhalle am Bahnhof', platz: 300 },
 };
@@ -58,8 +58,16 @@ export function grossTag(s) {
 export const AUSBAU = { halle: [1500, 6000, 20000], boot: [2500, 9000, 30000] }, STUFEN = 4;
 export const stegStufe = (s, id, was) => s?.wege?.stufen?.[id]?.[was] ?? 1;
 export const hallenPlatz = (s, id) => HALLEN[id].stufen?.[stegStufe(s, id, 'halle') - 1] ?? HALLEN[id].platz;
-export const bootLadung = (s, id) => HALLEN[id].boot[stegStufe(s, id, 'boot') - 1];
-export const bootsPreis = (s, id) => BOOTSPREISE[stegStufe(s, id, 'boot') - 1];
+export const bootLadung = (s, id) => HALLEN[id].boot[stegStufe(s, id, 'boot') - 1] ?? 0;
+/** Zur Halle gehört noch kein Boot: Stufe 0, bis man eins kauft. */
+export const BOOT_KAUF = 300;
+export const hatBoot = (s, id) => Boolean(s?.wege?.hallen?.includes(id)) && stegStufe(s, id, 'boot') > 0;
+/** Stufe des größten eigenen Boots, 0 ohne. */
+export const bootStufe = (s) => Math.max(0, ...STEGE.filter((id) => hatBoot(s, id)).map((id) => stegStufe(s, id, 'boot')));
+export const bootFrei = (s, id) => Math.max(0, Math.min(bootLadung(s, id), s.logistik.frei(id)) - s.logistik.unterwegsNach(id));
+/** Bestellt mit dem eigenen Boot auf Rechnung des Geldes am Steg, dann zu Hause. Ruft handel.js jede Sekunde auf. */
+export const automatik = (s, id) => (hatBoot(s, id) ? s.wege.auto?.[id] ?? 0 : 0);
+export const bootsPreis = (s, id) => BOOTSPREISE[Math.max(0, stegStufe(s, id, 'boot') - 1)];
 export const STEGE = Object.keys(HALLEN).filter((id) => HALLEN[id].preis);
 /** Der Steg, an dem die eigenen Boote anlegen; null, solange keine Halle steht. */
 export const zielhafen = (s) => { const da = STEGE.filter((id) => halleDa(s, id)); return da.includes(s?.wege?.hafen) ? s.wege.hafen : da[0] ?? null; };

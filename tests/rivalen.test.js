@@ -578,7 +578,7 @@ test('Bande bemerkt auch Mannschaften und greift an; der Rat nennt zu hohe Preis
   const { Imperium } = await import('../spiel/regeln/imperium.js'), { neueFigur, punktIn } = await import('../spiel/regeln/figuren.js');
   let uhr = 1.9e12, z = 7930;
   const s = new Imperium({ name: 'Rosa', saat: 'v1', zufall: () => (z = (z * 16807) % 2147483647) / 2147483647, jetzt: () => uhr, wohnung: 'zuhause_1' });
-  s.naechsterRaub = s.naechstesEreignis = s.razziaAb = s.kontrolleAb = 1e9; s.dabei = true; s.konto.geld = 1e4; s.konto.lagerWare = 500; s.ich.karte = 'plantage';
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.razziaAb = s.kontrolleAb = 1e9; s.dabei = true; s.konto.geld = 1e4; s.konto.lagerWare = 500; s.ich.karte = 'plantage';
   const v = [...s.gebiete].find(([, g]) => s.istBande(g.besitzer))[0], f = neueFigur(s, 'dealer', 'stadt', punktIn(s, 'stadt', v), { besitzer: 'ich', lohn: 25, stimmung: 75 }), trupps = [];
   s.tick(0.05, {});
   assert.ok(s.befehl('mannschaftGruenden', { figur: f.id, art: 'verkauf', ort: v }).ok);

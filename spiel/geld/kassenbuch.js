@@ -48,6 +48,7 @@ export class Kassenbuch {
   summe() {
     const { s } = this, k = s.konto;
     let n = k.geld + k.lagerGeld + k.bank + (s.klub?.kasse ?? 0);
+    for (const x of Object.values(s.geldlager ?? {})) n += x;
     for (const f of s.listen.eigene) if (f !== s.ich) n += f.geld || 0;
     for (const [, h] of s.wohnen.eigene()) n += h.geld || 0;
     for (const l of s.bewohner?.wirte?.lokale?.values() ?? []) n += l.offen || 0;

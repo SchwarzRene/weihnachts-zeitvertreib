@@ -7,7 +7,7 @@ function neu(stand = null) {
   let uhr = 1.9e12, z = 11;
   const s = new Imperium({ name: 'Rosa', saat: 'laster', stand, zufall: () => (z = (z * 16807) % 2147483647) / 2147483647, jetzt: () => uhr, wohnung: 'zuhause_1' });
   s.weiter = (n, bis = () => false) => { for (let i = 0; i < n * 20 && !bis(); i++) { uhr += 50; if (i % 20 === 0) for (const f of [...s.logistik.fahrzeuge.values()]) if (['streife', 'militaer'].includes(f.art)) s.logistik.fahrzeuge.delete(f.id); s.tick(0.05, {}); } };
-  s.naechsterRaub = s.naechstesEreignis = s.razziaAb = 1e9; s.schutzBis = 1e9; s.logistik.ueberfallAb = s.logistik.bahnraubAb = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.razziaAb = 1e9; s.schutzBis = 1e9; s.logistik.ueberfallAb = s.logistik.bahnraubAb = 1e9;
   return s;
 }
 function mitLaster() {

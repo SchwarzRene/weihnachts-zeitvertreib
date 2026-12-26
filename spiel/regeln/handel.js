@@ -1,6 +1,7 @@
 // Verkauf, Importe, Löhne, Stimmung.
+import { geldOrt, geldRaus } from './geldlager.js';
 import { KARTEN } from '../stadt/welt.js';
-import { heimDazu, HALLEN } from '../handel/hallen.js';
+import { BOOT_AB, HALLEN, STEGE, automatik, bootFrei, bootLadung, bootsPreis, hallenPlatz, heimDazu } from '../handel/hallen.js';
 import { KLUB, STAEDTE, WEGE, abstand, dollar, ganz, klemme, lebt, nah, rund } from './werte.js';
 import { entfernen, freierPunkt, gehen, hat, hinkommen, nachKarte, imWagen, mitBeruf, ort, punktIn, sprich, tempoVon, viertelVon, vorPlatz } from './figuren.js';
 import { einflussBewegen } from './gebiete.js';
@@ -117,15 +118,38 @@ export function wegWerte(s, art) {
 /** Lieferungen werden bar aus dem Versteck bezahlt und können abgefangen werden. */
 export function importeSekunde(s) {
   let naechste = 0, menge = 0;
-  for (const art of ['boot', 'flugzeug']) {
-    if (!s.wege[art]) continue;
+  for (const id of STEGE) if (automatik(s, id)) bootHolt(s, id);
+  for (const art of ['flugzeug']) {
+    if (!s.wege[art] || s.wege.flugAus) continue;
     const w = wegWerte(s, art);
     s.lieferung[art] = Math.min(s.lieferung[art], w.dauer) - 1;
     if (s.lieferung[art] <= 0) { s.lieferung[art] = w.dauer; liefern(s, art, w); }
     if (!naechste || s.lieferung[art] < naechste) { naechste = s.lieferung[art]; menge = w.menge; }
   }
+  for (const id of STEGE) {
+    const n = s.logistik.unterwegsNach(id), in_ = n ? s.logistik.hallen.get(id)?.bootIn ?? 0 : 0;
+    if (in_ && (!naechste || in_ < naechste)) { naechste = in_; menge = n; }
+  }
   s.wege.naechste = Math.ceil(naechste);
   s.wege.menge = menge;
+}
+
+/** Das eigene Boot hält die Halle voll. Bezahlt wird mit dem Geld am Steg, dann mit höchstens der Hälfte von dem zu Hause. */
+function bootHolt(s, id) {
+  if (s.zeit < (s.wege.autoAb?.[id] ?? 0) || s.logistik.unterwegsNach(id) > 0) return;
+  (s.wege.autoAb ??= {})[id] = s.zeit + 10;
+  const soll = Math.min(automatik(s, id), hallenPlatz(s, id)), fehlt = Math.min(soll - s.logistik.vorrat(id), bootFrei(s, id)), voll = Math.min(soll, bootLadung(s, id));
+  if (fehlt < Math.max(Math.min(BOOT_AB, voll), voll * 0.4)) return;   // für ein paar Pakete fährt niemand hinaus
+  const preis = bootsPreis(s, id), dort = geldOrt(s, id)?.da ?? 0, n = Math.floor(Math.min(fehlt, (dort + s.konto.lagerGeld * 0.5) / preis));
+  if (n < BOOT_AB) {
+    if (s.wege.autoTag !== s.konto.tag) { s.wege.autoTag = s.konto.tag; s.melden(`${HALLEN[id].name}: Das Boot bleibt liegen. Zu Hause ist zu wenig Bargeld für neue Ware.`, 'schlecht'); }
+    return;
+  }
+  const summe = rund(n * preis, 2), a = geldRaus(s, id, summe);
+  s.konto.lagerGeld = rund(Math.max(0, s.konto.lagerGeld - (summe - a)), 2);
+  s.buch.buchen('ware', -summe, 'Dein Boot');
+  s.zaehlen('gekauft', n);
+  s.logistik.bestellen(id, n);
 }
 
 function liefern(s, art, w) {

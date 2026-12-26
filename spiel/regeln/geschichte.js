@@ -8,7 +8,7 @@ import { hitzePlus, razziaPlanen, stufe } from './polizei.js';
 import { geschenktePerson } from './handlungen.js';
 import { gunstGeben } from './befehle.js';
 import { eigeneBauten, fertig } from './bauten.js';
-import { heimDazu } from '../handel/hallen.js';
+import { bootStufe, heimDazu } from '../handel/hallen.js';
 
 const ja = (text = '') => ({ ok: true, text });
 const nein = (text) => ({ ok: false, text });
@@ -22,13 +22,14 @@ const GEBAUT = ['wohnhaus', 'laden', 'hotel', 'spielplatz', 'schule'];
 const beruf = (art) => (s) => s.listen.eigene.filter((f) => f.art === art).length;
 
 // Ziele, die einen Bestand messen. Alles andere zählt ab Auftragsbeginn über zaehlen().
+const wegStufe = (s, w) => (w === 'boot' ? bootStufe(s) : s.wege[w] ?? 0);
 const BESTAND = {
   vermoegen: (s) => s.vermoegen, leute: (s) => s.listen.eigene.length, dealer: (s) => s.listen.eigene.filter((f) => f.art === 'dealer' && f.rolle !== 'fuehrer').length, laeufer: beruf('laeufer'), kaempfer: beruf('kaempfer'),
   gebiete(s, z) {
     const meine = [...s.gebiete].filter(([, g]) => g.besitzer === 'ich').map(([id]) => id);
     return z.rivale ? meine.filter((id) => viertelDaten(id).rivale === z.rivale).length : meine.length;
   },
-  weg: (s, z) => s.wege[z.weg] ?? 0,
+  weg: (s, z) => wegStufe(s, z.weg),
   gebaut: (s, z) => (z.art ? bauten(s, z.art) : GEBAUT.reduce((n, a) => n + bauten(s, a), 0)),
   lager: (s) => bauten(s, 'lager'), landebahn: (s) => bauten(s, 'landebahn'),
   laster: (s) => [...(s.logistik.fahrzeuge?.values() ?? [])].filter((f) => f.besitzer === 'ich').length,
@@ -123,7 +124,7 @@ const BEDINGUNG = {
   abTag: mindestens((s) => s.konto.tag * 2 - 1), mindLeute: mindestens((s) => s.listen.eigene.length), abFahndung: mindestens((s) => s.konto.fahndung), abAnsehen: mindestens((s) => s.konto.ansehen), abRuf: mindestens((s) => s.konto.ruf),
   abVermoegen: mindestens((s) => s.vermoegen), bisVermoegen: (s, n) => s.vermoegen <= n, mindLaster: mindestens(BESTAND.laster), mindTote: mindestens((s) => s.tote), mindInformanten: mindestens(BESTAND.informanten), mindFelder: mindestens((s) => BESTAND.felder(s)),
   viertel: (s, v) => s.ich.karte === 'stadt' && viertelVon(s.ich) === v,
-  abWeg: (s, w) => s.wege[w] > 0,
+  abWeg: (s, w) => wegStufe(s, w) > 0,
   gebaut: (s, art) => bauten(s, art === 'egal' ? null : art) > 0,
   abEinsatz: (s, n) => stufe(s, s.ich.karte === 'stadt' ? viertelVon(s.ich) : '') >= n,
   schulden: (s, ja_) => Boolean(s.finanzen.kredite?.some((k) => k.art === 'bank')) === ja_,
@@ -245,7 +246,7 @@ function wirken(s, w, { person, viertel, ereignis }) {
   if (w.schaden) { const art = ereignis.bedingung.gebaut, l = eigeneBauten(s).filter(([, b]) => fertig(b) && (!art || art === 'egal' || b.art === art)); if (l.length) waehle(s, l)[1].schaden = 0.6; }
   if (w.razzia) razziaPlanen(s, null, 45);
   if (w.ueberfall && s.zeit > s.tagDauer) raeuberSchicken(s, 'ich', 2);
-  if (w.figur && EIGENE.includes(w.figur) && s.listen.eigene.length < s.maxLeute) {
+  if (w.figur && EIGENE.includes(w.figur) && s.bewohnt < s.maxLeute) {
     const f = geschenktePerson(s, w.figur);
     if (w.figurIstPerson && person) { f.name = person.name; if (person.aussehen) f.aussehen = person.aussehen; }
     s.melden(`${f.name} schließt sich dir an.`, 'gut');

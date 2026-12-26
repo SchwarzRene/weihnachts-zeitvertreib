@@ -12,6 +12,7 @@ import { halleGenutzt, heimDazu } from '../handel/hallen.js';
 import { KARTEN } from '../stadt/welt.js';
 import { vomAsphalt } from '../stadt/fussweg.js';
 import { freierPunkt, gehen, hinkommen, nachKarte, tempoVon, vorPlatz } from '../regeln/figuren.js';
+import { geldAbliefern, geldOrt, geldOrte, geldRaus } from '../regeln/geldlager.js';
 import { einflussBewegen } from '../regeln/gebiete.js';
 import { auftragSetzen } from '../regeln/handlungen.js';
 import { kaempfen, naechsterFeind, naechsterStoerer, vertreibenMelden } from '../regeln/kampf.js';
@@ -33,7 +34,7 @@ export const ARTEN = {
   feld: { name: 'Feldarbeiter', lohn: 22, satz: 'arbeiten auf den Feldern', wo: 'Karte' },
 };
 const VIERTEL = KARTEN.stadt.viertel.filter((v) => v.id !== 'umland'), FELDKARTEN = ['plantage', 'hochland'];
-const BEFEHLSNAMEN = ['mannschaftPlus', 'mannschaftMinus', 'mannschaftWerben', 'mannschaftRufen', 'mannschaftHeim', 'mannschaftQuelle', 'mannschaftWaffe', 'mannschaftBegleiten', 'mannschaftVerlegen', 'mannschaftAufloesen'];
+const BEFEHLSNAMEN = ['mannschaftPlus', 'mannschaftMinus', 'mannschaftWerben', 'mannschaftRufen', 'mannschaftHeim', 'mannschaftQuelle', 'mannschaftKasse', 'mannschaftWaffe', 'mannschaftBegleiten', 'mannschaftVerlegen', 'mannschaftAufloesen'];
 // Ein Platz wird frei; wer nachrückt, ist jemand anderes
 const weiter = (c) => String.fromCharCode(65 + ((c.charCodeAt(0) - 97 + 1) % 26));
 const ja = (text = '', mehr) => ({ ok: true, text, ...mehr });
@@ -50,12 +51,12 @@ export class Mannschaften {
     this.bewohner = bewohner;
     this.liste = new Map();
     for (const r of stand.filter((x) => Array.isArray(x)).slice(0, HOECHSTENS)) {
-      const [art, ort, fuehrer, n, stimmung, ware, koennen, ohne, nr, plaetze, quelle, waffe, waffen, namen, mit, geld] = r;
+      const [art, ort, fuehrer, n, stimmung, ware, koennen, ohne, nr, plaetze, quelle, waffe, waffen, namen, mit, geld, kasse] = r;
       if (!Object.hasOwn(ARTEN, String(art)) || !ortOk(art, ort) || typeof fuehrer !== 'string' || !/^n\d{1,9}$/.test(fuehrer) || [...this.liste.values()].some((m) => m.fuehrer === fuehrer)) continue;
       this.#anlegen({ nr: ganz(nr, 1, 9999, 0), art, ort, fuehrer, n: ganz(n, 0, FRUEHER, 0), waffe: waffen > 0 && typeof waffe === 'string' && Object.hasOwn(WAFFEN, waffe) ? waffe : 'keine', waffen: ganz(waffen, 0, ganz(n, 0, FRUEHER, 0), 0), mit: art === 'wache' && typeof mit === 'string' && /^m\d{1,4}$/.test(mit) ? mit : '', stimmung: zahl(stimmung, 0, 100, 60), ware: zahl(ware, 0, 500, 0), koennen: zahl(koennen, 1, 4, 1.3), ohne: ganz(ohne, 0, 9, 0),
         plaetze: typeof plaetze === 'string' && /^[a-zA-Z]{0,25}$/.test(plaetze) ? plaetze : '',
         // Alte Stände kennen keine Quelle: Sie holen wie bisher zu Hause, damit nichts stehen bleibt.
-        quelle: quelle === undefined ? 'versteck' : typeof quelle === 'string' && /^[\w:-]{0,40}$/.test(quelle) ? quelle : '', namen: Object.fromEntries(Object.entries(istObjekt(namen) ? namen : {}).filter(([k, v]) => /^\d{1,2}[a-zA-Z]$/.test(k) && sauber(v, 16)).slice(0, FRUEHER).map(([k, v]) => [k, sauber(v, 16)])) }, geld);
+        kasse: typeof kasse === 'string' && /^[\w:-]{0,40}$/.test(kasse) ? kasse : '', quelle: quelle === undefined ? 'versteck' : typeof quelle === 'string' && /^[\w:-]{0,40}$/.test(quelle) ? quelle : '', namen: Object.fromEntries(Object.entries(istObjekt(namen) ? namen : {}).filter(([k, v]) => /^\d{1,2}[a-zA-Z]$/.test(k) && sauber(v, 16)).slice(0, FRUEHER).map(([k, v]) => [k, sauber(v, 16)])) }, geld);
     }
     this.#rollen();
   }
@@ -64,7 +65,7 @@ export class Mannschaften {
     this.#nummer = Math.max(this.#nummer, nr);
     const neu = { id: `m${nr}`, ...m, nr, geld: 0, offen: 0, holt: null, gesagt: false, einsatz: null, heute: { verkauft: 0, geld: 0 }, gestern: { verkauft: 0, geld: 0, lohn: 0, weg: 0 } };
     if (Array.isArray(tage)) { const [a, b, c, d] = tage.map((x) => zahl(x, 0, 1e9, 0)); Object.assign(neu.heute, { verkauft: a ?? 0, geld: b ?? 0 }); Object.assign(neu.gestern, { verkauft: c ?? 0, geld: d ?? 0 }); }
-    neu.namen ??= {};
+    neu.namen ??= {}; neu.kasse ??= '';
     neu.mit ??= '';
     neu.fest = 0;
     this.#besetzen(neu);
@@ -127,6 +128,17 @@ export class Mannschaften {
   begleiter(z) { let n = 0; for (const g of this.gesichter.values()) if (g.f.karte === z.karte && lebt(g.f) && abstand(g.f, z) < 260) n++; return n; }
 
   schutz(viertel) { let n = 0; for (const m of this.liste.values()) if (m.art === 'wache' && m.ort === viertel) n += (m.n + m.waffen * 0.2 * WAFFEN[m.waffe].staerke) * this.#kraft(m); return rund(klemme(n / 6, 0, 1), 2); }
+  /** Beschützer rund um einen Punkt: wer ihn oder seine Gegend bewacht, gewichtet nach Waffen. Zählt auch, wenn niemand zu sehen ist. */
+  wachenBei(p, weite = 380) {
+    let n = 0;
+    for (const m of this.liste.values()) {
+      const f = this.#fuehrer(m);
+      if (m.art !== 'wache' || !f || !lebt(f) || f.pause) continue;
+      const a = f.auftrag?.typ === 'folgen' ? f : this.#anker(m);
+      if (a.karte === 'stadt' && abstand(a, p) < weite) n += m.n * 0.6 + m.waffen * 0.4;
+    }
+    return n;
+  }
   haende(karte) { let n = 0; for (const m of this.liste.values()) if (m.art === 'feld' && m.ort === karte) n += m.n * this.#kraft(m); return rund(n / 3, 1); }
 
   /** Wer führt, ist kein Dealer mehr. */
@@ -297,7 +309,7 @@ export class Mannschaften {
     m.ware = Math.max(0, m.ware - verbrauch); m.koennen = Math.min(3, m.koennen + menge * 0.0006);
     // Der Vorarbeiter bringt das Geld heim. Ein Viertel behalten die Leute, untreue Vorarbeiter etwas mehr.
     const f = this.#fuehrer(m), schwund = f ? Math.max(0, 3.2 - zahl(f.werte?.loyalitaet, 1, 5, 3)) * 0.05 : 0.25, mein = rund(geld * 0.75 * (1 - schwund), 2);
-    k.lagerGeld = rund(zahl(k.lagerGeld, 0, 1e13, 0) + mein, 2);
+    if (m.kasse && s.geldlager) geldAbliefern(s, m.kasse, mein); else k.lagerGeld = rund(zahl(k.lagerGeld, 0, 1e13, 0) + mein, 2);
     m.heute.verkauft += menge; m.heute.geld = rund(m.heute.geld + mein, 2);
     s.zaehlen?.('wareVerkauft', menge); s.zaehlen?.('geldVerdient', mein); s.buch?.buchen('leute', mein, `Trupp ${VIERTEL.find((v) => v.id === m.ort)?.name ?? ''}`.trim());
     k.ruf = zahl(k.ruf, 0, 1e9, 0) + menge * 0.05;
@@ -312,6 +324,7 @@ export class Mannschaften {
     let summe = 0, offen = 0, gegangen = 0;
     for (const m of [...this.liste.values()]) {
       const lohn = m.n * ARTEN[m.art].lohn, h = zahl(s.hitze?.get?.(m.ort), 0, 100, 0), f = this.#fuehrer(m);
+      if (m.kasse && s.geldlager && k.lagerGeld < lohn) k.lagerGeld = rund(k.lagerGeld + geldRaus(s, m.kasse, lohn - k.lagerGeld), 2);
       if (k.lagerGeld + k.geld >= lohn) { const a = Math.min(k.lagerGeld, lohn); k.lagerGeld = rund(k.lagerGeld - a, 2); k.geld = rund(Math.max(0, k.geld - (lohn - a)), 2); summe += lohn; m.stimmung = Math.min(100, m.stimmung + 4); } else { offen++; m.stimmung = Math.max(0, m.stimmung - 28); }
       if (h > 60) m.stimmung = Math.max(0, m.stimmung - (h - 60) / 4);
       m.ohne = f ? 0 : m.ohne + 1;
@@ -625,9 +638,21 @@ export class Mannschaften {
       Object.assign(m, { quelle: ort, holt: null, gesagt: false });
       return ja(ort ? `Die Ware kommt jetzt von hier: ${this.quellenName(ort)}.` : 'Sie holen keine Ware mehr.');
     }
-    if (typ === 'mannschaftVerlegen') {
-      if (!ortOk(m.art, d.ort) || d.ort === m.ort) return nein('Wohin denn?');
+    if (typ === 'mannschaftKasse') {
+      const o = d.ort ? geldOrt(s, d.ort) : null;
+      if (m.art !== 'verkauf') return nein('Die nehmen kein Geld ein.');
+      if (d.ort && !o) return nein('Dort kann kein Geld liegen.');
+      if ((o?.id ?? '') === m.kasse) return nein('Dorthin bringen sie es schon.');
       if (test) return ja();
+      m.kasse = o?.id ?? '';
+      return ja(`Das Geld kommt jetzt hierhin: ${o ? `${o.name}. Ist dort voll, kommt es nach Hause` : 'Zuhause'}.`);
+    }
+    if (typ === 'mannschaftVerlegen') {
+      const weg = ['bewachen', 'folgen'].includes(f?.auftrag?.typ);   // vom Bewachen oder Mitlaufen zurück ins Viertel
+      if (!ortOk(m.art, d.ort) || (d.ort === m.ort && !weg && !m.mit)) return nein(d.ort === m.ort ? 'Dort sind sie schon.' : 'Wohin denn?');
+      if (test) return ja();
+      if (weg) auftragSetzen(s, f, { typ: 'fuehren' });
+      if (m.holt?.phase === 'zurueck') m.ware += m.holt.menge;
       m.ort = d.ort; m.holt = null; m.mit = ''; m.stimmung = Math.max(0, m.stimmung - 3);
       return ja(`Die Mannschaft geht nach: ${ortsname(m.ort)}.`);
     }
@@ -649,6 +674,7 @@ export class Mannschaften {
       if (this.#fuehrer(m)?.auftrag?.typ !== 'fuehren') dazu('mannschaftHeim', { figur }, 'Zurück auf den Posten');
       if (!this.#gerufen(m)) dazu('mannschaftRufen', { figur }, 'Zu mir rufen');
       if (m.art === 'wache') for (const waffe of Object.keys(WAFFEN)) dazu('mannschaftWaffe', { figur, waffe }, waffe === 'keine' ? 'Waffen zurücknehmen' : `${WAFFEN[waffe].name} (${s.waffen?.[waffe] ?? 0} im Vorrat)`);
+      if (m.art === 'verkauf') { dazu('mannschaftKasse', { figur, ort: '' }, 'Zuhause'); if (s.geldlager) for (const o of geldOrte(s)) dazu('mannschaftKasse', { figur, ort: o.id }, o.name); }
       if (m.art === 'verkauf') for (const q of this.quellen()) dazu('mannschaftQuelle', { figur, ort: q.id }, `Ware holen: ${q.name}`);
       const paar = (w, z) => dazu('mannschaftBegleiten', { figur: w.fuehrer, mit: z.id }, this.#leuteVon(m === w ? z : w));
       if (m.art === 'wache') { dazu('mannschaftBegleiten', { figur, mit: '' }, 'Niemanden, sie bewachen das Viertel'); for (const z of this.liste.values()) if (z.art === 'verkauf') paar(m, z); }
@@ -679,5 +705,5 @@ export class Mannschaften {
     return { id: m.id, holt, rat, jeder: Math.floor((m.ware * 100) / Math.max(1, m.n)), satz: `${f?.name ?? 'Niemand'} führt ${m.n} ${m.n === 1 ? 'Person' : 'Leute'}, ${this.#gerufen(m) ? 'gerade bei dir' : ortsname(m.ort)}, ${laune}.${ware}${m.art === 'verkauf' && m.gestern.geld ? ` Gestern ${dollar(m.gestern.geld)}.` : ''}`, bedarf: { leute: rund(m.n / GROESSE, 2), stimmung: rund(m.stimmung / 100, 2), ...(m.art === 'verkauf' && { ware: rund(klemme(m.ware / Math.max(1, m.n * 3), 0, 1), 2) }) }, quelle: m.quelle || null, gerufen: this.#gerufen(m), max: this.hoechstens(f, m.art) };
   }
 
-  stand() { return [...this.liste.values()].map((m) => [m.art, m.ort, m.fuehrer, m.n, rund(m.stimmung), Math.floor(m.ware + (m.holt?.menge ?? 0)), rund(m.koennen, 2), m.ohne, m.nr, m.plaetze, m.quelle, m.waffe, m.waffen, m.namen, m.mit, [m.heute.verkauft, m.heute.geld, m.gestern.verkauft, m.gestern.geld].map((x) => Math.round(x))]); }
+  stand() { return [...this.liste.values()].map((m) => [m.art, m.ort, m.fuehrer, m.n, rund(m.stimmung), Math.floor(m.ware + (m.holt?.menge ?? 0)), rund(m.koennen, 2), m.ohne, m.nr, m.plaetze, m.quelle, m.waffe, m.waffen, m.namen, m.mit, [m.heute.verkauft, m.heute.geld, m.gestern.verkauft, m.gestern.geld].map((x) => Math.round(x)), ...(m.kasse ? [m.kasse] : [])]); }
 }

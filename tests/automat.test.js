@@ -11,7 +11,7 @@ function neu(stand = null) {
   let uhr = 1.9e12, z = 5;
   const s = new Imperium({ name: 'Rosa', saat: 'automat', stand, zufall: () => (z = (z * 16807) % 2147483647) / 2147483647, jetzt: () => uhr, wohnung: 'zuhause_1' });
   s.weiter = (n, bis = () => false) => { for (let i = 0; i < n * 20 && !bis(); i++) { uhr += 50; s.tick(0.05, {}); } };
-  s.naechsterRaub = s.naechstesEreignis = s.razziaAb = s.kontrolleAb = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.razziaAb = s.kontrolleAb = 1e9;
   return s;
 }
 const orte = KARTEN.stadt.orte, automaten = Object.keys(orte).filter((id) => /^automat/.test(id));

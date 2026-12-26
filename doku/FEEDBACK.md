@@ -154,6 +154,13 @@ Geht allem Neuen vor. `[ ]` offen, `[x]` fertig und im Browser geprüft. Dahinte
 - [x] **Laden verständlich:** Laden und Hotel zeigen zuerst, was sie am Tag verdienen und waschen, mit Knopf zum Waschen. Das Verstecken von Ware ist zugeklappt darunter (`geschaeftTeil`).
 - [x] **Geldautomaten:** In jedem zweiten Viertel einer (`automaten` in `spiel/stadt/welt.js`), 500 $ je Automat und Spieltag. Auch Leute können dort oder bei der Bank Geld holen und nach Hause bringen.
 - [x] **Wache greift ein:** Wer vor einer Wache angreift, wird festgenommen, auch eigene Leute, die dort jemanden angreifen (`wacheGreiftEin`, `wacheJagtMich` in `spiel/regeln/polizei.js`). Notwehr ist erlaubt.
+- [x] **Zuhause wird überfallen:** Etwa einmal am Tag kommen Einbrecher dorthin, wo viel liegt und niemand aufpasst (`einbruchSekunde` in `spiel/regeln/gefahr.js`). Beschützer vertreiben sie meistens. Wer lange zu Fuß in einem Bandenviertel steht, wird angegriffen (`erwischt` in `spiel/leute/rivalen.js`).
+- [x] **Geld immer wieder auf 1.500 $:** Das war die Wäsche von allein. Wie viel zu Hause bleibt, stellt man jetzt ein oder schaltet sie ab (`kasseEinstellen`).
+- [x] **Geld im Lager:** Lager, Läden, Hotels, Hallen am Steg und Häuser als Versteck nehmen Bargeld auf, Mannschaften bringen es auf Wunsch dorthin (`spiel/regeln/geldlager.js`).
+- [x] **Platz zu Hause:** Mannschaften und wer sie führt brauchen kein Bett (`bewohnt` in `spiel/regeln/imperium.js`).
+- [x] **Boot:** Erst kaufen, dann einstellen, ob es von allein holt (`bootAuto`). Kleinere Boote tragen weniger. Die alte Dauerlieferung mit dem Boot ist darin aufgegangen.
+- [x] **Fahrzeuge:** Unter Besitz stehen Laster, Boote und Flugzeuge zusammen.
+- [x] **Menü der Mannschaft:** Große Knöpfe wie beim Losschicken, auch „Mich beschützen“ und „Mein Zuhause“ (`truppMenue` in `spiel/anzeige/oberflaeche.js`).
 - [x] **Träger der Mannschaft:** Eine Person läuft wirklich zum Lager, trägt höchstens 2 kg und fehlt so lange an der Ecke. Ist das Lager weit weg, geht der Mannschaft die Ware aus (`#holen` in `spiel/leute/mannschaften.js`).
 - [x] **Warum verdienen sie so wenig?** Das Fenster der Mannschaft nennt den Grund: zu teuer, Weg zu weit, zu viel Polizei, noch keine Kunden (`rat` in `spiel/handel/markt.js`). Der Preis lässt sich dort ändern oder den Dealern überlassen (`preisSetzen { auto }`). Einnahmen von heute und gestern überstehen das Neuladen.
 - [x] **Läufer im Kreis:** Was die Läden nicht brauchen, kommt zurück in das Lager, aus dem es kam, dann beginnt die Runde von vorn (`quelleDerListe` in `spiel/regeln/handlungen.js`).

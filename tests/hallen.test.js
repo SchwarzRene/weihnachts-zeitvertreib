@@ -14,7 +14,7 @@ function neu(saat = 1, mehr = {}) {
   let uhr = 1.8e12;
   const s = new Imperium({ name: 'Rosa', zufall: zufall(saat), saat: `h${saat}`, jetzt: () => uhr, wohnung: 'zuhause_1', ...mehr });
   s.wege.hallen = ['bootssteg'];
-  s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
   s.weiter = (sek) => { for (let i = 0; i < sek * 20; i++) { s.tick(0.05, { dx: 0, dy: 0 }); uhr += 50; } };
   s.meldungen = [];
   const melden = s.melden.bind(s);
@@ -186,10 +186,10 @@ test('Speichern und Laden: Halle und Ware an Bord bleiben; alte Stände ohne `an
 
 test('Bestellung mit Boot landet in der Halle, auch wenn beim Speichern noch unterwegs', () => {
   const s = neu();
-  s.wege.boot = 1; s.konto.lagerGeld = 5000; s.lieferung.boot = 100;
+  s.wege.auto.bootssteg = 40; s.konto.lagerGeld = 5000;
   s.weiter(20);
   const b = neu(1, { stand: JSON.parse(JSON.stringify(s.stand())) });
-  assert.equal(alles(b), 0);
+  assert.deepEqual([b.logistik.vorrat('bootssteg'), alles(b)], [0, 40], 'noch an Bord');
   bisZu(b, () => b.logistik.vorrat('bootssteg') > 0, 200);
   assert.equal(b.konto.lagerWare, 0);
 });
@@ -230,12 +230,17 @@ test('Hafenhalle: ohne sie kommt kein Boot, bauen am Steg, alte Stände mit Boot
   assert.equal(s.befehl('wegAusbauen', { art: 'boot' }).ok, false);
   assert.ok(s.moeglich('bootssteg').some((x) => x.befehl === 'halleBauen' && !x.gesperrt));
   gut(s.befehl('halleBauen', { ort: 'bootssteg' }));
+  assert.equal(s.konto.geld, 1500);
+  assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg', menge: 20 }).ok, false, 'noch kein Boot');
+  gut(s.befehl('stegAusbauen', { ort: 'bootssteg', was: 'boot' }));
   assert.equal(s.konto.geld, 1200);
-  gut(s.befehl('wegAusbauen', { art: 'boot' }));
   assert.ok(s.logistik.hallen.has('bootssteg'));
   const stand = JSON.parse(JSON.stringify(s.stand()));
   assert.equal(new Imperium({ name: 'Rosa', stand }).wege.hallen.length, 1);
   delete stand.wege.hallen;
+  stand.wege.boot = 2;
+  const alt = new Imperium({ name: 'Rosa', stand });
+  assert.deepEqual([alt.wege.boot, alt.wege.stufen.bootssteg, alt.wege.auto.bootssteg], [0, { halle: 2, boot: 2 }, 90], 'alte Dauerlieferung wird zum größeren Boot');
   assert.equal(new Imperium({ name: 'Rosa', stand }).wege.hallen.length, 1, 'hat schon ein Boot');
   stand.wege.boot = 0;
   assert.equal(new Imperium({ name: 'Rosa', stand }).wege.hallen.length, 0);
@@ -263,7 +268,9 @@ test('Yachthafen und Pier Ost: eigene Halle, Boote legen dort an, umstellen, abh
   }
   assert.ok(s.moeglich('bootssteg_2').some((x) => x.befehl === 'hafenWaehlen'));
   gut(s.befehl('hafenWaehlen', { ort: 'bootssteg_2' }));
-  gut(s.befehl('wegAusbauen', { art: 'boot' }));
+  gut(s.befehl('stegAusbauen', { ort: 'bootssteg_3', was: 'boot' }));
+  zu(s, 'bootssteg_2');
+  gut(s.befehl('stegAusbauen', { ort: 'bootssteg_2', was: 'boot' }));
   s.logistik.ankunft('bootssteg', 30, null, true);
   const b = new Imperium({ name: 'Rosa', stand: JSON.parse(JSON.stringify(s.stand())) });
   assert.deepEqual([b.wege.hallen, b.wege.hafen], [['bootssteg_2', 'bootssteg_3'], 'bootssteg_2']);
@@ -305,12 +312,12 @@ test('Am eigenen Steg bestellen: bezahlt, Boot kommt, dann erst liegt es in der 
   assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 100 }).ok, false, 'zu weit weg');
   zu(s, 'bootssteg_2');
   const a = s.moeglich('bootssteg_2');
-  assert.ok(a.some((x) => x.befehl === 'bootBestellen' && x.regler.max === 200 && x.regler.min === 20 && x.regler.stueckpreis < 7.5));
+  assert.ok(a.some((x) => x.befehl === 'bootBestellen' && x.regler.max === 100 && x.regler.min === 20 && x.regler.stueckpreis < 7.5));
   assert.ok(!a.some((x) => x.befehl === 'einkaufen'));
   assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 10 }).ok, false);
   assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg', menge: 20 }).ok, false, 'keine Halle');
-  gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 150 }));
-  assert.equal(s.konto.geld, 5000 - 150 * 6.5);
+  gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 80 }));
+  assert.equal(s.konto.geld, 5000 - 80 * 6.5);
   assert.equal(s.logistik.vorrat('bootssteg_2'), 0);
   assert.equal(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 60 }).ok, false, 'was unterwegs ist, belegt Platz');
   const lage = () => s.logistik.ankuenfte.find((a) => a.id === 'boot_yacht'), folge = [];
@@ -322,12 +329,12 @@ for (let i = 0; i < 125; i++) {
     if (i === 75) gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 20 }));
     s.weiter(1);
     if (i === 70) assert.equal(s.logistik.vorrat('bootssteg_2'), 0, 'noch auf See');
-    if (i === 98) assert.equal(s.logistik.vorrat('bootssteg_2'), 150);
+    if (i === 98) assert.equal(s.logistik.vorrat('bootssteg_2'), 80);
   }
   assert.deepEqual(folge.slice(0, 5), ['faehrt', 'weg', 'kommt', 'laedt', 'faehrt'], 'die zweite Bestellung holt es danach');
-  bisZu(s, () => s.logistik.vorrat('bootssteg_2') === 170, 100);
+  bisZu(s, () => s.logistik.vorrat('bootssteg_2') === 100, 100);
   s.logistik.entnehmen('bootssteg_2', 20);
-  assert.equal(alles(s), 150);
+  assert.equal(alles(s), 80);
   assert.equal(s.logistik.unterwegsNach('bootssteg_2'), 0);
 });
 
@@ -350,11 +357,11 @@ test('Halle und Boot ausbauen: erst die Halle, am Hafen passt mehr als im Yachth
   gut(s.befehl('stegAusbauen', { ort: 'bootssteg_2', was: 'halle' }));
   gut(s.befehl('stegAusbauen', { ort: 'bootssteg_2', was: 'boot' }));
   const h = s.logistik.hallen;
-  assert.deepEqual([h.get('bootssteg_2').platz, h.get('bootssteg_2').ladung], [500, 300]);
+  assert.deepEqual([h.get('bootssteg_2').platz, h.get('bootssteg_2').ladung], [500, 220]);
   assert.ok(HALLEN.bootssteg.boot.every((n, i) => n > HALLEN.bootssteg_2.boot[i] && n <= HALLEN.bootssteg.stufen[i]));
   const langsam = s.logistik.hallen.get('bootssteg_2').bootIn;
-  gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 300 }));
-  assert.ok(s.logistik.hallen.get('bootssteg_2').bootIn > langsam + 30, 'mehr Ware dauert länger');
+  gut(s.befehl('bootBestellen', { ort: 'bootssteg_2', menge: 220 }));
+  assert.ok(s.logistik.hallen.get('bootssteg_2').bootIn > langsam + 20, 'mehr Ware dauert länger');
   s.weiter(40);
   const stand = JSON.parse(JSON.stringify(s.stand())), b = neu(1, { stand, jetzt: s.jetzt });
   b.wege.hallen = ['bootssteg', 'bootssteg_2'];

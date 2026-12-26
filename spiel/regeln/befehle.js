@@ -1,6 +1,7 @@
 // Alle Befehle und was man wo gerade tun kann. Jeder Befehl prüft zuerst; mit `test` bleibt es beim Prüfen.
 import { neueRegeln, regelnSetzen, teamGross } from './manager.js';
 import { anhaengen, streichen, warteschlange } from './warteschlange.js';
+import { geldOrt, geldRaus, geldRein } from './geldlager.js';
 import { heim, ortsart } from './orte.js';
 import { lohnZahlen, mieteZahlen } from './faellig.js';
 import { zustaendig } from './zustaendig.js';
@@ -9,7 +10,7 @@ import { zurueckziehen } from './pause.js';
 import { istAutomat } from '../geld/bank.js';
 import { KARTEN } from '../stadt/welt.js';
 import { AUF_EINMAL, LIEFERANTEN } from '../handel/markt.js';
-import { AUSBAU, BOOT_AB, HALLEN, OHNE_HALLE, STEGE, STUFEN, bootLadung, bootsPreis, fahrtWeg, fahrtZeiten, grossErloes, grossVerkaufen, halleDa, hallenPlatz, heimFrei, stegStufe, zielhafen } from '../handel/hallen.js';
+import { AUSBAU, BOOT_AB, BOOT_KAUF, HALLEN, OHNE_HALLE, STEGE, STUFEN, automatik, bootFrei, bootLadung, bootsPreis, fahrtWeg, fahrtZeiten, grossErloes, grossVerkaufen, halleDa, hallenPlatz, hatBoot, heimFrei, stegStufe, zielhafen } from '../handel/hallen.js';
 import { SORTEN, ALLE_SORTEN, davon, istSorte, mischung, nehmen, passen, umladen } from '../handel/waren.js';
 import { BERUF, FLUGPREIS, KLUB, NAH, ORT_NAH, POLITIK_MAX, TAG, UEBERFALL, VERSTECK, VORARBEITER, WAFFEN, WEGE, abstand, dollar, ganz, istObjekt, lebt, nah, rund, text, wert, zahl } from './werte.js';
 import { entfernen, freierPunkt, imGespraech, istEigen, ort, sieht, sprich, viertelName, viertelVon } from './figuren.js';
@@ -368,7 +369,7 @@ export const BEFEHLE = {
     if (!h) return s.kreise.befehl('freikaufen', d) ?? nein('Diese Person sitzt nicht ein.');
     const mehr = { preis: h.kaution, zahlart: 'bar' };
     if (!s.nahe('polizei')) return nein('Dafür musst du zur Wache.', mehr);
-    if (s.listen.eigene.length >= s.maxLeute) return nein('Zu Hause ist kein Platz mehr.', mehr);
+    if (s.bewohnt >= s.maxLeute) return nein('Zu Hause ist kein Platz mehr.', mehr);
     const zu = bar(s, h.kaution);
     if (zu) return zu;
     if (test) return ja('', mehr);
@@ -388,12 +389,14 @@ export const BEFEHLE = {
     if (test) return ja('', mehr);
     s.zahlen(preis, 'bar');
     s.wege.hallen = [...s.wege.hallen, d.ort];
+    s.wege.stufen[d.ort] = { halle: 1, boot: 0 };
     s.wege.hafen = d.ort;
-    return ja(`${name} steht, gleich neben dem Steg. ${s.wege.hallen.length > 1 ? 'Deine Boote legen ab jetzt hier an.' : 'Dein Boot liegt bereit: Bestell damit Ware.'}`);
+    return ja(`${name} steht, gleich neben dem Steg. ${s.wege.hallen.length > 1 ? 'Lieferungen kommen ab jetzt hier an.' : 'Jetzt fehlt noch ein Boot.'}`);
   },
   /** Ware am eigenen Steg bestellen: Das eigene Boot holt sie, Träger bringen sie in die Halle. */
   bootBestellen(s, d, test) {
     if (!STEGE.includes(d.ort) || !halleDa(s, d.ort)) return nein(OHNE_HALLE);
+    if (!hatBoot(s, d.ort)) return nein('Dafür brauchst du erst ein Boot. Kauf eins hier am Steg.');
     const steg = KARTEN.stadt.orte[d.ort], frei = bootFrei(s, d.ort), menge = Number.isFinite(d.menge) ? Math.floor(d.menge) : 0;
     if (!nah(s.ich, { ...steg, karte: 'stadt' }, ORT_NAH)) return nein(`Dafür musst du zum Ort: ${steg.name}.`);
     if (frei < BOOT_AB) return nein(s.logistik.unterwegsNach(d.ort) > bootLadung(s, d.ort) - BOOT_AB ? 'Dein Boot ist schon voll unterwegs.' : 'In der Halle ist kein Platz mehr. Hol erst etwas ab.');
@@ -408,6 +411,31 @@ export const BEFEHLE = {
     s.zaehlen('gekauft', menge);
     return ja(`${(menge / 10).toLocaleString('de-DE')} kg bestellt. Dein Boot holt die Ware, das dauert ${sek < 90 ? 'gut eine Minute' : `etwa ${Math.round(sek / 60)} Minuten`}.`, mehr);
   },
+  /** Einmal einstellen, von überall: Das Boot hält so viel Ware in der Halle. `an: false` beendet es. */
+  bootAuto(s, d, test) {
+    if (!hatBoot(s, d.ort)) return nein('Dafür brauchst du dort ein Boot.');
+    const menge = ganz(d.menge, BOOT_AB, hallenPlatz(s, d.ort), Math.min(bootLadung(s, d.ort), hallenPlatz(s, d.ort)));
+    if (test) return ja();
+    if (d.an === false) { delete s.wege.auto[d.ort]; return ja('Das Boot fährt nur noch, wenn du etwas bestellst.'); }
+    s.wege.auto[d.ort] = menge;
+    return ja(`Das Boot holt von allein nach, bis ${(menge / 10).toLocaleString('de-DE')} kg in der Halle liegen.`);
+  },
+  flugAuto(s, d, test) {
+    if (!s.wege.flugzeug) return nein('Dafür brauchst du ein Flugzeug.');
+    if (test) return ja();
+    s.wege.flugAus = d.an === false;
+    return ja(s.wege.flugAus ? 'Das Flugzeug bleibt am Boden.' : 'Das Flugzeug fliegt wieder von allein.');
+  },
+  /** Was mit dem Bargeld zu Hause passiert: wie viel immer liegen bleibt und ob der Rest von allein gewaschen wird. */
+  kasseEinstellen(s, d, test) {
+    if (test) return ja();
+    if (typeof d.waschen === 'boolean') s.kasse.waschen = d.waschen;
+    if (d.bleibt !== undefined) s.kasse.bleibt = ganz(d.bleibt, 0, 1e8, s.kasse.bleibt);
+    return ja(s.kasse.waschen ? `${dollar(s.kasse.bleibt)} bleiben zu Hause. Was darüber liegt, waschen deine Läden.` : 'Dein Bargeld bleibt, wo es ist.');
+  },
+  /** Bargeld im Lager, in der Halle oder im Laden verstecken. */
+  geldLagern(s, d, test) { return geldUmlegen(s, d, 1, test); },
+  geldAbholen(s, d, test) { return geldUmlegen(s, d, -1, test); },
   /** Überschuss an den Großabnehmer: wenig Geld je Paket, dafür auf einen Schlag. */
   stegVerkaufen(s, d, test) {
     if (!STEGE.includes(d.ort) || !halleDa(s, d.ort)) return nein(OHNE_HALLE);
@@ -436,13 +464,14 @@ export const BEFEHLE = {
     if (d.was !== 'halle' && d.was !== 'boot') return nein('Was denn?');
     const n = stegStufe(s, d.ort, d.was), steg = KARTEN.stadt.orte[d.ort];
     if (n >= STUFEN) return nein('Größer geht es nicht.');
-    const preis = AUSBAU[d.was][n - 1], mehr = { preis, zahlart: 'bar' };
+    const preis = n ? AUSBAU[d.was][n - 1] : BOOT_KAUF, mehr = { preis, zahlart: 'bar' };
     if (d.was === 'boot' && stegStufe(s, d.ort, 'halle') <= n) return nein('Bau erst die Halle aus, sonst passt die Ware nicht hinein.', mehr);
     if (!nah(s.ich, { ...steg, karte: 'stadt' }, ORT_NAH)) return nein(`Dafür musst du zum Ort: ${steg.name}.`, mehr);
     if (s.konto.geld < preis) return nein(`Dafür brauchst du ${dollar(preis)} bar.`, mehr);
     if (test) return ja('', mehr);
     s.zahlen(preis, 'bar');
     s.wege.stufen[d.ort] = { halle: stegStufe(s, d.ort, 'halle'), boot: stegStufe(s, d.ort, 'boot'), [d.was]: n + 1 };
+    if (!n) return ja(`Dein Boot liegt am Steg. Es trägt bis zu ${bootLadung(s, d.ort) / 10} kg.`, mehr);
     return ja(d.was === 'halle' ? `In die Halle passen jetzt ${hallenPlatz(s, d.ort) / 10} kg. Jetzt kannst du auch das Boot vergrößern.` : `Dein Boot bringt jetzt bis zu ${bootLadung(s, d.ort) / 10} kg auf einmal.`, mehr);
   },
   /** Bei mehreren Hallen: an welchem Steg die eigenen Boote anlegen. */
@@ -458,10 +487,10 @@ export const BEFEHLE = {
   wegAusbauen(s, d, test) {
     const w = wert(WEGE, d.art), n = w && s.wege[d.art];
     if (!w) return nein('Diesen Weg gibt es nicht.');
+    if (d.art === 'boot') return nein('Boote kaufst du an deiner Halle am Steg.');
     if (n >= 3) return nein('Mehr geht nicht.');
     const preis = w.stufen[n].preis, mehr = { preis, zahlart: 'bank' };
     if (!s.nahe(w.ort)) return nein(`Dafür musst du zum Ort: ${ort('stadt', w.ort).name}.`, mehr);
-    if (d.art === 'boot' && !zielhafen(s)) return nein(OHNE_HALLE, mehr);
     const zu = bank(s, preis);
     if (zu) return zu;
     if (test) return ja('', mehr);
@@ -646,7 +675,7 @@ export function moeglich(s, id) {
     dazu('angreifen', { figur: id }, 'Angreifen');
   }
   else if (f?.art === 'polizist' && !f.k.zivil) dazu('polizeiSchutz', { figur: id, tage: 1 }, 'Begleitschutz für einen Tag');
-  else if (platzDaten(id)) { moeglichBau(s, id, dazu); if (s.zustaendig.has(id)) dazu('zustaendig', { ziel: id, figur: null }, 'Selbst darum kümmern'); }
+  else if (platzDaten(id)) { moeglichBau(s, id, dazu); moeglichGeld(s, id, dazu); if (s.zustaendig.has(id)) dazu('zustaendig', { ziel: id, figur: null }, 'Selbst darum kümmern'); }
   else if (ort(s.ich.karte, id)) {
     if (STEGE.includes(tuer) && s.ich.karte === 'stadt') {
       if (!halleDa(s, tuer)) dazu('halleBauen', { ort: tuer }, 'Halle bauen');
@@ -654,7 +683,11 @@ export function moeglich(s, id) {
         const x = regler('menge', 'g', 50, [bootFrei(s, tuer), s.logistik.frei(tuer) < bootLadung(s, tuer) ? 'Mehr passt nicht in die Halle.' : 'Mehr passt nicht ins Boot. Bau es aus.'], [s.konto.geld / bootsPreis(s, tuer), OHNE_GELD]);
         Object.assign(x.regler, { min: Math.min(BOOT_AB, x.regler.max), stueckpreis: bootsPreis(s, tuer), etwa: false });
         x.regler.vorgabe = Math.max(x.regler.min, x.regler.vorgabe);
-        dazu('bootBestellen', { ort: tuer, menge: x.regler.vorgabe }, 'Ware mit dem Boot bestellen', x);
+        if (hatBoot(s, tuer)) {
+          dazu('bootBestellen', { ort: tuer, menge: x.regler.vorgabe }, 'Ware mit dem Boot bestellen', x);
+          if (automatik(s, tuer)) dazu('bootAuto', { ort: tuer, an: false }, 'Boot: nicht mehr von allein holen');
+          else { const y = regler('menge', 'g', bootLadung(s, tuer), [hallenPlatz(s, tuer), 'Mehr passt nicht in die Halle.']); Object.assign(y.regler, { min: BOOT_AB, knopf: 'Einstellen', hinweis: 'So viel soll immer in der Halle liegen. Bezahlt wird mit dem Bargeld dort und zu Hause.' }); dazu('bootAuto', { ort: tuer, menge: y.regler.vorgabe }, 'Boot holt von allein Ware', y); }
+        }
         const da = Math.floor(s.logistik.vorrat(tuer)), v = regler('menge', 'g', da, [da, 'Mehr liegt nicht in der Halle.']);
         v.regler.min = Math.min(10, da);
         if (da) Object.assign(v.regler, { knopf: 'Verkaufen', hinweis: `Alles bringt etwa ${dollar(grossErloes(s, s.logistik.mischungVon(tuer)))}.` });
@@ -663,10 +696,12 @@ export function moeglich(s, id) {
         else { const b = regler('menge', 'g', hallenPlatz(s, tuer) / 4, [hallenPlatz(s, tuer), 'Mehr passt nicht in die Halle.']); Object.assign(b.regler, { min: 10, knopf: 'Abmachen', hinweis: 'So viel bleibt immer in der Halle.' }); dazu('stegAbgabe', { ort: tuer, menge: b.regler.vorgabe }, 'Überschuss jeden Morgen verkaufen', b); }
         for (const [was, name, l] of [['halle', 'Größere Halle', HALLEN[tuer].stufen], ['boot', 'Größeres Boot', HALLEN[tuer].boot]]) {
           const n = stegStufe(s, tuer, was);
-          if (n < STUFEN) dazu('stegAusbauen', { ort: tuer, was }, `${name}: ${l[n] / 10} statt ${l[n - 1] / 10} kg`);
+          if (!n) dazu('stegAusbauen', { ort: tuer, was }, `Boot kaufen: trägt bis ${l[0] / 10} kg`);
+          else if (n < STUFEN) dazu('stegAusbauen', { ort: tuer, was }, `${name}: ${l[n] / 10} statt ${l[n - 1] / 10} kg`);
         }
       }
       if (halleDa(s, tuer) && zielhafen(s) !== tuer) dazu('hafenWaehlen', { ort: tuer }, 'Boote hier anlegen lassen');
+      moeglichGeld(s, tuer, dazu);
     }
     moeglichOrt(s, id, dazu);
   }
@@ -709,7 +744,25 @@ function regler(feld, einheit, vorgabe, ...grenzen) {
   return { regler: { feld, min, max: m, schritt: 1, vorgabe: Math.max(min, Math.min(m, Math.floor(vorgabe))), einheit, grund } };
 }
 
-const bootFrei = (s, id) => Math.max(0, Math.min(bootLadung(s, id), s.logistik.frei(id)) - s.logistik.unterwegsNach(id));
+function geldUmlegen(s, d, richtung, test) {
+  const o = geldOrt(s, d.platz), { konto } = s;
+  if (!o || o.haus) return nein('Hier kann kein Geld liegen.');
+  if (!nah(s.ich, o.punkt, ORT_NAH + 60)) return nein('Dafür musst du hingehen.');
+  const max = Math.floor(richtung > 0 ? Math.min(konto.geld, o.platz - o.da) : o.da), n = ganz(d.menge, 0, max, max);
+  if (n < 1) return nein(richtung < 0 ? 'Hier liegt kein Geld.' : konto.geld < 1 ? 'Du hast kein Bargeld dabei.' : 'Mehr Geld passt hier nicht hinein.');
+  if (test) return ja();
+  if (richtung > 0) geldRein(s, d.platz, n); else geldRaus(s, d.platz, n);
+  konto.geld = rund(konto.geld - n * richtung, 2);
+  return ja(`${dollar(n)} ${richtung > 0 ? 'versteckt' : 'mitgenommen'}.`);
+}
+function moeglichGeld(s, id, dazu) {
+  const o = geldOrt(s, id);
+  if (!o || o.haus) return;
+  const rein = regler('menge', '$', s.konto.geld, [s.konto.geld, OHNE_GELD], [o.platz - o.da, 'Mehr passt hier nicht hinein.']), raus = regler('menge', '$', o.da, [o.da, NICHT_DA]);
+  rein.regler.knopf = 'Verstecken'; raus.regler.knopf = 'Mitnehmen';
+  dazu('geldLagern', { platz: id, menge: rein.regler.vorgabe }, 'Geld hier verstecken', rein);
+  if (o.da >= 1) dazu('geldAbholen', { platz: id, menge: raus.regler.vorgabe }, 'Geld mitnehmen', raus);
+}
 
 function moeglichIch(s, dazu) {
   for (const w of Object.keys(WAFFEN)) if (w !== s.ich.waffe && (w === 'keine' || s.waffen[w] > 0)) dazu('waffeGeben', { figur: 'ich', waffe: w }, w === 'keine' ? 'Waffe wegstecken' : `${WAFFEN[w].name} anlegen`);
@@ -792,7 +845,7 @@ function moeglichOrt(s, id, dazu) {
     for (const karte of Object.keys(KARTEN)) if (karte !== s.ich.karte) dazu('reisen', { karte }, karte === 'stadt' ? 'Nach Hause fliegen' : `Nach ${KARTEN[karte].name} fliegen`);
     if (s.ich.karte === 'stadt') dazu('filiale', {}, `Niederlassung in ${stadtName(s.filialen)} gründen`);
   }
-  for (const w of Object.keys(WEGE)) if (WEGE[w].ort === id && s.ich.karte === 'stadt' && s.wege[w] < 3) dazu('wegAusbauen', { art: w }, `${s.wege[w] ? 'Größere Dauerlieferung' : 'Dauerlieferung'} mit dem ${WEGE[w].name} (${WEGE[w].stufen[s.wege[w]].menge} Pakete)`);
+  for (const w of ['flugzeug']) if (WEGE[w].ort === id && s.ich.karte === 'stadt' && s.wege[w] < 3) dazu('wegAusbauen', { art: w }, `${s.wege[w] ? 'Größere Dauerlieferung' : 'Dauerlieferung'} mit dem ${WEGE[w].name} (${WEGE[w].stufen[s.wege[w]].menge} Pakete)`);
   if (Object.hasOwn(UEBERFALL, id) && s.ich.karte === 'stadt') dazu('ueberfallen', { ort: id }, `${UEBERFALL[id].name} überfallen`);
 }
 

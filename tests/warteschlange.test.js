@@ -8,7 +8,7 @@ function neu(stand = null) {
   let uhr = 1.8e12;
   const s = new Imperium({ name: 'Rosa', saat: 'ws', stand, jetzt: () => uhr, wohnung: 'zuhause_1' });
   s.weiter = (sek) => { for (let i = 0; i < sek * 10; i++) { s.tick(0.1); uhr += 100; s.abholen(); } };
-  s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
   return s;
 }
 const jemand = (s, als) => { const f = einstellen(s, neueFigur(s, 'passant', 'stadt', { x: s.heim.x + 40, y: s.heim.y }), als); Object.assign(f, { merkmale: [] }); f.k.zivil = false; return f; };

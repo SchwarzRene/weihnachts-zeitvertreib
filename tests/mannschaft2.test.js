@@ -14,7 +14,7 @@ function neu(stand = null, saat = 1) {
   const s = new Imperium({ name: 'Rosa', zufall: zufall(saat), saat: `m${saat}`, stand, jetzt: () => uhr, wohnung: 'zuhause_1' });
   s.weiter = (sek) => { for (let i = 0; i < sek * 20; i++) { s.tick(0.05, { dx: 0, dy: 0 }); uhr += 50; s.abholen().forEach((a) => a.typ === 'meldung' && s.texte.push(a.text)); } };
   s.texte = [];
-  s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
   s.konto.geld = 1e5;
   return s;
 }

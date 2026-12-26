@@ -7,7 +7,7 @@ function neu(stand = null) {
   let uhr = 1e12, z = 11;
   const s = new Imperium({ name: 'Rosa', saat: 'pause', stand, zufall: () => (z = (z * 16807) % 2147483647) / 2147483647, jetzt: () => uhr, wohnung: 'zuhause_1' });
   s.weiter = (n) => { for (let i = 0; i < n * 20; i++) { uhr += 50; s.tick(0.05, {}); } };
-  s.naechsterRaub = s.naechstesEreignis = s.razziaAb = 1e9; s.schutzBis = 1e9; s.rivalen.bahnraubAb = s.rivalen.ueberfallAb = s.rivalen.einfallAb = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.razziaAb = 1e9; s.schutzBis = 1e9; s.rivalen.bahnraubAb = s.rivalen.ueberfallAb = s.rivalen.einfallAb = 1e9;
   return s;
 }
 function anheuern(s, als) {

@@ -230,6 +230,10 @@ details > * + * { margin-bottom: 8px; }
 /* Das Menü der Grundhandlungen */
 .handlungen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .handlung { position: relative; min-width: 0; min-height: 76px; padding: 8px 2px 6px; display: grid; justify-items: center; align-content: center; gap: 4px; border: 2px solid var(--tinte); border-radius: 6px; background: #fbf1d8; font-weight: 700; font-size: 15px; box-shadow: 0 2px 0 var(--tinte); transition: transform .08s, box-shadow .08s; }
+.handlung small { font-weight: 500; font-size: 13px; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.handlung[aria-pressed=true] { background: #cfe3d2; }
+.aufgeklappt { display: grid; gap: 10px; margin-top: 10px; padding: 12px; border: 2px solid var(--tinte); border-radius: 6px; background: #fffaf0; }
+.fahrzeug { display: grid; gap: 6px; }
 .handlung .ic { width: 32px; height: 32px; color: var(--blech); --loch: #f8ecd0; }
 .handlung:hover { background: #fffaf0; }
 .handlung:active { transform: translateY(2px); box-shadow: none; }

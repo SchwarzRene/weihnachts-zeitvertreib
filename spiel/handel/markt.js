@@ -13,7 +13,7 @@
 
 import { KARTEN, viertelBei } from '../stadt/welt.js';
 import { wuerfel } from '../geld/bank.js';
-import { OHNE_HALLE, zielhafen, heimDazu } from './hallen.js';
+import { OHNE_HALLE, bootStufe, zielhafen, heimDazu } from './hallen.js';
 import { ALLE_SORTEN, SORTEN, davon, geben, istSorte, menge as summeVon, mischung, nehmen, passen, sortenLaden, sortenRaus } from './waren.js';
 import { EIGENE, STRASSE, TAG, WEGE, abstand, dollar, ganz, istObjekt, klemme, lebt, rund, text as saubererText, wert, zahl } from '../regeln/werte.js';
 
@@ -868,7 +868,7 @@ export class Markt {
 
   /** San Verde liegt nah: Auf der kurzen Strecke geht doppelt so viel mit. */
   #mittel(m, von) {
-    const w = zahl(this.imperium.wege?.[m], 0, 3, 0);
+    const w = m === 'boot' ? Math.min(3, bootStufe(this.imperium)) : zahl(this.imperium.wege?.[m], 0, 3, 0);
     return (m === 'miete' ? MITTEL.miete.platz : w ? WEGE[m].stufen[Math.floor(w) - 1].menge : 0) * (this.drei && von === 'plantage' ? 2 : 1);
   }
   #flugfrei(m) { return !this.fluege.some((f) => f.mittel === m); }

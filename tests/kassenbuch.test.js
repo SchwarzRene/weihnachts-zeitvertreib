@@ -17,9 +17,9 @@ test('Einnahmen und Ausgaben landen unter der richtigen Art, Umräumen zählt ni
   s.ich.x = s.heim.x; s.ich.y = s.heim.y;
   assert.ok(s.befehl('lagern', { geld: 500 }).ok);
   const r = s.buch.bericht('heute'), aus = Object.fromEntries(r.aus.map((z) => [z[0], z[2]]));
-  assert.equal(aus.bauen, 800);
+  assert.equal(aus.bauen, 500);
   assert.ok(aus.ware > 300 && aus.ware < 420);
-  assert.equal(Math.round(r.ausSumme - vorher.ausSumme), Math.round(800 + aus.ware));
+  assert.equal(Math.round(r.ausSumme - vorher.ausSumme), Math.round(500 + aus.ware));
   assert.equal(r.einSumme, vorher.einSumme);
 });
 

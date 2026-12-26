@@ -1,5 +1,6 @@
 // Eine Handlung, zwei Wege: ausfuehren() gilt für den Spieler und für alle, die er schickt.
 // Bezahlt und getragen wird immer mit dem, was die handelnde Figur bei sich hat.
+import { geldOrt, geldRaus, geldRein } from './geldlager.js';
 import { beschuetztSetzen } from '../leute/schutz.js';
 import { heim, ortFuer, ortsart } from './orte.js';
 import { BERUF, NAH, ORT_NAH, UEBERFALL, WAFFEN, abstand, dollar, ganz, istObjekt, klemme, lebt, nah, rund, text } from './werte.js';
@@ -34,7 +35,7 @@ export function schrittPruefen(roh) {
   if (roh?.handlung === 'warten') return wartenPruefen(roh);
   if (!istObjekt(roh) || !HANDLUNGEN.includes(roh.handlung) || !istObjekt(roh.ziel)) return null;
   // Holen und Bringen in einer Halle: wie bei einem Lager, und zwar genau dort, nicht am nächsten Steg.
-  const halle = Object.hasOwn(HALLEN, roh.ziel.ort ?? '') && ['holen', 'bringen'].includes(roh.handlung) && (roh.was ?? 'ware') === 'ware', hin = halle ? { platz: roh.ziel.ort } : roh.ziel;
+  const halle = Object.hasOwn(HALLEN, roh.ziel.ort ?? '') && ['holen', 'bringen'].includes(roh.handlung) && ['ware', 'geld'].includes(roh.was ?? 'ware'), hin = halle ? { platz: roh.ziel.ort } : roh.ziel;
   const art = ['figur', 'ort', 'platz', 'viertel', 'feld'].find((a) => typeof hin[a] === 'string' && hin[a].length <= 40);
   if (!art) return null;
   const s = { handlung: roh.handlung, ziel: { [art]: art === 'ort' ? ortsart(hin.ort) : hin[art], ...(art === 'ort' && Object.hasOwn(KARTEN, roh.ziel.karte ?? '') && { karte: roh.ziel.karte }) } };
@@ -144,6 +145,13 @@ const VERBEN = {
     if (was === 'geld') {
       const n = Math.min(st.menge ?? Math.floor(b.geld), Math.floor(b.geld));
       if (z.haus) return insHaus(s, z.haus, st, b, 'geld', n, test);
+      const o = geldOrt(s, st.ziel.platz);
+      if (o) {
+        const x = Math.floor(Math.min(n, o.platz - o.da));
+        if (x < 1) return nein(n < 1 ? 'Kein Bargeld dabei.' : 'Mehr Geld passt dort nicht hinein.');
+        if (!test) { geldRein(s, o.id, x); b.geld = rund(b.geld - x, 2); }
+        return ja(`${dollar(x)} versteckt: ${o.name}.`);
+      }
       if (st.ziel.ort !== 'versteck' && !(z.g?.netz && f === s.ich) && !istEigen(z.g) && z.g !== s.ich) return nein('Geld gehört nach Hause.');
       if (n < 1) return nein('Kein Bargeld dabei.');
       if (test) return ja();
@@ -224,6 +232,12 @@ const VERBEN = {
       if (test) return ja();
       umladen(halle, b, n, { sorte: st.sorte, feld: f.karte });
       return ja(`${n} Pakete mitgenommen.`);
+    }
+    if (st.ziel.platz && st.was === 'geld') {
+      const o = geldOrt(s, st.ziel.platz), x = Math.floor(Math.min(o?.da ?? 0, st.menge ?? Infinity));
+      if (x < 1) return nein('Dort liegt kein Geld.');
+      if (!test) { geldRaus(s, o.id, x); b.geld = rund(b.geld + x, 2); }
+      return ja(`${dollar(x)} geholt.`);
     }
     if (st.ziel.platz) {
       const mix = st.sorte ? { [st.sorte]: 1 } : s.logistik.mischungVon?.(st.ziel.platz), n = Math.min(platzFuer(s, f, mix), st.menge ?? (f === s.ich || st.alles || z.wagen ? Infinity : brauchtWare(s, f) || (z.halle ? Infinity : 0)), Math.floor((z.wagen ? z.wagen.ware ?? z.wagen.ladung : s.logistik.vorrat?.(st.ziel.platz, st.sorte) ?? s.logistik.bestand.get(st.ziel.platz)) ?? 0));
@@ -415,7 +429,7 @@ function anheuern(s, f, g, als, test) {
   const w = g.werte[WERT_FUER[als]], preis = anheuerpreis(s, w), b = beutel(s, f), mehr = { preis, zahlart: 'bar' };
   // Fragen darf man; die Absage kommt erst als Antwort, das Menü zeigt dann nur die Geste.
   if (g.boese) return test ? ja('', mehr) : nein(`${g.name} will mit dir nichts zu tun haben.`, { ...mehr, absage: true });
-  if (s.listen.eigene.length >= s.maxLeute) return nein(`Zu Hause ist nur Platz für ${s.maxLeute} Leute. Bau es aus.`, mehr);
+  if (s.bewohnt >= s.maxLeute) return nein(`Zu Hause ist nur Platz für ${s.maxLeute} Leute. Bau es aus.`, mehr);
   if (b.geld < preis) return nein(`Handgeld: ${dollar(preis)} bar.`, mehr);
   if (test) return ja('', mehr);
   const weg = s.bewohner.vergeben(g.id);

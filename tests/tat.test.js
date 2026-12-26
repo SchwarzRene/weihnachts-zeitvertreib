@@ -181,7 +181,7 @@ const kopie = (x) => JSON.parse(JSON.stringify(x));
 /** Ich stehe an `ort`, vor mir ein Bewohner, auf Wunsch weiter weg ein zweiter, der herschaut. */
 function echt({ ort = 'wald', waffe = 'messer', zeuge = false, saat = 7 } = {}) {
   const s = imperium({ zufall: wuerfeln(saat) });
-  s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
   s.weiter = (sek) => { for (let i = 0; i < sek * 20; i++) { s.tick(0.05, { dx: 0, dy: 0 }); uhr += 50; } };
   s.texte = () => s._ausgabe.filter((a) => a.typ === 'meldung').map((a) => a.text);
   const hin = (o) => { const p = KARTEN.stadt.orte[o]; s.ich.x = p.x; s.ich.y = p.y; };

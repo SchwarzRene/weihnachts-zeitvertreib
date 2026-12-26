@@ -699,6 +699,7 @@ export class Rivalen {
     if (!(zeit >= (this.revierAb ?? 0))) return;
     this.revierAb = zeit + 1;
     this.einfall();
+    this.erwischt();
     for (const [key, e] of this.revier) {
       if (this.imperium.gebiete?.get(e.v)?.besitzer !== e.g) { this.revier.delete(key); continue; }
       if (e.deal) { if (zeit >= e.deal.ab) this.abrechnen(e); } else if (zeit - e.seit >= ABKUEHLEN) { e.stufe--; e.seit = zeit; }
@@ -765,13 +766,27 @@ export class Rivalen {
     this.sagen(`${name} greifen ${ich ? 'dich' : imp.figuren.get(figur)?.name ?? 'deinen Dealer'} an! Verschwinde aus ${this.viertelname(e.v)}, wehr dich oder biete ihnen einen Anteil.`);
   }
 
+  /** Wer sich lange zu Fuß in einem Bandenviertel aufhält, wird erst angestarrt und dann angegriffen. */
+  erwischt() {
+    const imp = this.imperium, { ich } = imp, wurf = () => imp.zufall?.() ?? Math.random();
+    if (!imp.dabei || !imp.angreifbar || ich?.karte !== 'stadt' || this.zeit < TAG) return;
+    const v = this.viertelBei(ich.x, ich.y), g = imp.gebiete?.get(v)?.besitzer;
+    if (!REVIERBANDEN.includes(g) || this.vertraegt(g) || this.revier.get(`${g}|${v}`)?.deal) { this.fremd = Math.max(0, zahl(this.fremd) - 0.5); return; }
+    this.fremdBis ??= 70 + 70 * wurf();
+    this.fremd = zahl(this.fremd) + 1;
+    if (this.fremd >= this.fremdBis * 0.5 && !this.fremdGesagt) { this.fremdGesagt = true; this.sagen(`${BANDEN[g].name} haben dich in ${this.viertelname(v)} gesehen. Bleib nicht zu lange.`); }
+    if (this.fremd < this.fremdBis || !imp.truppe?.(g, { figur: 'ich' }, zahl(imp.wut?.get(g)) > 40 ? 3 : 2)) return;
+    this.sagen(`${BANDEN[g].name} kommen auf dich zu! Lauf, wehr dich oder steig in ein Auto.`);
+    this.fremd = 0; this.fremdGesagt = false; this.fremdBis = 130 + 130 * wurf();
+  }
+
   /** Meine Mannschaften, die verkaufen. Gesehen und angegriffen wird, wer sie führt. */
   trupps() { return [...(this.imperium.bewohner?.mannschaften?.liste?.values() ?? [])].filter(m => m.art === 'verkauf'); }
 
   /** Hin und wieder kommt eine Bande in ein Viertel von dir und geht auf deine Dealer oder dich los. */
   einfall() {
     const imp = this.imperium, wurf = () => imp.zufall?.() ?? Math.random();
-    this.einfallAb ??= this.zeit + TAG * (0.5 + 0.5 * wurf());
+    this.einfallAb ??= this.zeit + TAG * (0.35 + 0.35 * wurf());
     if (this.zeit < this.einfallAb) return;
     this.einfallAb = this.zeit + 20;
     if (!imp.dabei) return;
@@ -783,7 +798,7 @@ export class Rivalen {
     // Meist kommt die wütendste Bande, je wütender, desto öfter
     const g = banden[wurf() < 0.6 ? 0 : Math.floor(wurf() * banden.length)], [figur, v] = ziele[Math.floor(wurf() * ziele.length)];
     if (!imp.truppe?.(g, { figur }, wut(g) > 40 ? 3 : 2)) return;
-    this.einfallAb = this.zeit + TAG * (0.8 + 0.8 * wurf()) * (1 - wut(g) / 200);
+    this.einfallAb = this.zeit + TAG * (0.4 + 0.5 * wurf()) * (1 - wut(g) / 200);
     this.sagen(`${BANDEN[g].name} fallen in ${this.viertelname(v)} ein! Sie haben es auf ${figur === 'ich' ? 'dich' : imp.figuren.get(figur).name} abgesehen.`);
   }
 

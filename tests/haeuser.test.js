@@ -16,7 +16,7 @@ let uhr = 1.8e12;
 function neu(name = 'Rosa', mehr = {}) {
   const s = new Imperium({ name, saat: 'raum', zufall: wuerfeln(name.length + 3), jetzt: () => uhr, ...mehr });
   s.weiter = (sek) => { for (let i = 0; i < sek * 20; i++) { uhr += 50; s.tick(0.05, { dx: 0, dy: 0 }); } };
-  s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
   return s;
 }
 const gut = (r) => { assert.equal(r.ok, true, r.text); return r; };

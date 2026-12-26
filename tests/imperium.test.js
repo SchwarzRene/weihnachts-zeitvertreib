@@ -34,7 +34,7 @@ const bei = (s, f) => { s.ich.karte = f.karte; s.ich.x = f.x + 30; s.ich.y = f.y
 const jemand = (s, als, mehr = {}) => { const f = einstellen(s, neueFigur(s, 'passant', 'stadt', { x: s.ich.x + 40, y: s.ich.y }), als); Object.assign(f, { merkmale: [], ...mehr }); f.k.zivil = false; return f; };
 // Rechenzeit statt Uhrzeit, damit andere Programme die Messung nicht stören.
 const rechenzeit = () => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
-const ruhig = (s) => { s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9; return s; };
+const ruhig = (s) => { s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9; return s; };
 const gut = (r) => { assert.equal(r.ok, true, r.text); return r; };
 
 function gesund(s) {
@@ -219,8 +219,10 @@ test('Bauen, waschen und Import', () => {
   zu(s, 'bootssteg');
   s.konto.geld = 1000;
   gut(s.befehl('halleBauen', { ort: 'bootssteg' }));
-  gut(s.befehl('wegAusbauen', { art: 'boot' }));
-  s.weiter(70);
+  gut(s.befehl('stegAusbauen', { ort: 'bootssteg', was: 'boot' }));
+  gut(s.befehl('bootAuto', { ort: 'bootssteg', an: true }));
+  s.konto.lagerGeld = 3000;
+  s.weiter(30);
   const wartend = JSON.stringify(s.logistik.stand());
   assert.ok(s.konto.lagerWare > 0 || wartend.length > 0);
   assert.ok(s.wege.naechste > 0);
@@ -629,7 +631,7 @@ test('Zuhause: viel Ware bringt erst nach einer halben Stunde Ärger, dann aber 
   assert.equal(heimdruck(s), 0);
   s.konto.lagerWare = 500; s.ich.x += 1500;
   raeuberSchicken(s, 'versteck', 2);
-  s.naechsterRaub = 1e9;
+  s.einbruchAb = s.naechsterRaub = 1e9;
   s.weiter(60);
   assert.ok(s.konto.lagerWare < 500, 'Einbruch nimmt einen Teil mit');
   assert.ok(s.konto.lagerWare > 300);
@@ -661,7 +663,7 @@ test('Weite Wege: eigene Leute nehmen den Wagen, ein neuer Auftrag holt sie heil
 
 test('Bezahltes Wegschauen wird erst eingelöst, wenn wirklich kontrolliert würde', () => {
   const s = neu(46), p = polizist(s, { karte: 'stadt', x: s.ich.x + 60, y: s.ich.y }, { typ: 'streife' });
-  s.naechsterRaub = s.naechstesEreignis = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = 1e9;
   let gefragt = 0;
   s.spitzel.dienstAktiv = () => { gefragt++; return { art: 'wegschauen' }; };
   s.spitzel.dienstVerbraucht = () => true;
@@ -887,7 +889,7 @@ test('Sichtungen: nur was Leute sehen oder Informanten melden, Späher sehen wei
 /** Stellt den Überfall auf den Spieler ruhig nach: leere Gegend, ein Räuber. */
 function ueberfallen(saat, vorher = () => {}) {
   const s = neu(saat); s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
-  s.zeit = 600; s.naechsterRaub = 1e9; s.schutzBis = 0; s.konto.geld = 10000; s.konto.ware = 10; s.konto.bank = 777; s.konto.lagerGeld = 555;
+  s.zeit = 600; s.einbruchAb = s.naechsterRaub = 1e9; s.schutzBis = 0; s.konto.geld = 10000; s.konto.ware = 10; s.konto.bank = 777; s.konto.lagerGeld = 555;
   s.bewohner.tick = () => {}; for (const f of [...s.figuren.values()]) s.figuren.delete(f.id);
   s.ich.x = 2000; s.ich.y = 4500; vorher(s);   // weit weg von jeder Wache
   raeuberSchicken(s, 'ich', 1);

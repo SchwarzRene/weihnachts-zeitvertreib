@@ -10,7 +10,7 @@ function neu(stand = null) {
   let uhr = 1.9e12, z = 11;
   const s = new Imperium({ name: 'Rosa', saat: 'laster', stand, zufall: () => (z = (z * 16807) % 2147483647) / 2147483647, jetzt: () => uhr, wohnung: 'zuhause_1' });
   s.weiter = (n, bis = () => false) => { for (let i = 0; i < n * 10 && !bis(); i++) { uhr += 100; s.tick(0.1, {}); } };
-  s.naechsterRaub = s.naechstesEreignis = s.razziaAb = s.kontrolleAb = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.razziaAb = s.kontrolleAb = 1e9;
   s.konto.geld = 1e4; s.konto.bank = 1e5; s.konto.lagerGeld = 1e4;
   s.bauten.set('b8', { art: 'lager', stufe: 1, besitzer: 'ich', schaden: 0, fertigIn: 0 });
   return s;

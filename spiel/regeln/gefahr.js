@@ -1,4 +1,5 @@
 // Räuber, Bandenwachen in den Vierteln und Angriffstrupps. Was die Banden vorhaben, entscheidet rivalen.js.
+import { geldOrt, geldOrte, geldRaus } from './geldlager.js';
 import { heim } from './orte.js';
 import { rennen } from './rennen.js';
 import { WAFFEN, abstand, dollar, ganz, klemme, lebt, nah, rund, zahl } from './werte.js';
@@ -18,24 +19,42 @@ function startpunkt(s, ziel, von = 550, bis = 1100) {
 }
 
 export function raeuberSchicken(s, zielId, anzahl) {
-  const einbruch = zielId === 'versteck', ziel = einbruch ? { ...s.wohnen.adresspunkt, karte: 'stadt' } : zielId === 'ich' ? s.ich : s.figuren.get(zielId);
+  const lager = geldOrt(s, zielId), einbruch = zielId === 'versteck' || Boolean(lager), ziel = lager ? lager.punkt : einbruch ? { ...s.wohnen.adresspunkt, karte: 'stadt' } : zielId === 'ich' ? s.ich : s.figuren.get(zielId);
   if (!ziel || ziel.karte !== 'stadt') return 0;
   const p = startpunkt(s, ziel);
   for (let i = 0; i < anzahl; i++) {
     const kampf = Math.min(4, 1.2 + s.haerte * 0.3 + s.zufall());
     neueFigur(s, 'raeuber', 'stadt', { x: p.x + i * 26, y: p.y }, {
       waffe: s.zufall() < klemme((s.haerte - 0.8) * 0.2, 0, 0.6) ? 'pistole' : 'messer', geld: ganz(20 + s.haerte * 40 * s.zufall(), 10, 500),
-      leben: 60 + s.haerte * 6, maxLeben: 60 + s.haerte * 6, werte: { verkauf: 1, kampf, tempo: 1.8 + s.zufall(), loyalitaet: 1 }, auftrag: einbruch ? { typ: 'einbruch' } : { typ: 'rauben', ziel: zielId },
+      leben: 60 + s.haerte * 6, maxLeben: 60 + s.haerte * 6, werte: { verkauf: 1, kampf, tempo: 1.8 + s.zufall(), loyalitaet: 1 }, auftrag: einbruch ? { typ: 'einbruch', ...(lager && { platz: zielId }) } : { typ: 'rauben', ziel: zielId },
     });
   }
   return anzahl;
 }
 
-/** 0..3: Wie sehr es sich lohnt, bei dir zu Hause nachzusehen. In der ersten halben Stunde bleibt die Familie verschont. */
+/** 0..3: Wie sehr es sich für die Polizei lohnt, bei dir zu Hause nachzusehen. In der ersten halben Stunde bleibt die Familie verschont. */
 export const heimdruck = (s) => (s.zeit < 1800 ? 0 : klemme((s.konto.lagerGeld + s.konto.lagerWare * 40 - 6000) / 20000, 0, 3));
+
+/** Wie viele auf eine Tür aufpassen: Leute mit Waffe oder Beschützer daneben, dazu ganze Mannschaften. */
+export const wachenAn = (s, p) => s.listen.eigene.filter((f) => (f.art === 'kaempfer' || f.waffe !== 'keine') && f.karte === 'stadt' && lebt(f) && f.rolle !== 'fuehrer' && nah(f, p, 380)).length + (s.bewohner?.mannschaften.wachenBei(p) ?? 0);
+
+/** Einbrecher kommen etwa einmal am Tag dorthin, wo am meisten liegt und am wenigsten aufgepasst wird. In den ersten zwei Spieltagen nicht. */
+export function einbruchSekunde(s) {
+  if (s.zeit < s.einbruchAb) return;
+  s.einbruchAb = s.zeit + 30;
+  const heimWert = s.konto.lagerGeld + s.konto.lagerWare * 40;
+  const l = [['versteck', heimWert, { ...s.wohnen.adresspunkt, karte: 'stadt' }], ...geldOrte(s).map((o) => [o.id, o.da, o.punkt])].filter(([, w]) => w >= 800).map(([id, w, p]) => [id, Math.sqrt(w) / (1 + wachenAn(s, p)), w]);
+  const summe = l.reduce((n, x) => n + x[1], 0);
+  if (!summe) return;
+  let wurf = s.zufall() * summe;
+  const [id, , wert] = l.find((x) => (wurf -= x[1]) <= 0) ?? l[0];
+  if (!raeuberSchicken(s, id, 2 + (wert > 15000 ? 1 : 0) + (wert > 60000 ? 1 : 0))) return;
+  s.einbruchAb = s.zeit + (s.tagDauer * (0.8 + s.zufall() * 0.7)) / (1 + klemme(wert / 40000, 0, 1));
+}
 
 /** Räuber suchen sich, wer viel Bargeld trägt und wenig Schutz hat. */
 export function raubSekunde(s) {
+  einbruchSekunde(s);
   if (s.zeit < s.naechsterRaub) return;
   s.naechsterRaub = s.zeit + (Math.max(180, 250 - s.zeit / 30) / (1 + s.haerte * 0.15)) * (0.7 + s.zufall() * 0.6) * (s.nacht ? 0.7 : 1);
   let summe = 0;
@@ -46,8 +65,6 @@ export function raubSekunde(s) {
   const dazu = (f, geld) => { const g = (geld * gegend(f)) / (1 + 2 * waechter.filter((w) => nah(w, f, 250)).length); ziele.push([f.id, g]); summe += g; };
   for (const f of s.listen.eigene) if (f.geld >= 120 && f.karte === 'stadt' && lebt(f) && !imWagen(f) && !(f.k.flieht > s.zeit)) dazu(f, f.geld);
   if (s.konto.geld >= 250 && s.angreifbar && s.ich.karte === 'stadt') dazu(s.ich, s.konto.geld * 0.7);
-  const zuHause = heimdruck(s) * 400;
-  if (zuHause) { ziele.push(['versteck', zuHause]); summe += zuHause; }
   // Kleine Beträge sprechen sich seltener herum.
   if (!summe || s.zufall() > Math.min(0.75, 0.25 + summe / 2500)) return;
   let wurf = s.zufall() * summe;
@@ -57,13 +74,36 @@ export function raubSekunde(s) {
 
 /** Einbruch zu Hause: Wer dort bewaffnet steht, vertreibt sie. */
 function einbruchTick(s, f, dt) {
-  const { k } = f, tuer = s.wohnen.adresspunkt;
+  const { k } = f, o = f.auftrag.platz ? geldOrt(s, f.auftrag.platz) : null, tuer = f.auftrag.platz ? o?.punkt : s.wohnen.adresspunkt;
+  if (!tuer) return abziehen(s, f);
+  const bande = () => [...s.figuren.values()].filter((g) => g.art === 'raeuber' && g.auftrag.typ === 'einbruch');
+  const abgewehrt = () => {
+    const wachen = o || !s.wohnen.falscheTuer ? wachenAn(s, tuer) : 0;
+    if (!wachen || s.zufall() >= Math.min(0.97, 0.55 + wachen * 0.12)) return false;
+    s.melden(`Deine Beschützer haben Einbrecher vertrieben: ${o ? o.name : 'bei dir zu Hause'}.`, 'gut');
+    for (const g of bande()) abziehen(s, g);
+    return true;
+  };
+  // Ist niemand da, der zusieht, entscheidet sich an der Straße, wer stärker ist. Sonst kämpfen sie vor deinen Augen.
+  if (!k.gemeldet && !nah(s.ich, tuer, 1200) && nah(f, tuer, 420) && abgewehrt()) return;
+  if (!k.gemeldet && !s.wohnen.falscheTuer && nah(f, tuer, 420)) {
+    for (const g of bande()) g.k.gemeldet = true;
+    s.melden(o ? `${o.name}: Fremde schleichen um die Tür!` : 'Die Nachbarn rufen an: Fremde stehen vor deinem Zuhause!', 'schlecht');
+  }
   if (s.zeit >= k.denken) { k.denken = s.zeit + 0.4; k.gegner = naechsterVonMir(s, f, 260)?.id ?? null; }
   k.seit ??= s.zeit;
   if (s.zeit - k.seit > 120) return abziehen(s, f);
   if (!gehen(s, f, dt, tuer, tempoVon(f) + 4, 50)) return;
   k.da ??= s.zeit;
   if (s.zeit - k.da < 5) return;
+  if (abgewehrt()) return;
+  if (o) {
+    const geld = Math.floor(geldRaus(s, o.id, o.da * 0.3));
+    f.geld += geld;
+    s.melden(`${o.name}: Einbrecher haben ${dollar(geld)} mitgenommen. Stell Beschützer hin.`, 'schlecht');
+    for (const g of bande()) abziehen(s, g, 60);
+    return;
+  }
   if (s.wohnen.falscheTuer) {
     const h = s.wohnen.dahinter, geld = Math.floor((h?.geld ?? 0) * 0.3), ware = Math.floor((h?.ware ?? 0) * 0.3);
     if (h) { h.geld = rund(h.geld - geld, 2); umladen(h, f, ware); }
@@ -72,11 +112,11 @@ function einbruchTick(s, f, dt) {
     s.melden(geld || ware ? `Am alten Ort wurde eingebrochen: ${dollar(geld)} und ${ware} Pakete fehlen.` : 'In deiner alten Wohnung wurde die Tür aufgebrochen. Gefunden haben sie nur Staub.', 'info');
     return abziehen(s, f, 60);
   }
-  const { konto } = s, geld = Math.floor(konto.lagerGeld * 0.1), ware = Math.floor(konto.lagerWare * 0.12);
+  const { konto } = s, geld = Math.floor(konto.lagerGeld * 0.25), ware = Math.floor(konto.lagerWare * 0.25);
   konto.lagerGeld = rund(konto.lagerGeld - geld, 2); umladen(konto, f, ware, { feld: 'lagerWare' });
   f.geld += geld;
-  s.melden(`Bei dir zu Hause wurde eingebrochen: ${dollar(geld)} und ${ware} Pakete fehlen.`, 'schlecht');
-  abziehen(s, f, 60);
+  s.melden(`Bei dir zu Hause wurde eingebrochen: ${dollar(geld)} und ${(ware / 10).toLocaleString('de-DE')} kg fehlen. Lass dein Zuhause beschützen.`, 'schlecht');
+  for (const g of bande()) abziehen(s, g, 60);
 }
 
 export const abziehen = (s, f, dauer = 30) => { f.auftrag = { typ: 'abzug' }; f.k.bis = s.zeit + dauer; f.k.ziel = null; f.k.gegner = null; };

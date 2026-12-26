@@ -1,4 +1,5 @@
 // Gebäude, sauberes Geld, Waschen, Ansehen.
+import { geldPruefen } from './geldlager.js';
 import { KARTEN } from '../stadt/welt.js';
 import { BAUTEN, EILVERLUST, HEISS_AB, KLUB, LAGE, PLATZ_FLUG, STUFE_PREIS, STUFE_WIRKUNG, WASCHVERLUST, abstand, dollar, ganz, klemme, lebt, rund, zahl } from './werte.js';
 import { heimDazu } from '../handel/hallen.js';
@@ -151,9 +152,10 @@ export function bautenSekunde(s) {
     einnahme += (a.einnahme * lage(id) * wirkung * (1 - h / 400)) / s.tagDauer;
   }
   if (einnahme) { s.buch.buchen('gebaeude', einnahme); konto.bank = rund(konto.bank + einnahme, 4); s.sauber(einnahme); }
-  // Bargeld für Löhne und die nächste Lieferung bleibt liegen.
-  const rate = Math.min(konto.lagerGeld - 500 - s.wege.menge * 25, waschgrenze(s) / (s.tagDauer * 0.85), Math.max(0, waschgrenze(s) - s.gewaschenHeute));
+  // Was liegen bleibt, bestimmt der Spieler (kasse.bleibt). Der Rest geht durch die Läden auf die Bank.
+  const rate = !s.kasse.waschen ? 0 : Math.min(konto.lagerGeld - s.kasse.bleibt, waschgrenze(s) / (s.tagDauer * 0.85), Math.max(0, waschgrenze(s) - s.gewaschenHeute));
   if (rate > 0) { konto.lagerGeld = Math.max(0, rund(konto.lagerGeld - rate, 4)); gewaschen(s, rate, WASCHVERLUST); }
+  geldPruefen(s);
   konto.ansehen = klemme(konto.ansehen + klemme(ansehen - konto.ansehen, -0.012, 0.03), 0, 100);
   const heiss = konto.geld + konto.lagerGeld - HEISS_AB;
   if (heiss > 0) {

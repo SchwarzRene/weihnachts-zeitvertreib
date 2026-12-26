@@ -13,7 +13,7 @@ const zufall = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a
 function neu(saat = 1, mehr = {}) {
   let uhr = 1.8e12;
   const s = new Imperium({ name: 'Rosa', zufall: zufall(saat), saat: `a${saat}`, jetzt: () => uhr, wohnung: 'zuhause_1', ...mehr });
-  s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
+  s.einbruchAb = s.naechsterRaub = s.naechstesEreignis = s.kontrolleAb = s.razziaAb = 1e9;
   // Keine Geschichten und Ziele: Ihr Lohn würde die Buchhaltung der Tests stören.
   s.erledigt = new Set(AUFTRAEGE.map((a) => a.id));
   s.auftraege = [{ id: 'ruhe', titel: '', ziel: { typ: 'nichts', anzahl: 1 }, stand: 0, fortschritt: 0 }];
