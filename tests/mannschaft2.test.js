@@ -251,3 +251,14 @@ test('Festnahme: Ein Beamter holt das Mitglied sichtbar ab', () => {
   s.weiter(60);
   assert.ok(!s.figuren.has(g.f.id), 'danach ist die Person weg');
 });
+
+test('Fünf Verkäufer verkaufen deutlich mehr als einer', () => {
+  const lauf = (n) => { let summe = 0; for (const saat of [1, 2, 3]) {
+    const s = neu(null, saat), { f, m } = gruenden(s, n);
+    s.ich.karte = 'plantage'; s.umsatz = 2000; s.konto.lagerWare = 900;
+    gut(s.befehl('mannschaftQuelle', { figur: f.id, ort: 'versteck' }));
+    s.weiter(240); summe += m.heute.geld + m.gestern.geld;
+  } return summe; };
+  const einer = lauf(1), alle = lauf(5);
+  assert.ok(alle > einer * 1.7, `einer ${Math.round(einer)} $, fünf ${Math.round(alle)} $`);
+});

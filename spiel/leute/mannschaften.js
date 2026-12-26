@@ -271,15 +271,15 @@ export class Mannschaften {
     this.#holen(m);
     if (m.ware < 1) { if (!m.holt && this.#vorrat(m.quelle) < 1) this.#sagen(m, `Keine Ware mehr: ${this.quellenName(m.quelle)} ist leer.`); return; }
     if (zahl(s.einsatzstufe?.(m.ort), 0, 4, 0) === 4) return;
-    // Fünf Leute teilen sich eine Ecke
-    const ecken = Math.ceil(m.n / 5), markt = this.#markt(), besetzt = m.n / (ecken * 5);
+    // Jeder hat seine eigene Ecke, wie ein einzelner Dealer. Große Gruppen aus alten Ständen behalten ihre fünf.
+    const ecken = Math.min(GROESSE, m.n), markt = this.#markt();
     let menge = 0, geld = 0, verbrauch = 0;
     if (markt) for (let i = 0; i < ecken; i++) {
-      const r = markt.absatz(m.ort, (m.ecken ??= [])[i] = Object.assign(m.ecken[i] ?? { id: `${m.id}e${i}` }, { ware: (m.ware - verbrauch) / (ecken - i), stimmung: m.stimmung, werte: { verkauf: m.koennen * ausbeute(besetzt) } }), 1);
+      const r = markt.absatz(m.ort, (m.ecken ??= [])[i] = Object.assign(m.ecken[i] ?? { id: `${m.id}e${i}` }, { ware: (m.ware - verbrauch) / (ecken - i), stimmung: m.stimmung, werte: { verkauf: m.koennen } }), 1);
       menge += r.menge; geld += r.menge * r.preis; verbrauch += r.verbrauch;
     } else {
       const w = VIERTEL.find((v) => v.id === m.ort)?.wohlstand ?? 1, h = zahl(s.hitze?.get?.(m.ort), 0, 100, 0);
-      m.offen += (ecken * besetzt * 0.115 * (0.45 + 0.28 * m.koennen) * kraft * this.bewohner.kundschaft(m.ort) * (1 - Math.max(0, h - 60) / 70)) / (1 + 0.28 * (ecken - 1));
+      m.offen += (ecken * 0.115 * (0.45 + 0.28 * m.koennen) * kraft * this.bewohner.kundschaft(m.ort) * (1 - Math.max(0, h - 60) / 70)) / (1 + 0.28 * (ecken - 1));
       menge = Math.min(Math.floor(m.offen), Math.floor(m.ware)); m.offen -= Math.floor(m.offen); verbrauch = menge; geld = menge * STRASSE * (0.8 + 0.2 * w);
     }
     if (!menge) return;
@@ -290,7 +290,7 @@ export class Mannschaften {
     m.heute.verkauft += menge; m.heute.geld = rund(m.heute.geld + mein, 2);
     s.zaehlen?.('wareVerkauft', menge); s.zaehlen?.('geldVerdient', mein); s.buch?.buchen('leute', mein, `Trupp ${VIERTEL.find((v) => v.id === m.ort)?.name ?? ''}`.trim());
     k.ruf = zahl(k.ruf, 0, 1e9, 0) + menge * 0.05;
-    s.hitzePlus?.(m.ort, menge * 0.075 * (1 + 0.1 * (ecken - 1))); s.fahndungPlus?.(menge * 0.03);
+    s.hitzePlus?.(m.ort, menge * 0.06); s.fahndungPlus?.(menge * 0.03);
   }
 
   #zahltag() {
@@ -663,6 +663,3 @@ export class Mannschaften {
 
   stand() { return [...this.liste.values()].map((m) => [m.art, m.ort, m.fuehrer, m.n, rund(m.stimmung), Math.floor(m.ware + (m.holt?.menge ?? 0)), rund(m.koennen, 2), m.ohne, m.nr, m.plaetze, m.quelle, m.waffe, m.waffen, ...(m.mit ? [m.namen, m.mit] : Object.keys(m.namen).length ? [m.namen] : [])]); }
 }
-
-// Eine halb besetzte Ecke verkauft entsprechend weniger
-const ausbeute = (x) => 0.4 + 0.6 * x;
